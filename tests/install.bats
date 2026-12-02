@@ -11,6 +11,7 @@ setup() {
   INSTALL="$REPO_ROOT/install.sh"
   # A stub claude: the plugin step must never reach the real CLI or the network.
   mkdir -p "$BATS_TEST_TMPDIR/stub"
+  # shellcheck disable=SC2016 # the stub's own $*
   printf '#!/bin/sh\necho "$*" >>"$HOME/claude.log"\n' >"$BATS_TEST_TMPDIR/stub/claude"
   chmod +x "$BATS_TEST_TMPDIR/stub/claude"
   export PATH="$BATS_TEST_TMPDIR/stub:$PATH"
@@ -585,10 +586,7 @@ fake_repo() {
   done
   # A directory is covered whole; assert it is non-empty, or a rename would
   # make the grep below match nothing and pass.
-  local d
-  for d in codebase; do
-    [ -n "$(find "$REPO_ROOT/templates/$d" -type f 2>/dev/null | head -1)" ]
-  done
+  [ -n "$(find "$REPO_ROOT/templates/codebase" -type f 2>/dev/null | head -1)" ]
   run grep -rniE 'claude|codex|gemini|copilot|cursor|\bmac(os|book)?\b|\bVPS\b' \
     "$REPO_ROOT"/templates/HANDOFF.md "$REPO_ROOT"/templates/PROJECT_STATUS.md \
     "$REPO_ROOT"/templates/PROJECT_ROADMAP.md "$REPO_ROOT"/templates/job-pr.md \
