@@ -61,7 +61,7 @@ staged straight from it. Order matters within a track; tracks are independent.
       Done when a `tests/hooks.bats` case denies each spelling, `tests/plugin.bats`
       passes, and the `CLAUDE.md` line "No hook covers these yet" is deleted.
 
-### Workspace first runs (recipes: `docs/workspaces/<tool>.md`)
+### Workspace first runs (research repo; recipes: its `docs/workspaces/<tool>.md`)
 
 - [ ] **HypothesisLoop start serves its UI** — `vibe ws start hypothesisloop`
       brings up only the API (8081). The UI on 3000, which the page's

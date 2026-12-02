@@ -19,7 +19,6 @@ global memory this repo installs into every agent) and
 | `skills/`     | Agent Skills (`SKILL.md` is an open standard)       | No             |
 | `templates/`  | Documents the tools emit                            | No             |
 | `extensions/` | One `vibe` extension per folder, `extensions/<name>/<name>`; found in place by `vibe`, not installed ([`docs/vibe-extensions.md`](docs/vibe-extensions.md)) | No |
-| `workspaces/` | One folder per outside research tool, `_places/` one script per place; read in place by `vibe ws`, not installed ([`docs/workspaces.md`](docs/workspaces.md)) | No |
 | `memory/`     | Global memory installed into every agent            | No             |
 | `claude/`     | Claude Code config: settings, hooks, response style, systemd unit | Yes |
 | `codex/`, `gemini/` | Same idea, other agents (no config yet)       | Yes            |
@@ -56,8 +55,8 @@ came about. If a tool needs to emit a document, it reads `templates/`.
 
 Templates must not name a specific CLI, machine, or agent. CI fails the build
 if `templates/HANDOFF.md`, `templates/PROJECT_STATUS.md`,
-`templates/PROJECT_ROADMAP.md`, `templates/VIBE_JOB.md`, `templates/SPEC.md`, `templates/RESEARCH.md`, `templates/FEATURE.md`, `templates/job-*.md`,
-or anything under `templates/codebase/` or `templates/research/` mentions one.
+`templates/PROJECT_ROADMAP.md`, `templates/VIBE_JOB.md`, `templates/SPEC.md`, `templates/FEATURE.md`, `templates/job-*.md`,
+or anything under `templates/codebase/` mentions one.
 
 **A rule in a `job-prompt.md` must not name a slot token like `<branch>`**:
 `render_template` fills it everywhere in the file. A catalogue job body is a
@@ -376,20 +375,10 @@ success — green, having linted none of the skills you shipped.
 fail 3 `install.bats` tests, `shfmt -f .` and `git add -A`.** Run the lint and that
 suite in a `git clone` in `mktemp -d` (other sessions share `$TMPDIR`); add files by name.
 
-**`bats -j 8` fails 5 review and verify tests in `vibe-queue.bats` and the gpu=yes lock-wait test in `vibe-ws.bats` under load.**
-Run those two files without `-j`.
+**`bats -j 8` fails 5 review and verify tests in `vibe-queue.bats` under load.**
+Run that file without `-j`.
 
-**The page.js test in `research-web.bats` skips inside the agent sandbox: full Chrome does not start there.**
-Set `VIBE_TEST_BROWSER` to the Playwright `chrome-headless-shell` under `~/.cache/ms-playwright/`.
-For screenshots, set `PAGE_SHOTS=<dir>`: `tests/page_check.py` writes the page at 2560×1440, 1440×900 and 390×844 there.
-
-**A bare `wait` in `vibe-web.bats` or `research-web.bats` hangs: setup's `vibe-web` is a background job too.** Wait on a pid.
-
-**Tests in `research-queue.bats` take the wrong stub mode when a prompt block holds `## GPU run finished` or `## Worker finished`.**
-The stub `claude` picks its mode from those lines; keep them out of `skills/fill-queue/references/research*.md`.
-
-**A research test sees no extension route, or a job of its own in a repo group.**
-Call `research_ext` before `web_start` (`vibe-web` reads routes at its start); write the job with `research_fixture`, which adds `card=research`.
+**A bare `wait` in `vibe-web.bats` hangs: setup's `vibe-web` is a background job too.** Wait on a pid.
 
 **An empty read-only `.git/config.lock` in the main checkout is the sandbox's, not git's.**
 It is the sandbox's mount point for its write-deny on `.git/config`; no setting

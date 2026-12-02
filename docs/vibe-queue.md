@@ -61,7 +61,7 @@ systemctl --user enable --now vibe-queue.service gpu-queue.service
 ```
 
 Every other machine: `echo 'client <host>' > ~/.config/vibe/role` (`<host>` takes `ssh <host>`).
-There `vibe queue status|report`, `vibe job list` and `vibe ws list|status` run on the server; other `queue`, `job` and `ws` commands stop.
+There `vibe queue status|report`, `vibe job list` and an extension's `readonly` commands run on the server; other `queue`, `job` and extension commands stop.
 
 ## 3. Page
 
@@ -78,25 +78,23 @@ The page is a monitor with one-click decisions. Its labels: [Page words](#page-w
 | Part | Shows |
 | --- | --- |
 | Top bar | glider, `vibe queue`, the tabs, the status, Pause or Resume |
-| Tabs | Jobs with the Needs-you count, Recurring, Workspaces (a dot while a tool runs), Settings, Help ↗ (Page words on GitHub, from the `origin` URL) |
+| Tabs | Jobs with the Needs-you count, Recurring, an extension's tab (a lamp from its `dot` line), Settings, Help ↗ (Page words on GitHub, from the `origin` URL) |
 | Status | lamp, `3 of 4 jobs run`; wider than a phone also `paused`, the Claude usage or limit, `GPU busy: <holder>`; `Runner stopped` when the page is older than 2 min |
 | Jobs | Needs you and Running open; Queued, On hold, PR problems (`triage.md`) and Done folded in one card, each only with a row |
 | Row | lamp, title, progress, one line (the reason, or the repo and the running step), run time, one primary button |
 | Job panel | the block of the row the URL names (`#job-<key>`): state, title, repo · branch · run time; steps; one result line; buttons; task (3 lines, then a fold); files; activity |
 | Recurring | per repo: job, schedule, last run, state, Run; Skip for a due or not-due job, Undo while it skips its next run, Reset only when stopped |
-| Workspaces | a card per tool. Services: state, time up and left (amber under 30 min), Start, or Open UI ↗ and Stop. Tools that run as a job: Idle or the live job, Recipe ↗; no Start, no last run |
 | Settings | Slots, Claude usage limit (Clear usage limit while reached), any other `key=value`; Restart queue runner; a Restart and a Remove (two taps) per `claude-rc@` unit file |
 
 - Needs you: a job blocked, failed, timed out or skipped; a done job with a failed gate or verify, `push failed`, `PR not created` or a PR to review; a lane with such an item; a feature that needs you, in `your test` or in `merge`.
-- A lane, a feature, a tool job and an outside GPU run are one row each. The block folds a card per lane job or feature member.
+- A lane, a feature and an outside GPU run are one row each. The block folds a card per lane job or feature member.
 - The primary button, first match: Answer, Run again, Open PR ↗, Test passed, Archive. Answer opens the block at its note field. The other buttons are in the panel.
 - The phase line, in `vibe queue status`: `✓ Agent · ✓ R1 2 fixed · ▶ R2 · ○ Verify app · ○ Gate · ○ PR`.
   ✓ done, ▶ running, ○ to come, ✗ failed (red). R2 shows once queued, Verify only with `verify=`; a report job shows `Agent · Report`.
   Gate and PR drop once the chain's last job ended without them. A lane shows its running job's chain, else the latest one.
 - The panel's steps are the phase line in page words: `✓ Work — ✓ Review 1 — ▶ Review 2 — ○ Verify — ○ Checks — ○ PR`. A step's tooltip says what it does, with its detail (`2 fixed`) and the review passes.
 - Activity: when a block shows, page.js fetches the last 5 agent texts and the last 5 tool calls of its `log` (`GET job/<id>/activity`).
-- The GPU holder, first match: a running `gpu` job, a running outside `gpu-queue` run, a workspace that holds the lock, a running `gpu=yes` tool job on turing; else `busy`.
-- Workspaces Start: a place and hours form for a tool with 2+ places, else one button. While the lock is held, the turing option names the GPU holder for a `gpu=yes` tool.
+- The GPU holder, first match: a running `gpu` job, a running outside `gpu-queue` run, the first line of an extension's `holder` event; else `busy`.
 - Layout: centered, at most 1440 px. From 1200 px the job list (at most 600 px) has the panel as a right column, always open, with Close only under a button's output. Under 1200 px one column, the panel a modal over the list; on a phone a bottom sheet, the tabs on a line of their own.
 - `j`/`k` move the selection; no single key writes. In a field, `⌘↵` or `Ctrl↵` sends and `Esc` clears.
 - The page fetches itself every 10 s and swaps each part that changed; open folds stay. After a write it fetches every 2 s until the write's card changes, at most 60 s. A field in focus or with a changed value stays as it is, and so does its panel block; the rest of its part swaps. Without JS it needs a reload.
@@ -142,7 +140,7 @@ A `done` job is covered by a URL on its branch, and waits while a job there is q
 - `vibe queue set <id> now=1|after=`, `cancel <id>`: queued jobs only. `cancel`: `skipped`, note `cancelled`.
 - `vibe queue retry <id> [<note>]`: a `failed`, `timeout` or `skipped` job again as a new job (job file, `prompt.md`, its own worktree); the old one is archived. A note ends the task as `Note: <note>`. A `blocked` job needs one; with a `HANDOFF.md`, a lane side branch or a slurm run it goes through `queue answer`.
 - `vibe queue stop <id>`: a running job gets a `stop` file; the runner's next pass sends TERM to the agent, and the job ends `failed`, note `stopped`. No requeue, no gate, no push, no WIP commit; a lane item leaves the lane as on `failed`. A recurring job does not count it as a fail.
-- `vibe queue steer <id> <text>` with `steer=1`: each session starts with `--input-format stream-json` and reads the FIFO `<job>/steer`. The running session gets the text as a user message at its next boundary. Its first result event ends the input; `vibe queue steer` refuses a text after it. A tool job's run: [Tool jobs](#tool-jobs).
+- `vibe queue steer <id> <text>` with `steer=1`: each session starts with `--input-format stream-json` and reads the FIFO `<job>/steer`. The running session gets the text as a user message at its next boundary. Its first result event ends the input; `vibe queue steer` refuses a text after it.
 - `vibe queue unlimit` removes `limit`: jobs start again.
 - `vibe queue new <repo> <branch> <done-when> <task>`: a job from [`job-prompt.md`](../skills/fill-queue/references/job-prompt.md), source `new`. No done-when, or a job on the branch queued or running: refused.
 - `--line <n> <repo> <branch>`: the item at line `n` of the last `vibe queue roadmap <repo>` listing (its origin commit in `roadmap/`); refused when that item changed or left `origin/<default>` since. Its done-when is the text after `Done when`.
@@ -203,94 +201,10 @@ vibe queue ready --feature <slug>  # each member PR checked, then ready, then fe
 - Pill, first match: `needs you` (a member job held, blocked, failed, timed out or skipped, or done with a failed gate; a member whose last `pr` is `push failed` or `PR not created`; a member with no job and no PR), `running`, `queued`, `your test`, `merge` (`<slug>.ready`).
 - No cross-repo gate: the human test in the file is the integration check.
 
-## Research jobs
+## Extensions
 
-The `research` extension runs research jobs, the research card, tool jobs and `vibe ws`: [contract](vibe-extensions.md). Without it, each of their commands prints one error line.
-
-An open question with a metric, a budget and a backlog of experiments runs as a coordinator job and parallel workers. The coordinator picks the next runs from the last results.
-`/enqueue` makes one: route Research. `/fill-queue` proposes up to 3 from each repo's open questions and metric items; a picked one goes through that route.
-
-| Contract | Holds |
-| -------- | ----- |
-| Coordinator job keys | `research=<slug>` `question=` `usd=` `workers=` (default 3) `better=higher\|lower` `deadline=` |
-| Worker job keys | `research=` `hid=` `place=` `idea=` `builds=<hid\|root>` |
-| Worker job dir files | `run-result` (the `RESULT` JSON), `cost` (USD), `paste.md` (a slurm worker's steps), `infra` |
-| `vibe queue stop --research <slug> [--now]` | drain: no new worker, each run finishes; `--now`: no new run, each place run runs `stop`, `pull`, `down` |
-| The repo's `.claude/research/` | `workspace.conf` (`kind=run`, `result=folder`), `Dockerfile`, `run`, `stop`, `job.sbatch` (the slurm job); [workspace contract](workspaces.md) |
-| A run | the command `/ws/in/cmd` runs in `/ws/in/repo`; its last output line is `RESULT {"metric": <number>}`; `stop` adds `"partial": true` |
-| A run's progress (optional) | `PROGRESS {"done": <n>, "total": <n>, "at": <epoch seconds>, "run": "<name>"}` lines in its output; the last one wins |
-| `## Research` in the repo's instruction file | Places, Metric command, Smoke check, Data, Tracker, Cost limit: [`research.md`](../skills/fill-queue/references/research.md) |
-
-- Work order and lab book: `RESEARCH.md` in the worktree ([`templates/RESEARCH.md`](../templates/RESEARCH.md)): question, metric, budget, limits, how a run is made, known facts, backlog, own ideas, ledger, end action.
-- Prompt: `job-prompt.md` plus a block. `vibe queue add` appends [`references/research.md`](../skills/fill-queue/references/research.md) to a coordinator (`research=`, no `hid=`); `vibe queue worker` appends [`references/research-worker.md`](../skills/fill-queue/references/research-worker.md).
-- The coordinator asks for the baseline run itself (`vibe queue gpu`), then starts up to `workers=` workers at a time. A session ends `queued:` while a worker runs; each worker end wakes it.
-- A worker: session 1 writes the code, runs the smoke check and queues one run; session 2 commits `runs/<hid>/row.md`, the ledger row the coordinator checks against `run-result`.
-- `vibe queue gpu --place runpod|vast -- <cmd>` runs on a rented place. The workspace folder is the repo's `.claude/research/` (`kind=run`, `result=folder`, `hours=`, `image=`, `commit=`, an executable `run`). The run takes the worktree's HEAD, so the folder and every tracked file must be committed. Each refusal is one error line.
-- Secrets and `VAST_*` settings: `~/.config/vibe/workspaces/research-<repo folder>.env`, mode 600, one file per repo. `vibe queue gpu --place` refuses a run when it lacks a `secrets=` name of the conf.
-- The runner fetches only the worktree's HEAD (depth 1) to `/ws/in/repo` and writes the command to `/ws/in/cmd`. In instance `research-<id>` it runs `up`, `exec run`, `pull` and `down`, then the follow-up job.
-- The run stops 300 s (`VIBE_WS_STOP_SECS`) before the limit of its `hours`. Then the `stop` script runs, then `pull` and `down`.
-- `pull` and `down` each stop after 600 s (`VIBE_WS_TICK_SECS`). An instance that is still up then goes down at its limit through `vibe ws tick`.
-- After each run the runner writes `run-result`: the JSON of the last `RESULT {` line of the run log, on turing too. With no such line, bad JSON or a metric that is no finite number (`NaN`, `Infinity`), there is no `run-result` and the run failed.
-- A failed `price` or `up` writes `infra` with the reason, and the follow-up gets `Exit: infra`. A run whose process died (a reboot) gets `infra` too; its instance goes down at its limit.
-- The runner pushes and writes the PR after each session. The review rounds run once, after the last session's `done:`.
-- `deadline=YYYY-MM-DD HH:MM` (local time) in the job file: past it `vibe queue gpu` asks for nothing, and the runner queues no run from a session that started past it. The next session ends the job. `vibe queue add` refuses another format.
-- The agent adds its own experiments only under the "Own ideas" rules of the file. A pass criterion never changes after its run.
-- Kind `gpu` only; no lane, no `SPEC.md` chain.
-- `usd=` in the job file gates each place run. Before `up` the runner reads the place's `price` (USD per hour). It refuses the start when spent + `hours` × price is above `usd`, and the follow-up gets `Exit: usd` and the reason. `vibe queue add` refuses a `usd=` that is no number.
-- Spent is the sum of `cost` over the live and archived jobs with the same `repo=` and `research=`. A start writes `cost` = `hours` × price, so a running run counts at its full `hours`.
-- At the end of a place run, `cost` is price × the time from `up` to `down`. A run on turing costs 0.
-- `vibe queue worker <hid> [--place turing|runpod|vast|slurm]`, from inside the coordinator job (`research=`, no `hid=`), queues a worker for item `### <hid> <name>` of the committed `RESEARCH.md`. Its branch `research/<slug>/<hid>` starts at the worktree's HEAD.
-- The worker job: the coordinator's `repo=` `model=` `effort=` `timeout=` `research=` `usd=` `deadline=`, then `hid=` `place=` (default `turing`) `idea=` (the item's name) `builds=` (the first word of its `Builds on:` line, else `root`) and `after=`. The runner pushes it and opens no PR.
-- Each refusal is one error line, and nothing is queued: past `deadline=`; a stopped research; `workers=` (default 3) workers of the repo's research with a job that has not ended or a slurm run out; no ledger row with the id `baseline`; no such item; a branch git refuses (it exists, or a branch `research/<slug>` does). A rerun takes a new hid.
-- A worker end wakes the coordinator, once per worker job (`fan`). The end: the job is final and has no `<id>-gpu` session 2.
-- The newest coordinator job with the worker's `repo=` and `research=` decides the wake. Queued: it gets a `## Worker finished` block. `gpu` (it ended `queued:`) or `timeout`: a follow-up job gets the block, and a `gpu` one ends `done`.
-- Running, `blocked`, `failed` or `skipped`: the wake waits for its end, `vibe queue answer` or `retry`. `done` or archived: no wake.
-- In a job, `vibe queue gpu --place` and `vibe queue worker` only check and ask: `agent/run/`, `agent/workers`. After a `queued:` session the runner takes the run (`place_take`) and queues each worker under the lock `queue/.workers.lock`, as of the session start. A refusal goes to `workers.log`; when each asked worker is refused, the job fails.
-- A `place=slurm` worker's session 1 commits `runs/<hid>/job.sbatch` (from the repo's `.claude/research/job.sbatch`), writes `paste.md` and ends `blocked:`. The runner pushes its branch. Until the answer it wakes no coordinator.
-- `vibe queue answer <id> '<output>'` on that worker writes the text to `slurm.log` and its last `RESULT` line to `run-result`, then queues session 2 (`<id>-gpu`, `Exit: slurm`). No `RESULT` line: the run failed. A `RESULT {` line that does not parse is refused.
-- `vibe queue stop --research <slug>` writes `drain` to each job of the research in the queue; a follow-up job copies it. Drain: `vibe queue worker` refuses, and each run finishes.
-- `--now` writes `now`: `vibe queue gpu` refuses too, and each place run ends as at its limit (TERM, `stop`, `pull`, `down`; `run/exit` 124). A place run not up yet ends `stopped`: no `up`, cost 0. A turing run finishes: Cancel GPU run on the page.
-- shortcut: the slug alone names the research, so a slug two repos share stops both; add `--repo` when that bites.
-- The close runs past `deadline=` and `usd=`: session 2, a slurm answer, a worker's wake and the coordinator's last session. Only `vibe queue gpu`, `vibe queue worker` and the place gate check them.
-- shortcut: the runner enforces the deadline and `usd=` only; compute hours on turing and the run count are the agent's ledger. Add a runner check when a job overruns them.
-
-## Research card
-
-A job with `research=<slug>` is in no repo group: the page shows one card per slug. A coordinator has `question=`, a worker `hid=`. The card reads job files, job dir files and a live run's instance dir `workspaces/research-<id>/`, never `RESEARCH.md`.
-
-- Head: question, best metric with its hid (`better=`, a `run-result` without a number is none), USD spent of `usd=` (the `cost` files of the coordinator chain, the workers and their archived jobs; a box that is up counts price × (now − started)), `deadline=`.
-- State line: `<state> · <reason> · <run> on <place> · <done> of <total> steps · eta <time> · box until <time>`, empty fields dropped. Status and the report print it too.
-- State, first match: `needs you`, `drained` (a `drain` file while a job runs or waits, or nothing runs or waits and the coordinator is not `done`), `on <place>` (a live run), `coding`, `closing`, `thinking` (the coordinator runs, or its run ended and no follow-up runs yet), `queued`, `done`.
-- Reason: for `needs you` what needs you (`paste <hid>`, `<hid> blocked`, `coordinator blocked`); for `drained`, first match, `stop now`, `stop question`, then from the coordinator's own run and job `smoke failed`, `run at its limit`, `run over usd=`, `deadline passed`, `stopped` (its `stop` file). A job that `vibe queue stop` ended needs no answer.
-- Run: the newest live run, else the newest ended one. Its name: the `PROGRESS` line's `run`, else a worker's hid. A live run drops `on <place>`: the state holds it. `box until`: a live run's box limit.
-- Steps: the last `PROGRESS` line of the run log, else the last `Step: <n>` before `Average time:` (shortcut: safety-critic's log words). `eta`: a live run only, from the last two `PROGRESS` lines; one line, or an ETA in the past or 6 days or more ahead, gives none.
-- Pill: the state word. Look: `thinking`, `coding`, `closing` → `running`; `on <place>` → `gpu`; `drained` → `held`; `needs you` → `blocked`.
-- Worker row: the latest job of its `hid=`. State: `queued`, `coding` (session 1), `running` (the run: status `gpu`), `closing` (session 2: a follow-up job, a `run-result`, or a `gpu` job whose `run/exit` is written), `paste`, `infra` (`failed` with an `infra` file), else the job status. A `builds=<hid>` row sits indented below its parent.
-- A worker in `paste`: each non-blank line of its `paste.md` is a step (a list marker and a fence line are dropped) with a Copy button. One field posts the RESULT line to `answer` for that worker. A `blocked` worker with no `paste.md` has the `answer` field. The card shows Stop question and Stop now until the question drains or is done. Drained: Stop now while a run lives, Archive once each job has settled. Done: Archive.
-- Count: workers `done` / workers; before the first worker, `0 of <workers=> workers`. A failed worker alone does not need you.
-- Status and the report: a `Research` group after `Features`, a line (report: a row) per question, `hid · place  state  metric · USD` per worker. A done worker keeps no report row of its own.
-- The `no PR` count of the status header skips a done research job with no PR.
-
-## Tool jobs
-
-Run by the `research` extension ([Research jobs](#research-jobs)).
-
-An outside research tool (`kind=run` under `workspaces/`) does the first part of a job; a session closes its run.
-`/enqueue` makes one: route Tool run. Contract: [`docs/workspaces.md`](workspaces.md).
-
-- Keys, input and output files: [Queue job](workspaces.md#queue-job). `place=` defaults to the first of its `places`, `hours=` to its `hours`.
-- At start the runner checks the tool's conf, its secrets, `kind=run`, the place and `hours`. A fail ends the job `failed` with the reason, before the worktree.
-- The run: instance `<tool>-<id>`, `/ws/in/repo` a clone of the job's worktree. `hours=` limits it; `timeout=` limits the closing session. `gpu=yes` on turing: under the `gpu-queue` lock.
-- One `gpu=yes` tool job on turing runs its tool at a time. The next one stays `queued` and takes no slot.
-- After the run the runner removes each link from `out/`. No `out/result` → `failed`. An `out/result` of `failed: …` → `failed` with that line, no closing session.
-- `result=branch`: the runner fast-forwards the job's branch to `out/branch` of `out/repo.bundle`. No fast-forward, or a commit in agent or git config (`.claude/`, `CLAUDE.md`, `.github/` …) → `failed`.
-- `result=folder`: a report job (`output=report`); the files stay in `out/files/`.
-- The closing session reads `close.md`: `prompt.md`, then [`tool-run.md`](../skills/fill-queue/references/tool-run.md). It checks the tool's score with the repo's metric command; a tool commit that changes the metric fails the job. Review, gate and PR as for any job.
-- `vibe queue stop <id>` during the run: TERM to it, the stop script, then `down`; no closing session.
-- `vibe queue steer <id> <text>`: the text to the tool's `steer` script while the run is up; exit 3 there → `not supported`.
-- Retry runs the tool again with `in/`; answer closes the same run again; fix, review rounds and GPU follow-ups run no tool.
-- The page: one row with a `<tool> · <place>` chip. While the tool runs, the block has a Message to `<tool>` field when the tool's `steer` script is not a bare `exit 3`. Its files: Tool log, then Tool report and Output files after the run.
-- shortcut: the run has no memory limit (`MEM_CMD` covers sessions and gates only); add one at the place when a tool runs the machine out of RAM.
+An extension adds commands, a page tab, cards and job keys: [contract](vibe-extensions.md).
+The `research` extension (research jobs, the research card, tool jobs, `vibe ws`) lives in the research repo. Without it, each of its commands prints one error line.
 
 ## Page words
 
@@ -308,11 +222,11 @@ Each state and step has its one-sentence tooltip on the page: `st_tip` and `page
 | Checks failed (exit N) | gate exit N |
 | Verify: (verdict) | `V: fail`, `dirty`, `timeout` |
 | push failed, PR not created | the `pr` file |
-| Needs you | `needs you` (lane, feature, research) |
+| Needs you | `needs you` (lane, feature, extension card) |
 | Test it yourself · Ready to merge · No job | `your test` · `merge` · `no job` (feature) |
 | Finished · Failed, exit N · Cancelled | a GPU run's exit 0 · exit N · `cancelled` |
 | Work · Review N · Verify · Checks · PR · Report | the steps `Agent` · `RN` · `Verify` · `Gate` · `PR` · `Report` |
-| N of M items | a lane, feature or research progress (`9/9`) |
+| N of M items | a lane or feature progress (`9/9`) |
 | Milestone K of T | a branch of jobs with a `SPEC.md`: K the first open box |
 | N of M jobs | a branch of jobs without `lane=` and `SPEC.md` |
 | GPU run · `<name>` | an outside `gpu-queue` run `<YYYYMMDD-HHMMSS-n>-<name>` |
@@ -322,8 +236,6 @@ Each state and step has its one-sentence tooltip on the page: `st_tip` and `page
 | GPU busy: `<holder>` | the `gpu-queue` lock holder |
 | Runner stopped | the page is older than 2 min |
 | PR problems | `triage.md` ([triage](vibe-jobs.md)) |
-| Tools that run as a job | `kind=run` tools ([workspaces](workspaces.md)) |
-| Runs on | `places=` of `workspace.conf` |
 | Report · PR text · Note · Result | `report.md` · `pr.md` · `note` · `result` |
 | Checks log · Tool log · Full log | `gate.log` · `tool.log` · `log` |
 | Tool report · Output files | `out/report.md` · `out/files/` |
@@ -350,7 +262,6 @@ A tap posts to `/queue/api/<route>`; `bin/vibe-web` runs the route's one fixed a
 | Queued job with a review: Skip review | `noreview` | `vibe queue set <id> after=` |
 | Queued job: Cancel ✓ | `cancel` | `vibe queue cancel <id>` |
 | Running job: Stop ✓ | `stop` | `vibe queue stop <id>` |
-| Running tool job: Message to `<tool>`, Send | `steer` | `vibe queue steer <id> <text>` |
 | Job on the GPU: Cancel GPU run ✓ | `gpu-cancel` | `gpu-queue cancel <gpu>` |
 | Has a question, Failed, Ran out of time, Skipped: Run again | `retry` | `vibe queue retry <id> [<note>]`; the note field is optional, needed for Has a question |
 | Same job, not On hold: Put on hold | `hold` | `vibe queue hold <id> <note>`; the same note field, needed |
@@ -359,13 +270,6 @@ A tap posts to `/queue/api/<route>`; `bin/vibe-web` runs the route's one fixed a
 | Job panel, Files: a link | `GET job/<id>/<file>` | `report.md`, `pr.md`, `gate.log`, `result`, `note`, `out/report.md` as text; `log`, `tool.log`: the last 64 KB; `out/files`: its file list; a `.md` with `?html` rendered |
 | Feature, Test it yourself: Test passed ✓ | `feature-ready` | `vibe queue ready --feature <feature>` |
 | Feature, Ready to merge: Archive ✓ | `feature-archive` | `vibe feature archive <feature>` |
-| Research card, done: Archive ✓ | `research-archive` (extension route) | `vibe queue archive --research <slug>`: every job of the question, none unless each has ended |
-| Research card: Stop question | `research-stop` (extension route) | `vibe queue stop --research <slug>`: no new worker, each run finishes |
-| Research card: Stop now ✓ | `research-stop-now` (extension route) | `vibe queue stop --research <slug> --now` |
-| Research worker in `paste` or Has a question: Send answer | `answer` | `vibe queue answer <id> <text>` |
-| Research worker in `paste`: Copy | none: `page.js` | the step's text to the clipboard |
-| Workspaces: Start | `ws-start` (extension route) | `vibe ws start <name> [--place=<place>] [--hours=<hours>]` |
-| Workspaces: Stop ✓ | `ws-stop` (extension route) | `vibe ws stop <name>` |
 | Any write: the output | `GET writes` | `{"writes": <n>, "render": <true or false>}`: the writes that hold or wait for the lock; a render runs or waits |
 
 The output of a write, under the block:
@@ -376,7 +280,7 @@ The output of a write, under the block:
 - The button is off with a verb (`Starting…`, `Archiving…`) while the write runs.
   After the write worked or got no answer, the button stays off until a fetched page shows a change in its card, at most 60 s. A failed or refused write turns it on again.
 
-Not on the page (the CLI has them): merge, single-PR ready or close, the `run-ci` label, prompt edits, tool-job creation, new jobs, fix jobs (a `/fix` comment starts one), triage (an hourly timer runs it), merge order, worktree cleanup, sync, toolkit update.
+Not on the page (the CLI has them): merge, single-PR ready or close, the `run-ci` label, prompt edits, new jobs, fix jobs (a `/fix` comment starts one), triage (an hourly timer runs it), merge order, worktree cleanup, sync, toolkit update.
 
 Add a route or a button:
 
@@ -396,10 +300,10 @@ Add a route or a button:
 
 | Path | Holds |
 | --- | --- |
-| `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `timeout=` `deadline=` `research=` `usd=` `workers=` `hid=` `place=` `idea=` `builds=` `context=` `lane=` `item=` `now=` `follow=` `parent=` `after=` `review=` `review_model=` `verify=` `card=` `publish=` ([extension keys](vibe-extensions.md#job-keys-and-files)) `event=` (the PR comment or review it answers: [triage](vibe-jobs.md)), a tool job's keys ([Queue job](workspaces.md#queue-job)); the job prompt |
+| `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `timeout=` `deadline=` `context=` `lane=` `item=` `now=` `follow=` `parent=` `after=` `review=` `review_model=` `verify=` `card=` `publish=` ([extension keys](vibe-extensions.md#job-keys-and-files)) `event=` (the PR comment or review it answers: [triage](vibe-jobs.md)), an extension's keys; the job prompt |
 | `queue/<id>/status`, `note` | `queued` `running` `gpu` `done` `blocked` `failed` `timeout` `skipped`; why |
 | `queue/<id>/worktree`, `base`, `log`, `pr`, `milestones` | worktree, base branch, agent stream-json, PR URL, open `SPEC.md` milestones at start |
-| `queue/<id>/agent/` | `$VIBE_JOB_DIR`, the one job-state dir the job sandbox may write; copies of `job`, `base`, `lane-pr.md`, `worktree`, `drain`, fresh each session; the asks `run/` and `workers` ([research](#research-jobs)); a tool job's closing session also gets `in/`, `out/`, `tool.log`, `tool-exit` |
+| `queue/<id>/agent/` | `$VIBE_JOB_DIR`, the one job-state dir the job sandbox may write; copies of `job`, `base`, `lane-pr.md`, `worktree`, `drain`, fresh each session; an extension's files |
 | `queue/<id>/result`, `pr.md`, `report.md` | the agent's `done:`/`queued:`/`blocked:`/`failed:` line; PR title + body (`templates/job-pr.md`); findings (`templates/job-report.md`). The runner copies them, `verdicts`, `gpu-cmd` and `paste.md` from `agent/` after each session, plain files only |
 | `queue/<id>/gate`, `gate.log` | the gate's exit code; `$ <command>`, then its output |
 | `queue/<id>/held`, `gpu-cmd`, `gpu-job` | `vibe queue hold` note; the run `vibe queue gpu` asked for (NUL-ended args); the `gpu-queue` job id |
@@ -408,13 +312,7 @@ Add a route or a button:
 | `queue/<id>/requeued` | time the runner queued the job again after its process died; a second death ends it `failed` |
 | `queue/<id>-review<n>/` | review round `n`: `review.json` (reviewer output), `findings`, `verdicts` (`<n>=fixed <sha>` / `rejected <reason>` / `open`), `rounds`, `round-details.md` |
 | `queue/<id>-verify/` | the verify step: `verify.json` (checker output), `verify` (the `V:` verdict), `agent/evidence/` (screenshots, logs) |
-| `queue/<id>/run/` | a place run (`vibe queue gpu --place`): `place`, `commit`, `cmd` (from `agent/run/`); the runner adds `pid`, `price` (USD per hour), `started` and `limit` (epochs, after `up`), `log` (at the end; while the run goes: `workspaces/research-<id>/log`), `exit` |
-| `queue/<id>/run-result`, `infra`, `cost`, `out/` | [research](#research-jobs): the JSON of the last `RESULT` line; why `price` or `up` failed; the USD of the run; the pulled `/ws/out` |
-| `queue/<id>/drain`, `paste.md`, `slurm.log` | [research](#research-jobs): `drain` or `now` (`vibe queue stop --research`); a slurm worker's steps; the output its answer gave |
-| `queue/<id>/workers.log` | [research](#research-jobs) coordinator: the output of each worker the runner queued or refused |
-| `queue/<id>/fan` | [research](#research-jobs) worker: the coordinator job its end woke, `follow-up <id>-gpu`, `no wake: <id> done\|archived`, or `no coordinator` |
-| `queue/<id>/close.md` | [tool job](#tool-jobs): the closing prompt; its other files: [Queue job](workspaces.md#queue-job) |
-| `workspaces/<instance>/`, `workspaces/tick.log` | a tool's state ([workspaces](workspaces.md#state-on-turing)); the log of `vibe ws tick` |
+| `queue/<id>/drain`, `cost`, `infra`, `slot` | the files the queue keeps for an extension ([extension files](vibe-extensions.md#job-keys-and-files)) |
 | `queue/<id>/start`, `side`, `lane-pr.md` | lane job: branch tip at start; `<branch>-<item>` after it left the lane; the lane PR so far |
 | `archive/<YYYY-MM>/<id>/`, `features/` | reviewed jobs (`vibe queue archive`); archived features (`vibe feature archive`) |
 | `features/<slug>.md`, `<slug>.ready` | a feature (`vibe feature add`); the human test passed (`vibe feature ready`) |
@@ -470,7 +368,6 @@ The PR footer line and the report row end with the job's size, from the last `re
 - Every job `failed`, log says the sandbox cannot start → AppArmor blocks bwrap; add its profile (code.claude.com/docs/en/sandboxing).
 - A job `failed`, note `agent killed (SIGKILL)` → past its memory cap, or oomd under memory pressure; raise `memory_max=` or lower `slots=`, then restart the runner.
 - `no systemd user manager` in the runner log → `systemd-run --user --scope true` fails there; jobs run uncapped in the service's cgroup, where one oomd kill takes them all.
-- A research job ended `failed` or `timeout` between two runs → `vibe queue retry <id>`; the new session reads `RESEARCH.md` and `HANDOFF.md` and goes on.
 - A job `failed`, note `job process died twice` → the process died on both runs (reboot, oomd); read `runner.log` and `log`, then queue it again.
 - A job `skipped`, note `uncommitted changes` → that worktree is dirty; commit or clean it.
 - Your `pre-push` hook does not run on the runner's push → move a test into `.vibe-jobs/gate`. A push that adds or changes an LFS-tracked file: the runner and `vibe sync` refuse it (`git-lfs: push by hand`) → push the branch yourself.
