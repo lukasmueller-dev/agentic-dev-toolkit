@@ -14,11 +14,11 @@
 
 ## State
 
-Milestone 1 of `SPEC.md` is done: `vibe` passes `VIBE_TOOLKIT`, `/enqueue` and `/fill-queue` read route files, `docs/vibe-extensions.md` has both rows. The route file form is in `skills/enqueue/SKILL.md`. The research extension here prints no `routes` line yet; the sibling branch adds them in `routes/`.
+Milestones 1 and 2 of `SPEC.md` are done. The toolkit holds no research extension, `workspaces/`, research skill, template, prompt block, doc or suite. `tests/vibe-ext.bats` and the completion tests in `tests/vibe.bats` use stub extensions. The smoke-scale rule now lives in `skills/codebase-map/SKILL.md` § Boundaries.
 
 ## Next action
 
-Milestone 2 of `SPEC.md`: delete `extensions/research/`, `workspaces/`, the research docs, skills, templates, prompt blocks and suites; update the CI guards, `CLAUDE.md`, the READMEs and each link to a deleted file. Done when `test ! -e extensions/research -a ! -e workspaces -a ! -e skills/research-experiment-setup`, `bats tests/` passes and `./bin/skill-lint --strict skills` passes.
+Milestone 3 of `SPEC.md` (end action): delete the roadmap item "Move the `research` extension" and the NCBF item from `PROJECT_ROADMAP.md`; rewrite the 2026-11-20 line of `PROJECT_STATUS.md` (the extension now lives in the research repo); delete `SPEC.md`; move each decision of the feature file to `pr.md`; delete `HANDOFF.md`. Done when `test ! -e SPEC.md` and the "Before committing" gate of `CLAUDE.md` passes.
 
 ## Blockers
 
@@ -26,6 +26,6 @@ None.
 
 ## Gotchas (unpromoted)
 
-- `tests/vibe-ext.bats` tests 2, 13, 15 use `extensions/research/`: rewrite them with stub extensions, or drop them, when the extension goes.
-- `docs/vibe-extensions.md` still names the `research` extension in its intro, its `../..` file table and the job-key and file notes; delete them with the extension.
-- A file in `docs/` that links into `workspaces/` or `docs/workspaces/` needs a new target or no link.
+- `./bin/plug verify` fails in the job sandbox (no network, read-only git config). `vendor/` is unchanged on this branch.
+- Run the lint and `bats tests/` in a `git clone` in `mktemp -d`: the worktree holds sandbox placeholder files.
+- `PROJECT_ROADMAP.md` "Workspace first runs" items are research repo work; the heading now says so. Move them only with the user.
