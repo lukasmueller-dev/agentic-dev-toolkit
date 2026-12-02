@@ -39,6 +39,7 @@ the first step. If the discussion settled no item, say so and stop.
 - **Feature:** 2 or more branches that merge together, most often in several repos. Route: `skills/fill-queue/references/feature.md`.
 - **Route file:** `vibe ext lines routes` prints one route file per line. Read each. An item that fits its first paragraph takes that route.
   Two route files fit: show both and ask the user.
+  A route file that fits wins over Small and Big.
 
 Propose the route in the draft. The user may change it.
 
