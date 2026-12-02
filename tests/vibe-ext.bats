@@ -41,9 +41,15 @@ EOF
 }
 
 @test "ext list: the checkout's extensions/<name>/<name>" {
-  run "$VIBE" ext list
+  local tk="$BATS_TEST_TMPDIR/tk" a
+  mkdir -p "$tk/bin" "$tk/skills" "$tk/extensions/alpha"
+  cp "$VIBE" "$tk/bin/vibe"
+  ln -s "$REPO_ROOT/skills/_lib" "$tk/skills/_lib"
+  a="$(stub alpha)"
+  cp "$a" "$tk/extensions/alpha/alpha"
+  run "$tk/bin/vibe" ext list
   [ "$status" -eq 0 ]
-  [[ "$output" == *"research	$REPO_ROOT/extensions/research/research"* ]] || false
+  [ "$output" = "alpha	$tk/extensions/alpha/alpha" ]
 }
 
 @test "ext list: config lines first, trimmed, ~/ expanded, blank and comment lines skipped; the first of a name wins" {
@@ -67,7 +73,6 @@ EOF
   run "$VIBE" ext list
   [ "$status" -eq 0 ]
   [[ "$output" == *"warning: extension $BATS_TEST_TMPDIR/none/none is no executable file"* ]] || false
-  [[ "$output" == *"research	$REPO_ROOT/extensions/research/research"* ]] || false
 }
 
 @test "a command an extension describes runs it: argv, stdin, exit status and env pass through" {
@@ -154,38 +159,21 @@ EOF
   grep -q "^alpha event pass " "$LOG"
 }
 
-@test "the research extension owns ws and queue gpu --place, is silent at an event it does not hear; with none, each prints one error line" {
-  local x="$REPO_ROOT/extensions/research/research" tk="$BATS_TEST_TMPDIR/tk"
-  VIBE_BIN="$VIBE" VIBE_STATE="$XDG_STATE_HOME/vibe" run "$x" describe
-  [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "command ws" ]
-  [ "${lines[1]}" = "command queue gpu --place" ]
-  VIBE_BIN="$VIBE" VIBE_STATE="$XDG_STATE_HOME/vibe" run "$x" event nosuch
-  [ "$status" -eq 0 ]
-  [ -z "$output" ]
-  VIBE_BIN="$VIBE" VIBE_STATE="$XDG_STATE_HOME/vibe" run "$x" nosuch
-  [ "$status" -eq 2 ]
-  run "$x" describe
-  [ "$status" -eq 2 ]
-  run "$VIBE" --help
-  grep -qF '  vibe ws stop <instance>         its stop script' <<<"$output"
-  mkdir -p "$tk/bin" "$tk/skills"
-  cp "$VIBE" "$tk/bin/vibe"
-  ln -s "$REPO_ROOT/skills/_lib" "$tk/skills/_lib"
-  run "$tk/bin/vibe" ws list
+@test "with no extension, each research command prints one error line" {
+  run "$VIBE" ws list
   [ "$status" -eq 1 ]
   [ "$output" = "vibe: unknown command 'ws' — vibe help" ]
   mkdir -p "$BATS_TEST_TMPDIR/job" && touch "$BATS_TEST_TMPDIR/job/job"
-  VIBE_JOB_DIR="$BATS_TEST_TMPDIR/job" run "$tk/bin/vibe" queue gpu --place vast -- train
+  VIBE_JOB_DIR="$BATS_TEST_TMPDIR/job" run "$VIBE" queue gpu --place vast -- train
   [ "$status" -eq 1 ]
   [ "$output" = "vibe: usage: vibe queue gpu -- CMD..." ]
-  run "$tk/bin/vibe" queue stop --research q1
+  run "$VIBE" queue stop --research q1
   [ "$status" -eq 1 ]
   [ "$output" = "vibe: usage: vibe queue stop <id>" ]
-  VIBE_JOB_DIR="$BATS_TEST_TMPDIR/job" run "$tk/bin/vibe" queue worker h1
+  VIBE_JOB_DIR="$BATS_TEST_TMPDIR/job" run "$VIBE" queue worker h1
   [ "$status" -eq 1 ]
   [ "${#lines[@]}" -eq 1 ]
-  run "$tk/bin/vibe" --help
+  run "$VIBE" --help
   [[ "$output" != *"vibe ws"* ]] || false
   [[ "$output" != *"--research"* ]] || false
 }
@@ -209,27 +197,7 @@ EOF
   [ "$status" -eq 0 ]
   grep -qxF -- '- Result: 42' "$q/01-a-gpu/prompt.md"
   grep -qx "event follow $q/01-a $q/\.follow\.[A-Za-z0-9]* gpu" "$LOG"
-  # The research extension drops tool= at a GPU follow-up: it runs no tool.
-  run grep -c '^tool=' "$q/01-a-gpu/job"
-  [ "$output" = 0 ]
   [ -z "$(find "$q" -mindepth 1 -maxdepth 1 -name '.*')" ]
-}
-
-@test "the research extension edited in place while a command works keeps that command's exit status" {
-  local x="$BATS_TEST_TMPDIR/xt/research" w="$BATS_TEST_TMPDIR/ws" st="$XDG_STATE_HOME/vibe/workspaces/t1" pid
-  mkdir -p "${x%/*}" "$w/t1" "$w/_places" "$st"
-  cp "$REPO_ROOT/extensions/research/research" "$x"
-  printf '%s\n' kind=run places=turing result=folder >"$w/t1/workspace.conf"
-  # shellcheck disable=SC2016 # the stub's own $1 $2
-  printf '#!/bin/sh\nif [ "$1 $2" = "exec run" ]; then sleep 1; fi\n' >"$w/_places/turing"
-  chmod +x "$w/_places/turing"
-  echo turing >"$st/place"
-  VIBE_WORKSPACES="$w" VIBE_BIN="$VIBE" VIBE_STATE="$XDG_STATE_HOME/vibe" "$x" cmd ws run t1 &
-  pid=$!
-  sleep 0.5
-  { head -n 1 "$x" && echo '# a line the running extension never reads, long enough to move its end offset' && tail -n +2 "$x"; } >"$x.new"
-  cat "$x.new" >"$x"
-  wait "$pid"
 }
 
 @test "card, status and report: an extension's tab, CSS, rows and blocks reach the page, <job-buttons ID> as the job's buttons; a card= job leaves its repo group" {

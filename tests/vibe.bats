@@ -596,6 +596,27 @@ complete_vibe() {
   printf '%s\n' "${COMPREPLY[@]+"${COMPREPLY[@]}"}"
 }
 
+# demo_ext — a stub extension in the vibe config: its command and help lines feed the completion.
+demo_ext() {
+  local f="$BATS_TEST_TMPDIR/ext/demo/demo" c="${XDG_CONFIG_HOME:-$HOME/.config}/vibe"
+  mkdir -p "${f%/*}" "$c"
+  cat >"$f" <<'EOF'
+#!/bin/sh
+[ "$1" = describe ] || exit 0
+cat <<'LINES'
+command demo
+command queue stop --topic
+command queue worker
+help   vibe demo list
+help   vibe demo status [<i>]
+help   vibe demo start <name>
+help   vibe demo stop <i>      its stop script
+LINES
+EOF
+  chmod +x "$f"
+  echo "$f" >"$c/extensions"
+}
+
 @test "completion: verbs, sync flags, agents and task branches" {
   local r o
   [ "$(complete_vibe u)" = update-toolkit ]
@@ -615,9 +636,10 @@ complete_vibe() {
   [ "$(complete_vibe e)" = ext ]
   [ "$(complete_vibe ext l | tr '\n' ' ')" = "list lines " ]
   # The extension words come from `vibe ext lines`: its command and help lines.
-  [ "$(complete_vibe w)" = ws ]
-  [ "$(complete_vibe ws st | tr '\n' ' ')" = "status start stop " ]
-  [ "$(complete_vibe queue stop --r)" = --research ]
+  demo_ext
+  [ "$(complete_vibe d)" = demo ]
+  [ "$(complete_vibe demo st | tr '\n' ' ')" = "status start stop " ]
+  [ "$(complete_vibe queue stop --to)" = --topic ]
   [ "$(complete_vibe queue w)" = worker ]
   r="$(make_repo proj)"
   o="$(clone_repo proj other)"
@@ -653,9 +675,10 @@ zcomplete_vibe() {
   [ "$(zcomplete_vibe start -C '')" = "files -/" ]
   ln -s "$REPO_ROOT/bin/vibe" "$STUBS/vibe"
   [ "$(zcomplete_vibe status '')" = --claude ]
-  [ "$(zcomplete_vibe ws '' | tr '\n' ' ')" = "list status build start stop tick " ]
+  demo_ext
+  [ "$(zcomplete_vibe demo '' | tr '\n' ' ')" = "list status start stop " ]
   zcomplete_vibe '' | grep -qx ext
-  [ "$(zcomplete_vibe queue stop '')" = --research ]
+  [ "$(zcomplete_vibe queue stop '')" = --topic ]
   local r
   r="$(make_repo zproj)"
   git -C "$r" branch zsh-task

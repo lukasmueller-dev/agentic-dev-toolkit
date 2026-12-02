@@ -203,7 +203,7 @@ jobs:
           # silently retire its neutrality check rather than fail the build.
           for f in templates/HANDOFF.md templates/PROJECT_STATUS.md \
             templates/PROJECT_ROADMAP.md templates/job-pr.md templates/job-report.md \
-            templates/VIBE_JOB.md templates/SPEC.md templates/RESEARCH.md templates/FEATURE.md; do
+            templates/VIBE_JOB.md templates/SPEC.md templates/FEATURE.md; do
             test -f "$f" || {
               echo "::error file=$f::missing — this guard cannot run"
               exit 1
@@ -216,7 +216,7 @@ jobs:
           # rename would make a glob match nothing and pass silently, so
           # assert each is non-empty before grepping it — which also means a
           # directory only joins this list once it holds something.
-          for d in templates/codebase templates/research; do
+          for d in templates/codebase; do
             test -n "$(find "$d" -type f 2>/dev/null | head -1)" || {
               echo "::error::$d is empty or missing — this guard cannot run"
               exit 1
@@ -231,14 +231,14 @@ jobs:
           if grep -rniE 'claude|codex|gemini|copilot|cursor|\bmac(os|book)?\b|\bVPS\b' \
             templates/HANDOFF.md templates/PROJECT_STATUS.md \
             templates/PROJECT_ROADMAP.md templates/job-pr.md templates/job-report.md \
-            templates/VIBE_JOB.md templates/SPEC.md templates/RESEARCH.md templates/FEATURE.md templates/codebase templates/research; then
+            templates/VIBE_JOB.md templates/SPEC.md templates/FEATURE.md templates/codebase; then
             echo "::error::templates must not name a specific tool or machine"
             exit 1
           fi
 
       - name: the queue and its page name no extension term
         run: |
-          # The research extension owns these terms (docs/vibe-extensions.md); grep exits 2 on a missing file.
+          # An extension owns these terms (docs/vibe-extensions.md); grep exits 2 on a missing file.
           rc=0
           grep -niE 'research|workspace|tool[- ](job|run)' bin/vibe bin/vibe-web \
             templates/queue-page.html templates/queue-page.js || rc=$?
