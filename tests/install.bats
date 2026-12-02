@@ -11,6 +11,7 @@ setup() {
   INSTALL="$REPO_ROOT/install.sh"
   # A stub claude: the plugin step must never reach the real CLI or the network.
   mkdir -p "$BATS_TEST_TMPDIR/stub"
+  # shellcheck disable=SC2016 # the stub script expands $* and $HOME when it runs, not here
   printf '#!/bin/sh\necho "$*" >>"$HOME/claude.log"\n' >"$BATS_TEST_TMPDIR/stub/claude"
   chmod +x "$BATS_TEST_TMPDIR/stub/claude"
   export PATH="$BATS_TEST_TMPDIR/stub:$PATH"
