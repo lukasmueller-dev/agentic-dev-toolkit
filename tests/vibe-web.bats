@@ -744,10 +744,12 @@ optin() {
   run act skip "{\"repo\": \"$r\", \"job\": \"codebase-health\"}"
   [[ "${lines[0]}" == *'"code": 0'* ]] || false
   [ -s "$f/skip" ]
+  eventually rendered
   grep -qF "<td>skips next run</td><td><div class=\"jacts\" data-repo=\"$r\" data-job=\"codebase-health\"><button data-act=\"run\">Run</button><button data-act=\"skip-undo\">Undo</button></div>" "$Q/web/index.html"
   run act skip-undo "{\"repo\": \"$r\", \"job\": \"codebase-health\"}"
   [[ "${lines[0]}" == *'"code": 0'* ]] || false
   [ ! -e "$f/skip" ]
+  eventually rendered
   grep -qF "<td><div class=\"jacts\" data-repo=\"$r\" data-job=\"codebase-health\"><button data-act=\"run\">Run</button><button data-act=\"skip\">Skip</button></div>" "$Q/web/index.html"
   run act skip "{\"repo\": \"$r\", \"job\": \"../x\"}"
   [ "${lines[1]}" = 400 ]
@@ -909,6 +911,7 @@ optin() {
   [ ! -L "$u/claude-rc@thesis.service" ]
   [ -f "$u/claude-rc@thesis.service.d/override.conf" ]
   [ -f "$src/claude-rc@thesis.service" ]
+  eventually rendered
   run grep -c 'data-server="thesis"' "$Q/web/index.html"
   [ "$output" = 0 ]
   # A unit file that is no symlink stays; a name with no unit file is refused before systemctl runs.
