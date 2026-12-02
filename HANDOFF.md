@@ -28,4 +28,4 @@ None.
 
 - `./bin/plug verify` fails in the job sandbox (no network, read-only git config). `vendor/` is unchanged on this branch.
 - Run the lint and `bats tests/` in a `git clone` in `mktemp -d`: the worktree holds sandbox placeholder files.
-- `PROJECT_ROADMAP.md` "Workspace first runs" items are research repo work; the heading now says so. Move them only with the user.
+- The three "Workspace first runs" roadmap items left this roadmap in commit `5e924c4`: `/fill-queue` would queue them here, where `vibe ws` and `tool=` do not exist. Name them in `pr.md` for the research repo roadmap; full text: `git show 2a5d921:PROJECT_ROADMAP.md`.
