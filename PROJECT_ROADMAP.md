@@ -60,24 +60,3 @@ staged straight from it. Order matters within a track; tracks are independent.
       and `.claude-plugin/hooks.json` (PR of `job-exec-guards`).
       Done when a `tests/hooks.bats` case denies each spelling, `tests/plugin.bats`
       passes, and the `CLAUDE.md` line "No hook covers these yet" is deleted.
-
-### Workspace first runs (research repo; recipes: its `docs/workspaces/<tool>.md`)
-
-- [ ] **HypothesisLoop start serves its UI** — `vibe ws start hypothesisloop`
-      brings up only the API (8081). The UI on 3000, which the page's
-      "Open UI ↗" link names, starts only by hand (recipe step 4,
-      `docs/workspaces/hypothesisloop.md`).
-      Done when the card's link opens the UI after `vibe ws start
-      hypothesisloop`, with no step by hand.
-
-- [ ] **First AutoResearchClaw run** — at the first real use, queue recipe
-      step 3 on turing (`tool=autoresearchclaw`, `hours=4`). The image and
-      `autoresearchclaw.env` exist; step 2 passed on 2026-11-16. Revoke the
-      token after the run.
-      Done when `out/result` starts with `done:` and the recipe holds what
-      the run proved wrong.
-- [ ] **First AutoResearch run** — at the first real use, queue recipe
-      step 5 on turing (`tool=autoresearch`). The image and `autoresearch.env`
-      (OpenRouter route) exist; `ar-preflight-mcp.sh` passed on 2026-11-16.
-      Done when `out/result` starts with `done:`, `out/files` holds the six
-      paths, and the recipe holds what the run proved wrong.
