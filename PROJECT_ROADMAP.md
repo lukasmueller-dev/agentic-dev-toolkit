@@ -12,6 +12,12 @@ _Last updated: 2026-11-20 · extension-seam_
 One item per PR — sized so a `HANDOFF.md` (the `handoff-brief` skill) can be
 staged straight from it. Order matters within a track; tracks are independent.
 
+- [ ] **Repair the 3 red checks of the 2026-11-28 toolkit-check report** —
+      `eventually rendered` in `tests/vibe-web.bats` (lines 746, 750, 911);
+      zero-padded PID in the `bin/gpu-queue` job id; `shellcheck disable=SC2016`
+      at `tests/install.bats:14`.
+      Done when `bats tests/` has 0 failures and `shfmt -f . | xargs shellcheck` exits 0.
+
 - [ ] **Run `research-experiment-setup` on NCBF** — after the author reviews
       `references/cards.md` and both research `SKILL.md` files; card table
       first, on the author's branch off `pncbf-v2` (NCBF facts: PR #87 body);
