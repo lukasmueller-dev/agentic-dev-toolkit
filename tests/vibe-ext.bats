@@ -23,7 +23,7 @@ stub() {
   printf '%s\n' "${@:2}" >"${f%/*}/describe"
   cat >"$f" <<EOF
 #!/usr/bin/env bash
-echo "$1 \$* | \$VIBE_BIN | \$VIBE_STATE" >>"$LOG"
+echo "$1 \$* | \$VIBE_BIN | \$VIBE_STATE | \$VIBE_TOOLKIT" >>"$LOG"
 case "\$1" in
   describe) cat "${f%/*}/describe" ;;
   cmd) echo "ran \${*:2}"; read -r l || true; echo "stdin: \$l"; exit 7 ;;
@@ -76,7 +76,7 @@ EOF
   [ "$status" -eq 7 ]
   [ "${lines[0]}" = "ran hello world again" ]
   [ "${lines[1]}" = "stdin: input line" ]
-  grep -qxF "hello cmd hello world again | $VIBE | $XDG_STATE_HOME/vibe" "$LOG"
+  grep -qxF "hello cmd hello world again | $VIBE | $XDG_STATE_HOME/vibe | $REPO_ROOT" "$LOG"
 }
 
 @test "a describe longer than a pipe buffer routes its first line with no warning" {
@@ -136,7 +136,7 @@ EOF
   stub alpha >"$HOME/.config/vibe/extensions"
   run "$VIBE" queue run --claude --drain
   [ "$status" -eq 0 ]
-  grep -qxF "alpha event pass | $VIBE | $XDG_STATE_HOME/vibe" "$LOG"
+  grep -qxF "alpha event pass | $VIBE | $XDG_STATE_HOME/vibe | $REPO_ROOT" "$LOG"
 }
 
 @test "a failed pass event warns with its name; the next extension still hears it; the runner goes on" {
