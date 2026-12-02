@@ -37,17 +37,11 @@ Environment of each call:
 | -------- | ----- |
 | `VIBE_BIN` | the `vibe` executable: an extension calls the queue only through its commands |
 | `VIBE_STATE` | the queue state root (`$XDG_STATE_HOME/vibe`); the queue is `$VIBE_STATE/queue/` |
+| `VIBE_TOOLKIT` | the toolkit checkout of that `vibe`: the shared prompt files below |
 
 The extension sources no toolkit file and calls no `vibe` function. It reads and writes the job files of the next sections.
 
-The `research` extension also reads these files from its own `../..`; a move out of the toolkit must carry them or find them by another path:
-
-| File | Use |
-| ---- | --- |
-| `skills/fill-queue/references/job-prompt.md`, `templates/job-pr.md`, `templates/job-report.md` | the prompt of a `vibe queue worker` job |
-| `skills/fill-queue/references/research.md`, `research-worker.md` | the coordinator and worker blocks of a prompt |
-| `skills/fill-queue/references/tool-run.md` | the closing prompt of a tool job |
-| `workspaces/` (`VIBE_WORKSPACES`), `docs/workspaces/` | `vibe ws`, tool jobs and the Recipe ↗ links |
+An extension reads the shared prompt files of a queue job at `$VIBE_TOOLKIT`: `skills/fill-queue/references/job-prompt.md`, `templates/job-pr.md`, `templates/job-report.md`.
 
 ## Describe lines
 
@@ -59,6 +53,7 @@ The `research` extension also reads these files from its own `../..`; a move out
 | `route <act> <argv...>` | a `vibe-web` POST route in the form of its `ROUTES` table: argv starts with `vibe`, each `{x}` is an `ARGS` key; a built-in act wins; read at the `vibe-web` start |
 | `help <text>` | a line of `vibe --help`, before the `vibe job` lines; the text verbatim |
 | `wip <file>` | `queue ready` refuses a PR that holds the file |
+| `routes <file>` | a route of `/enqueue` and `/fill-queue`: an absolute path to a markdown route file; form: `skills/enqueue/SKILL.md` |
 
 ## Events
 

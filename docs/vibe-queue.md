@@ -6,8 +6,8 @@ and refill it whenever you like.
 
 | Skill | Does |
 | --- | --- |
-| [`/fill-queue`](../skills/fill-queue/SKILL.md) | shows the queue; up to 3 research proposals; big work grilled into a `RESEARCH.md`, a `SPEC.md` or a feature; sweep, gate, lanes, your approval; `vibe queue add` |
-| [`/enqueue`](../skills/enqueue/SKILL.md) | the one item just discussed: a prompt, a `SPEC.md` branch for big work, a research job, or a feature; your approval; `vibe queue add` |
+| [`/fill-queue`](../skills/fill-queue/SKILL.md) | shows the queue; the proposals of each extension route; big work grilled into a `SPEC.md`, a route's work order or a feature; sweep, gate, lanes, your approval; `vibe queue add` |
+| [`/enqueue`](../skills/enqueue/SKILL.md) | the one item just discussed: a prompt, a `SPEC.md` branch for big work, a feature, or an extension route; your approval; `vibe queue add` |
 | [`/review-jobs`](../skills/review-jobs/SKILL.md) | the report of `vibe queue report`; features first, then repos, with a "Next: …?" stop before each; per row ready, requeue, hold, close, ack; archives what it carried out; gives the merge order |
 | [`/check-in`](../skills/check-in/SKILL.md) | `/review-jobs`, then `/fill-queue` |
 | [`/shutdown`](../skills/shutdown/SKILL.md) | hands off every worktree, then `/fill-queue` |
