@@ -37,11 +37,18 @@ Environment of each call:
 | -------- | ----- |
 | `VIBE_BIN` | the `vibe` executable: an extension calls the queue only through its commands |
 | `VIBE_STATE` | the queue state root (`$XDG_STATE_HOME/vibe`); the queue is `$VIBE_STATE/queue/` |
-| `VIBE_TOOLKIT` | the toolkit checkout of that `vibe`: the shared prompt files below |
+| `VIBE_TOOLKIT` | the toolkit checkout of that `vibe`; it replaces a caller's value. An extension reads the shared prompt files there: `skills/fill-queue/references/job-prompt.md`, `templates/job-pr.md`, `templates/job-report.md` |
 
 The extension sources no toolkit file and calls no `vibe` function. It reads and writes the job files of the next sections.
 
-An extension reads the shared prompt files of a queue job at `$VIBE_TOOLKIT`: `skills/fill-queue/references/job-prompt.md`, `templates/job-pr.md`, `templates/job-report.md`.
+The `research` extension also reads these files from its own `../..`; a move out of the toolkit must carry them or find them by another path:
+
+| File | Use |
+| ---- | --- |
+| `skills/fill-queue/references/job-prompt.md`, `templates/job-pr.md`, `templates/job-report.md` | the prompt of a `vibe queue worker` job |
+| `skills/fill-queue/references/research.md`, `research-worker.md` | the coordinator and worker blocks of a prompt |
+| `skills/fill-queue/references/tool-run.md` | the closing prompt of a tool job |
+| `workspaces/` (`VIBE_WORKSPACES`), `docs/workspaces/` | `vibe ws`, tool jobs and the Recipe ↗ links |
 
 ## Describe lines
 
