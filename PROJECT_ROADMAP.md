@@ -5,27 +5,12 @@
 > discussion that produced it. A snapshot, not a log — finished items are
 > removed; their trail lives in git history and merged PRs.
 
-_Last updated: 2026-11-20 · extension-seam_
+_Last updated: 2026-12-02 · research-move-out_
 
 ## Items
 
 One item per PR — sized so a `HANDOFF.md` (the `handoff-brief` skill) can be
 staged straight from it. Order matters within a track; tracks are independent.
-
-- [ ] **Run `research-experiment-setup` on NCBF** — after the author reviews
-      `references/cards.md` and both research `SKILL.md` files; card table
-      first, on the author's branch off `pncbf-v2` (NCBF facts: PR #87 body);
-      apply the retro to `references/cards.md` as one commit.
-      Done when NCBF's `PROJECT_STATUS.md` has the kit start date and the sim
-      end-state date, and the cards carry the retro commit.
-
-- [ ] **Move the `research` extension to `agentic-research-toolkit`** —
-      `extensions/research/`, its suites (`research-*.bats`, `vibe-ws.bats`,
-      `ws-*.bats`, `research.bash`) and the toolkit files it reads from its
-      `../..` ([list](docs/vibe-extensions.md#calls)); the server finds it by
-      one `~/.config/vibe/extensions` line. Merge only when no research run is live.
-      Done when `test ! -e extensions/research` here, `vibe ext list` on the
-      server prints `research` with a path in that repo, and its suites pass there.
 
 ### Vibe queue follow-ups (design: PR for `job-review`)
 
