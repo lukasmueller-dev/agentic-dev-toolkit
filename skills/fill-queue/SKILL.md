@@ -30,9 +30,10 @@ queued or running: id, context.
 The user says skip → go to Phase 2.
 
 1. Ask for the user's big work items: a feature, a migration, a GPU run, an open question.
-2. Propose the items of each route file first: `vibe ext lines routes` prints one per line; its `## Propose` section says how.
-   Its sources may include `## open questions` of `sweep.sh` (Phase 2; run it now). A proposal that fails the section goes under "Rejected".
-   Route file form: `../enqueue/SKILL.md`.
+2. Propose up to 3 items per route file first, one line each: `vibe ext lines routes` prints one route file per line.
+   Its `## Propose` section names the sources and the line form; it may name `## open questions` of `sweep.sh` (Phase 2; run it now).
+   A proposal needs a done-when a command checks (Phase 3 rule 1) and what `## Propose` asks; else it goes under "Rejected".
+   Route file form and the files to skip: `../enqueue/SKILL.md`.
 3. Propose up to 3 more from the repos' goals, roadmaps and gaps, one line each.
 4. An item of a route file the user picks: read `../enqueue/SKILL.md` and do its Phases 3 to 6 with that route, once per item.
    It keeps its own approval gate and queues the job; steps 5 to 7 do not apply.
