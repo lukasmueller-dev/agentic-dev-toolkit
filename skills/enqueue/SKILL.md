@@ -38,6 +38,7 @@ the first step. If the discussion settled no item, say so and stop.
 - **Big:** several milestones, or a GPU run. Route: `SPEC.md`.
 - **Feature:** 2 or more branches that merge together, most often in several repos. Route: `skills/fill-queue/references/feature.md`.
 - **Route file:** `vibe ext lines routes` prints one route file per line. Read each. An item that fits its first paragraph takes that route.
+  Two route files fit: show both and ask the user.
 
 Propose the route in the draft. The user may change it.
 
@@ -45,15 +46,16 @@ Propose the route in the draft. The user may change it.
 
 An extension adds a route with a `routes <file>` describe line (`docs/vibe-extensions.md` in the toolkit).
 The file is markdown. Its links resolve from its own directory.
+Skip a line that is no absolute path, no readable file, or lacks `## Draft`, `## Approve` or `## Add`; tell the user which and why.
 
 | Part | Holds | Phase |
 | ---- | ----- | ----- |
 | `# <route>` | line 1: the route name | 2 |
 | the first paragraph | when an item takes the route | 2 |
-| `## Draft` | the fields of the draft, more gate rules, the sections to grill | 3 |
-| `## Approve` | what the draft shows | 4 |
+| `## Draft` | required: the fields of the draft, more gate rules, the sections to grill | 3 |
+| `## Approve` | required: what the draft shows | 4 |
 | `## Stage` | the worktree, files and commit before the add; no section: no stage | 5 |
-| `## Add` | the job keys and files of the job dir | 6 |
+| `## Add` | required: the job keys and files of the job dir | 6 |
 | `## Propose` | how `/fill-queue` Phase 1 proposes items of the route; no section: none | `fill-queue` 1 |
 
 ## Phase 3 — Draft
