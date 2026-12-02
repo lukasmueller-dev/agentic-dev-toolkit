@@ -36,7 +36,7 @@ setup() {
   [ "${lines[1]}" = 200 ]
   writes_say '{"writes": 0, "render": true}'
   eventually rendered
-  [ "$(wc -l <"$STUBS/renders" | tr -d ' ')" = 4 ] # 2 renders
+  [ "$(wc -l <"$STUBS/renders" | tr -d ' ')" = 2 ] # 2 renders, one origin call each: no extension here
   grep -q 'data-act="resume"' "$Q/web/index.html"
   touch "$STUBS/hang"
   act restart '{}' >/dev/null &
