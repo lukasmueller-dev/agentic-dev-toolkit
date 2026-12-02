@@ -14,11 +14,11 @@
 
 ## State
 
-`SPEC.md` is written; no code changed. The research extension, `workspaces/`, the research skills and their suites are still here. A sibling branch imports them into `agentic-research-toolkit`.
+Milestone 1 of `SPEC.md` is done: `vibe` passes `VIBE_TOOLKIT`, `/enqueue` and `/fill-queue` read route files, `docs/vibe-extensions.md` has both rows. The route file form is in `skills/enqueue/SKILL.md`. The research extension here prints no `routes` line yet; the sibling branch adds them in `routes/`.
 
 ## Next action
 
-Milestone 1 of `SPEC.md`: pass `VIBE_TOOLKIT` to each extension call, make `/enqueue` and `/fill-queue` read the route files of `vibe ext lines routes`, and add both rows to `docs/vibe-extensions.md`. Done when the checks of the milestone pass.
+Milestone 2 of `SPEC.md`: delete `extensions/research/`, `workspaces/`, the research docs, skills, templates, prompt blocks and suites; update the CI guards, `CLAUDE.md`, the READMEs and each link to a deleted file. Done when `test ! -e extensions/research -a ! -e workspaces -a ! -e skills/research-experiment-setup`, `bats tests/` passes and `./bin/skill-lint --strict skills` passes.
 
 ## Blockers
 
@@ -26,6 +26,6 @@ None.
 
 ## Gotchas (unpromoted)
 
-- The route file form is a contract row of the feature: the sibling branch writes the files, so write the form into `docs/vibe-extensions.md` in this milestone.
-- The research suites leave in milestone 2; `tests/vibe-ext.bats` stays and keeps the contract with stub extensions.
+- `tests/vibe-ext.bats` tests 2, 13, 15 use `extensions/research/`: rewrite them with stub extensions, or drop them, when the extension goes.
+- `docs/vibe-extensions.md` still names the `research` extension in its intro and in the job-key and file notes.
 - A file in `docs/` that links into `workspaces/` or `docs/workspaces/` needs a new target or no link.
