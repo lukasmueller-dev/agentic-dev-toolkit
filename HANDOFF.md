@@ -27,5 +27,5 @@ None.
 ## Gotchas (unpromoted)
 
 - `tests/vibe-ext.bats` tests 2, 13, 15 use `extensions/research/`: rewrite them with stub extensions, or drop them, when the extension goes.
-- `docs/vibe-extensions.md` still names the `research` extension in its intro and in the job-key and file notes.
+- `docs/vibe-extensions.md` still names the `research` extension in its intro, its `../..` file table and the job-key and file notes; delete them with the extension.
 - A file in `docs/` that links into `workspaces/` or `docs/workspaces/` needs a new target or no link.
