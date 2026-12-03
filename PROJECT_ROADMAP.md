@@ -5,27 +5,12 @@
 > discussion that produced it. A snapshot, not a log — finished items are
 > removed; their trail lives in git history and merged PRs.
 
-_Last updated: 2026-11-20 · extension-seam_
+_Last updated: 2026-12-02 · research-move-out_
 
 ## Items
 
 One item per PR — sized so a `HANDOFF.md` (the `handoff-brief` skill) can be
 staged straight from it. Order matters within a track; tracks are independent.
-
-- [ ] **Run `research-experiment-setup` on NCBF** — after the author reviews
-      `references/cards.md` and both research `SKILL.md` files; card table
-      first, on the author's branch off `pncbf-v2` (NCBF facts: PR #87 body);
-      apply the retro to `references/cards.md` as one commit.
-      Done when NCBF's `PROJECT_STATUS.md` has the kit start date and the sim
-      end-state date, and the cards carry the retro commit.
-
-- [ ] **Move the `research` extension to `agentic-research-toolkit`** —
-      `extensions/research/`, its suites (`research-*.bats`, `vibe-ws.bats`,
-      `ws-*.bats`, `research.bash`) and the toolkit files it reads from its
-      `../..` ([list](docs/vibe-extensions.md#calls)); the server finds it by
-      one `~/.config/vibe/extensions` line. Merge only when no research run is live.
-      Done when `test ! -e extensions/research` here, `vibe ext list` on the
-      server prints `research` with a path in that repo, and its suites pass there.
 
 ### Vibe queue follow-ups (design: PR for `job-review`)
 
@@ -60,24 +45,3 @@ staged straight from it. Order matters within a track; tracks are independent.
       and `.claude-plugin/hooks.json` (PR of `job-exec-guards`).
       Done when a `tests/hooks.bats` case denies each spelling, `tests/plugin.bats`
       passes, and the `CLAUDE.md` line "No hook covers these yet" is deleted.
-
-### Workspace first runs (recipes: `docs/workspaces/<tool>.md`)
-
-- [ ] **HypothesisLoop start serves its UI** — `vibe ws start hypothesisloop`
-      brings up only the API (8081). The UI on 3000, which the page's
-      "Open UI ↗" link names, starts only by hand (recipe step 4,
-      `docs/workspaces/hypothesisloop.md`).
-      Done when the card's link opens the UI after `vibe ws start
-      hypothesisloop`, with no step by hand.
-
-- [ ] **First AutoResearchClaw run** — at the first real use, queue recipe
-      step 3 on turing (`tool=autoresearchclaw`, `hours=4`). The image and
-      `autoresearchclaw.env` exist; step 2 passed on 2026-11-16. Revoke the
-      token after the run.
-      Done when `out/result` starts with `done:` and the recipe holds what
-      the run proved wrong.
-- [ ] **First AutoResearch run** — at the first real use, queue recipe
-      step 5 on turing (`tool=autoresearch`). The image and `autoresearch.env`
-      (OpenRouter route) exist; `ar-preflight-mcp.sh` passed on 2026-11-16.
-      Done when `out/result` starts with `done:`, `out/files` holds the six
-      paths, and the recipe holds what the run proved wrong.

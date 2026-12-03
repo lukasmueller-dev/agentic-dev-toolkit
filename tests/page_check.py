@@ -5,7 +5,7 @@ WEB_DIR holds the page `vibe queue page` wrote, with blocked jobs A and B and th
 with steps, an ETA and a box end); it is served under /queue/ and changed in place, with a whoami,
 a GET writes and an Activity per job as static files; a POST gets its answer in ANSWERS after its delay. Prints one line per check; exits 1 when one fails, 77 when the browser does not
 start (a sandbox that refuses its sockets). PAGE_SHOTS=<dir>: screenshots at 2560x1440, 1440x900 and 390x844 go there.
-Used by tests/research-web.bats.
+Used by tests/research-web.bats in the research repo, which loads it by path (docs/vibe-extensions.md); no toolkit suite calls it.
 """
 import base64
 import functools

@@ -11,6 +11,7 @@ setup() {
   INSTALL="$REPO_ROOT/install.sh"
   # A stub claude: the plugin step must never reach the real CLI or the network.
   mkdir -p "$BATS_TEST_TMPDIR/stub"
+  # shellcheck disable=SC2016 # the stub's own $*
   printf '#!/bin/sh\necho "$*" >>"$HOME/claude.log"\n' >"$BATS_TEST_TMPDIR/stub/claude"
   chmod +x "$BATS_TEST_TMPDIR/stub/claude"
   export PATH="$BATS_TEST_TMPDIR/stub:$PATH"
@@ -578,24 +579,20 @@ fake_repo() {
   local f
   for f in templates/HANDOFF.md templates/PROJECT_STATUS.md \
     templates/PROJECT_ROADMAP.md templates/job-pr.md templates/job-report.md \
-    templates/VIBE_JOB.md templates/SPEC.md templates/RESEARCH.md templates/FEATURE.md; do
+    templates/VIBE_JOB.md templates/SPEC.md templates/FEATURE.md; do
     # existence first: grep exits 2 on a missing file, which '-ne 0' accepts as
     # readily as "no match", so a rename would retire the check silently.
     [ -f "$REPO_ROOT/$f" ]
   done
   # A directory is covered whole; assert it is non-empty, or a rename would
   # make the grep below match nothing and pass.
-  local d
-  for d in codebase research; do
-    [ -n "$(find "$REPO_ROOT/templates/$d" -type f 2>/dev/null | head -1)" ]
-  done
+  [ -n "$(find "$REPO_ROOT/templates/codebase" -type f 2>/dev/null | head -1)" ]
   run grep -rniE 'claude|codex|gemini|copilot|cursor|\bmac(os|book)?\b|\bVPS\b' \
     "$REPO_ROOT"/templates/HANDOFF.md "$REPO_ROOT"/templates/PROJECT_STATUS.md \
     "$REPO_ROOT"/templates/PROJECT_ROADMAP.md "$REPO_ROOT"/templates/job-pr.md \
     "$REPO_ROOT"/templates/job-report.md "$REPO_ROOT"/templates/VIBE_JOB.md \
-    "$REPO_ROOT"/templates/SPEC.md "$REPO_ROOT"/templates/RESEARCH.md "$REPO_ROOT"/templates/FEATURE.md \
-    "$REPO_ROOT"/templates/codebase \
-    "$REPO_ROOT"/templates/research
+    "$REPO_ROOT"/templates/SPEC.md "$REPO_ROOT"/templates/FEATURE.md \
+    "$REPO_ROOT"/templates/codebase
   [ "$status" -ne 0 ] || {
     echo "a template names a specific tool or machine: $output" >&2
     return 1

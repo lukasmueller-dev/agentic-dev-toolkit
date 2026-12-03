@@ -3,9 +3,10 @@
 An extension is one executable that owns `vibe` commands and hears queue events.
 The queue names no extension term. With no extension, `vibe` works, and an extension command prints one error line.
 
-`extensions/research/research` owns `vibe ws`, tool jobs, place runs, the research lifecycle and the research card, status and report.
+The `research` extension lives in the research repo; its `install.sh` writes the config line below.
+Before an extension leaves `extensions/`, write its config line on the server; else a running job of it loses its events, and its commands print the unknown-command error.
 `vibe`, `vibe-web` and the page name no research or workspace term; CI fails on one.
-Tests: `tests/vibe-ext.bats` holds the contract with stub extensions. The research suites run the extension from a copy outside the checkout (`research_ext` in `tests/research.bash`).
+Tests: `tests/vibe-ext.bats` holds the contract with stub extensions. The research repo's suites run against a toolkit checkout and load `tests/helper.bash`, `queue.bash`, `web.bash` and `page_check.py` by path: a change there breaks them.
 
 ## Discovery
 
@@ -37,17 +38,9 @@ Environment of each call:
 | -------- | ----- |
 | `VIBE_BIN` | the `vibe` executable: an extension calls the queue only through its commands |
 | `VIBE_STATE` | the queue state root (`$XDG_STATE_HOME/vibe`); the queue is `$VIBE_STATE/queue/` |
+| `VIBE_TOOLKIT` | the toolkit checkout of that `vibe`; it replaces a caller's value. An extension reads the shared prompt files there: `skills/fill-queue/references/job-prompt.md`, `templates/job-pr.md`, `templates/job-report.md` |
 
 The extension sources no toolkit file and calls no `vibe` function. It reads and writes the job files of the next sections.
-
-The `research` extension also reads these files from its own `../..`; a move out of the toolkit must carry them or find them by another path:
-
-| File | Use |
-| ---- | --- |
-| `skills/fill-queue/references/job-prompt.md`, `templates/job-pr.md`, `templates/job-report.md` | the prompt of a `vibe queue worker` job |
-| `skills/fill-queue/references/research.md`, `research-worker.md` | the coordinator and worker blocks of a prompt |
-| `skills/fill-queue/references/tool-run.md` | the closing prompt of a tool job |
-| `workspaces/` (`VIBE_WORKSPACES`), `docs/workspaces/` | `vibe ws`, tool jobs and the Recipe ↗ links |
 
 ## Describe lines
 
@@ -59,6 +52,7 @@ The `research` extension also reads these files from its own `../..`; a move out
 | `route <act> <argv...>` | a `vibe-web` POST route in the form of its `ROUTES` table: argv starts with `vibe`, each `{x}` is an `ARGS` key; a built-in act wins; read at the `vibe-web` start |
 | `help <text>` | a line of `vibe --help`, before the `vibe job` lines; the text verbatim |
 | `wip <file>` | `queue ready` refuses a PR that holds the file |
+| `routes <file>` | a route of `/enqueue` and `/fill-queue`: an absolute path to a markdown route file; form: `skills/enqueue/SKILL.md` |
 
 ## Events
 
@@ -114,9 +108,9 @@ The queue reads these keys generically. The extension writes them in the job fil
 | `publish=push` | the runner pushes the branch and opens no PR; `vibe queue worker` writes it | `hid=` in `job_publish` |
 | `deadline=` | the hard stop of paid work: `queue gpu` (`deadline_gate`) and `gpu_submit` (`session_late`) stay in `vibe`; the extension's `queue worker` and `queue gpu --place` refuse past it themselves (`YYYY-MM-DD HH:MM` local time, `VIBE_AT` as now) | none |
 
-The queue writes `pr`: a PR URL, or text that starts with `push failed` or `PR not created` when no PR holds the commits. The `research` card reads it (`pr_missed`, a copy of the queue's).
+The queue writes `pr`: a PR URL, or text that starts with `push failed` or `PR not created` when no PR holds the commits. An extension card reads it (the `research` card copies the queue's `pr_missed`).
 Job-dir files the queue keeps: `stop`, `drain` (`now`: `queue gpu` asks for nothing), `gpu-cmd`, `gpu-job`, `cost`, `infra`, `slot`.
-A job whose `slot` file holds `gpu` takes the one GPU slot: the next such job waits queued. The `research` extension writes it at `add`, `follow` and `pass`, and removes it when the tool run ends.
+A job whose `slot` file holds `gpu` takes the one GPU slot: the next such job waits queued. An extension writes it and removes it.
 An extension owns the rest of its files (`run/`, `out/`, `tool.log`, `tool-exit`, `close.md`, `paste.md`, `slurm.log`, `workers`, `workers.log`, `fan`, `run-result`).
 An extension queues a job with `vibe queue add <dir>` and ends a job in status `gpu` itself: `status` done, `note`, `ended`.
 
@@ -130,5 +124,4 @@ An extension queues a job with `vibe queue add <dir>` and ends a job in status `
 | `vibe-web` `FILES` | `tool.log`, `out/report.md`, `out/files`: job files the page lists |
 | `vibe-web` `ARGS` | `slug`, `name`, `place`, `hours`: the arg patterns an extension route uses |
 
-- A research job queued before `card=` gets `card=research` at the next `pass`: a shortcut, dropped once no such job is left.
 - An extension route reaches `vibe-web` at its start: restart `vibe-web` after you add an extension.

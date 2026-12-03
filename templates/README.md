@@ -8,14 +8,11 @@ copy.
 | -------------------- | --------------- | ------------------------------- |
 | `HANDOFF.md`         | worktree root   | Short — one per worktree/branch, cleared when the task ends |
 | `SPEC.md`            | worktree root   | Short — one per big work item; its last milestone deletes or rewrites it |
-| `RESEARCH.md`        | worktree root   | Short — one per research job (question, budget, backlog, ledger); its end action deletes or rewrites it |
 | `FEATURE.md`         | the queue's `features/<feature>.md` | Short — one per feature across repos; archived once its PRs merge |
 | `PROJECT_STATUS.md`  | repo root       | Long  — one per repo            |
 | `PROJECT_ROADMAP.md` | repo root       | Long  — one per repo; finished items removed, not archived |
 | `skill-lint.conf.example` | `<repo>/.skill-lint.conf` | Config, not a document; copied per repo |
 | `codebase/CODEBASE_MAP.md` | `<repo>/docs/CODEBASE_MAP.md` | Long — one per repo; a re-run diffs against it rather than replacing it |
-| `research/EXPERIMENT_SETUP.md` | `<repo>/docs/EXPERIMENT_SETUP.md` | Long — one per repo; one row per card |
-| `research/HARDWARE_TRIAL.md` | `<repo>/docs/hardware/<platform>.md` | Long — one per hardware platform |
 | `job-pr.md`          | a job's `pr.md` (PR title + body) | Short — one per unattended job run |
 | `job-report.md`      | a job's `report.md` | Short — one per unattended job run; the morning report reads it |
 | `VIBE_JOB.md`       | `<repo>/.vibe-jobs/<job>.md` | Long — one per repo × recurring job; opts the repo in |
@@ -23,8 +20,7 @@ copy.
 | `queue-page.js`     | `~/.local/state/vibe/web/page.js` | Short — copied each queue runner pass; the page's only script (CSP) |
 | `fonts/`           | `~/.local/state/vibe/web/fonts/` | Geist and Geist Mono (OFL, `fonts/LICENSE.txt`); copied when newer; the CSP blocks Google Fonts |
 
-`codebase/` and `research/` go into *another* repo's `docs/`, never into this one
-(`docs/research-skills.md` §2).
+`codebase/` goes into *another* repo's `docs/`, never into this one.
 
 How the documents divide information between them — and why the handoff must
 end a task empty — is `docs/artifact-architecture.md`. The templates encode
@@ -53,8 +49,7 @@ render still produces a readable file.
 | `<worktree>`  | Absolute path to the worktree root                   |
 | `<date>`      | Render date — `YYYY-MM-DD`, with time and zone appended by the brief scripts (`scaffold.sh` stays day-only) |
 | `<machine>`   | Hostname of the machine that rendered it |
-| `<commit>`    | The revision the document describes, short SHA, suffixed `-dirty` when the tree had uncommitted changes (`codebase/`, `research/` only) |
-| `<platform>`  | Hardware platform name (`research/HARDWARE_TRIAL.md` only) |
+| `<commit>`    | The revision the document describes, short SHA, suffixed `-dirty` when the tree had uncommitted changes (`codebase/` only) |
 | `<job>`       | Recurring job name (`VIBE_JOB.md`, `job-report.md`) |
 | `<feature>`   | Feature slug (`FEATURE.md` only) |
 | `<context>` | What the work is about in plain words — the problem, the idea — before any detail (`job-pr.md`, `job-report.md`, `FEATURE.md`; the report's Context column) |
@@ -88,8 +83,6 @@ tokens in.
   before a new session picks it up
 - `skills/codebase-map/map.sh` — renders `codebase/CODEBASE_MAP.md` into the
   target repo's `docs/`, and never overwrites an existing one
-- `skills/research-experiment-setup/seed.sh`, `skills/research-hardware-trial/seed.sh`
-  — render `research/` the same way, through `skills/_lib/doc-lib.sh`
 
 - `skills/fill-queue/SKILL.md` — appends `job-pr.md` and `job-report.md` to
   every job prompt; the job fills them in its job dir. Phase 1 fills `SPEC.md`
