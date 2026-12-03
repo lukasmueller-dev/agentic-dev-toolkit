@@ -5,7 +5,7 @@
 > snapshot, not a log — git history is the log, so finished work is removed
 > rather than archived here.
 
-_Last updated: 2026-11-20 · extension-seam_
+_Last updated: 2026-12-02 · research-move-out_
 
 ## Goal
 
@@ -20,10 +20,10 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
-- 2026-11-20: **research and `vibe ws` run as a `vibe` extension**: one
-  executable, `extensions/research/research`, behind commands, events, job keys
-  and files; the queue names no research term. The move to its own repo is a
-  roadmap item. Contract: `docs/vibe-extensions.md`; decisions: PR for `extension-seam`.
+- 2026-11-20: **research and `vibe ws` run as a `vibe` extension**: the
+  extension lives in the private `agentic-research-toolkit` repo since
+  2026-12-02; the queue names no research term. Contract:
+  `docs/vibe-extensions.md`; decisions: PR for `extension-seam`, PR for `research-move-out`.
 - 2026-11-19: **agent tools come as Claude Code plugins from the baseline**:
   RunPod and Vast.ai pinned upstream, W&B MCP from `claude/marketplace/`; keys in
   `~/.config/vibe/secrets.env` (+ `secrets/<repo>.env`); `ask` guard on GPU CLIs.
@@ -31,8 +31,8 @@ contract and the installer's auto-discovery rules.
 - 2026-11-17: **a research is a coordinator job and parallel workers**: only the
   coordinator writes `RESEARCH.md`; it starts up to `workers=` workers, one run
   each on turing, RunPod, vast or slurm. `usd=` and `deadline=` gate a start and
-  never cut a run. A route of `/enqueue`, no new skill. Contract:
-  `docs/vibe-queue.md` § Research jobs; decisions: PR for `research-run`.
+  never cut a run. A route of `/enqueue`, no new skill. Contract: the research
+  repo; decisions: PR for `research-run`.
 - 2026-11-17: **one whole-repo audit job, `lean-audit`**; `repo-review` is gone.
   `codebase-health` keeps its dedup and complexity scan: its roadmap items
   fed 14 finished follow-up jobs. Evidence: PR for `audit-job-pick`.
@@ -42,11 +42,11 @@ contract and the installer's auto-discovery rules.
   session. Still the bash render of `vibe queue page`. Decisions: PR for `queue-page-v2`.
 - 2026-11-19: **a research card reads one state line**: state first, box end last;
   progress from an optional `PROGRESS {…}` log line; spend counts the coordinator
-  chain. `docs/vibe-queue.md` § Research card; decisions: PR for `research-card-status`.
+  chain. Contract: the research repo; decisions: PR for `research-card-status`.
 - 2026-11-15: **outside research tools run through `vibe ws`**: one folder per
   tool under `workspaces/`, each in a container; a service stays up with a link,
   a `kind=run` tool is a queue job (`tool=`) with stop, steer and a checked
-  result. Contract: `docs/workspaces.md`; decisions: PR for `ws-surface`.
+  result. Contract: the research repo's `docs/workspaces.md`; decisions: PR for `ws-surface`.
 - 2026-11-16: **experiment jobs get `/code-review` only**: `after=code` drops
   the `lean-review` pass; `fill-queue` proposes it when a job's result is a
   number or a verdict. Design: PR body.
@@ -111,7 +111,7 @@ contract and the installer's auto-discovery rules.
   (repo-kind, exec-context detection) and roadmap Track C cut; `codebase-map`
   reduced to a one-screen map. PR for `harness-agent-features`.
 - 2026-10-24: A research skill whose writes stay in the target repo is
-  model-invocable. See `docs/research-skills.md` §1.
+  model-invocable. See the research repo's `docs/research-skills.md` §1.
 - 2026-10-24: `HANDOFF.md`, `PROJECT_STATUS.md` and `PROJECT_ROADMAP.md` are
   the core: they carry context session to session.
 - 2026-10-24: `sota-digest` runs weekly (Sunday) as a recurring vibe job that
@@ -121,8 +121,8 @@ contract and the installer's auto-discovery rules.
   `docs/vendoring-external-skills.md`.
 - 2026-10-02: External skills are vendored by copy, pinned by SHA, verified
   offline by tree hash. See `docs/vendoring-external-skills.md`.
-- 2026-07-26: `research-*` work ships as skills, not agents. See
-  `docs/research-skills.md`.
+- 2026-07-26: `research-*` work ships as skills, not agents. See the research
+  repo's `docs/research-skills.md`.
 - 2026-07-26: `install.sh` prunes orphaned symlinks (resolve into this checkout
   *and* to nothing). PR for `prune-orphan-symlinks`.
 - 2026-07-26: Second install path `.claude-plugin/`, a pure addition. See

@@ -3,7 +3,7 @@
 Use in step 2.4 when the repo is a research repo, or when an install or a
 first run fails on dependency or accelerator errors. Results land in **How to
 run it**; traps land in **Landmines**. Every command obeys
-`docs/research-skills.md` §3: run it, or hand it over.
+the smoke-scale rule (`SKILL.md` § Boundaries): run it, or hand it over.
 
 ## 1. Execution context
 
@@ -15,7 +15,7 @@ run anything:
 | `SLURM_JOB_ID` set | cluster, inside an allocation |
 | `sbatch`/`srun` on `PATH`, no GPU | cluster login node — hand every run over as a written, unsubmitted job script |
 | `sbatch`/`srun` on `PATH` and a GPU | ask once |
-| no scheduler | workstation — the ladder below may run, within §3 |
+| no scheduler | workstation — the ladder below may run, within the smoke-scale rule |
 
 GPU = `nvidia-smi -L` exits 0 and lists a device.
 
@@ -30,7 +30,7 @@ Resolve in order; each link constrains the next:
    custom ops). Match the wheel to the framework build, never "newest".
 
 A lockfile is authoritative. Record the combination that resolves under
-*Needs*. Installs fail §3 test 5: hand them over, in order, for an isolated
+*Needs*. Installs fail smoke-scale test 5: hand them over, in order, for an isolated
 environment.
 
 ## 3. Smallest proof, in order

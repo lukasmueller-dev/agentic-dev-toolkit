@@ -16,7 +16,7 @@ The repo's own plugins live in `claude/marketplace/` (marketplace `toolkit`, add
 
 ## Requirements
 
-- `runpodctl` and `vastai` with a key each: [place-runpod.md](workspaces/place-runpod.md), [place-vast.md](workspaces/place-vast.md).
+- `runpodctl` and `vastai` with a key each: `docs/workspaces/place-runpod.md` and `place-vast.md` in the research repo.
 
 ## 1. Add the keys
 

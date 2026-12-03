@@ -4323,7 +4323,7 @@ ext_call() {
   elif command -v gtimeout >/dev/null 2>&1; then
     t=(gtimeout -k 5 "$s")
   fi
-  VIBE_BIN="$SELF_ROOT/bin/vibe" VIBE_STATE="$QROOT" "${t[@]+"${t[@]}"}" "$p" "$@" </dev/null
+  VIBE_BIN="$SELF_ROOT/bin/vibe" VIBE_STATE="$QROOT" VIBE_TOOLKIT="$SELF_ROOT" "${t[@]+"${t[@]}"}" "$p" "$@" </dev/null
 }
 
 # ext_route ARG... — exec the extension whose describe has a `command <words>` line that starts ARG...
@@ -4350,7 +4350,7 @@ ext_route() {
   done <<<"$x"
   [[ -n "$own" ]] || return 0
   EXT_RO="$ro" role_gate "$@"
-  VIBE_BIN="$SELF_ROOT/bin/vibe" VIBE_STATE="$QROOT" exec "$own" cmd "$@"
+  VIBE_BIN="$SELF_ROOT/bin/vibe" VIBE_STATE="$QROOT" VIBE_TOOLKIT="$SELF_ROOT" exec "$own" cmd "$@"
 }
 
 # ext_event NAME ARG... — `<ext> event NAME ARG...` of every extension, cut after EXT_CUT s (60; 0: no cut); stdout passes through.

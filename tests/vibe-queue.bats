@@ -2126,19 +2126,23 @@ prim() {
   grep -qF '<h2>Needs you <span class="n">0</span></h2>' "$f"
 }
 
-@test "page: a running row names its repo, its running step and its tool, and shows its run time; no row has a phase bar" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html" t
+@test "page: a running row names its repo, its running step and its extension chip, and shows its run time; no row has a phase bar" {
+  local r f="$XDG_STATE_HOME/vibe/web/index.html" t x="$BATS_TEST_TMPDIR/ext/tl/tl" c="${XDG_CONFIG_HOME:-$HOME/.config}/vibe"
+  mkdir -p "${x%/*}" "$c"
+  # shellcheck disable=SC2016 # the stub's own $1 $2
+  printf '%s\n' '#!/bin/sh' '[ "$1 $2" = "event card" ] || exit 0' "printf 'chip\\t08-t\\tkapso · turing\\n'" >"$x"
+  chmod +x "$x" && echo "$x" >"$c/extensions"
   r="$(make_repo proj)"
   phase_jobs "$r"
   t=$(($(date +%s) - 4500))
   { date -d "@$t" '+%F %T' 2>/dev/null || date -r "$t" '+%F %T'; } >"$Q/06-f/started"
-  mkjob 08-t "$r" task-t ok tool=kapso place=turing
+  mkjob 08-t "$r" task-t ok
   echo running >"$Q/08-t/status"
   "$VIBE" queue page >/dev/null
   grep -qF '<b>task-a <span class="n">2 of 3 jobs</span></b><span class="why">proj · Review 2</span></a></div>' "$f"
   grep -qF '<b>06-f</b><span class="why">proj · Checks</span></a><span class="el">1:15</span></div>' "$f"
   grep -qF '<b>08-t</b><span class="why">proj · Work · kapso · turing</span></a></div>' "$f"
-  # The block's meta line: repo, branch, tool, run time; the result line: since when it runs.
+  # The block's meta line: repo, branch, chip, run time; the result line: since when it runs.
   grep -qF '<div class="blk" id="job-08-t" hidden><div class="bh"><i class="lamp l-ok"></i><span class="st" title="An agent works on it now.">Running</span><h2>08-t</h2><code class="meta">proj · task-t · kapso · turing</code>' "$f"
   grep -qE '<div class="blk" id="job-06-f" hidden><div class="bh"><i class="lamp l-ok"></i><span class="st" title="An agent works on it now.">Running</span><h2>06-f</h2><code class="meta">proj · [a-z0-9-]+ · 1:15</code>' "$f"
   grep -qF "<p>Runs since $(cut -c 12-16 "$Q/06-f/started").</p>" "$f"

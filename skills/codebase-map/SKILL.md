@@ -7,9 +7,18 @@ description: Maps an unfamiliar codebase into a one-screen docs/CODEBASE_MAP.md 
 
 ## Boundaries
 
-- Run a command only if it passes the smoke-scale rule
-  (`docs/research-skills.md` §3). Hand anything else over verbatim, with the
-  reason. A handover is a successful step.
+- Run a command only if it passes the smoke-scale rule. Hand anything else
+  over verbatim, with the reason. A handover is a successful step.
+- Smoke-scale rule: all five hold. A command the human authorizes passes, in
+  that session only.
+  1. One process, one device (no `torchrun`, `accelerate launch`,
+     `deepspeed`, `mpirun`, multi-device `CUDA_VISIBLE_DEVICES`).
+  2. No scheduler submission (`sbatch`, `srun`, `salloc`, `qsub`, `bsub`,
+     job `kubectl apply`).
+  3. Expected under ~2 minutes, and run under a hard `timeout`.
+  4. Under ~1 GB download.
+  5. No side effect outside the repo and the existing environment, installs
+     included; tracker offline.
 - Write only the map, in the repo's docs directory. Never change code:
   anything worth a fix becomes a landmine line.
 - Never overwrite an existing map — update it (step 5).

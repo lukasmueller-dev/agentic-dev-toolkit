@@ -1,6 +1,6 @@
 ---
 name: fill-queue
-description: "Fills the vibe queue with unattended work across the active repos: shows the queue, asks for big work, proposes up to 3 research jobs and up to 3 other items (each grilled into a RESEARCH.md, a SPEC.md, or a feature when it spans several repos), sweeps roadmap items and handoff next actions, keeps only what can run without a human, ranks it, groups related light items into a lane (one branch, one PR), and after approval adds one headless agent job per item, ending in a draft PR. Use when the user says 'fill the queue', 'queue work', 'what can run unattended', 'plan the night', 'keep the agents busy', or has spare agent or GPU time."
+description: "Fills the vibe queue with unattended work across the active repos: shows the queue, asks for big work, proposes the items of each extension route file and up to 3 other items (each grilled into a SPEC.md, a route's work order, or a feature when it spans several repos), sweeps roadmap items and handoff next actions, keeps only what can run without a human, ranks it, groups related light items into a lane (one branch, one PR), and after approval adds one headless agent job per item, ending in a draft PR. Use when the user says 'fill the queue', 'queue work', 'what can run unattended', 'plan the night', 'keep the agents busy', or has spare agent or GPU time."
 disable-model-invocation: true
 argument-hint: "[<repo>...]"
 ---
@@ -14,8 +14,8 @@ unattended, get approval, add the jobs. Runner and layout:
 ## Hard boundaries — never do these
 
 - **Never add a job without explicit approval of the list.**
-- **Never change a repo yourself.** You write only job dirs, and in Phase 1 a branch's `SPEC.md` or `RESEARCH.md`, its `HANDOFF.md` and a feature file; the jobs do the work.
-- **Never write a `SPEC.md` or a `RESEARCH.md` without a grilling the user took part in.**
+- **Never change a repo yourself.** You write only job dirs, and in Phase 1 a branch's `SPEC.md` or a route's work order, its `HANDOFF.md` and a feature file; the jobs do the work.
+- **Never write a `SPEC.md` or a route's work order without a grilling the user took part in.**
 - **Never list an item that fails the gate.** Show it under "Rejected" with the reason.
 - **Never queue an item whose branch is already queued or running.** The sweep marks it `QUEUED`. The jobs of one new lane share their new branch.
 - **Never add an item to a lane branch that is queued or has an open PR.** A lane closes when its last item finishes.
@@ -30,11 +30,12 @@ queued or running: id, context.
 The user says skip → go to Phase 2.
 
 1. Ask for the user's big work items: a feature, a migration, a GPU run, an open question.
-2. Propose up to 3 research jobs first, one line each: `question · metric · budget · first 2 experiments · source`.
-   Sources: `## open questions` of `sweep.sh` (Phase 2; run it now), roadmap items about a metric, results under `docs/`.
-   A proposal needs a metric a command computes and a run command that runs as written; without both it goes under "Rejected".
+2. Propose up to 3 items per route file first, one line each: `vibe ext lines routes` prints one route file per line.
+   Its `## Propose` section names the sources and the line form; it may name `## open questions` of `sweep.sh` (Phase 2; run it now).
+   A proposal needs a done-when a command checks (Phase 3 rule 1) and what `## Propose` asks; else it goes under "Rejected".
+   Route file form and the files to skip: `../enqueue/SKILL.md`.
 3. Propose up to 3 more from the repos' goals, roadmaps and gaps, one line each.
-4. A research job the user picks: read `../enqueue/SKILL.md` and do its Phases 3 to 6 with route Research, once per job.
+4. An item of a route file the user picks: read `../enqueue/SKILL.md` and do its Phases 3 to 6 with that route, once per item.
    It keeps its own approval gate and queues the job; steps 5 to 7 do not apply.
 5. An item on 2 or more branches that merge together, most often in several repos, is a feature:
    do `references/feature.md` steps 1–3 for it instead of steps 6 and 7.
