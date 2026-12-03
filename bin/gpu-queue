@@ -69,7 +69,8 @@ cmd_submit() {
   (($#)) || die "usage: gpu-queue submit [--name N] [--dir D] [--then CMD] -- CMD..."
   [[ -d "$dir" ]] || die "no directory: $dir"
   name="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '-')"
-  id="$(date +%Y%m%d-%H%M%S)-$$-$name"
+  # shortcut: same-second ids sort by PID, so a PID wrap reorders them; use a counter if that matters.
+  id="$(date +%Y%m%d-%H%M%S)-$(printf '%07d' $$)-$name"
   j="$Q/queued/$id"
   mkdir -p "$Q/queued" "$Q/running" "$Q/finished" "$j.tmp"
   printf '%q ' "$@" >"$j.tmp/cmd"

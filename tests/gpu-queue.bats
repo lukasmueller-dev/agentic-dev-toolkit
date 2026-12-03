@@ -26,6 +26,11 @@ setup() {
   [[ "$output" == *"finished"*"-second-job"*"3"* ]] || false
 }
 
+@test "submit: the id holds a zero-padded PID, so a same-second id sorts by PID" {
+  run "$GQ" submit --name x --dir "$WORK" -- true
+  [[ "$output" =~ ^[0-9]{8}-[0-9]{6}-[0-9]{7}-x$ ]] || false
+}
+
 @test "run --until: no job starts after the deadline" {
   local now
   "$GQ" submit --dir "$WORK" -- touch ran.txt
