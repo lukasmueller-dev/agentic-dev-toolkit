@@ -35,7 +35,7 @@ Turn the queue's state into decisions and carry them out. Queue layout:
    - a group key: the jobs of its `groups[]` entry (`jobs`);
    - a feature slug: each job of `jobs[]` whose `group` is the slug;
    - a `review` row of a job: each job of `jobs[]` with the same `pr`; a `/fix` job on the branch shares its PR.
-   The dirs of a job are the `dir` values of its `steps[]`, in order.
+   The dirs of a job are the distinct `dir` values of its `steps[]`, in order: steps share a dir, and `vibe queue archive` stops at a repeated one.
 5. For each row, read the last dir of the job (the last of step 4) under `~/.local/state/vibe/queue/` (under `$XDG_STATE_HOME` when set):
    `pr.md` (title, TL;DR and the `**Review:**` line of a review round), `report.md`, `result`, and the tail of `log` for `failed` or `timeout`.
    A feature: its `features[]` entry and the feature file `~/.local/state/vibe/features/<slug>.md`.
@@ -52,7 +52,7 @@ One action per row:
 | `blocked` | `answer`, `hold`, `drop`; text `contract …`: `contract` | `vibe queue answer <id> <answer>` |
 | `failed`, `timeout`, `skipped` | `retry` with the cause, `drop` | `vibe queue retry <id> [<note>]` |
 | `checks` | `fix`, `hold`, `drop` | `vibe queue fix <pr-url> <the failed check>` |
-| `checks`, job `pr` null (`V: dirty`: nothing pushed) | `restage`, `hold`, `drop` | `queue-stage`: one job on the same branch that removes the verifier's change |
+| `checks`, job `pr` null (`V: dirty`: nothing pushed) | `restage`, `hold`, `drop` | `restage` below; first the verifier's uncommitted change |
 | `no_pr` | `restage`, `hold`, `drop` | `queue-stage` |
 | `held` (a feature member) | any action of its member's job | as above |
 | `test` | ask "Did your human test pass?" (the feature file's `Human test:` line): yes → `ready`, no → `hold` | `vibe queue ready --feature <slug>` |
@@ -66,6 +66,8 @@ One action per row:
 - `skip`: nothing; the next `vibe job triage` writes the line again while the problem stays.
 - `restage`: the runner could not push or open the PR. `queue-stage` one job on the same branch; its runner pushes and opens the PR.
   A feature member with no job: `queue-stage` a job for its first milestone.
+  `V: dirty` with an uncommitted change: `queue-stage` refuses the worktree, and this skill changes no code.
+  Show the worktree (the `worktree` file of the job dir) and `git -C <worktree> status`. The user commits or discards the change; then `restage`.
 - `contract`: show the proposal. Write the user's answer into the contract table of the feature file, outside the sandbox.
   Then `vibe queue answer <id> <the new row>`, and `queue-stage` one job per other member whose repo holds a copy: make the copy match the new row.
 - A lane or chain (`groups[]`) is one decision. A job of it queued, running or `gpu`: no action; show its `progress`.
