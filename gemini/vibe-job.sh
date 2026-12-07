@@ -10,7 +10,9 @@
 # Trap: the agent writes outside the sandbox → --dangerously-skip-permissions lets a command leave it; never add it.
 set -euo pipefail
 
-dir="$1" model="${3:-gemini-4-neon-high}" prompt="$4" effort="${5:-}" session="${6:-}"
+dir="$1" model="${3:-}" prompt="$4" effort="${5:-}" session="${6:-}"
+# A queue job names a Claude model by default: it takes the Gemini default here.
+case "$model" in "" | sonnet | opus) model=gemini-4-neon-high ;; esac
 fifo="${VIBE_STEER:-}"
 agy="$(command -v agy || echo "$HOME/.local/bin/agy")"
 

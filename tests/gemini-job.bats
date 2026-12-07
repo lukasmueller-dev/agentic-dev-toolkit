@@ -33,8 +33,8 @@ EOF
   printf 'Do "this".\nThen stop.\n' >"$prompt"
 }
 
-# job [EFFORT] [SESSION] — one run of the adapter on the worktree.
-job() { run bash "$REPO_ROOT/gemini/vibe-job.sh" "$wt" proj-task gem-x "$prompt" "$@"; }
+# job [EFFORT] [SESSION] — one run of the adapter on the worktree; MODEL is $model, else gem-x.
+job() { run bash "$REPO_ROOT/gemini/vibe-job.sh" "$wt" proj-task "${model-gem-x}" "$prompt" "$@"; }
 # steer_fifo — a FIFO at $VIBE_STEER for the next run.
 steer_fifo() {
   export VIBE_STEER="$BATS_TEST_TMPDIR/steer"
@@ -63,6 +63,15 @@ count() {
   [ "$(value --model)" = gem-x ]
   [ "$(value --input-format)" = stream-json ]
   [ "$(value --output-format)" = stream-json ]
+}
+
+@test "gemini job: an empty MODEL and a queue's Claude name take the Gemini default" {
+  local model
+  for model in "" sonnet opus; do
+    job
+    [ "$status" -eq 0 ]
+    [ "$(value --model)" = gemini-4-neon-high ]
+  done
 }
 
 @test "gemini job: --settings allows the job dir, the git common dir and each VIBE_JOB_READ folder" {
