@@ -75,7 +75,7 @@ rather than editing the workflow.
 **Scripts must resolve their own location**, never trust `$PWD`: a skill runs
 inside the *user's* repo, and is normally reached through a symlinked
 directory in `~/.claude/skills`. See
-`skills/project-status-scaffold/scaffold.sh` for the symlink-walking pattern,
+`skills/worktree-cleanup/cleanup.sh` for the symlink-walking pattern,
 and use `templates/` for any document the skill emits rather than embedding a
 copy.
 

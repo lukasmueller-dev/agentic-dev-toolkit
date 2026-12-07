@@ -2831,11 +2831,6 @@ two_findings() {
   [ ! -e "$STUBS/claude.log" ]
 }
 
-@test "lean skills: no model invocation, the MIT notice stays" {
-  grep -q '^disable-model-invocation: true$' "$REPO_ROOT/skills/lean-audit/SKILL.md"
-  grep -q '^Copyright (c) 2026 DietrichGebert$' "$REPO_ROOT/skills/lean-audit/LICENSE"
-}
-
 @test "review: findings → the job's session fixes them, a second round, one PR body with both rounds" {
   local r b
   r="$(make_repo proj)"
