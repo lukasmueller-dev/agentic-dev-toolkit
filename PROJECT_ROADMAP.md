@@ -28,11 +28,6 @@ staged straight from it. Order matters within a track; tracks are independent.
       Done when the page and the CLI can archive such a run, and the run
       leaves Done at once.
 
-### Job adapters
-
-- [ ] **A test and the docs for `gemini/vibe-job.sh`** — a stub `agy`, `gemini/README.md`.
-      Done when `bats tests/gemini-job.bats`, `bats tests/`, shellcheck and shfmt pass.
-
 ### Health items (repo review of 2026-11-03)
 
 - [ ] **[health] Prove the job write fence** — `blockWritesOutsideWorkingDirectories`
