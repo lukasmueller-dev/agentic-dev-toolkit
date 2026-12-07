@@ -1,36 +1,52 @@
 # gemini/
 
-Placeholder for [Gemini CLI](https://github.com/google-gemini/gemini-cli)
-configuration. It takes the shared global memory and no config of its
-own yet.
+One job adapter, [`vibe-job.sh`](vibe-job.sh): a headless session of the Antigravity CLI (`agy`).
+The Gemini CLI takes no plan login. It is the twin of [`claude/vibe-job.sh`](../claude/vibe-job.sh).
+Tool-agnostic files stay at the top level ([layout](../CLAUDE.md#layout-contract)).
 
-## What belongs here
+## Requirements
 
-Anything Gemini-specific and tool-coupled:
+- `agy`, logged in, on the `PATH` or at `~/.local/bin/agy`.
+- `jq`.
+- An AppArmor profile that lets `agy` make user namespaces.
 
-- `settings.json` — Gemini CLI configuration (`~/.gemini/settings.json`)
-- `commands/` — custom slash commands
+## Call
 
-## What does *not* belong here
+```bash
+VIBE_JOB_DIR=<job dir> gemini/vibe-job.sh WORKTREE NAME MODEL PROMPT [EFFORT] [SESSION] [MAX_TURNS]
+```
 
-Anything tool-agnostic. Those live at the top level and are shared by every
-agent:
+| Argument | Is |
+| --- | --- |
+| `WORKTREE` | the folder the session starts in |
+| `NAME`, `MAX_TURNS` | unused: `agy` takes no session name and no turn cap |
+| `MODEL` | empty: `gemini-4-neon-high` |
+| `PROMPT` | the prompt file |
+| `EFFORT` | `--effort` |
+| `SESSION` | `--conversation`: resumes that conversation |
 
-| Put it in       | When it is                                                  |
-| --------------- | ----------------------------------------------------------- |
-| `../skills/`    | A skill — `SKILL.md` is the open Agent Skills standard        |
-| `../templates/` | A document template (`HANDOFF.md`, `PROJECT_STATUS.md`)      |
-| `../bin/`       | A CLI that any agent (or a human) can run                    |
-| `../memory/`    | Standing instructions every agent should get (`GEMINI.md` is symlinked from there) |
+| Variable | Holds |
+| --- | --- |
+| `VIBE_JOB_DIR` | the job dir; required |
+| `VIBE_STEER` | a FIFO; each NUL-ended text in it is one more user message |
+| `VIBE_JOB_READ` | colon-separated folders the sandbox shows read-only (a tool on the `PATH`) |
 
-## Installing
+The sandbox writes only in `WORKTREE`, its git dir and `$VIBE_JOB_DIR`. A command has no network.
 
-`./install.sh gemini` links the shared global memory to `~/.gemini/GEMINI.md`,
-and every file dropped in here to `~/.gemini/<name>`. Nothing else is in this
-directory yet — the installer discovers what it links, so adding the files is
-the only step required.
+## Traps
 
-`settings.json` is deliberately skipped: the Gemini CLI writes to it, and a
-symlink into this repo would turn every setting it rewrites into a git diff
-here that syncs to every other machine. `claude/settings.json` hits the same
-problem and is merged instead — do that here too when the file appears.
+- A command leaves the sandbox → the call holds `--dangerously-skip-permissions`; never add it.
+- `agy` takes the next word as its prompt → the call holds `--print`; leave it out.
+- The agent's shell starts outside `WORKTREE` → the call holds `--add-dir`; use a `write_file(<dir>)` rule.
+- A `vibe queue` review or verify step fails → this folder has no `vibe-review.sh` and no `vibe-verify.sh`.
+
+## Install
+
+`./install.sh gemini` links the shared global memory to `~/.gemini/GEMINI.md`.
+It links each other file here to `~/.gemini/<name>`, except these:
+
+| Skipped | Why |
+| --- | --- |
+| `README.md` | documents the folder |
+| `vibe-job.sh` | `vibe` runs it from the checkout |
+| `settings.json` | the CLI writes it; merge it as `claude/settings.json` when the file appears |
