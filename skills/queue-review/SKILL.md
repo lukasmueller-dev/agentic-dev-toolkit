@@ -55,7 +55,7 @@ One action per row:
 | `checks`, job `pr` null (`V: dirty`: nothing pushed) | `restage`, `hold`, `drop` | `restage` below; first the verifier's uncommitted change |
 | `no_pr` | `restage`, `hold`, `drop` | `queue-stage` |
 | `held` (a feature member) | any action of its member's job | as above |
-| `test` | ask "Did your human test pass?" (the feature file's `Human test:` line): yes → `ready`, no → `hold` | `vibe queue ready --feature <slug>` |
+| `test` | ask "Did your human test pass?" (the feature file's `Human test:` line): yes → `ready`, no → `skip`, or `fix` with what failed | `vibe queue ready --feature <slug>`; `vibe queue fix <pr-url> <what failed>` |
 | `merge` | `archive` when each member PR is merged | `vibe feature archive <slug>` |
 | done job, no PR | `ack` | none |
 | triage line | `fix`, `skip` | `vibe queue fix <pr-url> <the line>` |
@@ -63,7 +63,8 @@ One action per row:
 - `hold`: `vibe queue hold <id> <the user's note>` for each job of the row; the job stays a row in every review.
 - `drop`: the user closes the PR on GitHub (give the link); then archive the row. A feature: `vibe feature archive <slug>` after its PRs close.
 - `ack`: a report to read, or nothing left to do; the row is archived.
-- `skip`: nothing; the next `vibe job triage` writes the line again while the problem stays.
+- `skip`: nothing. A triage line comes back while the problem stays; a `test` row comes back at the next review.
+  Never `hold` a `test` row: no command removes a hold, and a held member blocks `vibe queue ready --feature`.
 - `restage`: the runner could not push or open the PR. `queue-stage` one job on the same branch; its runner pushes and opens the PR.
   A feature member with no job: `queue-stage` a job for its first milestone.
   `V: dirty` with an uncommitted change: `queue-stage` refuses the worktree, and this skill changes no code.
