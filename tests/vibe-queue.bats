@@ -2766,6 +2766,8 @@ two_findings() {
   grep -q '^Apply the queue-review skill from your system prompt to origin/main\.\.\.HEAD\. ' "$STUBS/claude.log"
   grep -q '^# Queue review$' "$STUBS/claude.log"
   grep -qF -- "--settings $REPO_ROOT/claude/vibe-job-settings.json " "$STUBS/claude.log"
+  grep -qF -- " --add-dir $(cd -P "$REPO_ROOT/skills/queue-review" && pwd) " "$STUBS/claude.log"
+  grep -qF "Its directory is $(cd -P "$REPO_ROOT/skills/queue-review" && pwd): read a file" "$STUBS/claude.log"
   run grep -c '^Run /code-review' "$STUBS/claude.log"
   [ "$output" = 0 ]
   VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$link/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main unslop
@@ -2802,6 +2804,22 @@ two_findings() {
   grep -q '^\*\*R2 queue-review\*\* — 0 findings$' "$Q/01-a-review2/pr-body.md"
   run "$VIBE" queue status
   grep -qF '✓ Agent · ✓ R1 1 fixed, 1 open · ✓ R2 0 findings · ✓ PR' <<<"$output"
+}
+
+@test "review: review_rounds caps the rounds per step: two code rounds leave the skill its own two" {
+  local r d
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=code,queue-review
+  two_findings
+  cp "$STUBS/review-1.json" "$STUBS/review-2.json"
+  cp "$STUBS/review-1.json" "$STUBS/review-3.json"
+  printf '%s' '{"type":"result","structured_output":{"findings":[]}}' >"$STUBS/review-4.json"
+  printf '1=fixed @SHA@\n2=fixed @SHA@\n' >"$STUBS/verdicts"
+  touch "$STUBS/fix-big"
+  drain
+  [ "$(for d in 1 2 3 4; do sed -n 's/^step=//p' "$Q/01-a-review$d/job"; done | tr '\n' ,)" = "code,code,queue-review,queue-review," ]
+  [ ! -e "$Q/01-a-review5" ]
+  [ "$(cat "$Q/01-a-review4/pr")" = "https://example.com/pull/1" ]
 }
 
 @test "review: a missing skill stops the round before the reviewer starts" {

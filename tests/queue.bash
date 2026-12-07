@@ -148,7 +148,7 @@ case "\$mode" in
     fi
     [ ! -f "$STUBS/fix-crash" ] || { : >.mcp.json && exit 3; }
     [ ! -f "$STUBS/fix-sleep" ] || { echo half >>work.txt && sleep 30; }
-    if [ -f "$STUBS/fix-big" ]; then echo fixed >fix.txt && git add fix.txt && git commit -q -m "fix: review"; fi
+    if [ -f "$STUBS/fix-big" ]; then echo fixed >>fix.txt && git add fix.txt && git commit -q -m "fix: review"; fi
     if [ -f "$STUBS/fix-md" ]; then echo note >>NOTES.md && git add NOTES.md && git commit -q -m "docs: review"; fi
     sed "s/@SHA@/\$(git rev-parse --short HEAD)/" "$STUBS/verdicts" >"\$VIBE_JOB_DIR/verdicts"
     ;;
