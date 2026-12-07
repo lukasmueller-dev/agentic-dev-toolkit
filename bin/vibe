@@ -3551,11 +3551,12 @@ feature_row() {
         ms=running
       elif ((mwait)); then
         ms=queued
-      elif ((mstg)); then
-        ms=staged
       elif pr_missed "$lastpr"; then
+        # Before staged: a staged job pushes nothing until someone starts it.
         ms="$lastpr"
         F_ITEMS+="${r##*/} · $b  no PR  $lastpr"$'\n'
+      elif ((mstg)); then
+        ms=staged
       elif [[ "$p" != http* ]]; then
         ms="no PR"
         F_ITEMS+="${r##*/} · $b  no PR  no job runs and no PR is open"$'\n'

@@ -177,6 +177,16 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.needs_you | length')" = 0 ]
 }
 
+@test "a feature member's failed push needs you although a later job on its branch is staged" {
+  printf '%s\n' '# Feature — f' '' '## Members' '' '- /x/proj fa' >"$F/f.md"
+  rjob "$Q" 20261207-100000-proj-fa "done" /x/proj fa
+  echo "push failed" >"$Q/20261207-100000-proj-fa/pr"
+  rjob "$Q" 20261207-100001-proj-fa staged /x/proj fa
+  state
+  [ "$(q '.features[0].members[0].state')" = no_pr ]
+  [ "$(q '.needs_you | length')" = 1 ]
+}
+
 @test "a lane item that left its lane names its side branch; a SPEC.md that is no regular file is skipped" {
   local wt="$BATS_TEST_TMPDIR/wt"
   rjob "$Q" 20261207-100000-proj-l blocked /x/proj l lane=x item=one

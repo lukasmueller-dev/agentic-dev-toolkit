@@ -196,10 +196,12 @@ def member_state(dirs, pr):
         if not pr.startswith("http") and c.startswith("http"):
             pr = c
     if not state:
-        if run or wait or stg:
-            state = "running" if run else "queued" if wait else "staged"
-        elif pr_missed(last_pr):
+        if run or wait:
+            state = "running" if run else "queued"
+        elif pr_missed(last_pr):  # before staged: a staged job pushes nothing until someone starts it
             state, note = "no_pr", last_pr
+        elif stg:
+            state = "staged"
         elif not pr.startswith("http"):
             state, note = "no_pr", "no job runs and no PR is open"
         else:
