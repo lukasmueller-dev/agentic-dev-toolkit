@@ -779,17 +779,17 @@ optin() {
 @test "vibe queue new --opt-in: a new job on opt-in-<job> that runs vibe job add; refuses an unknown or opted-in job" {
   local r n
   r="$(make_repo proj)"
-  run "$REPO_ROOT/bin/vibe" queue new --opt-in stale-state "$r"
+  run "$REPO_ROOT/bin/vibe" queue new --opt-in sota-digest "$r"
   [ "$status" -eq 0 ]
   n="$(qnew)"
-  grep -qx branch=opt-in-stale-state "$n/job"
-  grep -qF 'vibe job add "$PWD" stale-state' "$n/prompt.md"
+  grep -qx branch=opt-in-sota-digest "$n/job"
+  grep -qF 'vibe job add "$PWD" sota-digest' "$n/prompt.md"
   no_slot "$n/prompt.md"
   run "$REPO_ROOT/bin/vibe" queue new --opt-in nosuch "$r"
   [ "$status" -eq 1 ]
   [[ "$output" == *"no recurring job 'nosuch'"* ]] || false
-  optin "$r" lean-audit
-  run "$REPO_ROOT/bin/vibe" queue new --opt-in lean-audit "$r"
+  optin "$r" codebase-health
+  run "$REPO_ROOT/bin/vibe" queue new --opt-in codebase-health "$r"
   [ "$status" -eq 1 ]
   [[ "$output" == *'already has'* ]] || false
 }

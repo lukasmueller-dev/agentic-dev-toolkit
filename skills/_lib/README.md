@@ -6,8 +6,8 @@ makes `install.sh` and `skill-lint` skip this directory, exactly like
 
 | File | Holds | Used by |
 | --- | --- | --- |
-| `lib.sh` | `die`/`info`, `render_template`, git helpers, brief staging (`.claude/worktrees/<branch>`, seed, validate, push, remove) | every skill script |
-| `doc-lib.sh` | `seed_doc`: render a template into the target repo's docs dir, never overwriting | `codebase-map`; the research repo's seed scripts |
+| `lib.sh` | `die`/`info`, `render_template`, git and worktree helpers | `bin/vibe`, `worktree-cleanup`; the research repo's seed scripts |
+| `doc-lib.sh` | `seed_doc`: render a template into the target repo's docs dir, never overwriting | the research repo's seed scripts |
 
 ## Sourcing it
 

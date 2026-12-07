@@ -1,6 +1,6 @@
 ---
 name: recurring-jobs
-description: "Lists, installs and checks the recurring agent jobs that run unattended on a schedule (a weekly codebase-health sweep, stale-state check, toolkit self-check): shows the catalogue and what is due per repo, opts a repo into a job, runs one now, installs the 01:00 and hourly triage timers. Use when the user says 'recurring jobs', 'agent jobs', 'scheduled jobs', 'weekly sweep', 'opt this repo into', 'which jobs are due', 'run the health job now', or wants a job to run on its own every night or week."
+description: "Lists, installs and checks the recurring agent jobs that run unattended on a schedule (a weekly codebase-health sweep, a SOTA digest, toolkit self-check): shows the catalogue and what is due per repo, opts a repo into a job, runs one now, installs the 01:00 and hourly triage timers. Use when the user says 'recurring jobs', 'agent jobs', 'scheduled jobs', 'weekly sweep', 'opt this repo into', 'which jobs are due', 'run the health job now', or wants a job to run on its own every night or week."
 disable-model-invocation: true
 argument-hint: "[list | add <job> | run <job> | timer]"
 ---
