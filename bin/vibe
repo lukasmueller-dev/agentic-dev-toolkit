@@ -502,9 +502,10 @@ steps_bad() {
   done
 }
 
-# steps_ok DIR — dies on a bad after= in DIR/job, or a check step on a lane job.
+# steps_ok DIR — dies on a bad after= in DIR/job, the gone verify key, or a check step on a lane job.
 steps_ok() {
   local a e
+  if grep -qE '^verify(=|$)' "$1/job" 2>/dev/null; then die "$1: the verify key is gone — put its steps last in after (after=code,app)"; fi
   a="$(jget "$1/job" after)" e="$(steps_bad "$(jget "$1/job" after)")"
   [[ -z "$e" ]] || die "$1: after=$a — $e"
   if [[ -n "$(check_steps "$1")" && -n "$(jget "$1/job" lane)" ]]; then die "$1: a check step on a lane job"; fi
@@ -1189,7 +1190,7 @@ review_follow() {
   if [[ "$n" == verify ]]; then s=verify; fi
   f="$(review_base "$d")-$s"
   mkdir -p "$f"
-  for x in prompt.md pr.md result session rounds round-details.md; do
+  for x in prompt.md pr.md report.md result session rounds round-details.md; do
     if [[ -f "$d/$x" ]]; then cp "$d/$x" "$f/$x"; fi
   done
   follow_job "$d" "$f" "review=$n" "step=$step" "timeout=$(qconf review_timeout 1h)" || return 1
@@ -1381,8 +1382,8 @@ job_verify() {
   local d="$1" k wt tip model rc=0 v="" skip="" prev
   k="$(check_steps "$d")" wt="$(jstate "$d" worktree)"
   : >"$d/log"
-  if [[ "$k" == app* ]] && ! compgen -G "$wt/.claude/skills/verify-*/SKILL.md" >/dev/null; then
-    k="${k#app}" k="${k#,}" skip="no verify skill"
+  if [[ ",$k," == *,app,* ]] && ! compgen -G "$wt/.claude/skills/verify-*/SKILL.md" >/dev/null; then
+    k=",$k," k="${k/,app,/,}" k="${k#,}" k="${k%,}" skip="no verify skill"
   fi
   if [[ -n "$k" ]]; then
     tip="$(git -C "$wt" rev-parse HEAD)" model="$(jget "$d/job" review_model)"
@@ -1751,18 +1752,19 @@ is_queued() {
   return 1
 }
 
-# vibe queue set ID now=1|after= — a queued job: start it next, or with no review.
+# vibe queue set ID now=1|after= — a queued job: start it next, or with no review; after= keeps the check steps.
 cmd_queue_set() {
-  local d
+  local d kv="$2"
   [[ $# == 2 && ("$2" == now=1 || "$2" == after=) ]] || die "usage: vibe queue set <id> now=1|after="
   d="$(queue_job "$1")"
   is_queued "$d" || die "${d##*/} is $(jstate "$d" status), not queued"
+  if [[ "$kv" == after= ]]; then kv="after=$(check_steps "$d")"; fi
   {
     grep -v "^${2%%=*}=" "$d/job" || true
-    echo "$2"
+    echo "$kv"
   } >"$d/job.tmp.$$"
   mv -f "$d/job.tmp.$$" "$d/job"
-  echo "${d##*/}: $2"
+  echo "${d##*/}: $kv"
 }
 
 # vibe queue retry ID [NOTE...] — a failed, timeout or skipped job again as a new job (job,
@@ -2697,12 +2699,12 @@ job_buttons() {
   case "$st" in
     staged)
       b+='<button data-act="start">Start</button>'
-      if review_on "$1"; then b+='<button data-act="noreview">Skip review</button>'; fi
+      if review_on "$1" && [[ "$(jget "$1/job" review)" != verify ]]; then b+='<button data-act="noreview">Skip review</button>'; fi
       c+='<button data-act="cancel" data-confirm>Cancel</button>'
       ;;
     "" | queued)
       if [[ "$(jget "$1/job" now)" != 1 ]]; then b+='<button data-act="now">Start next</button>'; fi
-      if review_on "$1"; then b+='<button data-act="noreview">Skip review</button>'; fi
+      if review_on "$1" && [[ "$(jget "$1/job" review)" != verify ]]; then b+='<button data-act="noreview">Skip review</button>'; fi
       c+='<button data-act="cancel" data-confirm>Cancel</button>'
       ;;
     running) c+='<button data-act="stop" data-confirm>Stop</button>' ;;
@@ -3883,7 +3885,7 @@ job_key() {
 
 # job_check REPO JOB — "ok", or why the job cannot run.
 job_check() {
-  local repo="$1" job="$2" sched
+  local repo="$1" job="$2" sched f e
   [[ "$(slug "$job")" == "$job" ]] || {
     echo "bad name '$job'"
     return 0
@@ -3898,6 +3900,16 @@ job_check() {
     echo "not in the catalogue, and the repo file has no instructions"
     return 0
   fi
+  for f in "$repo/.vibe-jobs/$job.md" "$JOBS_CATALOGUE/$job.md"; do
+    if fm_has "$f" after; then
+      e="$(steps_bad "$(fm_get "$f" after)")"
+      if [[ -n "$e" ]]; then
+        echo "bad after: $e"
+        return 0
+      fi
+      break
+    fi
+  done
   echo ok
 }
 

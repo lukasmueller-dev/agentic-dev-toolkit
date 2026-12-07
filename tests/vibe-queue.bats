@@ -1130,11 +1130,16 @@ EOF
   [ "$(cat "$Q/01-a/status")" = "done" ]
 }
 
-@test "set: now=1 starts a queued job first, after= turns its review off; a started job refuses both" {
+@test "set: now=1 starts a queued job first, after= turns its review off and keeps its checks; a started job refuses both" {
   local r
   r="$(make_repo proj)"
   mkjob 01-a "$r" task-a ok
   mkjob 02-b "$r" task-b ok
+  mkjob 03-c "$r" task-c ok after=code,blast-radius,app
+  run "$VIBE" queue set 03-c after=
+  [ "$output" = "03-c: after=blast-radius,app" ]
+  grep -qx after=blast-radius,app "$Q/03-c/job"
+  "$VIBE" queue cancel 03-c >/dev/null
   run "$VIBE" queue set 02-b now=1
   [ "$status" -eq 0 ]
   "$VIBE" queue set 02-b now=1 >/dev/null
@@ -2780,6 +2785,7 @@ two_findings() {
   local r
   r="$(make_repo proj)"
   mkjob 01-a "$r" task-a ok after=code,queue-review
+  echo "# the report" >"$Q/01-a/report.md"
   two_findings
   printf '1=fixed @SHA@\n2=open\n' >"$STUBS/verdicts"
   printf '%s' '{"type":"result","structured_output":{"findings":[]}}' >"$STUBS/review-2.json"
@@ -2787,6 +2793,7 @@ two_findings() {
   drain
   grep -q '^step=code$' "$Q/01-a-review1/job"
   grep -q '^step=queue-review$' "$Q/01-a-review2/job"
+  [ "$(cat "$Q/01-a-review2/report.md")" = "# the report" ]
   [ "$(grep -c '^Run /code-review high origin/main\.\.\.HEAD\. Then return its findings ' "$STUBS/claude.log")" = 1 ]
   [ "$(grep -c '^Apply the queue-review skill ' "$STUBS/claude.log")" = 1 ]
   [ "$(cat "$Q/01-a-review2/note")" = "R2 queue-review: 0 findings" ]
@@ -3045,13 +3052,17 @@ verify_skill() {
   r="$(make_repo proj)"
   mkjob 01-a "$r" task-a ok after=review,app
   mkjob 02-b "$r" task-b ok after=review,app,blast-radius
+  mkjob 03-c "$r" task-c ok after=review,blast-radius,app
   verify_json pass
   drain
   [ "$status" -eq 0 ]
   [ "$(cat "$Q/01-a-verify/note")" = "V: no verify skill" ]
   [ "$(cat "$Q/02-b-verify/note")" = "V: pass, no verify skill" ]
+  [ "$(cat "$Q/03-c-verify/note")" = "V: pass, no verify skill" ]
+  run grep -c 'Drive the app' "$STUBS/claude.log"
+  [ "$output" = 0 ]
   [ "$(cat "$Q/01-a-verify/pr")" = "https://example.com/pull/1" ]
-  [ "$(grep -c '^Verify origin/' "$STUBS/claude.log")" = 1 ]
+  [ "$(grep -c '^Verify origin/' "$STUBS/claude.log")" = 2 ]
   grep -q '^Verify origin/main\.\.\.HEAD\. Then do the blast-radius skill ' "$STUBS/claude.log"
   grep -q '^\*\*Review:\*\* R1: review failed · V: no verify skill$' "$Q/01-a-verify/pr-body.md"
 }
@@ -3135,6 +3146,9 @@ verify_skill() {
   printf 'repo=%s\nbranch=y\nafter=app,code\n' "$r" >"$b/job"
   run "$VIBE" queue add "$b"
   [[ "$output" == *"after=app,code — code after a check step"* ]] || false
+  printf 'repo=%s\nbranch=y\nafter=code\nverify=app\n' "$r" >"$b/job"
+  run "$VIBE" queue add "$b"
+  [[ "$output" == *"the verify key is gone — put its steps last in after (after=code,app)"* ]] || false
   [ -z "$(ls "$Q")" ]
   run "$VIBE" queue add "$a"
   [ "$status" -eq 0 ]

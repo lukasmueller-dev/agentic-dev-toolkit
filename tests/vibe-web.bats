@@ -862,6 +862,14 @@ optin() {
   [ "$output" = 0 ]
 }
 
+@test "a queued verify step shows no Skip review" {
+  qjob "$ID"
+  printf 'after=code,app\nreview=verify\n' >>"$Q/queue/$ID/job"
+  "$REPO_ROOT/bin/vibe" queue page
+  run grep -c 'data-act="noreview"' "$Q/web/index.html"
+  [ "$output" = 0 ]
+}
+
 @test "route gpu-cancel: the GPU run goes; the job ends failed with no follow-up; the card asks for a second tap" {
   local g
   qjob "$ID" gpu
