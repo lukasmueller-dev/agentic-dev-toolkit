@@ -105,7 +105,7 @@ Adapt a skill without a hand edit to `vendor/`:
 | --- | --- |
 | A link to a file outside the vendored path | Write a local adapter in `docs/` and point to it from `claude/CLAUDE.md`; a `plug update` review compares it with upstream ([`pstack-adapter.md`](pstack-adapter.md)) |
 | A `LICENSE` above the vendored path (`plug` does not copy it) | Name the copyright line in the adapter |
-| A trigger that loads in every session (`code review`) | Copy it into `skills/` with `disable-model-invocation: true`, its `LICENSE` and an `Adapted from <repo> at <sha>` line (`skills/lean-review/`) |
+| A trigger that loads in every session (`code review`) | Copy it into `skills/` with `disable-model-invocation: true`, its `LICENSE` and an `Adapted from <repo> at <sha>` line (`skills/lean-audit/`) |
 
 Rejected: git submodules (opaque SHA bumps), `npx skills add` (Node dependency, mixed
 provenance). A plugin with an MCP server or commands installs from its marketplace at a pinned ref: [`claude-plugins.md`](claude-plugins.md).

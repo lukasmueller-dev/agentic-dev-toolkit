@@ -5,7 +5,7 @@
 # output: pr | report
 # model: sonnet
 # timeout: 1h
-# after: review | (empty = no review)
+# after: code | a comma list of code, a skill, app, blast-radius | (empty = no step)
 # kind: code | gpu
 ---
 

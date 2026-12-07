@@ -36,7 +36,7 @@ review_trivial=20
 review_model=sonnet
 review_level=high
 review_timeout=1h
-after=review       # code: /code-review only, no lean-review; empty: no review
+after=code         # the step list (Review below); empty: no step
 memory_max=25%     # per job: 100% ÷ slots; a systemd size (6G) or infinity
 web_port=7341      # the page endpoint, 127.0.0.1 only (step 3)
 web_login=         # your tailnet login; empty: every page write gets 403
@@ -90,7 +90,7 @@ The page is a monitor with one-click decisions. Its labels: [Page words](#page-w
 - A lane, a feature and an outside GPU run are one row each. The block folds a card per lane job or feature member.
 - The primary button, first match: Answer, Run again, Open PR ↗, Test passed, Archive. Answer opens the block at its note field. The other buttons are in the panel.
 - The phase line, in `vibe queue status`: `✓ Agent · ✓ R1 2 fixed · ▶ R2 · ○ Verify app · ○ Gate · ○ PR`.
-  ✓ done, ▶ running, ○ to come, ✗ failed (red). R2 shows once queued, Verify only with `verify=`; a report job shows `Agent · Report`.
+  ✓ done, ▶ running, ○ to come, ✗ failed (red). R2 shows once queued, Verify only with a check step in `after=`; a report job shows `Agent · Report`.
   Gate and PR drop once the chain's last job ended without them. A lane shows its running job's chain, else the latest one.
 - The panel's steps are the phase line in page words: `✓ Work — ✓ Review 1 — ▶ Review 2 — ○ Verify — ○ Checks — ○ PR`. A step's tooltip says what it does, with its detail (`2 fixed`) and the review passes.
 - Activity: when a block shows, page.js fetches the last 5 agent texts and the last 5 tool calls of its `log` (`GET job/<id>/activity`).
@@ -153,16 +153,20 @@ A `done` job is covered by a URL on its branch, and waits while a job there is q
 - A failed push writes `push failed` (git-lfs: `push failed (git-lfs: push by hand)`) to `pr`; a failed `gh pr create` writes `PR not created`. The `done` job shows under "Needs you" with that note, not under "Done". A failing gate keeps its row and gains the note. A feature member whose last `pr` holds either note shows it as its state, and the feature `needs you`.
 - Each runner git call on a job's tree, the checkout of a resumed branch and `vibe sync` run with `core.hooksPath=/dev/null` (`agent_git` in `skills/_lib/lib.sh`): no repo hook runs, the job's own hooks included. A relative `core.hooksPath` would run them unsandboxed. `agent_push` refuses a push when `git-lfs` is installed and a commit to push adds or changes a path that `filter=lfs` maps (any `.gitattributes`, `.git/info/attributes`): the pre-push hook that uploads the LFS objects is off. A push that changes no LFS path goes through.
 - Timeout: the job gets one more turn in its saved session (`--max-turns 5`) that commits `HANDOFF.md` and writes `result`. Status stays `timeout`.
-- Review: a `done` job with commits ahead of its base queues `<id>-review1` before any push. A fresh read-only session runs `/code-review <review_level> origin/<base>...HEAD` inside a prompt (a bare slash command returns no findings), then the [`lean-review`](../skills/lean-review/SKILL.md) rubric from its system prompt. The job's own session fixes or rejects each finding of both passes. `after=code`: `/code-review` only, no `lean-review`; the `**Review:**` line ends `(/code-review only)`.
-- Round 2 (`<id>-review2`) runs only when round 1 found something and its fix changed a file outside `*.md` or more than `review_trivial` lines. `review_rounds` caps it; what stays open goes to the PR body.
-- The last review round, or the verify step after it, pushes and opens the PR. Its body carries a `**Review:**` line above `<details>`: one `R<n>:` per round, then `V:`. Findings, verdicts and verify checks sit inside.
+- Steps: `after=` is the ordered step list, comma-separated; default `code`. Each entry once; the check steps last.
+  - `code` (or `review`): `/code-review <review_level> origin/<base>...HEAD` inside a prompt (a bare slash command returns no findings).
+  - A skill name in `skills/` or `vendor/skills/`: its `SKILL.md` in the reviewer's system prompt, applied to the same diff.
+  - `app`, `blast-radius`: check steps, a verdict and no fix (Verify below).
+- Review: a `done` job with commits ahead of its base queues `<id>-review1` (key `step=`, the first fix step) before any push. A fresh read-only session runs `claude/vibe-review.sh` with the step. The job's own session fixes or rejects each finding.
+- Another round of the same step (`<id>-review<N+1>`) runs only when the round found something and its fix changed a file outside `*.md` or more than `review_trivial` lines. `review_rounds` caps the rounds per step; what stays open goes to the PR body. Then the next fix step gets round N+1.
+- The last review round, or the verify step after it, pushes and opens the PR. Its body carries a `**Review:**` line above `<details>`: one `R<n>:` per round (`R<n> <skill>:` for a skill step), then `V:`. Findings, verdicts and verify checks sit inside.
 - No `structured_output` → `R<n>: review failed`. A reviewer past `review_timeout` → `R<n>: timeout`. The PR opens either way.
 - A fix session past `review_timeout`, with a non-zero exit, or with an error result (a 429 spend limit) → `failed`, note `R<n>: … → fix failed: API error 429; <worktree> has uncommitted changes`. No PR; `vibe queue retry <id>` adopts the worktree.
-- No review for `queued:`, `blocked`, `failed` or `timeout` jobs, `output=report` jobs, or a job without commits. `after=` empty in `queue.conf` or the job file turns it off. `vibe queue add` refuses an `after=` other than `review`, `code` or empty.
-- Verify: `verify=app`, `blast-radius` or `app,blast-radius` (`/enqueue`, `/fill-queue` on request) queues `<id>-verify` after the last review round. A fresh read-only session runs `claude/vibe-verify.sh` with `review_model` and `review_timeout`.
+- No review for `queued:`, `blocked`, `failed` or `timeout` jobs, `output=report` jobs, or a job without commits. `after=` empty in `queue.conf` or the job file turns it off. `vibe queue add` and `vibe queue conf` refuse an unknown step, a step twice and a fix step after a check step.
+- Verify: a check step in `after=` (`queue-stage` on request) queues `<id>-verify` after the last review round, or after the agent with no fix step. A fresh read-only session runs `claude/vibe-verify.sh` with `review_model` and `review_timeout`.
 - `app` follows the repo's `.claude/skills/verify-*/SKILL.md` (a human writes it: `/create-verification-skill`); none → `V: no verify skill`. `blast-radius` follows the vendored skill.
 - Verify reports only: a moved HEAD or a changed tracked file → `V: dirty`: no gate, no push, no PR, and the worktree stays as it is. `V: fail`, `dirty`, `timeout` or `verify failed` put a `done` job under "Needs you", like a non-zero gate.
-- `vibe queue add` refuses `verify=` on a lane job, a job with no review, or another value.
+- `vibe queue add` refuses a check step on a lane job.
 - A `SPEC.md` job that ticks a milestone and leaves one open queues the next, with the same prompt.
 - A restart of the service stops only the runner (`KillMode=process`); running jobs finish and write their own status.
 - Memory: each agent, and the gate, runs in its own systemd scope with `MemoryMax=<memory_max>`, no swap. Past it the kernel kills the biggest process in that scope; oomd picks one scope too. The agent killed: `failed`, `agent killed (SIGKILL)`; a test it ran: the agent sees the kill and goes on. Other jobs and the runner keep running. `memory_max` is read at runner start.
@@ -303,7 +307,7 @@ Add a route or a button:
 
 | Path | Holds |
 | --- | --- |
-| `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `timeout=` `deadline=` `context=` `lane=` `item=` `now=` `follow=` `parent=` `after=` `review=` `review_model=` `verify=` `card=` `publish=` ([extension keys](vibe-extensions.md#job-keys-and-files)) `event=` (the PR comment or review it answers: [triage](vibe-jobs.md)), an extension's keys; the job prompt |
+| `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `timeout=` `deadline=` `context=` `lane=` `item=` `now=` `follow=` `parent=` `after=` `review=` `step=` `review_model=` `card=` `publish=` ([extension keys](vibe-extensions.md#job-keys-and-files)) `event=` (the PR comment or review it answers: [triage](vibe-jobs.md)), an extension's keys; the job prompt |
 | `queue/<id>/status`, `note` | `staged` `queued` `running` `gpu` `done` `blocked` `failed` `timeout` `skipped`; why |
 | `queue/<id>/worktree`, `base`, `log`, `pr`, `milestones` | worktree, base branch, agent stream-json, PR URL, open `SPEC.md` milestones at start |
 | `queue/<id>/agent/` | `$VIBE_JOB_DIR`, the one job-state dir the job sandbox may write; copies of `job`, `base`, `lane-pr.md`, `worktree`, `drain`, fresh each session; an extension's files |

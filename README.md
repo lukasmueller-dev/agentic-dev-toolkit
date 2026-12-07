@@ -36,7 +36,6 @@ cd ~/github/agentic-dev-toolkit && ./install.sh
 | [`codebase-health`](skills/codebase-health/) | Duplication, complexity, drifted docs — then fixes only what you approve; weekly as a recurring job |
 | [`codebase-map`](skills/codebase-map/) | Maps an unfamiliar repo into `docs/CODEBASE_MAP.md`, including how to get it running |
 | [`implement-test-suite`](skills/implement-test-suite/) | Stands up or extends a test suite, plan-first |
-| [`lean-review`](skills/lean-review/) | Reviews one change: correct, safe, holds under load, tested, fast, lean; second pass of every queue review round |
 | [`lean-audit`](skills/lean-audit/) | The same rubric over a whole repo: ranked findings, no code changed |
 | [`commit-push-pr`](skills/commit-push-pr/) | Stage, commit, push, open a PR |
 | [`sync-with-main`](skills/sync-with-main/) | Rebases a topic branch onto a default branch that moved |
