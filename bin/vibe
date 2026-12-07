@@ -1091,14 +1091,17 @@ job_after() {
   fi
 }
 
-# job_steps JOB — the job's steps in after= order, one per line; `review` reads as `code`.
+# job_steps JOB — the job's steps in after= order, one per line, each once; `review` reads as `code`.
+# shortcut: the old verify key of a job queued before the upgrade (or copied by retry, answer, fix) adds its check
+# steps last; queue add refuses the key. Delete once no queue holds such a job.
 job_steps() {
   local s a=()
-  IFS=, read -ra a <<<"$(job_after "$1")"
+  IFS=, read -ra a <<<"$(job_after "$1"),$(jget "$1/job" verify)"
   for s in "${a[@]+"${a[@]}"}"; do
+    if [[ -z "$s" ]]; then continue; fi
     if [[ "$s" == review ]]; then s=code; fi
     echo "$s"
-  done
+  done | awk '!seen[$0]++'
 }
 
 # fix_steps JOB — the steps whose findings the job's session fixes (code, a skill), one per line.
@@ -1368,7 +1371,7 @@ job_verify() {
     fi
   fi
   if [[ -n "$skip" ]]; then v="${v:+$v, }$skip"; fi
-  # A dir queued with the old verify= key has no check step in after=: a verdict, not an empty `V: `.
+  # A verify dir with no check step left (none in after, none in the old verify key): a verdict, not an empty `V: `.
   if [[ -z "$v" ]]; then v="verify failed: no check step in after="; fi
   echo "$v" >"$d/verify"
   prev="$(cat "$d/rounds" 2>/dev/null || true)"

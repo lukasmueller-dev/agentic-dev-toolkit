@@ -3033,13 +3033,25 @@ verify_skill() {
   [[ "$output" != *"| 03-c-verify |"* ]] || false
 }
 
-@test "verify: an <id>-verify queued with the old verify= key → 'V: verify failed' under Needs you, not an empty verdict" {
+@test "verify: a job queued with the old verify= key before the upgrade still gets its check step" {
+  local r
+  r="$(make_repo proj)"
+  verify_skill "$r"
+  mkjob 01-a "$r" task-a ok after=review verify=app
+  verify_json pass
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/01-a-verify/note")" = "V: pass" ]
+  [ "$(cat "$Q/01-a-verify/pr")" = "https://example.com/pull/1" ]
+}
+
+@test "verify: an <id>-verify with no check step → 'V: verify failed' under Needs you, not an empty verdict" {
   local r f
   r="$(make_repo proj)"
   mkjob 01-a "$r" task-a ok after=review
   drain
   [ "$(cat "$Q/01-a-review1/status")" = "done" ]
-  mkjob 01-a-verify "$r" task-a ok after=review verify=app review=verify
+  mkjob 01-a-verify "$r" task-a ok after=review review=verify
   for f in worktree name base; do cp "$Q/01-a-review1/$f" "$Q/01-a-verify/$f"; done
   drain
   [ "$status" -eq 0 ]
