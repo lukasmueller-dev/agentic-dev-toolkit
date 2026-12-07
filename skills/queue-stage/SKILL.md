@@ -111,7 +111,7 @@ each member's `SPEC.md` for a feature, and what `## Approve` names for a route f
 Per approved job, in the order of the draft, write a fresh dir (`mktemp -d`):
 
 - `job`: `repo=<absolute path>`, `branch=<slug>`, `model=<model>`, `context=<context>`, `timeout=<timeout>`;
-  `effort=<level>` only when the user named one; `after=<steps>` when the steps are not `code`, `after=` for `-`.
+  `effort=<level>` only when the user named one; `after=<steps>` always, `after=` for `-`.
   A lane item adds `lane=<lane context>` and `item=<item slug>`.
 - `prompt.md`: `references/job-prompt.md` with every `<…>` filled.
   The two template slots take `templates/job-pr.md` and `templates/job-report.md` from the toolkit, verbatim.
