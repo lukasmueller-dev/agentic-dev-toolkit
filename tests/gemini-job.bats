@@ -84,11 +84,16 @@ count() {
     '.permissions.allow == ["write_file(\($j))", "write_file(\($g))", "read_file(/opt/tool)", "read_file(/opt/more tools)"]'
 }
 
-@test "gemini job: --settings denies writes to the shared git config and hooks" {
+@test "gemini job: --settings denies writes to the git config, hooks, .git file and commondir" {
   job
   [ "$status" -eq 0 ]
-  value --settings | jq -e --arg g "$(cd -P "$repo/.git" && pwd)" \
-    '.permissions.deny == ["write_file(\($g)/config)", "write_file(\($g)/hooks)"]'
+  value --settings | jq -e --arg g "$(cd -P "$repo/.git" && pwd)" --arg w "$(cd -P "$wt" && pwd)" \
+    '.permissions.deny == ["write_file(\($g)/config)", "write_file(\($g)/hooks)",
+      "write_file(\($w)/.git)", "write_file(\($g)/worktrees/wt/commondir)"]'
+  # A main checkout: .git is the git dir, and a deny rule on it would stop each commit.
+  wt="$repo" job
+  [ "$status" -eq 0 ]
+  value --settings | jq -e '.permissions.deny | length == 2'
 }
 
 @test "gemini job: --effort and --conversation come only with argument 5 or 6" {
