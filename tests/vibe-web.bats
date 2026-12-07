@@ -300,6 +300,18 @@ ID=20261104-080000-proj-task
   eventually page_lacks 'data-act="(now|noreview)"'
 }
 
+@test "route start: a staged job is queued; the card drops its Start button" {
+  qjob "$ID" staged
+  run "$REPO_ROOT/bin/vibe" queue page
+  grep -q "data-id=\"$ID\"><button data-act=\"start\">Start</button>" "$Q/web/index.html"
+  run act start "{\"id\": \"$ID\"}"
+  [ "${lines[1]}" = 200 ]
+  [ "$(cat "$Q/queue/$ID/status")" = queued ]
+  eventually page_lacks 'data-act="start"'
+  run act start "{\"id\": \"$ID\"}"
+  [[ "${lines[0]}" == *'"code": 1'* ]] || false
+}
+
 @test "route retry: Run again with no note: a failed job is queued again with its own task, the old one archived" {
   local n
   qjob "$ID" failed
@@ -1047,7 +1059,7 @@ get() {
 l = importlib.machinery.SourceFileLoader("vw", sys.argv[1]); m = importlib.util.module_from_spec(importlib.util.spec_from_loader("vw", l)); l.exec_module(m)
 print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
   [ "$status" -eq 0 ]
-  [ "$output" = 'answer archive cancel conf feature-archive feature-ready gpu-cancel hold noreview now pause reset restart resume retry run server-remove server-restart skip skip-undo steer stop unlimit' ]
+  [ "$output" = 'answer archive cancel conf feature-archive feature-ready gpu-cancel hold noreview now pause reset restart resume retry run server-remove server-restart skip skip-undo start steer stop unlimit' ]
   for r in fix merge-order new roadmap roadmap-new opt-in triage servers worktrees worktree-remove sync update-toolkit; do
     run act "$r" '{"id": "20261104-080000-proj-task", "repo": "/x", "pr": "https://github.com/o/p/pull/1", "text": "x"}'
     [ "${lines[1]}" = 404 ]

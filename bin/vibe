@@ -543,6 +543,11 @@ cmd_queue_add() {
         at="$(next_at "$1")"
         ;;
       -h | --help) usage ;;
+      --)
+        shift
+        dirs+=("$@")
+        break
+        ;;
       -*) die "$use" ;;
       *) dirs+=("$1") ;;
     esac
@@ -558,8 +563,39 @@ cmd_queue_add() {
   done
   for d in "${dirs[@]}"; do
     ext_event add "$d" || die "$d: not queued — an extension refused it"
+    # Before the move: the runner never sees a staged job without its status.
+    if [[ -n "${STAGE:-}" ]]; then echo staged >"$d/status"; fi
     d="$(queue_add "$d" "$now" "$at")"
-    echo "queued ${d##*/}${at:+ — starts $at}"
+    echo "${STAGE:-queued} ${d##*/}${at:+ — starts $at}"
+  done
+}
+
+# vibe queue stage [--start] DIR... — queue prepared job dirs as staged: the runner starts none until
+# `vibe queue start`; --start queues them as `vibe queue add` does. Not in --help: a session's command.
+cmd_queue_stage() {
+  local use="usage: vibe queue stage [--start] <dir>..."
+  if [[ "${1:-}" == --start ]]; then
+    shift
+    (($#)) || die "$use"
+    cmd_queue_add -- "$@"
+    return 0
+  fi
+  (($#)) || die "$use"
+  STAGE=staged cmd_queue_add -- "$@"
+}
+
+# vibe queue start ID... — staged jobs become queued: the runner starts each in a free slot.
+cmd_queue_start() {
+  local d
+  (($#)) || die "usage: vibe queue start <id>..."
+  for d in "$@"; do
+    d="$(queue_job "$d")"
+    [[ "$(jstate "$d" status)" == staged ]] || die "${d##*/} is $(jstate "$d" status), not staged"
+  done
+  for d in "$@"; do
+    d="$(queue_job "$d")"
+    echo queued >"$d/status"
+    echo "queued ${d##*/}"
   done
 }
 
@@ -702,7 +738,7 @@ group_of() {
     case "$s" in
       "done") ok=$((ok + 1)) ;;
       running | gpu) run="$(job_item "$d")" ;;
-      "" | queued) [[ -n "$nxt" ]] || nxt="$(job_item "$d")" ;;
+      "" | queued | staged) [[ -n "$nxt" ]] || nxt="$(job_item "$d")" ;;
     esac
     c="$(jstate "$d" pr)"
     if [[ -n "$c" ]]; then G_PR="$c"; fi
@@ -1643,9 +1679,9 @@ cmd_queue_conf() {
   echo "$k=$v"
 }
 
-# is_queued JOB — true while the job waits to start.
+# is_queued JOB — true while the job waits to start; a staged one waits for `vibe queue start`.
 is_queued() {
-  case "$(jstate "$1" status)" in "" | queued) return 0 ;; esac
+  case "$(jstate "$1" status)" in "" | queued | staged) return 0 ;; esac
   return 1
 }
 
@@ -1752,7 +1788,7 @@ branch_idle() {
   local j s
   while IFS= read -r j; do
     s="$(jstate "$j" status)"
-    case "$s" in "" | queued | running | gpu) die "${j##*/} on $(jget "$1/job" branch) is ${s:-queued} — wait until it ends" ;; esac
+    case "$s" in "" | queued | staged | running | gpu) die "${j##*/} on $(jget "$1/job" branch) is ${s:-queued} — wait until it ends" ;; esac
   done < <(branch_jobs "$(jget "$1/job" repo)" "$(jget "$1/job" branch)")
 }
 
@@ -2315,7 +2351,7 @@ queue_counts() {
     case "$s" in
       running) r=$((r + 1)) kind=live ;;
       gpu) g=$((g + 1)) kind=live ;;
-      "" | queued) q=$((q + 1)) kind=live ;;
+      "" | queued | staged) q=$((q + 1)) kind=live ;;
       *)
         if [[ "$s" == "done" ]]; then kind="done"; fi
         u="$(jstate "$d" pr)"
@@ -2490,7 +2526,7 @@ branch_card() {
     all+="$j"$'\n'
     case "$st" in
       running | gpu) run=1 dir="$j" ;;
-      "" | queued) wait=1 ;;
+      "" | queued | staged) wait=1 ;;
       held | blocked | failed | timeout | skipped)
         you=1
         items+="$(printf '%s  %-8s %s%s' "$(short_id "$j" "$repo")" "$st" "$(jstate "$j" note)" "$(side_suffix "$j")")"$'\n'
@@ -2574,6 +2610,7 @@ ask() {
 act_btn() {
   case "$1" in
     retry) printf '%s' '<button data-act="retry">Run again</button>' ;;
+    start) printf '%s' '<button data-act="start">Start</button>' ;;
     answer) ask answer text 'Your answer: the job runs again with it' 'Send answer' ;;
     archive) printf '%s' '<button data-act="archive" data-confirm>Archive</button>' ;;
     feature-ready) printf '%s' '<button data-act="feature-ready" data-confirm title="Your human test passed: mark every member PR ready">Test passed</button>' ;;
@@ -2587,6 +2624,11 @@ job_buttons() {
   local a="" b="" c="" pr gpu="" f st o=" data-opt"
   pr="$(jstate "$1" pr)" st="$(jstate "$1" status)"
   case "$st" in
+    staged)
+      b+='<button data-act="start">Start</button>'
+      if review_on "$1"; then b+='<button data-act="noreview">Skip review</button>'; fi
+      c+='<button data-act="cancel" data-confirm>Cancel</button>'
+      ;;
     "" | queued)
       if [[ "$(jget "$1/job" now)" != 1 ]]; then b+='<button data-act="now">Start next</button>'; fi
       if review_on "$1"; then b+='<button data-act="noreview">Skip review</button>'; fi
@@ -2645,6 +2687,7 @@ job_task() {
 st_label() {
   case "$1" in
     "" | queued) echo Queued ;;
+    staged) echo Staged ;;
     running) echo Running ;;
     gpu) echo "On the GPU" ;;
     held) echo "On hold" ;;
@@ -2770,6 +2813,7 @@ status_card() {
       blocked | failed | timeout | skipped | "done" | held) txt="$(note_text "$txt")" ;;
       running) t="$(jstate "$dir" started)" txt="Runs${t:+ since ${t:11:5}}." ;;
       gpu) txt="Waits for its GPU run." ;;
+      staged) txt="Waits for you: Start queues it." ;;
       *) if ! is_queued "$dir" || at_due "$dir"; then txt="Waits for a free slot."; else txt="Starts $(jget "$dir/job" at)."; fi ;;
     esac
   fi
@@ -3006,7 +3050,8 @@ page_row() {
   esac
   case "$1/$look" in
     */running | */gpu) sec=run lamp=ok ;;
-    */queued | */) sec=queued lamp=off ;;
+    job/staged) sec=queued lamp=off btn=start ;;
+    */queued | */staged | */) sec=queued lamp=off ;;
     */held | gpu/parked) sec=held lamp=held ;;
     job/blocked) sec=you lamp=bad btn=answer ;;
     job/failed | job/timeout | job/skipped) sec=you lamp=bad btn=retry ;;
@@ -3422,9 +3467,9 @@ cmd_queue() {
   local sub="${1:-}"
   shift || true
   case "$sub" in
-    add | run | status | state | report | hold | archive | pause | resume | page | gpu | follow | conf | unlimit | set | retry | cancel | stop | steer | answer | fix | ready | new | roadmap) "cmd_queue_$sub" "$@" ;;
+    add | stage | start | run | status | state | report | hold | archive | pause | resume | page | gpu | follow | conf | unlimit | set | retry | cancel | stop | steer | answer | fix | ready | new | roadmap) "cmd_queue_$sub" "$@" ;;
     merge-order) cmd_queue_merge_order "$@" ;;
-    *) die "usage: vibe queue add|new|roadmap|run|status|state|report|hold|archive|pause|resume|page|conf|unlimit|set|retry|cancel|stop|steer|answer|fix|ready|merge-order — see vibe --help" ;;
+    *) die "usage: vibe queue add|stage|start|new|roadmap|run|status|state|report|hold|archive|pause|resume|page|conf|unlimit|set|retry|cancel|stop|steer|answer|fix|ready|merge-order — see vibe --help" ;;
   esac
 }
 
@@ -3502,7 +3547,7 @@ feature_row() {
       if [[ "$st" == "done" && "$(jstate "$j" gate)" =~ ^[1-9] ]]; then st=gate jn="gate exit $(jstate "$j" gate)"; fi
       case "$st" in
         running | gpu) mrun=1 ;;
-        "" | queued) mwait=1 ;;
+        "" | queued | staged) mwait=1 ;;
         held | blocked | failed | timeout | skipped | gate)
           if [[ -z "$ms" ]]; then ms="$st" note="$jn"; fi
           if [[ "$st" == held ]]; then ms=held note="$(jstate "$j" held)"; fi

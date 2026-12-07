@@ -138,7 +138,8 @@ A `done` job is covered by a URL on its branch, and waits while a job there is q
 - `vibe queue add --now` starts the job before the other queued jobs. `vibe queue pause`: no new start; running jobs finish.
 - `vibe queue add --at HH:MM <dir>...`: the jobs wait until that local time (tomorrow's when it has passed today), then start as normal jobs. The job file gets `at=YYYY-MM-DD HH:MM`; `vibe queue status` and the page show `starts <that time>`. `--now` with `--at`, and a time the clock change skips, are refused; `vibe queue set <id> now=1` starts a waiting job at once; `retry` drops `at=`. A start is up to one runner poll (30 s) late.
 - `vibe queue conf <key>=<value>` sets one `queue.conf` key: `slots`, `after`, `review_*`, `memory_max`, `steer`; other keys and bad values are refused.
-- `vibe queue set <id> now=1|after=`, `cancel <id>`: queued jobs only. `cancel`: `skipped`, note `cancelled`.
+- `vibe queue stage [--start] <dir>...` queues the dirs as `add` does, with status `staged`. The runner starts a staged job only after `vibe queue start <id>...` makes it `queued`. `--start` queues the dirs at once. A session stages a job, and the human starts it.
+- `vibe queue set <id> now=1|after=`, `cancel <id>`: queued or staged jobs only. `cancel`: `skipped`, note `cancelled`.
 - `vibe queue retry <id> [<note>]`: a `failed`, `timeout` or `skipped` job again as a new job (job file, `prompt.md`, its own worktree); the old one is archived. A note ends the task as `Note: <note>`. A `blocked` job needs one; with a `HANDOFF.md`, a lane side branch or a slurm run it goes through `queue answer`.
 - `vibe queue stop <id>`: a running job gets a `stop` file; the runner's next pass sends TERM to the agent, and the job ends `failed`, note `stopped`. No requeue, no gate, no push, no WIP commit; a lane item leaves the lane as on `failed`. A recurring job does not count it as a fail.
 - `vibe queue steer <id> <text>` with `steer=1`: each session starts with `--input-format stream-json` and reads the FIFO `<job>/steer`. The running session gets the text as a user message at its next boundary. Its first result event ends the input; `vibe queue steer` refuses a text after it.
@@ -214,7 +215,7 @@ Each state and step has its one-sentence tooltip on the page: `st_tip` and `page
 
 | Page word | Raw |
 | --- | --- |
-| Queued · Running · On the GPU | `queued` · `running` · `gpu` |
+| Staged · Queued · Running · On the GPU | `staged` · `queued` · `running` · `gpu` |
 | Waits for the GPU | `parked` (a `gpu-queue` run) |
 | On hold | `held` (`vibe queue hold`) |
 | Has a question · Failed · Ran out of time | `blocked` · `failed` · `timeout` |
@@ -259,6 +260,7 @@ A tap posts to `/queue/api/<route>`; `bin/vibe-web` runs the route's one fixed a
 | Recurring, stopped job: Reset | `reset` | `vibe job reset <repo> <job>` |
 | Recurring, due or not-due job: Skip | `skip` | `vibe job skip <repo> <job>` |
 | Recurring, job that skips: Undo | `skip-undo` | `vibe job skip <repo> <job> --undo` |
+| Staged job: Start | `start` | `vibe queue start <id>` |
 | Queued job: Start next | `now` | `vibe queue set <id> now=1` |
 | Queued job with a review: Skip review | `noreview` | `vibe queue set <id> after=` |
 | Queued job: Cancel ✓ | `cancel` | `vibe queue cancel <id>` |
@@ -302,7 +304,7 @@ Add a route or a button:
 | Path | Holds |
 | --- | --- |
 | `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `timeout=` `deadline=` `context=` `lane=` `item=` `now=` `follow=` `parent=` `after=` `review=` `review_model=` `verify=` `card=` `publish=` ([extension keys](vibe-extensions.md#job-keys-and-files)) `event=` (the PR comment or review it answers: [triage](vibe-jobs.md)), an extension's keys; the job prompt |
-| `queue/<id>/status`, `note` | `queued` `running` `gpu` `done` `blocked` `failed` `timeout` `skipped`; why |
+| `queue/<id>/status`, `note` | `staged` `queued` `running` `gpu` `done` `blocked` `failed` `timeout` `skipped`; why |
 | `queue/<id>/worktree`, `base`, `log`, `pr`, `milestones` | worktree, base branch, agent stream-json, PR URL, open `SPEC.md` milestones at start |
 | `queue/<id>/agent/` | `$VIBE_JOB_DIR`, the one job-state dir the job sandbox may write; copies of `job`, `base`, `lane-pr.md`, `worktree`, `drain`, fresh each session; an extension's files |
 | `queue/<id>/result`, `pr.md`, `report.md` | the agent's `done:`/`queued:`/`blocked:`/`failed:` line; PR title + body (`templates/job-pr.md`); findings (`templates/job-report.md`). The runner copies them, `verdicts`, `gpu-cmd` and `paste.md` from `agent/` after each session, plain files only |

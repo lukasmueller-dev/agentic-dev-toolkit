@@ -101,7 +101,7 @@
           "repo": { "type": "string" },
           "branch": { "type": "string" },
           "state": {
-            "enum": ["queued", "running", "gpu", "held", "done", "blocked", "failed", "timeout", "skipped"],
+            "enum": ["staged", "queued", "running", "gpu", "held", "done", "blocked", "failed", "timeout", "skipped"],
             "description": "the state of the job's last step dir; held: vibe queue hold"
           },
           "title": { "type": "string", "description": "line 1 of pr.md, else item=, else the id without time and repo" },

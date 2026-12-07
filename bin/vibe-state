@@ -18,7 +18,7 @@ FDIR = os.path.join(ROOT, "features")
 CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "vibe", "queue.conf")
 FINAL = {"done", "blocked", "failed", "timeout", "skipped"}
 YOU = FINAL - {"done"}
-LIVE = {"queued", "running", "gpu"}
+LIVE = {"queued", "staged", "running", "gpu"}
 
 
 def read(path):
@@ -182,7 +182,7 @@ def member_state(dirs, pr):
             s, n = "held", first(d, "held")
         elif s == "done" and re.match(r"[1-9]", first(d, "gate")):
             s, n = "checks", "gate exit " + first(d, "gate")
-        run, wait = run or s in ("running", "gpu"), wait or s == "queued"
+        run, wait = run or s in ("running", "gpu"), wait or s in ("queued", "staged")
         if s in YOU | {"held", "checks"} and (not state or s == "held"):
             state, note = s, n
         c = first(d, "pr")
@@ -271,7 +271,7 @@ def main():
             groups[key] = {
                 "group": key, "kind": kind, "repo": repo, "branch": br,
                 "state": "running" if states & {"running", "gpu"} else "needs_you" if you else "held" if "held" in states
-                else "queued" if "queued" in states else "done",
+                else "queued" if states & {"queued", "staged"} else "done",
                 "progress": {"done": boxes.count("x"), "total": len(boxes)} if boxes else {"done": done, "total": len(bases)},
                 "context": jobs_kv[bases[-1]].get("lane") or context(bases[-1], jobs_kv[bases[-1]]),
                 "pr": prs[-1] if prs else None,

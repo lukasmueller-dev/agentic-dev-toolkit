@@ -34,6 +34,7 @@ ROUTES = {
     "unlimit": ["vibe", "queue", "unlimit"],
     "restart": ["systemctl", "--user", "restart", "vibe-queue"],
     "now": ["vibe", "queue", "set", "{id}", "now=1"],
+    "start": ["vibe", "queue", "start", "{id}"],
     "noreview": ["vibe", "queue", "set", "{id}", "after="],
     "retry": ["vibe", "queue", "retry", "{id}", "{note?}"],
     "cancel": ["vibe", "queue", "cancel", "{id}"],

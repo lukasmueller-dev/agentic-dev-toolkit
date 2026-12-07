@@ -1205,6 +1205,99 @@ EOF
   [ "$status" -ne 0 ]
 }
 
+@test "stage: a staged job never starts; start queues it, then it runs; start refuses a queued or unknown job" {
+  local r a d
+  r="$(make_repo proj)"
+  a="$BATS_TEST_TMPDIR/a"
+  mkprep "$a" "$r" task-a
+  run "$VIBE" queue stage "$a"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "staged "*-proj-task-a ]] || false
+  [ ! -e "$a" ]
+  d="$(echo "$Q"/*-proj-task-a)"
+  [ "$(cat "$d/status")" = staged ]
+  drain
+  [ "$status" -eq 0 ]
+  [ ! -e "$STUBS/claude.log" ]
+  [ "$(cat "$d/status")" = staged ]
+  run "$VIBE" queue start "${d##*/}"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$d/status")" = queued ]
+  run "$VIBE" queue start "${d##*/}"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"not staged"* ]] || false
+  run "$VIBE" queue start 99-none
+  [ "$status" -ne 0 ]
+  drain
+  [ "$(cat "$d/status")" = "done" ]
+}
+
+@test "stage --start: the dirs are queued as add queues them, and run" {
+  local r a b
+  r="$(make_repo proj)"
+  a="$BATS_TEST_TMPDIR/a" b="$BATS_TEST_TMPDIR/b"
+  mkprep "$a" "$r" task-a
+  mkprep "$b" "$r" task-b
+  run "$VIBE" queue stage --start "$a" "$b"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^queued ' <<<"$output")" = 2 ]
+  [ ! -e "$(echo "$Q"/*-proj-task-a)/status" ]
+  drain
+  [ "$(cat "$Q"/*-proj-task-a/status "$Q"/*-proj-task-b/status | tr '\n' ' ')" = "done done " ]
+}
+
+@test "stage: cancel and set take a staged job, which stays staged after set" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  mkjob 02-b "$r" task-b ok
+  echo staged >"$Q/01-a/status"
+  echo staged >"$Q/02-b/status"
+  run "$VIBE" queue set 01-a now=1
+  [ "$status" -eq 0 ]
+  grep -qx now=1 "$Q/01-a/job"
+  [ "$(cat "$Q/01-a/status")" = staged ]
+  run "$VIBE" queue cancel 02-b
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/02-b/status")" = skipped ]
+  drain
+  [ ! -e "$STUBS/claude.log" ]
+}
+
+@test "stage: a bad after=, a flag or no dir stages nothing" {
+  local r a
+  r="$(make_repo proj)"
+  a="$BATS_TEST_TMPDIR/a"
+  mkprep "$a" "$r" task-a
+  echo after=nope >>"$a/job"
+  run "$VIBE" queue stage "$a"
+  [ "$status" -ne 0 ]
+  [ -e "$a/job" ]
+  [ ! -e "$a/status" ]
+  run "$VIBE" queue stage --now "$a"
+  [ "$status" -ne 0 ]
+  run "$VIBE" queue stage
+  [ "$status" -ne 0 ]
+  run "$VIBE" queue stage --start
+  [ "$status" -ne 0 ]
+  [ -z "$(ls -A "$Q")" ]
+}
+
+@test "stage: the page shows a staged job under Queued with a Start button; a queued job has none" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  mkjob 02-b "$r" task-b ok
+  echo staged >"$Q/01-a/status"
+  run "$VIBE" queue page
+  [ "$status" -eq 0 ]
+  [ "$(grep -o 'data-act="start"' "$XDG_STATE_HOME/vibe/web/index.html" | wc -l | tr -d ' ')" = 2 ]
+  grep -q 'data-k="queued"><summary>Queued <span class="n">2</span>' "$XDG_STATE_HOME/vibe/web/index.html"
+  grep -q 'data-id="01-a"><button data-act="start">Start</button>' "$XDG_STATE_HOME/vibe/web/index.html"
+  run grep -c 'data-id="02-b"><button data-act="start">' "$XDG_STATE_HOME/vibe/web/index.html"
+  [ "$output" = 0 ]
+}
+
 @test "stop: the runner ends a running job failed, note stopped; no requeue, no push, no WIP commit" {
   local r i runner
   r="$(make_repo proj)"

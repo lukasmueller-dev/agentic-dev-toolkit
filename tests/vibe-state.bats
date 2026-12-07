@@ -48,7 +48,7 @@ q() { jq -r "$1" "$DOC"; }
 
 @test "a job in each state; the ones that need you, with the dir to act on" {
   local s n=0
-  for s in queued running gpu "done" blocked failed timeout skipped; do
+  for s in queued running gpu "done" blocked failed timeout skipped staged; do
     n=$((n + 1))
     rjob "$Q" "20261207-10000$n-proj-$s" "$s" /x/proj "$s" "context=ctx $s"
     echo "note $s" >"$Q/20261207-10000$n-proj-$s/note"
@@ -56,8 +56,8 @@ q() { jq -r "$1" "$DOC"; }
   rjob "$Q" 20261207-110000-proj-hold failed /x/proj hold
   echo "wait for me" >"$Q/20261207-110000-proj-hold/held"
   state
-  [ "$(q '.jobs | length')" = 9 ]
-  for s in queued running gpu "done" blocked failed timeout skipped; do
+  [ "$(q '.jobs | length')" = 10 ]
+  for s in queued running gpu "done" blocked failed timeout skipped staged; do
     [ "$(q ".jobs[] | select(.branch == \"$s\") | .state")" = "$s" ]
   done
   [ "$(q '.jobs[] | select(.branch == "hold") | .state')" = held ]
@@ -151,6 +151,16 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.jobs | length')" = 1 ]
   [ "$(q '.jobs[0] | "\(.state) \(.steps | map("\(.name) \(.state)") | join(","))"')" = "failed agent done,review2 failed" ]
   [ "$(q '.needs_you[] | "\(.kind) \(.id)"')" = "failed 20261207-100000-proj-a-review2" ]
+}
+
+@test "a staged lane item: the job is staged, the lane queued, nothing needs you" {
+  rjob "$Q" 20261207-100000-proj-l "done" /x/proj l lane=x item=one
+  echo https://github.com/o/proj/pull/9 >"$Q/20261207-100000-proj-l/pr"
+  rjob "$Q" 20261207-100001-proj-l staged /x/proj l lane=x item=two
+  state
+  [ "$(q '.jobs[] | "\(.title) \(.state)"' | tr '\n' ,)" = "one done,two staged," ]
+  [ "$(q '.groups[0].state')" = queued ]
+  [ "$(q '.needs_you | length')" = 0 ]
 }
 
 @test "a lane item that left its lane names its side branch; a SPEC.md that is no regular file is skipped" {
