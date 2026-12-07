@@ -2355,7 +2355,9 @@ queue_counts() {
     case "$s" in
       running) r=$((r + 1)) kind=live ;;
       gpu) g=$((g + 1)) kind=live ;;
-      "" | queued | staged) q=$((q + 1)) kind=live ;;
+      "" | queued) q=$((q + 1)) kind=live ;;
+      # Staged never moves by itself: a missed PR beside it still counts.
+      staged) q=$((q + 1)) kind=staged ;;
       *)
         if [[ "$s" == "done" ]]; then kind="done"; fi
         u="$(jstate "$d" pr)"
@@ -2370,6 +2372,7 @@ queue_counts() {
   echo "$r $g $q $(printf '%s' "$rows" | awk -F'\t' '
     { k = $1 "\t" $2 }
     $4 == "live" { live[k] = 1; next }
+    $4 == "staged" { next }
     $3 != "" { has[k] = 1; u[$3] = 1 }
     $4 == "end" { if ($3 == "") o++; next }
     { n[k]++ }

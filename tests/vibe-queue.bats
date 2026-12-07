@@ -1361,6 +1361,19 @@ EOF
   grep -q 'PR #9 to review' "$f"
 }
 
+@test "stage: a staged job beside a done push failed still counts 1 no PR" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-l ok
+  echo "done" >"$Q/01-a/status"
+  echo "push failed" >"$Q/01-a/pr"
+  mkjob 02-b "$r" task-l ok
+  echo staged >"$Q/02-b/status"
+  run "$VIBE" queue status
+  [ "$status" -eq 0 ]
+  [[ "$output" == "queue: 0 running · 0 on the GPU · 1 queued · 0 to review · 1 no PR"* ]] || false
+}
+
 @test "stop: the runner ends a running job failed, note stopped; no requeue, no push, no WIP commit" {
   local r i runner
   r="$(make_repo proj)"
