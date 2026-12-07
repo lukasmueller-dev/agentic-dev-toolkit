@@ -20,7 +20,7 @@ VIBE_JOB_DIR=<job dir> gemini/vibe-job.sh WORKTREE NAME MODEL PROMPT [EFFORT] [S
 | --- | --- |
 | `WORKTREE` | the folder the session starts in |
 | `NAME`, `MAX_TURNS` | unused: `agy` takes no session name and no turn cap |
-| `MODEL` | empty: `gemini-4-neon-high` |
+| `MODEL` | empty, `sonnet` or `opus` (a queue's names): `gemini-4-neon-high`, with `EFFORT` `gemini-4-neon` |
 | `PROMPT` | the prompt file |
 | `EFFORT` | `--effort` |
 | `SESSION` | `--conversation`: resumes that conversation |
@@ -32,13 +32,30 @@ VIBE_JOB_DIR=<job dir> gemini/vibe-job.sh WORKTREE NAME MODEL PROMPT [EFFORT] [S
 | `VIBE_JOB_READ` | colon-separated folders the sandbox shows read-only (a tool on the `PATH`) |
 
 The sandbox writes only in `WORKTREE`, its git dir and `$VIBE_JOB_DIR`. A command has no network.
+The call denies writes to the git `config` and `hooks`.
 
 ## Traps
 
 - A command leaves the sandbox → the call holds `--dangerously-skip-permissions`; never add it.
 - `agy` takes the next word as its prompt → the call holds `--print`; leave it out.
 - The agent's shell starts outside `WORKTREE` → the call holds `--add-dir`; use a `write_file(<dir>)` rule.
-- A `vibe queue` review or verify step fails → this folder has no `vibe-review.sh` and no `vibe-verify.sh`.
+- `agy` stops at start → `MODEL` has an effort suffix and `EFFORT` differs; pass the base name.
+
+## What `vibe queue run --gemini` lacks
+
+| Missing | Because |
+| --- | --- |
+| review and verify steps | no `vibe-review.sh`, no `vibe-verify.sh` here |
+| session resume, `HANDOFF.md` after a timeout | `bin/vibe` reads Claude events only; `agy` events differ |
+| retry after a usage limit: the job fails, the next jobs hit the same limit | the same |
+| cost line | the same |
+
+## Open: not checked with the real `agy`
+
+- A job that follows injected text can run code as you, through git. Check before you run untrusted work:
+  - the sandbox stops a shell command that writes the git `config` or `hooks`;
+  - no rule covers the worktree's `commondir` and `WORKTREE/.git`: a rewrite points the runner's git at another config.
+- `agy` takes `gemini-4-neon` with `--effort`.
 
 ## Install
 
