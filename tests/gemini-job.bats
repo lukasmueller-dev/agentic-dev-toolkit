@@ -35,6 +35,11 @@ EOF
 
 # job [EFFORT] [SESSION] — one run of the adapter on the worktree.
 job() { run bash "$REPO_ROOT/gemini/vibe-job.sh" "$wt" proj-task gem-x "$prompt" "$@"; }
+# steer_fifo — a FIFO at $VIBE_STEER for the next run.
+steer_fifo() {
+  export VIBE_STEER="$BATS_TEST_TMPDIR/steer"
+  mkfifo "$VIBE_STEER"
+}
 # value FLAG — the argument after FLAG.
 value() { awk -v f="$1" 'p == f { print; exit } { p = $0 }' "$STUBS/args"; }
 # count ARG... — how many arguments equal one of ARG.
@@ -83,16 +88,14 @@ count() {
   job high conv-1
   [ "$status" -eq 0 ]
   [ "$(count --dangerously-skip-permissions)" = 0 ]
-  export VIBE_STEER="$BATS_TEST_TMPDIR/steer"
-  mkfifo "$VIBE_STEER"
+  steer_fifo
   job
   [ "$status" -eq 0 ]
   [ "$(count --dangerously-skip-permissions)" = 0 ]
 }
 
 @test "gemini job: a text in the steer FIFO is a second user event; the last result ends the run" {
-  export VIBE_STEER="$BATS_TEST_TMPDIR/steer"
-  mkfifo "$VIBE_STEER"
+  steer_fifo
   job
   [ "$status" -eq 0 ]
   [ "$(wc -l <"$STUBS/stdin")" -eq 2 ]
