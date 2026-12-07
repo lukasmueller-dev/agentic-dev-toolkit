@@ -849,17 +849,15 @@ job_limit_pct() {
   printf '%s' "$pct"
 }
 
-# job_stats JOB — `≈$1.04 API · ≈2% 5h est. · 40 turns · 11m` from the job's last `result`
-# event (the $ is the API price, not a bill); empty without one.
+# job_stats JOB — `≈2% 5h est. · 40 turns · 11m` from the job's last `result` event; empty without one.
 job_stats() {
-  local ev cost turns ms
+  local ev turns ms
   ev="$(job_result "$1")"
-  cost="$(ev_num "$ev" total_cost_usd)" turns="$(ev_num "$ev" num_turns)" ms="$(ev_num "$ev" duration_ms)"
-  [[ -n "$cost" && -n "$turns" && -n "$ms" ]] || return 0
-  awk -v c="$cost" -v p="$(job_limit_pct "$1")" -v t="$turns" -v ms="$ms" 'BEGIN {
-    printf "≈$%.2f API", c
-    if (p != "") printf " · ≈%d%% 5h est.", p
-    printf " · %d turns · %.0fm\n", t, ms / 60000 }'
+  turns="$(ev_num "$ev" num_turns)" ms="$(ev_num "$ev" duration_ms)"
+  [[ -n "$turns" && -n "$ms" ]] || return 0
+  awk -v p="$(job_limit_pct "$1")" -v t="$turns" -v ms="$ms" 'BEGIN {
+    if (p != "") printf "≈%d%% 5h est. · ", p
+    printf "%d turns · %.0fm\n", t, ms / 60000 }'
 }
 
 # limit_line — `limit 5h: 46%, resets 14:30` from the newest rate_limit_event in any job log; empty without one.

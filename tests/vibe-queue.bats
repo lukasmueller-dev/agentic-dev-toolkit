@@ -1809,7 +1809,7 @@ pandoc_stub() {
   [ "$output" = 0 ]
 }
 
-@test "page: a lane is one row with its progress; its block holds the next item, the item out of the lane and a job card per job; a done job shows its cost" {
+@test "page: a lane is one row with its progress; its block holds the next item, the item out of the lane and a job card per job; a done job shows its turns and minutes" {
   local r f="$XDG_STATE_HOME/vibe/web/index.html"
   r="$(make_repo proj)"
   pandoc_stub OK
@@ -1829,8 +1829,7 @@ pandoc_stub() {
   grep -qF '<details class="stack"><summary>3 jobs</summary><div class="job s-done"><div class="top"><b>alpha</b><span class="pill">Done</span></div><p>alpha.txt added' "$f"
   grep -qF '<div class="job s-blocked"><div class="top"><b>beta</b><span class="pill">Has a question</span></div><p>beta needs a decision → lane-x-beta' "$f"
   grep -qF '<div class="job s-queued"><div class="top"><b>gamma</b><span class="pill">Queued</span></div><p>Waits for a free slot.</p><div class="jacts" data-id="03-c"><button data-act="now">Start next</button><hr><button data-act="cancel" data-confirm>Cancel</button></div></div></details></div>' "$f"
-  # shellcheck disable=SC2016  # a literal $ in the expected text
-  grep -qF '<p class="stats">≈$1.50 API · 7 turns · 2m</p>' "$f"
+  grep -qF '<p class="stats">7 turns · 2m</p>' "$f"
   grep -qF '<div class="row" data-k="proj/lane-x"><i class="lamp l-bad"></i><a class="t" href="#job-proj/lane-x"><b>lane-x <span class="n">1 of 3 items</span></b><span class="why">02-b · Has a question: beta needs a decision → lane-x-beta · proj</span></a></div>' "$f"
   grep -qF '<div class="blk" id="job-proj/lane-x" hidden><div class="bh"><i class="lamp l-bad"></i><span class="st" title="One of its items needs your answer or your check.">Needs you</span><h2>lane-x <span class="n">1 of 3 items</span></h2><code class="meta">proj</code></div><div class="job lane s-blocked">' "$f"
 }
@@ -2232,17 +2231,18 @@ endedjob() {
   } >"$Q/$id/log"
 }
 
-@test "cost: the PR footer and the report row show the API price, turns and minutes" {
+@test "cost: the PR footer and the report row show turns and minutes, no price" {
   local r
   r="$(make_repo proj)"
   mkjob 01-a "$r" task-a cost
   drain
   [ "$status" -eq 0 ]
-  grep -qF -- "_agent job 01-a: done: costed · ≈\$1.04 API · 40 turns · 11m_" "$Q/01-a/pr-body.md"
+  grep -qF -- "_agent job 01-a: done: costed · 40 turns · 11m_" "$Q/01-a/pr-body.md"
   run "$VIBE" queue report
   [ "$status" -eq 0 ]
-  [[ "$output" == *"| 01-a | done |"*"≈\$1.04 API · 40 turns · 11m |"* ]] || false
+  [[ "$output" == *"| 01-a | done |"*"40 turns · 11m |"* ]] || false
   [[ "$output" != *"5h est."* ]] || false
+  [[ "$output" != *" API"* ]] || false
 }
 
 @test "cost: the limit share is the job cost over the cost of the jobs it overlaps, scaled by overlap time" {
@@ -2252,8 +2252,8 @@ endedjob() {
   endedjob 02-b "$r" 10:00:00 10:09:59 3 0.40 0.48
   f="$BATS_TEST_TMPDIR/report.md"
   "$VIBE" queue report >"$f"
-  grep -F '| 01-a |' "$f" | grep -qF "≈\$1.00 API · ≈2% 5h est. · 3 turns · 1m"
-  grep -F '| 02-b |' "$f" | grep -qF "≈\$3.00 API · ≈6% 5h est. · 3 turns · 1m"
+  grep -F '| 01-a |' "$f" | grep -qF '≈2% 5h est. · 3 turns · 1m'
+  grep -F '| 02-b |' "$f" | grep -qF '≈6% 5h est. · 3 turns · 1m'
   # 05-e runs in the last tenth of 03-c and 04-d: its $20 counts for $2.
   endedjob 03-c "$r" 12:00:00 12:09:59 1 0.40 0.48
   endedjob 04-d "$r" 12:00:00 12:09:59 3 0.40 0.48
@@ -2308,13 +2308,13 @@ endedjob() {
   sed -i.bak '2d' "$Q/05-e/log" && rm "$Q/05-e/log.bak"
   f="$BATS_TEST_TMPDIR/report.md"
   "$VIBE" queue report >"$f"
-  grep -F '| 01-a |' "$f" | grep -qF "≈\$1.00 API · 3 turns"
-  grep -F '| 02-b |' "$f" | grep -qF "≈\$1.00 API · 3 turns"
-  grep -F '| 05-e |' "$f" | grep -qF "≈\$1.00 API · 3 turns"
+  grep -F '| 01-a |' "$f" | grep -qF '3 turns · 1m'
+  grep -F '| 02-b |' "$f" | grep -qF '3 turns · 1m'
+  grep -F '| 05-e |' "$f" | grep -qF '3 turns · 1m'
   run grep -c '5h est.' "$f"
   [ "$output" = 0 ]
   run grep -F '| 03-c |' "$f"
-  [[ "$output" != *"API"* ]] || false
+  [[ "$output" != *"turns"* ]] || false
 }
 
 @test "cost: the limit share reads no job that ended before the job started or started after it ended" {

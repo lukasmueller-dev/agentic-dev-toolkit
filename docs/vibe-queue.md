@@ -347,13 +347,12 @@ gpu-queue cancel <id>                 # drop a queued run, TERM a running one; t
 The PR footer line and the report row end with the job's size, from the last `result` event of `queue/<id>/log`:
 
 ```text
-≈$1.04 API · ≈2% 5h est. · 40 turns · 11m
+≈2% 5h est. · 40 turns · 11m
 ```
 
 | Field | From |
 | --- | --- |
-| `≈$ API` | `total_cost_usd`: the API-price equivalent; the subscription pays, nothing bills |
-| `≈% 5h est.` | the job's 5h utilization delta (last minus first `rate_limit_event`) × its `$` ÷ the `$` of all jobs that ran at the same time (itself included), each scaled by its overlap time |
+| `≈% 5h est.` | the job's 5h utilization delta (last minus first `rate_limit_event`) × its `total_cost_usd` ÷ the sum for all jobs that ran at the same time (itself included), each scaled by its overlap time |
 | `turns`, `m` | `num_turns`; `duration_ms` in minutes |
 
 - Interactive sessions are not in the sum, so the share is too high.
