@@ -379,4 +379,3 @@ The PR footer line and the report row end with the job's size, from the last `re
 - No buttons on the page → `vibe-web.service` down, no `/queue/api` serve path, or `web_login` is not your login: `journalctl --user -u vibe-web`.
 - `no server configured` or `the queue runs on the server` → this machine is a client; step 2, or `ssh <host>`.
 - `vibe queue steer` prints `takes no steer now` → the session started before `steer=1`, or its first turn ended; `steer=1` acts from the next session on.
-- `gh failed` in the sweep → the sandbox hides gh's token; run `sweep.sh` unsandboxed.
