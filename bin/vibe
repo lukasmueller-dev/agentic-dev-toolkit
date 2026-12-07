@@ -3411,14 +3411,20 @@ cmd_queue_report() {
   queue_report_md
 }
 
+# vibe queue state — the queue as one JSON document (docs/queue-state.schema.json).
+cmd_queue_state() {
+  [[ $# -eq 0 ]] || die "usage: vibe queue state"
+  exec "$SELF_ROOT/bin/vibe-state"
+}
+
 cmd_queue() {
   role_gate queue "$@"
   local sub="${1:-}"
   shift || true
   case "$sub" in
-    add | run | status | report | hold | archive | pause | resume | page | gpu | follow | conf | unlimit | set | retry | cancel | stop | steer | answer | fix | ready | new | roadmap) "cmd_queue_$sub" "$@" ;;
+    add | run | status | state | report | hold | archive | pause | resume | page | gpu | follow | conf | unlimit | set | retry | cancel | stop | steer | answer | fix | ready | new | roadmap) "cmd_queue_$sub" "$@" ;;
     merge-order) cmd_queue_merge_order "$@" ;;
-    *) die "usage: vibe queue add|new|roadmap|run|status|report|hold|archive|pause|resume|page|conf|unlimit|set|retry|cancel|stop|steer|answer|fix|ready|merge-order — see vibe --help" ;;
+    *) die "usage: vibe queue add|new|roadmap|run|status|state|report|hold|archive|pause|resume|page|conf|unlimit|set|retry|cancel|stop|steer|answer|fix|ready|merge-order — see vibe --help" ;;
   esac
 }
 
