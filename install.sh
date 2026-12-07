@@ -279,11 +279,17 @@ build_map() {
 # and a target left out of TARGETS is never scanned.
 managed_dirs() {
   local rec rest dst
-  for rec in ${MAP[@]+"${MAP[@]}"}; do
-    rest="${rec#*	}"
-    dst="${rest%%	*}"
-    printf '%s\n' "${dst%/*}"
-  done | sort -u
+  {
+    for rec in ${MAP[@]+"${MAP[@]}"}; do
+      rest="${rec#*	}"
+      dst="${rest%%	*}"
+      printf '%s\n' "${dst%/*}"
+    done
+    # shortcut: the completion dirs of the gone completions/ stay scanned so their links get pruned; drop after a release.
+    if want bin; then
+      printf '%s\n' "$HOME/.local/share/bash-completion/completions" "$HOME/.local/share/zsh/site-functions"
+    fi
+  } | sort -u
 }
 
 # in_map DST — true when DST is a destination this run manages. A dangling link

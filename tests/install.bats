@@ -250,6 +250,21 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   [ -L "$HOME/.claude/skills/worktree-cleanup" ]
 }
 
+@test "prune: install and --uninstall of bin remove the links of the gone completions/" {
+  local b="$HOME/.local/share/bash-completion/completions" z="$HOME/.local/share/zsh/site-functions"
+  mkdir -p "$b" "$z"
+  ln -s "$REPO_ROOT/completions/vibe.bash" "$b/vibe"
+  ln -s "$REPO_ROOT/completions/_vibe" "$z/_vibe"
+  run "$INSTALL" bin
+  [ "$status" -eq 0 ]
+  [ ! -L "$b/vibe" ]
+  [ ! -L "$z/_vibe" ]
+  ln -s "$REPO_ROOT/completions/_vibe" "$z/_vibe"
+  run "$INSTALL" --uninstall bin
+  [ "$status" -eq 0 ]
+  [ ! -L "$z/_vibe" ]
+}
+
 @test "prune: leaves a dangling symlink that points outside this repo" {
   "$INSTALL" >/dev/null
   ln -s "$BATS_TEST_TMPDIR/elsewhere/some-skill" "$HOME/.claude/skills/foreign"
