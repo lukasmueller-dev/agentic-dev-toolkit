@@ -17,7 +17,7 @@ button of the queue page, or the `queue-review` skill. Runner and layout:
 - **Never create, write or push anything before that approval.**
 - **Never start a job unless the human said to start it.** Only then use `--start`.
 - **Never stage an item that fails the gate** (Phase 3). Show the failed rule and stop.
-- **Never stage on a branch that has a job staged, queued or running** in `vibe queue state`. The items of one new lane share their new branch.
+- **Never stage on a branch that has a job staged, queued, running or `gpu`** in `vibe queue state`. The items of one new lane share their new branch.
 - **Never write a `SPEC.md` or a route's work order for a section the user did not settle.** Grill the gap first.
 - **Never change the repo yourself** on the small and lane routes.
 - **Never write in the queue directory.** Only `vibe` commands change the queue.
@@ -67,7 +67,7 @@ Run `vibe queue state`. An item passes only when all are true:
 3. It changes only its own repo. A feature member changes only its member's repo.
 4. It needs no login and no secret. A GPU run has a command or config that runs as written.
 5. No open PR already carries it, unless it is that PR's handoff.
-6. Its worktree has no uncommitted change, and no job on its branch is `staged`, `queued` or `running` in `vibe queue state`.
+6. Its worktree has no uncommitted change, and no job on its branch is `staged`, `queued`, `running` or `gpu` in `vibe queue state`.
 
 ## Phase 4 — Draft
 
