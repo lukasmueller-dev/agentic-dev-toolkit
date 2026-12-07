@@ -49,8 +49,9 @@ One action per row:
 | staged job | `start`, `cancel` | `vibe queue start <id>...`, `vibe queue cancel <id>` |
 | held job | any action of its kind, after the user reads the note | as below |
 | `review` | `ready`, `fix`, `hold`, `drop` | `vibe queue ready <pr-url>...`; `vibe queue fix <pr-url> <what>` |
-| `blocked` | `answer`, `hold`, `drop`; text `contract …`: `contract` | `vibe queue answer <id> <answer>` |
+| `blocked` | `answer`, `hold`, `drop`; text `contract …`: `contract` | `vibe queue retry <id> <answer>`: it sends the answer to a `HANDOFF.md` |
 | `failed`, `timeout`, `skipped` | `retry` with the cause, `drop` | `vibe queue retry <id> [<note>]` |
+| `skipped`, note `stopped after 2 failures` | `reset`, `drop` | the `vibe job reset <repo> <job>` of the note |
 | `checks` | `fix`, `hold`, `drop` | `vibe queue fix <pr-url> <the failed check>` |
 | `checks`, job `pr` null (`V: dirty`: nothing pushed) | `restage`, `hold`, `drop` | `restage` below; first the verifier's uncommitted change |
 | `no_pr` | `restage`, `hold`, `drop` | `queue-stage` |
@@ -84,7 +85,7 @@ For each feature, then each repo in table order:
 2. For an `answer` row, ask the question the job is blocked on.
 3. **Stop and wait for approval of these rows.** Apply every change the user asks for, then show the rows again.
 4. Carry out the approved rows top to bottom. Report each as one line. A failed command stops that row only: report the error and go on.
-5. `vibe queue archive` with every dir of each job (Phase 1 step 4) of each `ready`, `drop`, `ack`, `fix`, `restage` and `cancel` row carried out.
+5. `vibe queue archive` with every dir of each job (Phase 1 step 4) of each `ready`, `drop`, `ack`, `fix`, `restage`, `reset` and `cancel` row carried out.
    For a group or a feature: each done job of it. A lane on `fix`: nothing; the fix job writes the lane PR from the lane jobs in the queue. `answer` and `retry` archive the dir they name; archive the other dirs of its job after them; `hold`, `start`, `contract` and `skip` archive nothing.
 6. After `ready`: `vibe queue merge-order <repo>` gives the order. Show it, one line per PR, and name the PRs that can conflict.
    A feature: one order across its repos; a repo that owns a contract row merges first.
