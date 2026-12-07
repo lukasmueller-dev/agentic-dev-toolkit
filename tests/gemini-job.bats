@@ -123,3 +123,14 @@ count() {
   [ "${lines[${#lines[@]} - 1]}" = '{"event":"result","turn":2}' ]
   [ ! -e "$VIBE_STEER" ]
 }
+
+@test "gemini job: an agy that ends with no result event ends the run with its status" {
+  local t
+  t="$(command -v timeout || command -v gtimeout)" || skip "no timeout(1)"
+  # It reads the prompt first: the input loop then waits on the FIFO.
+  printf '#!/usr/bin/env bash\nIFS= read -r l\nexit 1\n' >"$STUBS/agy"
+  steer_fifo
+  run "$t" 20 bash "$REPO_ROOT/gemini/vibe-job.sh" "$wt" proj-task gem-x "$prompt"
+  [ "$status" -eq 1 ]
+  [ ! -e "$VIBE_STEER" ]
+}
