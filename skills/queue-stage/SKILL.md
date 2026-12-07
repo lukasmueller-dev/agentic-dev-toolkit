@@ -75,13 +75,15 @@ Per job:
 
 - Task, verbatim for the job. Context: the problem and the idea, at most 25 words, no detail.
 - Done-when: a check a command can make. Kind: `code` or `gpu`; a `gpu` job prepares the code and queues the run.
-- Branch slug, model, timeout, review, verify. `effort=` only when the user names one.
+- Branch slug, model, timeout, steps. `effort=` only when the user names one.
   - Model: `sonnet`. Propose `opus` only for a job that needs design judgment; say why.
   - Timeout: 2h. More only for a `SPEC.md` milestone, GPU prep, or work the user calls big.
-  - Review: `code` (only `/code-review`) when the result is a number or a verdict and no other code imports the job's code; else `full` (the default steps). `-` (no review) only on the user's request.
-  - Verify: `-`, unless the user asks for a check after the last review round: `app` (the repo's `.claude/skills/verify-*` skill drives the app), `blast-radius`, or `app,blast-radius`. Never on a lane item.
+  - Steps: the ordered `after=` list, comma-separated. Default `code` (`/code-review`).
+    A skill name in the toolkit's `skills/` or `vendor/skills/` adds a pass whose findings the job fixes; only on the user's request.
+    `app` (the repo's `.claude/skills/verify-*` skill drives the app) and `blast-radius` check and give a verdict; only on the user's request, last in the list, never on a lane item.
+    `-` (no step) only on the user's request.
 - Small: add the harvest (decisions, rejected options, files, first step) to the task.
-- Lane: one lane context (same rules as the context), one new branch slug, one item slug per item. All items take the lane's review.
+- Lane: one lane context (same rules as the context), one new branch slug, one item slug per item. All items take the lane's steps.
 - Big: the full `SPEC.md` from `templates/SPEC.md` (toolkit). Take each section from the conversation.
   Run the `grilling` skill on the sections it left open, and on those only. The gate applies to each milestone.
   One job; its task is "the first open milestone of `SPEC.md`". The runner queues the next milestone when one is done.
@@ -91,7 +93,7 @@ Per job:
 ## Phase 5 — Approve
 
 Show the draft as one piece: the route, and one row per job:
-`# · task · context · kind · timeout · model · branch · lane · review · verify · done-when`.
+`# · task · context · kind · timeout · model · branch · lane · steps · done-when`.
 Rows with the same lane share one branch. Add the whole `SPEC.md` for a big item, the feature file and
 each member's `SPEC.md` for a feature, and what `## Approve` names for a route file.
 **Stop and wait for explicit approval.** Apply each change the user asks for, then show the draft again.
@@ -109,8 +111,8 @@ each member's `SPEC.md` for a feature, and what `## Approve` names for a route f
 Per approved job, in the order of the draft, write a fresh dir (`mktemp -d`):
 
 - `job`: `repo=<absolute path>`, `branch=<slug>`, `model=<model>`, `context=<context>`, `timeout=<timeout>`;
-  `effort=<level>` only when the user named one; `after=code` for review `code`, `after=` for `-`, nothing for `full`;
-  `verify=<verify>` only when the verify is not `-`. A lane item adds `lane=<lane context>` and `item=<item slug>`.
+  `effort=<level>` only when the user named one; `after=<steps>` when the steps are not `code`, `after=` for `-`.
+  A lane item adds `lane=<lane context>` and `item=<item slug>`.
 - `prompt.md`: `references/job-prompt.md` with every `<…>` filled.
   The two template slots take `templates/job-pr.md` and `templates/job-report.md` from the toolkit, verbatim.
   For a lane item, `<context>` is the lane context and the task is that item only.

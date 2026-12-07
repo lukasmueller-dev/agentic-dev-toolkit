@@ -35,7 +35,7 @@ Turn the queue's state into decisions and carry them out. Queue layout:
    - a group key: the jobs of its `groups[]` entry (`jobs`);
    - a feature slug: each job of `jobs[]` whose `group` is the slug;
    - a `review` row of a job: each job of `jobs[]` with the same `pr`; a `/fix` job on the branch shares its PR.
-   The dirs of a job are `<id>`, and `<id>-<name>` for each of its `steps[]` named `review<N>` or `verify` with a state other than `todo`.
+   The dirs of a job are the `dir` values of its `steps[]`, in order.
 5. For each row, read the last dir of the job (the last of step 4) under `~/.local/state/vibe/queue/` (under `$XDG_STATE_HOME` when set):
    `pr.md` (title, TL;DR and the `**Review:**` line of a review round), `report.md`, `result`, and the tail of `log` for `failed` or `timeout`.
    A feature: its `features[]` entry and the feature file `~/.local/state/vibe/features/<slug>.md`.

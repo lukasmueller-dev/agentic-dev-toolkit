@@ -111,12 +111,13 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["name", "state", "text"],
+              "required": ["name", "state", "text", "dir"],
               "additionalProperties": false,
               "properties": {
-                "name": { "type": "string", "description": "agent, report, review<N>, verify, gate, pr" },
+                "name": { "type": "string", "description": "agent, report, gate, pr, or an after= entry: code or a skill (one step per review round), app, blast-radius" },
                 "state": { "enum": ["todo", "running", "done", "failed"] },
-                "text": { "type": "string" }
+                "text": { "type": "string" },
+                "dir": { "type": ["string", "null"], "description": "the queue dir of the step: <id>, <id>-review<N>, <id>-verify; null while todo" }
               }
             }
           },

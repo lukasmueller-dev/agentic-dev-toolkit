@@ -101,48 +101,54 @@ def mark(d):
     return {"done": "done", "gpu": "running"}.get(s, "failed" if s in YOU else "todo")
 
 
-def step(name, state, text=""):
-    return {"name": name, "state": state, "text": text}
+def step(name, state, text="", d=None):
+    return {"name": name, "state": state, "text": text, "dir": os.path.basename(d) if d else None}
+
+
+CHECKS = ("app", "blast-radius")
 
 
 def steps(b, chain, kv):
     """The steps of one job (job_phases in bin/vibe) and its last dir. b: the base dir, archived when not in kv;
-    chain: the dirs of b in the queue, b first when there, then its review rounds and verify step."""
+    chain: the dirs of b in the queue, b first when there, then its review rounds and verify step.
+    A step per after= entry: each round of a fix step (code, a skill), each check step (app, blast-radius)."""
     out, last, job = [], chain[0], kv[chain[0]]
     if b in kv:
-        out.append(step("agent", mark(b)))
+        out.append(step("agent", mark(b), "", b))
         if job.get("output") == "report":
             st = "done" if read(os.path.join(b, "report.md")) else "failed" if status(b) in FINAL else "todo"
-            return out + [step("report", st)], last
+            return out + [step("report", st, "", b)], last
+    after = job["after"] if "after" in job else conf("after", "") if "after" in CONF_KEYS else "code"
+    entries = ["code" if e == "review" else e for e in after.split(",") if e]
+    fixes, checks = [e for e in entries if e not in CHECKS], [e for e in entries if e in CHECKS]
     rounds = sorted((d for d in chain if kv[d].get("review", "").isdigit()), key=lambda d: int(kv[d]["review"]))
     for d in rounds:
         n, last, m, v = kv[d]["review"], d, mark(d), ""
         if status(d) in FINAL:
-            v = first(d, "note").removeprefix("R%s: " % n).rsplit("→ ", 1)[-1]
+            v = re.sub(r"^R%s[^:]*: " % n, "", first(d, "note")).rsplit("→ ", 1)[-1]
             if v in ("timeout", "review failed"):
                 m = "failed"
-        out.append(step("review" + n, m, v))
-    after = job["after"] if "after" in job else conf("after", "") if "after" in CONF_KEYS else "review"
-    if b in kv and not rounds and after in ("review", "code") and status(b) not in FINAL:
-        out.append(step("review1", "todo"))
-    k = job.get("verify", "")
+        out.append(step(kv[d].get("step") or "code", m, v, d))
     vdir = [d for d in chain if kv[d].get("review") == "verify"]
+    if status(last) not in FINAL and not vdir:
+        done = kv[rounds[-1]].get("step") or "code" if rounds else None
+        out += [step(e, "todo") for e in fixes[fixes.index(done) + 1 if done in fixes else 0:]]
     if vdir:
         last = vdir[0]
         v = first(last, "verify") or (first(last, "note") if status(last) in FINAL else "")
-        out.append(step("verify", "failed" if verify_failed(last) else mark(last), " ".join(x for x in (k, v) if x)))
-    elif k and status(last) not in FINAL:
-        out.append(step("verify", "todo", k))
+        out += [step(k, "failed" if verify_failed(last) else mark(last), v, last) for k in checks]
+    elif checks and status(last) not in FINAL:
+        out += [step(k, "todo") for k in checks]
     g, open_ = first(last, "gate"), status(last) not in FINAL
     if g:
-        out.append(step("gate", "done", "") if g == "0" else step("gate", "failed", "exit " + g))
+        out.append(step("gate", "done", "", last) if g == "0" else step("gate", "failed", "exit " + g, last))
     elif open_:
-        out.append(step("gate", "running" if os.path.exists(os.path.join(last, "gate.log")) else "todo"))
+        out.append(step("gate", "running", "", last) if os.path.exists(os.path.join(last, "gate.log")) else step("gate", "todo"))
     p = first(last, "pr")
     if p.startswith("http"):
-        out.append(step("pr", "done", p))
+        out.append(step("pr", "done", p, last))
     elif p:
-        out.append(step("pr", "failed", p))
+        out.append(step("pr", "failed", p, last))
     elif open_:
         out.append(step("pr", "todo"))
     return out, last

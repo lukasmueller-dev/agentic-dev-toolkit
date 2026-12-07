@@ -22,7 +22,7 @@ sj=""
 case "\$*" in *"--input-format stream-json"*) sj=1 ;; esac
 if [ -n "\$sj" ]; then IFS= read -r m && prompt="\$(printf '%s' "\$m" | text)"; else prompt="\$(cat)"; fi
 case "\$prompt" in
-  "Run /code-review"*)
+  "Run /code-review"* | "Apply the "*)
     echo "\$prompt" >>"$STUBS/claude.log"
     k=\$((\$(cat "$STUBS/review-count" 2>/dev/null || echo 0) + 1))
     echo "\$k" >"$STUBS/review-count"

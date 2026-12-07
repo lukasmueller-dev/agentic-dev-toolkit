@@ -67,11 +67,13 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.needs_you[] | select(.kind == "failed") | .id')" = 20261207-100006-proj-failed ]
 }
 
-@test "a done job: its steps from its review rounds and verify step; checks, a missed PR and a PR to review need you" {
+@test "a done job: a step per after= entry, each with its dir; checks, a missed PR and a PR to review need you" {
   local b="$Q/20261207-100000-proj-a"
-  rjob "$Q" "${b##*/}" "done" /x/proj a verify=app
+  rjob "$Q" "${b##*/}" "done" /x/proj a after=review,lean,app
   rjob "$Q" "${b##*/}-review1" "done" /x/proj a review=1
   echo "R1: 2 fixed" >"$b-review1/note"
+  rjob "$Q" "${b##*/}-review2" "done" /x/proj a review=2 step=lean
+  echo "R2 lean: 0 findings" >"$b-review2/note"
   rjob "$Q" "${b##*/}-verify" "done" /x/proj a review=verify
   echo pass >"$b-verify/verify"
   echo 0 >"$b-verify/gate"
@@ -79,20 +81,24 @@ q() { jq -r "$1" "$DOC"; }
   printf 'feat: the a\n\n**Context:** from pr.md\n' >"$b-verify/pr.md"
   state
   [ "$(q '.jobs | length')" = 1 ]
-  [ "$(q '.jobs[0].steps[] | "\(.name) \(.state) \(.text)"' | tr '\n' ,)" = "agent done ,review1 done 2 fixed,verify done app pass,gate done ,pr done https://github.com/o/proj/pull/7," ]
+  [ "$(q '.jobs[0].steps[] | "\(.name) \(.state) \(.text)"' | tr '\n' ,)" = "agent done ,code done 2 fixed,lean done 0 findings,app done pass,gate done ,pr done https://github.com/o/proj/pull/7," ]
+  [ "$(q '.jobs[0].steps | map(.dir | ltrimstr("20261207-100000-")) | join(",")')" = "proj-a,proj-a-review1,proj-a-review2,proj-a-verify,proj-a-verify,proj-a-verify" ]
   [ "$(q '.jobs[0] | "\(.title) · \(.pr)"')" = "feat: the a · https://github.com/o/proj/pull/7" ]
   [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "review ${b##*/} PR #7 to review" ]
   echo 2 >"$b-verify/gate"
   state
-  [ "$(q '.jobs[0].steps[3] | "\(.state) \(.text)"')" = "failed exit 2" ]
+  [ "$(q '.jobs[0].steps[4] | "\(.state) \(.text)"')" = "failed exit 2" ]
   [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "checks ${b##*/}-verify Checks failed (exit 2)" ]
   echo 0 >"$b-verify/gate"
   echo "push failed" >"$b-verify/pr"
   state
   [ "$(q '.needs_you[] | "\(.kind) \(.text)"')" = "no_pr push failed" ]
-  rjob "$Q" 20261207-090000-proj-b queued /x/proj b
+  rjob "$Q" 20261207-090000-proj-b queued /x/proj b after=code,lean,blast-radius
+  rjob "$Q" 20261207-090000-proj-c running /x/proj c after=code,lean
+  rjob "$Q" 20261207-090000-proj-c-review1 running /x/proj c after=code,lean review=1 step=code
   state
-  [ "$(q '.jobs[] | select(.branch == "b") | .steps | map("\(.name) \(.state)") | join(",")')" = "agent todo,review1 todo,gate todo,pr todo" ]
+  [ "$(q '.jobs[] | select(.branch == "b") | .steps | map("\(.name) \(.state) \(.dir)") | join(",")')" = "agent todo 20261207-090000-proj-b,code todo null,lean todo null,blast-radius todo null,gate todo null,pr todo null" ]
+  [ "$(q '.jobs[] | select(.branch == "c") | .steps | map("\(.name) \(.state)") | join(",")')" = "agent running,code running,lean todo,gate todo,pr todo" ]
 }
 
 @test "a lane: one group of its items, its progress and state; a PR to review once no item runs" {
@@ -141,7 +147,7 @@ q() { jq -r "$1" "$DOC"; }
   echo "done" >"$Q/20261207-100000-proj-a-review1/status"
   state
   [ "$(q '.jobs | length')" = 1 ]
-  [ "$(q '.jobs[0].steps | map("\(.name) \(.state)") | join(",")')" = "review1 done,review2 running,gate todo,pr todo" ]
+  [ "$(q '.jobs[0].steps | map("\(.name) \(.state)") | join(",")')" = "code done,code running,gate todo,pr todo" ]
 }
 
 @test "archived review round 1: round 2 stays a step of its job and needs you" {
@@ -149,7 +155,7 @@ q() { jq -r "$1" "$DOC"; }
   rjob "$Q" 20261207-100000-proj-a-review2 failed /x/proj a review=2
   state
   [ "$(q '.jobs | length')" = 1 ]
-  [ "$(q '.jobs[0] | "\(.state) \(.steps | map("\(.name) \(.state)") | join(","))"')" = "failed agent done,review2 failed" ]
+  [ "$(q '.jobs[0] | "\(.state) \(.steps | map("\(.name) \(.state)") | join(","))"')" = "failed agent done,code failed" ]
   [ "$(q '.needs_you[] | "\(.kind) \(.id)"')" = "failed 20261207-100000-proj-a-review2" ]
 }
 

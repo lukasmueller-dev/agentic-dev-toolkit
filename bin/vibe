@@ -473,15 +473,41 @@ queue_add() {
   echo "$d"
 }
 
-# verify_ok DIR — dies when DIR/job sets verify= to a bad value, on a lane job, or on a job with no review.
-# shortcut: `vibe queue set <id> after=` later drops the verify step with the review; refuse it there if that bites.
-verify_ok() {
-  local v
-  v="$(jget "$1/job" verify)"
-  [[ -n "$v" ]] || return 0
-  [[ "$v" == app || "$v" == blast-radius || "$v" == app,blast-radius ]] || die "$1: verify=$v — app, blast-radius or app,blast-radius"
-  [[ -z "$(jget "$1/job" lane)" ]] || die "$1: verify= on a lane job"
-  if ! review_on "$1" || [[ "$(jget "$1/job" output)" == report ]]; then die "$1: verify= on a job with no review"; fi
+# steps_bad AFTER — why the after= list AFTER is bad; empty when good. An entry: code, review, app,
+# blast-radius or a skill in skills/ or vendor/skills/, each once; the check steps (app, blast-radius) last.
+steps_bad() {
+  local s a=() seen="," chk=0
+  IFS=, read -ra a <<<"$1"
+  for s in "${a[@]+"${a[@]}"}"; do
+    if [[ "$s" == review ]]; then s=code; fi
+    if [[ "$seen" == *",$s,"* ]]; then
+      echo "$s twice"
+      return 0
+    fi
+    seen+="$s,"
+    case "$s" in
+      app | blast-radius) chk=1 ;;
+      code) ;;
+      *)
+        if ! [[ "$s" =~ ^[a-z0-9][a-z0-9-]*$ && (-f "$SELF_ROOT/skills/$s/SKILL.md" || -f "$SELF_ROOT/vendor/skills/$s/SKILL.md") ]]; then
+          echo "$s: not code, app, blast-radius or a skill"
+          return 0
+        fi
+        ;;
+    esac
+    if ((chk)) && [[ "$s" != app && "$s" != blast-radius ]]; then
+      echo "$s after a check step"
+      return 0
+    fi
+  done
+}
+
+# steps_ok DIR — dies on a bad after= in DIR/job, or a check step on a lane job.
+steps_ok() {
+  local a e
+  a="$(jget "$1/job" after)" e="$(steps_bad "$(jget "$1/job" after)")"
+  [[ -z "$e" ]] || die "$1: after=$a — $e"
+  if [[ -n "$(check_steps "$1")" && -n "$(jget "$1/job" lane)" ]]; then die "$1: a check step on a lane job"; fi
 }
 
 # deadline_of JOBFILE — epoch of its deadline= (`YYYY-MM-DD HH:MM`, local time); empty with none; dies on a bad one.
@@ -555,14 +581,13 @@ cmd_queue_add() {
   queue_dirs "" "$now" "$at" "${dirs[@]}"
 }
 
-# queue_dirs STATUS NOW AT DIR... — queue_add of each DIR, in argument order; refuses them all on a bad after=, verify=,
+# queue_dirs STATUS NOW AT DIR... — queue_add of each DIR, in argument order; refuses them all on a bad after=,
 # deadline= or usd=. STATUS: empty (queued) or staged. Each extension hears `add DIR` first: it can change the dir; a failure stops the add.
 queue_dirs() {
   local st="$1" now="$2" at="$3" d
   shift 3
   for d in "$@"; do
-    [[ "$(jget "$d/job" after)" =~ ^(review|code)?$ ]] || die "$d: after=$(jget "$d/job" after) — review, code or empty"
-    verify_ok "$d"
+    steps_ok "$d"
     deadline_of "$d/job" >/dev/null
     [[ "$(jget "$d/job" usd)" =~ ^([0-9]+([.][0-9]+)?)?$ ]] || die "$d: usd=$(jget "$d/job" usd) — a number of USD or empty"
   done
@@ -757,7 +782,7 @@ group_of() {
 # latest done item, a `<item> → <side-branch>` line per item out of the lane, one
 # <details> per item. STATUS is JOB's status, still `running` while it publishes.
 lane_body() {
-  local d="$1" j item s r side more branch last="" out="" det="" n=0 ok=0 title="" t="" verify="" risks=""
+  local d="$1" j item s r side more branch last="" out="" det="" n=0 ok=0 title="" t="" check="" risks=""
   branch="$(jget "$d/job" branch)"
   while IFS= read -r j; do
     [[ -n "$j" ]] || continue
@@ -782,13 +807,13 @@ lane_body() {
   if [[ -n "$last" ]]; then
     title="$(head -n 1 "$last/pr.md" 2>/dev/null || true)"
     t="$(md_line "$last/pr.md" Changed)"
-    verify="$(md_line "$last/pr.md" Verify)" risks="$(md_line "$last/pr.md" Decisions/risks)"
+    check="$(md_line "$last/pr.md" Verify)" risks="$(md_line "$last/pr.md" Decisions/risks)"
     if [[ -z "$t" ]]; then
       t="$(jstate "$last" result)" t="${t#*: }"
     fi
   fi
   printf '%s\n\n**Context:** %s\n**Changed:** %s\n%s**Verify:** %s\n**Decisions/risks:** %s\n%s\n---\n_agent lane: %s/%s done_\n' \
-    "${title:-$(pr_title_fallback "$d")}" "$(jget "$d/job" lane)" "${t:-none}" "$out" "${verify:-none}" "${risks:-none}" "$det" "$ok" "$n"
+    "${title:-$(pr_title_fallback "$d")}" "$(jget "$d/job" lane)" "${t:-none}" "$out" "${check:-none}" "${risks:-none}" "$det" "$ok" "$n"
 }
 
 # lane_leave JOB STATUS — a lane job that did not finish leaves the lane: a WIP commit
@@ -1085,33 +1110,60 @@ job_handoff() {
   job_agent "$d" 10m "$d/resume.md" "$(jstate "$d" session)" 5 || true
 }
 
-# job_after JOB — what runs after the job's commits: `after=` in the job file,
-# else in queue.conf, else `review`. `code`: the review without lean-review. Present but empty means nothing.
+# job_after JOB — the steps after the job's commits (steps_bad): `after=` in the job file,
+# else in queue.conf, else `code`. Present but empty means no step.
 job_after() {
   if grep -q '^after=' "$1/job" 2>/dev/null; then
     jget "$1/job" after
   elif grep -q '^after=' "$QCONF/queue.conf" 2>/dev/null; then
     qconf after "" # qconf drops a trailing # comment
   else
-    echo review
+    echo code
   fi
 }
 
-# review_on JOB — true when the job wants a review: after= is `review` or `code`.
-review_on() {
-  case "$(job_after "$1")" in review | code) return 0 ;; esac
-  return 1
+# job_steps JOB — the job's steps in after= order, one per line; `review` reads as `code`.
+job_steps() {
+  local s a=()
+  IFS=, read -ra a <<<"$(job_after "$1")"
+  for s in "${a[@]+"${a[@]}"}"; do
+    if [[ "$s" == review ]]; then s=code; fi
+    echo "$s"
+  done
 }
+
+# fix_steps JOB — the steps whose findings the job's session fixes (code, a skill), one per line.
+fix_steps() { job_steps "$1" | grep -Evx 'app|blast-radius' || true; }
+
+# check_steps JOB — the check steps (a verdict, no fix), comma-separated: KINDS of vibe-verify.sh.
+check_steps() { job_steps "$1" | grep -Ex 'app|blast-radius' | paste -sd, - || true; }
+
+# review_on JOB — true when the job has a fix step: review rounds.
+review_on() { [[ -n "$(fix_steps "$1")" ]]; }
 
 # review_passes JOB — the passes of the job's review rounds, for the page.
-review_passes() {
-  if [[ "$(job_after "$1")" == code ]]; then echo /code-review; else echo "/code-review + lean-review"; fi
+review_passes() { fix_steps "$1" | sed 's|^code$|/code-review|' | paste -sd + - | sed 's/+/ + /g' || true; }
+
+# review_next JOB N STEP AGAIN — the step after round N of STEP (N=0, STEP empty: after the agent):
+# `<N+1> <step>`, `verify` or nothing (the PR). AGAIN=1: STEP earned another round.
+review_next() {
+  local s
+  if (($4)); then
+    echo "$(($2 + 1)) $3"
+    return 0
+  fi
+  s="$(fix_steps "$1" | awk -v s="$3" 'BEGIN { f = s == "" } f && !p { print; p = 1 } $0 == s { f = 1 }')"
+  if [[ -n "$s" ]]; then
+    echo "$(($2 + 1)) $s"
+  elif [[ -n "$(check_steps "$1")" ]]; then
+    echo verify
+  fi
 }
 
-# review_due JOB — true when the job wants a review and has commits ahead of its base.
+# review_due JOB — true when the job has a step and commits ahead of its base.
 review_due() {
   local d="$1" ahead
-  if ! review_on "$d" || [[ "$(jget "$d/job" output)" == report ]]; then return 1; fi
+  if [[ -z "$(job_steps "$d")" || "$(jget "$d/job" output)" == report ]]; then return 1; fi
   ahead="$(agent_git -C "$(jstate "$d" worktree)" rev-list --count "origin/$(jstate "$d" base)..HEAD" 2>/dev/null || echo 0)"
   ((ahead > 0))
 }
@@ -1127,18 +1179,20 @@ review_base() {
   esac
 }
 
-# review_follow JOB N — queue round N of the review: a follow-up job on the same branch,
-# <id>-review<N>; N=verify queues the verify step, <id>-verify.
+# review_follow JOB NEXT — queue NEXT (review_next): `<N> <step>` is round N, of that fix step, a follow-up
+# job on the same branch, <id>-review<N>; `verify` is the check steps, <id>-verify.
 # It carries the PR text, the result, the session and the rounds so far.
 review_follow() {
-  local d="$1" n="$2" s="review$2" f x
+  local d="$1" n step s f x
+  read -r n step <<<"$2"
+  s="review$n"
   if [[ "$n" == verify ]]; then s=verify; fi
   f="$(review_base "$d")-$s"
   mkdir -p "$f"
   for x in prompt.md pr.md result session rounds round-details.md; do
     if [[ -f "$d/$x" ]]; then cp "$d/$x" "$f/$x"; fi
   done
-  follow_job "$d" "$f" "review=$n" "timeout=$(qconf review_timeout 1h)" || return 1
+  follow_job "$d" "$f" "review=$n" "step=$step" "timeout=$(qconf review_timeout 1h)" || return 1
   # A failure queues nothing: the extension drops and copies its own keys and files (a kept tool= runs a paid tool again).
   if ! ext_event follow "$d" "$f" review >/dev/null; then
     rm -rf "${f:?}"
@@ -1146,13 +1200,13 @@ review_follow() {
   fi
 }
 
-# review_agent JOB TIMEOUT N — the reviewer: its JSON result in JOB/review.json; its exit code.
+# review_agent JOB TIMEOUT N STEP — the reviewer of fix step STEP: its JSON result in JOB/review.json; its exit code.
 review_agent() {
   local d="$1" model
   model="$(jget "$d/job" review_model)"
   agent_exec "$d" "$2" vibe-review.sh "$(jstate "$d" worktree)" "$(jstate "$d" name)-review$3" \
     "${model:-$(qconf review_model sonnet)}" "$(qconf review_level high)" "$(jstate "$d" base)" \
-    "$(job_after "$d")" >"$d/review.json" 2>>"$d/log"
+    "$4" >"$d/review.json" 2>>"$d/log"
 }
 
 # review_findings JOB — JOB/findings from JOB/review.json: one numbered line per
@@ -1219,9 +1273,7 @@ review_pr_md() {
       printf '\n<details>\n<summary>Details</summary>\n\n</details>\n'
     fi
   } >"$d/pr.base"
-  local only=""
-  if [[ "$(job_after "$d")" == code ]]; then only=" (/code-review only)"; fi
-  awk -v rounds="**Review:** $(cat "$d/rounds")$only" -v det="$d/round-details.md" '
+  awk -v rounds="**Review:** $(cat "$d/rounds")" -v det="$d/round-details.md" '
     function cat(f,  l) { while ((getline l < f) > 0) print l; close(f) }
     { line[NR] = $0 }
     /^<details>/ && !first { first = NR }
@@ -1236,23 +1288,25 @@ review_pr_md() {
   rm -f "$d/pr.base"
 }
 
-# job_review JOB — round N of a review: a fresh reviewer on base...HEAD, then the
-# job's session fixes what it found. A fix that is not trivial earns another round;
-# the last round publishes the PR with the rounds in its body.
+# job_review JOB — round N of fix step STEP: a fresh reviewer on base...HEAD, then the
+# job's session fixes what it found. A fix that is not trivial earns another round of STEP;
+# then the next step (review_next); the last one publishes the PR with the rounds in its body.
 job_review() {
-  local d="$1" n t rc=0 count=0 before wt line f v i=0 s=s next=0 prev ev e nx
-  n="$(jget "$d/job" review)" t="$(job_timeout "$d")" wt="$(jstate "$d" worktree)"
+  local d="$1" n t rc=0 count=0 before wt line f v i=0 s=s next=0 prev ev e nx step tag k=0 b
+  n="$(jget "$d/job" review)" t="$(job_timeout "$d")" wt="$(jstate "$d" worktree)" step="$(jget "$d/job" step)"
+  step="${step:-code}" tag="R$n" b="$(review_base "$d")"
+  if [[ "$step" != code ]]; then tag+=" $step"; fi
   : >"$d/log"
-  review_agent "$d" "$t" "$n" || rc=$?
+  review_agent "$d" "$t" "$n" "$step" || rc=$?
   if stopped "$d"; then return 0; fi
   if ((rc == 124)); then
-    line="R$n: timeout"
+    line="$tag: timeout"
   elif ((rc != 0)) || ! review_findings "$d"; then
-    line="R$n: review failed"
+    line="$tag: review failed"
   else
     count="$(grep -c '' "$d/findings" || true)"
     if ((count == 1)); then s=""; fi
-    line="R$n: $count finding$s"
+    line="$tag: $count finding$s"
     if ((count > 0)); then
       before="$(agent_git -C "$wt" rev-parse HEAD)"
       review_fix "$d" "$t" || rc=$?
@@ -1276,12 +1330,18 @@ job_review() {
         return 0
       else
         line+=" → $(review_tally "$d" "$count")"
-        if ((n < $(qconf review_rounds 2))) && review_big "$wt" "$before"; then next=1; fi
+        # k: the rounds of this step so far, this one included.
+        for ((i = 1; i <= n; i++)); do
+          e="$(jget "$b-review$i/job" step)"
+          if [[ "${e:-code}" == "$step" ]]; then k=$((k + 1)); fi
+        done
+        i=0
+        if ((k < $(qconf review_rounds 2))) && review_big "$wt" "$before"; then next=1; fi
       fi
     fi
   fi
   {
-    echo "**R$n** — ${line#*: }"
+    echo "**$tag** — ${line#*: }"
     echo
     if [[ -f "$d/findings" ]]; then
       while IFS= read -r f; do
@@ -1294,9 +1354,8 @@ job_review() {
   prev="$(cat "$d/rounds" 2>/dev/null || true)"
   echo "${prev:+$prev · }$line" >"$d/rounds"
   if stopped "$d"; then return 0; fi
-  if ((next)) || [[ -n "$(jget "$d/job" verify)" ]]; then
-    nx=verify
-    if ((next)); then nx=$((n + 1)); fi
+  nx="$(review_next "$d" "$n" "$step" "$next")"
+  if [[ -n "$nx" ]]; then
     if ! review_follow "$d" "$nx"; then
       job_end "$d" failed "$line → no review follow-up: an extension failed at follow"
       return 0
@@ -1316,11 +1375,11 @@ review_publish() {
 }
 
 # job_verify JOB — after the last review round: a fresh agent drives the app (the repo's verify skill)
-# and/or runs blast-radius, per `verify=`. Its verdict (JOB/verify) joins the Review line, its commands
+# and/or runs blast-radius, per the check steps of `after=`. Its verdict (JOB/verify) joins the Review line, its commands
 # go in <details>; a moved HEAD or a changed tracked file is `V: dirty`. Then the gate and the PR, except on dirty.
 job_verify() {
   local d="$1" k wt tip model rc=0 v="" skip="" prev
-  k="$(jget "$d/job" verify)" wt="$(jstate "$d" worktree)"
+  k="$(check_steps "$d")" wt="$(jstate "$d" worktree)"
   : >"$d/log"
   if [[ "$k" == app* ]] && ! compgen -G "$wt/.claude/skills/verify-*/SKILL.md" >/dev/null; then
     k="${k#app}" k="${k#,}" skip="no verify skill"
@@ -1450,7 +1509,7 @@ job_run() {
   fi
   if stopped "$d"; then return 0; fi
   case "$st" in failed | blocked | timeout) lane_leave "$d" "$st" || true ;; esac
-  if [[ "$st" == "done" ]] && review_due "$d" && review_follow "$d" 1; then
+  if [[ "$st" == "done" ]] && review_due "$d" && review_follow "$d" "$(review_next "$d" 0 "" 0)"; then
     :
   else
     job_gate "$d" || true
@@ -1663,7 +1722,10 @@ cmd_queue_conf() {
   k="${1%%=*}" v="${1#*=}"
   case "$k" in
     slots) re='^[1-9][0-9]?$' ;;
-    after) re='^(review|code)?$' ;;
+    after)
+      re='.*'
+      [[ -z "$(steps_bad "$v")" ]] || die "bad value for after: '$v' — $(steps_bad "$v")"
+      ;;
     review_rounds) re='^[0-9]$' ;;
     review_trivial) re='^[0-9]{1,5}$' ;;
     review_model) re='^[a-z][a-z0-9.-]*$' ;;
@@ -2423,7 +2485,7 @@ phase_mark() {
 
 # job_phases JOB — the phases of JOB's chain (its base job, review rounds, verify step), one
 # `<mark> <phase>` line each, for the page and the status. R2 shows once queued, Verify only with
-# `verify=`; Gate and PR come from the chain's last job and drop once it ended without them.
+# a check step in `after=`; Gate and PR come from the chain's last job and drop once it ended without them.
 job_phases() {
   local b last n=1 m v k
   b="$(review_base "$1")" last="$b"
@@ -2435,14 +2497,14 @@ job_phases() {
   while [[ -f "$b-review$n/job" ]]; do
     last="$b-review$n" m="$(phase_mark "$b-review$n")" v=""
     if job_final "$last"; then
-      v="$(jstate "$last" note)" v="${v#R"$n": }" v="${v##*→ }"
+      v="$(jstate "$last" note)" v="${v#R"$n"*: }" v="${v##*→ }"
       case "$v" in timeout | "review failed") m="✗" ;; esac
     fi
     echo "$m R$n${v:+ $v}"
     n=$((n + 1))
   done
   if ((n == 1)) && review_on "$b" && ! job_final "$b"; then echo "○ R1"; fi
-  k="$(jget "$b/job" verify)"
+  k="$(check_steps "$b")"
   if [[ -f "$b-verify/job" ]]; then
     last="$b-verify" m="$(phase_mark "$b-verify")" v="$(jstate "$b-verify" verify)"
     if [[ -z "$v" ]] && job_final "$last"; then v="$(jstate "$last" note)"; fi
