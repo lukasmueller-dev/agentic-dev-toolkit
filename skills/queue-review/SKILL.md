@@ -28,7 +28,7 @@ Turn the queue's state into decisions and carry them out. Queue layout:
 3. The rows:
    - each entry of `needs_you[]` (`kind`, `id`, `text`);
    - each job of `jobs[]` with state `staged` or `held`. A held job is not in `needs_you[]`; its note is the `held` file of its dir;
-   - each job with state `done`, `pr` null and no running, `gpu` or queued group: a report to read.
+   - each job with state `done`, `pr` null, no dir in `needs_you[]` and no running, `gpu` or queued group: a report to read.
      Skip it when its `job` file has `card=<ext>` and `vibe ext list` names `<ext>`: that extension's card holds the job;
    - each `- ` line of `~/.local/state/vibe/triage.md`, when it exists: a PR problem of `vibe job triage` (a conflict, red CI, a comment).
 4. Commands take job dirs only. A `needs_you[]` `id` can be a group key (`<repo>#<branch>`) or a feature slug instead:
@@ -52,6 +52,7 @@ One action per row:
 | `blocked` | `answer`, `hold`, `drop`; text `contract …`: `contract` | `vibe queue answer <id> <answer>` |
 | `failed`, `timeout`, `skipped` | `retry` with the cause, `drop` | `vibe queue retry <id> [<note>]` |
 | `checks` | `fix`, `hold`, `drop` | `vibe queue fix <pr-url> <the failed check>` |
+| `checks`, job `pr` null (`V: dirty`: nothing pushed) | `restage`, `hold`, `drop` | `queue-stage`: one job on the same branch that removes the verifier's change |
 | `no_pr` | `restage`, `hold`, `drop` | `queue-stage` |
 | `held` (a feature member) | any action of its member's job | as above |
 | `test` | ask "Did your human test pass?" (the feature file's `Human test:` line): yes → `ready`, no → `hold` | `vibe queue ready --feature <slug>` |
@@ -81,7 +82,7 @@ For each feature, then each repo in table order:
 3. **Stop and wait for approval of these rows.** Apply every change the user asks for, then show the rows again.
 4. Carry out the approved rows top to bottom. Report each as one line. A failed command stops that row only: report the error and go on.
 5. `vibe queue archive` with every dir of each job (Phase 1 step 4) of each `ready`, `drop`, `ack`, `fix`, `restage` and `cancel` row carried out.
-   For a group or a feature: each done job of it. `answer` and `retry` archive their own job; `hold`, `start`, `contract` and `skip` archive nothing.
+   For a group or a feature: each done job of it. `answer` and `retry` archive the dir they name; archive the other dirs of its job after them; `hold`, `start`, `contract` and `skip` archive nothing.
 6. After `ready`: `vibe queue merge-order <repo>` gives the order. Show it, one line per PR, and name the PRs that can conflict.
    A feature: one order across its repos; a repo that owns a contract row merges first.
 7. **Stop and wait before the next feature or repo.** Ask only: "Next: `<repo>` (`<n>` rows)?"
