@@ -137,6 +137,35 @@ q() { jq -r "$1" "$DOC"; }
   state
   [ "$(q '.jobs[] | "\(.id) \(.state)"')" = "20261207-100000-proj-a-review1 failed" ]
   [ "$(q '.needs_you[] | "\(.kind) \(.id)"')" = "failed 20261207-100000-proj-a-review1" ]
+  rjob "$Q" 20261207-100000-proj-a-review2 running /x/proj a review=2
+  echo "done" >"$Q/20261207-100000-proj-a-review1/status"
+  state
+  [ "$(q '.jobs | length')" = 1 ]
+  [ "$(q '.jobs[0].steps | map("\(.name) \(.state)") | join(",")')" = "review1 done,review2 running,gate todo,pr todo" ]
+}
+
+@test "archived review round 1: round 2 stays a step of its job and needs you" {
+  rjob "$Q" 20261207-100000-proj-a "done" /x/proj a
+  rjob "$Q" 20261207-100000-proj-a-review2 failed /x/proj a review=2
+  state
+  [ "$(q '.jobs | length')" = 1 ]
+  [ "$(q '.jobs[0] | "\(.state) \(.steps | map("\(.name) \(.state)") | join(","))"')" = "failed agent done,review2 failed" ]
+  [ "$(q '.needs_you[] | "\(.kind) \(.id)"')" = "failed 20261207-100000-proj-a-review2" ]
+}
+
+@test "a lane item that left its lane names its side branch; a SPEC.md that is no regular file is skipped" {
+  local wt="$BATS_TEST_TMPDIR/wt"
+  rjob "$Q" 20261207-100000-proj-l blocked /x/proj l lane=x item=one
+  echo "blocked: need a key" >"$Q/20261207-100000-proj-l/note"
+  echo l-one >"$Q/20261207-100000-proj-l/side"
+  state
+  [ "$(q '.needs_you[] | .text')" = "blocked: need a key → l-one" ]
+  rjob "$Q" 20261207-100000-proj-c running /x/proj c
+  echo 3 >"$Q/20261207-100000-proj-c/milestones"
+  mkdir -p "$wt" && mkfifo "$wt/SPEC.md"
+  echo "$wt" >"$Q/20261207-100000-proj-c/worktree"
+  command -v timeout >/dev/null || skip "no timeout(1): a hang would not end"
+  timeout 10 "$VIBE" queue state >/dev/null
 }
 
 @test "an item's failed push needs you only while no later job on the branch holds a PR" {
@@ -172,6 +201,11 @@ q() { jq -r "$1" "$DOC"; }
   sed -i.bak 's|^- /x/proj fa.*|- /x/proj fa|' "$F/f.md"
   state
   [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "no_pr f proj · fa: push failed" ]
+  echo https://github.com/o/proj/pull/3 >"$Q/20261207-100000-proj-fa/pr"
+  echo "wait for me" >"$Q/20261207-100000-proj-fa/held"
+  state
+  [ "$(q '.features[0].state')" = needs_you ]
+  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "held f proj · fa: wait for me" ]
 }
 
 @test "the schema check fails on a key the schema lacks, a key the document lacks and a wrong state" {

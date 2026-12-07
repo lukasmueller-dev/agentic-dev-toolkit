@@ -58,6 +58,12 @@ def conf(key, default):
     return v or default
 
 
+def side(d):
+    """` → <side-branch>` when a lane item left its lane (lane_leave), else ""."""
+    s = first(d, "side")
+    return " → " + s if s else ""
+
+
 def held(d):
     return os.path.exists(os.path.join(d, "held"))
 
@@ -99,28 +105,30 @@ def step(name, state, text=""):
     return {"name": name, "state": state, "text": text}
 
 
-def steps(b, job):
-    """The steps of b's chain (job_phases in bin/vibe) and the chain's last dir."""
-    out, last = [step("agent", mark(b))], b
-    if job.get("output") == "report":
-        st = "done" if read(os.path.join(b, "report.md")) else "failed" if status(b) in FINAL else "todo"
-        return out + [step("report", st)], last
-    n = 1
-    while os.path.isfile("%s-review%d/job" % (b, n)):
-        last = "%s-review%d" % (b, n)
-        m, v = mark(last), ""
-        if status(last) in FINAL:
-            v = first(last, "note").removeprefix("R%d: " % n).rsplit("→ ", 1)[-1]
+def steps(b, chain, kv):
+    """The steps of one job (job_phases in bin/vibe) and its last dir. b: the base dir, archived when not in kv;
+    chain: the dirs of b in the queue, b first when there, then its review rounds and verify step."""
+    out, last, job = [], chain[0], kv[chain[0]]
+    if b in kv:
+        out.append(step("agent", mark(b)))
+        if job.get("output") == "report":
+            st = "done" if read(os.path.join(b, "report.md")) else "failed" if status(b) in FINAL else "todo"
+            return out + [step("report", st)], last
+    rounds = sorted((d for d in chain if kv[d].get("review", "").isdigit()), key=lambda d: int(kv[d]["review"]))
+    for d in rounds:
+        n, last, m, v = kv[d]["review"], d, mark(d), ""
+        if status(d) in FINAL:
+            v = first(d, "note").removeprefix("R%s: " % n).rsplit("→ ", 1)[-1]
             if v in ("timeout", "review failed"):
                 m = "failed"
-        out.append(step("review%d" % n, m, v))
-        n += 1
+        out.append(step("review" + n, m, v))
     after = job["after"] if "after" in job else conf("after", "") if "after" in CONF_KEYS else "review"
-    if n == 1 and after in ("review", "code") and status(b) not in FINAL:
+    if b in kv and not rounds and after in ("review", "code") and status(b) not in FINAL:
         out.append(step("review1", "todo"))
     k = job.get("verify", "")
-    if os.path.isfile(b + "-verify/job"):
-        last = b + "-verify"
+    vdir = [d for d in chain if kv[d].get("review") == "verify"]
+    if vdir:
+        last = vdir[0]
         v = first(last, "verify") or (first(last, "note") if status(last) in FINAL else "")
         out.append(step("verify", "failed" if verify_failed(last) else mark(last), " ".join(x for x in (k, v) if x)))
     elif k and status(last) not in FINAL:
@@ -169,7 +177,7 @@ def member_state(dirs, pr):
     state = note = last_pr = ""
     run = wait = False
     for d in dirs:
-        s, n = status(d), first(d, "note")
+        s, n = status(d), first(d, "note") + side(d)
         if held(d):
             s, n = "held", first(d, "held")
         elif s == "done" and re.match(r"[1-9]", first(d, "gate")):
@@ -207,8 +215,8 @@ def main():
             member_of[(repo, br)] = slug
             st, note, pr = member_state(branch.get((repo, br), []), pr)
             rows.append({"repo": repo, "branch": br, "pr": pr, "state": st, "note": note})
-            if st == "no_pr":
-                needs.append({"kind": "no_pr", "id": slug, "text": "%s · %s: %s" % (os.path.basename(repo), br, note)})
+            if st in ("no_pr", "held"):
+                needs.append({"kind": st, "id": slug, "text": "%s · %s: %s" % (os.path.basename(repo), br, note)})
         sts = {r["state"] for r in rows}
         pill = ("needs_you" if sts - {"running", "queued", "done", "no_job"} else "running" if "running" in sts
                 else "queued" if "queued" in sts else "merge" if ready else "your_test")
@@ -221,23 +229,27 @@ def main():
 
     groups, jobs, reviews = {}, [], {}
     for (repo, br), all_ in branch.items():
-        # A step dir whose base job left the queue (archived) is a job of its own.
-        bases = [d for d in all_ if base_of(d, jobs_kv[d]) == d or base_of(d, jobs_kv[d]) not in jobs_kv]
+        chains = {}  # base dir -> its dirs in the queue; an archived base keeps its steps together
+        for d in all_:
+            chains.setdefault(base_of(d, jobs_kv[d]), []).append(d)
+        for b, c in chains.items():
+            c.sort(key=lambda d: d != b)
+        bases = [c[0] for c in chains.values()]
         with_pr = [d for d in all_ if first(d, "pr")]
         key = member_of.get((repo, br))
         kind = "feature" if key else "lane" if any(jobs_kv[d].get("lane") for d in bases) else "chain" if any(first(d, "milestones") for d in bases) else None
         key = key or ("%s#%s" % (repo, br) if kind else None)
         live = any(status(d) in LIVE for d in all_)
-        for b in bases:
-            job = jobs_kv[b]
-            st, last = steps(b, job)
+        for base, chain in chains.items():
+            b, job = chain[0], jobs_kv[chain[0]]
+            st, last = steps(base, chain, jobs_kv)
             state = "held" if held(b) or held(last) else status(last)
             pr = first(last, "pr") or first(b, "pr")
             title = first(last, "pr.md") or first(b, "pr.md") or job.get("item") or short_id(b, repo)
             jobs.append({"id": os.path.basename(b), "repo": repo, "branch": br, "state": state, "title": title,
                          "context": context(b, job), "pr": pr or None, "steps": st, "group": key, "kind": kind})
             if state in YOU:
-                needs.append({"kind": state, "id": os.path.basename(last), "text": first(last, "note")})
+                needs.append({"kind": state, "id": os.path.basename(last), "text": first(last, "note") + side(last)})
             elif state == "done" and checks_text(last):
                 needs.append({"kind": "checks", "id": os.path.basename(last), "text": checks_text(last)})
             elif state == "done" and pr_missed(pr) and kind != "feature" and with_pr[-1] in (last, b):
@@ -249,7 +261,8 @@ def main():
             boxes = []
             for d in reversed(bases if kind == "chain" else []):  # a queued next milestone has no worktree yet
                 wt = first(d, "worktree")
-                boxes = re.findall(r"^- \[([ x])\]", read(os.path.join(wt, "SPEC.md")), re.M) if wt else []
+                f = os.path.join(wt, "SPEC.md")  # agent-writable: a FIFO or /dev/zero link would hang the read
+                boxes = re.findall(r"^- \[([ x])\]", read(f), re.M) if wt and os.path.isfile(f) else []
                 if boxes:
                     break
             states = {"held" if held(d) else status(d) for d in all_}
