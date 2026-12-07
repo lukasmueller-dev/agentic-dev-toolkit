@@ -62,10 +62,9 @@ browser. Setup and traps: `~/github/agentic-dev-toolkit/docs/remote-sessions.md`
   clean. The `worktree-cleanup` skill removes the merged ones that are left.
 - The main checkout stays on the default branch: never commit there; work in
   a worktree (`vibe start <task>`).
-- The day: one vibe queue runs all the time, 4 jobs at once. The `check-in`
-  skill (morning, after lunch, any time) reviews finished jobs and refills the
-  queue; the `shutdown` skill hands off every worktree and fills the queue for
-  the night.
+- The day: one vibe queue runs all the time, 4 jobs at once. A session
+  stages a job with the `queue-stage` skill; I start it in the queue page.
+  The page or the `queue-review` skill reviews finished jobs at any time.
 - The toolkit is installed from `~/github/agentic-dev-toolkit` by symlink, so
   `vibe update-toolkit` updates the installed tools in place (pull, install,
   doctor).
@@ -83,9 +82,8 @@ a `/clear`, or the next day starts cold; anything not written down is lost.
   `PROJECT_ROADMAP.md` — delete items a session finishes; add new ones through
   the `add-roadmap-item` skill where it is available: task + done-when, one
   item per task.
-- Where the `project-status-scaffold` skill is available, it scaffolds and
-  maintains these files — let it. Without that skill, keep them current by
-  hand, per the table above.
+- Keep these files current by hand, per the table above. A missing one
+  starts from the toolkit's `templates/`.
 
 **Prefer commands that survive the session.** Long-running work (training,
 large builds) belongs in its own `tmux` session or job, not in a foreground

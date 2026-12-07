@@ -1,16 +1,13 @@
 # Vibe queue
 
-One queue, always on. Skills and timers add jobs; `vibe-queue.service` runs
+One queue, always on. Skills stage jobs and you start them; timers add jobs; `vibe-queue.service` runs
 each as a headless agent in its own worktree and opens a draft PR. You review
 and refill it whenever you like.
 
 | Skill | Does |
 | --- | --- |
-| [`/fill-queue`](../skills/fill-queue/SKILL.md) | shows the queue; the proposals of each extension route; big work grilled into a `SPEC.md`, a route's work order or a feature; sweep, gate, lanes, your approval; `vibe queue add` |
-| [`/enqueue`](../skills/enqueue/SKILL.md) | the one item just discussed: a prompt, a `SPEC.md` branch for big work, a feature, or an extension route; your approval; `vibe queue add` |
-| [`/review-jobs`](../skills/review-jobs/SKILL.md) | the report of `vibe queue report`; features first, then repos, with a "Next: …?" stop before each; per row ready, requeue, hold, close, ack; archives what it carried out; gives the merge order |
-| [`/check-in`](../skills/check-in/SKILL.md) | `/review-jobs`, then `/fill-queue` |
-| [`/shutdown`](../skills/shutdown/SKILL.md) | hands off every worktree, then `/fill-queue` |
+| [`/queue-stage`](../skills/queue-stage/SKILL.md) | the work just discussed: one item, a lane, a `SPEC.md` branch, a feature or an extension route; your approval; `vibe queue stage` |
+| [`/queue-review`](../skills/queue-review/SKILL.md) | the state of `vibe queue state`; features first, then repos; per row start, ready, answer, retry, fix, hold, drop, archive; gives the merge order |
 | 01:00 timer, hourly timer | adds due recurring jobs; triages agent PRs: [`vibe-jobs.md`](vibe-jobs.md) |
 
 ## Requirements
@@ -24,7 +21,6 @@ and refill it whenever you like.
 
 ```bash
 mkdir -p ~/.config/vibe
-printf '%s\n' thesis pncbf humanoid_bridge >~/.config/vibe/repos   # the sweep, highest rank first
 ```
 
 `~/.config/vibe/queue.conf`, optional — the defaults:
@@ -136,7 +132,7 @@ A `done` job is covered by a URL on its branch, and waits while a job there is q
 - FIFO by id `<YYYYMMDD-HHMMSS>-<repo>-<branch>`; a GPU follow-up `<id>-gpu` sorts right after its job and starts once its job has an `ended` file. A `done` job with a dead process and no `ended` file gets one on the next runner pass. `vibe queue archive` and the report skip a final job that has a `pid` file and no `ended` file: its process still writes.
 - Slots: `slots` agents at once. One job per branch at a time.
 - `vibe queue add --now` starts the job before the other queued jobs. `vibe queue pause`: no new start; running jobs finish.
-- `vibe queue add --at HH:MM <dir>...`: the jobs wait until that local time (tomorrow's when it has passed today), then start as normal jobs. The job file gets `at=YYYY-MM-DD HH:MM`; `vibe queue status` and the page show `starts <that time>`. `--now` with `--at`, and a time the clock change skips, are refused; `vibe queue set <id> now=1` starts a waiting job at once; `retry` drops `at=`. A start is up to one runner poll (30 s) late.
+- A job file with `at=YYYY-MM-DD HH:MM` waits until that local time; `vibe queue status` and the page show `starts <that time>`. `now=1` starts it at once; `retry` drops `at=`.
 - `vibe queue conf <key>=<value>` sets one `queue.conf` key: `slots`, `after`, `review_*`, `memory_max`, `steer`; other keys and bad values are refused.
 - `vibe queue stage [--start] <dir>...` queues the dirs as `add` does, with status `staged`. The runner starts a staged job only after `vibe queue start <id>...` makes it `queued`. `--start` queues the dirs at once. A session stages a job, and the human starts it.
 - `vibe queue set <id> now=1|after=`, `cancel <id>`: queued or staged jobs only. `cancel`: `skipped`, note `cancelled`.
@@ -144,8 +140,7 @@ A `done` job is covered by a URL on its branch, and waits while a job there is q
 - `vibe queue stop <id>`: a running job gets a `stop` file; the runner's next pass sends TERM to the agent, and the job ends `failed`, note `stopped`. No requeue, no gate, no push, no WIP commit; a lane item leaves the lane as on `failed`. A recurring job does not count it as a fail.
 - `vibe queue steer <id> <text>` with `steer=1`: each session starts with `--input-format stream-json` and reads the FIFO `<job>/steer`. The running session gets the text as a user message at its next boundary. Its first result event ends the input; `vibe queue steer` refuses a text after it.
 - `vibe queue unlimit` removes `limit`: jobs start again.
-- `vibe queue new <repo> <branch> <done-when> <task>`: a job from [`job-prompt.md`](../skills/fill-queue/references/job-prompt.md), source `new`. No done-when, or a job on the branch queued or running: refused.
-- `--line <n> <repo> <branch>`: the item at line `n` of the last `vibe queue roadmap <repo>` listing (its origin commit in `roadmap/`); refused when that item changed or left `origin/<default>` since. Its done-when is the text after `Done when`.
+- `vibe queue new <repo> <branch> <done-when> <task>`: a job from [`job-prompt.md`](../skills/queue-stage/references/job-prompt.md), source `new`. No done-when, or a job on the branch queued or running: refused.
 - `--opt-in <job> <repo>`: branch `opt-in-<job>`; the agent runs `vibe job add` in its worktree and commits. The main checkout stays on the default branch.
 - Usage limit (a `rejected` `rate_limit_event` in the log): the job goes back to `queued` in its own worktree, nothing pushed; no job starts until the reset. The retry resumes the saved session.
 - Gate: after the agent (after the last review round and the verify step when due), before the PR, `bash -c` of `.vibe-jobs/gate` from a fresh fetch of `origin/<default>` — never from the job's branch — in the job's worktree, bounded by the job's `timeout`. Exit code and last 20 lines go to the PR body; a non-zero exit puts a `done` job under "Needs you". No gate file: no step.
@@ -174,14 +169,14 @@ A `done` job is covered by a URL on its branch, and waits while a job there is q
 ## Lanes
 
 Related light items run as one lane: one branch, one PR, one row, one review.
-`/fill-queue` proposes lanes; you change them before you approve.
+`/queue-stage` proposes lanes; you change them before you approve.
 
 - A lane is the unarchived jobs on one branch whose job file has `lane=<one-line context>` and `item=<slug>`. One job and one commit per item, in series.
 - Only `code` items, 2h timeout. No GPU job, no `SPEC.md` chain.
-- `/fill-queue` adds no item to a lane that is queued or has an open PR. The lane closes when its last item finishes.
+- `/queue-stage` adds no item to a lane that is queued or has an open PR. The lane closes when its last item finishes.
 - An item that ends `failed`, `blocked` or `timeout` leaves the lane: WIP commit, pushed to `<branch>-<item>` without a PR, lane branch reset to the item's start commit. The next item runs.
 - A usage limit only pauses the lane; the job keeps its id.
-- `/review-jobs` retries an item out of the lane from the current tip: the lane branch while its PR is open, else `<branch>-<item>-retry` from the default branch. Its prompt names `git diff <start>..<side-branch>`.
+- `/queue-review` retries an item out of the lane from the current tip: the lane branch while its PR is open, else `<branch>-<item>-retry` from the default branch. Its prompt names `git diff <start>..<side-branch>`.
 - After each item the runner writes the lane PR again: title and TL;DR from the latest done item's `pr.md`, a `<item> → <side-branch>` line per item out of the lane, one `<details>` per item.
 - The agent of each item gets `lane-pr.md` (the PR so far) and writes the title and TL;DR for the whole lane.
 - `vibe queue status` and the report show one row per branch with 2+ jobs (`3/5`); a job row only for a job that needs you. A finished branch shows its newest job's TL;DR in the report (a GPU run's metric).
@@ -189,7 +184,7 @@ Related light items run as one lane: one branch, one PR, one row, one review.
 ## Features
 
 Branches in several repos that merge together run as one feature: one file, one row, one review decision, one merge batch.
-A job still changes only its own repo. `/fill-queue` and `/enqueue` make features: [`references/feature.md`](../skills/fill-queue/references/feature.md).
+A job still changes only its own repo. `/queue-stage` makes features: [`references/feature.md`](../skills/queue-stage/references/feature.md).
 
 ```bash
 vibe feature add <dir>/<slug>.md   # checks each member path and branch, fills in the open PRs
@@ -325,7 +320,6 @@ Add a route or a button:
 | `features/<slug>.md`, `<slug>.ready` | a feature (`vibe feature add`); the human test passed (`vibe feature ready`) |
 | `web/index.html`, `page.js`, `fonts/` | the queue page, rewritten each runner pass (`templates/queue-page.*`); its CSP runs only `page.js` |
 | `paused` | `vibe queue pause` |
-| `roadmap/<repo path, / as %>` | the origin commit `vibe queue roadmap` listed; `new --line` reads it |
 | `actions.log` | page writes: time, login, command, exit code (`bin/vibe-web`) |
 | `limit` | reset epoch of the last usage limit; no starts before it |
 

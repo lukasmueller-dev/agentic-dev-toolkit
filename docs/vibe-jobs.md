@@ -1,14 +1,14 @@
 # Recurring jobs
 
 A job is a prompt plus a schedule. At 01:00 `vibe job due` adds every due job
-to the vibe queue (`docs/vibe-queue.md`); `/review-jobs` shows the result. Each
+to the vibe queue (`docs/vibe-queue.md`); `/queue-review` shows the result. Each
 hour `vibe job triage` checks the open agent PRs and archives the jobs whose PR
 is merged or closed. Skill: [`skills/recurring-jobs/`](../skills/recurring-jobs/SKILL.md).
 
 ## Requirements
 
 - The vibe queue running (`docs/vibe-queue.md`).
-- Repos sit under `~/github` (`VIBE_ROOT`). A repo with `.vibe-jobs/*.md` is opted in; `~/.config/vibe/repos` is the fill-queue sweep only.
+- Repos sit under `~/github` (`VIBE_ROOT`). A repo with `.vibe-jobs/*.md` is opted in.
 
 ## 1. Opt a repo in
 
@@ -49,21 +49,13 @@ systemctl --user list-timers vibe-jobs.timer vibe-triage.timer
 | Job | Schedule | Output | Does |
 | --- | --- | --- | --- |
 | `codebase-health` | weekly, sat | pr, 2h | `codebase-health` unattended: docs-drift fixes as commits, dedup/complexity as roadmap items |
-| `stale-state` | weekly, sat | report, 30m | stale `PROJECT_STATUS.md`, roadmap items without a done-when, handoffs and worktrees on merged branches |
 | `roadmap-cleanup` | weekly, sun | pr, 1h | deletes the roadmap items the repo proves done or dead, one proof line each; the PR changes only `PROJECT_ROADMAP.md` |
 | `toolkit-check` | weekly, sat | report, 30m | toolkit repo: `install.sh doctor`, `plug verify`, upstream vendor commits, lint, tests |
 | `experiment-hygiene` | weekly, sat | report, 1h | research repo: runs without a record, big unrecorded run dirs, tracker sync |
-| `flaky-tests` | weekly, sat | report, 1h | runs the suite 5 times; tests that pass in some runs and fail in others, with pass/fail counts |
 | `sota-digest` | weekly, sat | pr, 2h | toolkit repo: the week's `docs/sota/<week>.md` by the repo-local `sota-digest` skill |
-| `config-drift` | weekly, sat | pr, 1h | config keys no code reads, code flags no config sets: roadmap items only, one per key, each with a `grep` done-when |
-| `fresh-env` | weekly, sat | report, 30m | Python repo: `uv sync` in a clean env, then import each package; one line per failing import |
-| `codebase-map` | weekly, sat | pr, 1h | repo with a `docs/CODEBASE_MAP.md`: one docs-only commit when a file the map cites changed since its `commit` |
-| `dependency-update` | weekly, sat | pr, 2h | `uv` repo: `uv.lock` to the newest minor and patch versions when the suite is green; majors and red packages in the report |
 | `bib-check` | monthly | pr, 1h | `.bib` entries vs arXiv and doi.org: pinned old versions and missing DOIs as one commit, dead DOIs and published preprints as findings |
 | `eval-regression` | weekly, sat | pr, 30m, gpu | research repo: the canonical eval through `gpu-queue`; the follow-up compares the headline metric with the last run; a drop → roadmap item |
-| `shortcut-debt` | weekly, sat | report, 30m | `shortcut:` comments by one `git grep`: a crossed limit or a met upgrade condition |
 | `thermo-quality` | weekly, sat | report, 1h | the week's merged diff by `thermo-nuclear-code-quality-review`: maintainability only |
-| `lean-audit` | monthly | report, 1h | `lean-audit` on the whole repo: one line per finding, the full audit in the job dir |
 | `correct` | monthly | pr, 2h | `correct` with past review findings from the queue as evidence: one check per repeated mistake |
 | `verify-maintain` | monthly | pr, 2h | repo with a `verify-*` skill: `maintain-verification-skill`; a fix in `.claude/skills/` comes as a patch |
 
