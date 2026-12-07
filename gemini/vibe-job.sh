@@ -4,6 +4,7 @@
 # (agy) session in WORKTREE, prompt from the file PROMPT; SESSION resumes that conversation.
 # agy takes no session name and no turn cap: NAME and MAX_TURNS are unused.
 # The agent runs in agy's sandbox: it writes only in WORKTREE, its git dir and $VIBE_JOB_DIR; no network in a command.
+# The git config and hooks are denied: a write there runs code outside the sandbox. Not checked with the real agy.
 # $VIBE_JOB_READ: colon-separated dirs the sandbox also shows, read-only (a tool on the PATH).
 # A FIFO at $VIBE_STEER: each NUL-ended text in it is one more user message.
 # Trap: the agent writes outside the sandbox → --dangerously-skip-permissions lets a command leave it; never add it.
@@ -23,7 +24,8 @@ for d in ${read_dirs[@]+"${read_dirs[@]}"}; do # bash 3.2: a bare empty array is
   if [[ -n "$d" ]]; then allow+=("read_file($d)"); fi
 done
 args=(--sandbox --model "$model" --input-format stream-json --output-format stream-json
-  --settings "$(jq -cn '{permissions: {allow: $ARGS.positional}}' --args "${allow[@]}")")
+  --settings "$(jq -cn --arg g "$git_dir" '{permissions: {allow: $ARGS.positional,
+    deny: ["write_file(\($g)/config)", "write_file(\($g)/hooks)"]}}' --args "${allow[@]}")")
 if [[ -n "$effort" ]]; then args+=(--effort "$effort"); fi
 if [[ -n "$session" ]]; then args+=(--conversation "$session"); fi
 

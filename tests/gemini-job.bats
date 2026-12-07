@@ -72,6 +72,13 @@ count() {
     '.permissions.allow == ["write_file(\($j))", "write_file(\($g))", "read_file(/opt/tool)", "read_file(/opt/more tools)"]'
 }
 
+@test "gemini job: --settings denies writes to the shared git config and hooks" {
+  job
+  [ "$status" -eq 0 ]
+  value --settings | jq -e --arg g "$(cd -P "$repo/.git" && pwd)" \
+    '.permissions.deny == ["write_file(\($g)/config)", "write_file(\($g)/hooks)"]'
+}
+
 @test "gemini job: --effort and --conversation come only with argument 5 or 6" {
   job
   [ "$status" -eq 0 ]
