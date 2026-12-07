@@ -19,7 +19,7 @@ git_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
 # first workspace folder by name, not in WORKTREE; a write_file rule mounts a folder read-write too.
 allow=("write_file(${VIBE_JOB_DIR:?})" "write_file($git_dir)")
 IFS=: read -r -a read_dirs <<<"${VIBE_JOB_READ:-}"
-for d in "${read_dirs[@]}"; do
+for d in ${read_dirs[@]+"${read_dirs[@]}"}; do # bash 3.2: a bare empty array is unbound
   if [[ -n "$d" ]]; then allow+=("read_file($d)"); fi
 done
 args=(--sandbox --model "$model" --input-format stream-json --output-format stream-json
