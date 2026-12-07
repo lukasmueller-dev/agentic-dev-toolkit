@@ -9,16 +9,11 @@
 #   vibe update-toolkit             pull the toolkit checkout, install, doctor
 #   vibe server-remove <name>       stop and disable claude-rc@<name>, delete its unit symlink; a .service.d/ drop-in stays
 #   vibe queue status               the queue: running, queued, PRs to review, jobs with no PR; two lines per job by repo
-#   vibe queue add [--now|--at HH:MM] <dir>...
-#                                   queue prepared job dirs (job, prompt.md); --now starts them first,
-#                                   --at holds them until that local time (the next one if it passed)
+#   vibe queue add [--now] <dir>... queue prepared job dirs (job, prompt.md); --now starts them first
 #   vibe queue new [--now] [--model M] [--timeout T] [--kind code|gpu] <repo> <branch> <done-when> <task>...
 #                                   queue a job rendered from queue-stage's job-prompt.md
-#   vibe queue new --line <n> <repo> <branch>
-#                                   the same for item <n> of the last roadmap listing, still open on origin
 #   vibe queue new --opt-in <job> <repo>
 #                                   a job that opts <repo> into a recurring job and commits it
-#   vibe queue roadmap [--full] <repo>  open PROJECT_ROADMAP.md items on origin: <line>: <title>, or the whole item
 #   vibe queue report               the report of the jobs to review, on stdout
 #   vibe queue hold <id> <note>     keep a job for you: first in every report
 #   vibe queue archive <id>...      move reviewed jobs out of the queue
@@ -445,11 +440,11 @@ branch_ok() {
   [[ "$1" != jobs/*/* && -n "$b" && "$(slug "$b")" == "$b" ]]
 }
 
-# queue_add DIR [NOW] [AT] [STATUS] — move a prepared job dir (`job`, `prompt.md`) into the
-# queue as <YYYYMMDD-HHMMSS>-<repo>-<branch>; NOW=1 starts it first; AT (`YYYY-MM-DD HH:MM`) holds it until then;
+# queue_add DIR [NOW] [STATUS] — move a prepared job dir (`job`, `prompt.md`) into the
+# queue as <YYYYMMDD-HHMMSS>-<repo>-<branch>; NOW=1 starts it first;
 # STATUS (staged) is its status file, written after the checks.
 queue_add() {
-  local src="${1%/}" now="${2:-0}" at="${3:-}" st="${4:-}" repo branch ts d
+  local src="${1%/}" now="${2:-0}" st="${3:-}" repo branch ts d
   [[ -f "$src/job" ]] || die "no job file in $src"
   repo="$(jget "$src/job" repo)" branch="$(jget "$src/job" branch)"
   [[ -n "$repo" && -n "$branch" ]] || die "$src/job needs repo= and branch="
@@ -463,7 +458,6 @@ queue_add() {
   done
   d="$QDIR/$ts-$(basename "$repo")-$(echo "$branch" | tr / -)"
   if ((now)); then echo now=1 >>"$src/job"; fi
-  if [[ -n "$at" ]]; then echo "at=$at" >>"$src/job"; fi
   # Before the move: the runner never sees a staged job without its status.
   if [[ -n "$st" ]]; then echo "$st" >"$src/status"; fi
   # A copy lands complete or not at all: the runner never sees half a job.
@@ -531,26 +525,6 @@ deadline_gate() {
   fi
 }
 
-# at_exists DAY HH:MM — true when that local time exists: a clock change skips an hour; GNU date refuses it, BSD date moves it.
-at_exists() {
-  local e
-  e="$(epoch_of "$1 $2:00")"
-  [[ -n "$e" && "$(at_time "$e")" == "$1 $2" ]]
-}
-
-# next_at HH:MM — `YYYY-MM-DD HH:MM` of the next HH:MM in local time: today while it is ahead, else tomorrow; dies on a bad time or one a clock change skips.
-next_at() {
-  local day
-  [[ "$1" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || die "bad time '$1' — HH:MM, 00:00 to 23:59"
-  day="$(date +%F)"
-  at_exists "$day" "$1" || die "$1 does not exist on $day (clock change)"
-  if (($(epoch_of "$day $1:00") <= $(date +%s))); then
-    day="$(date -d '+1 day' +%F 2>/dev/null || date -v+1d +%F)"
-    at_exists "$day" "$1" || die "$1 does not exist on $day (clock change)"
-  fi
-  echo "$day $1"
-}
-
 # at_due JOB — false while the job's at= (`YYYY-MM-DD HH:MM`, local time) is ahead; a job with now=1 is always due.
 at_due() {
   local a e
@@ -560,17 +534,12 @@ at_due() {
   [[ -z "$e" || "$e" -le "$(date +%s)" ]]
 }
 
-# vibe queue add [--now|--at HH:MM] DIR... — queue prepared job dirs (queue_dirs).
+# vibe queue add [--now] DIR... — queue prepared job dirs (queue_dirs).
 cmd_queue_add() {
-  local now=0 at="" dirs=() use="usage: vibe queue add [--now|--at HH:MM] <dir>..."
+  local now=0 dirs=() use="usage: vibe queue add [--now] <dir>..."
   while (($#)); do
     case "$1" in
       --now) now=1 ;;
-      --at)
-        (($# > 1)) || die "$use"
-        shift
-        at="$(next_at "$1")"
-        ;;
       -h | --help) usage ;;
       -*) die "$use" ;;
       *) dirs+=("$1") ;;
@@ -578,15 +547,14 @@ cmd_queue_add() {
     shift
   done
   ((${#dirs[@]})) || die "$use"
-  ((!now)) || [[ -z "$at" ]] || die "--now and --at do not go together"
-  queue_dirs "" "$now" "$at" "${dirs[@]}"
+  queue_dirs "" "$now" "${dirs[@]}"
 }
 
-# queue_dirs STATUS NOW AT DIR... — queue_add of each DIR, in argument order; refuses them all on a bad after=,
+# queue_dirs STATUS NOW DIR... — queue_add of each DIR, in argument order; refuses them all on a bad after=,
 # deadline= or usd=. STATUS: empty (queued) or staged. Each extension hears `add DIR` first: it can change the dir; a failure stops the add.
 queue_dirs() {
-  local st="$1" now="$2" at="$3" d
-  shift 3
+  local st="$1" now="$2" d
+  shift 2
   for d in "$@"; do
     steps_ok "$d"
     deadline_of "$d/job" >/dev/null
@@ -594,8 +562,8 @@ queue_dirs() {
   done
   for d in "$@"; do
     ext_event add "$d" || die "$d: not queued — an extension refused it"
-    d="$(queue_add "$d" "$now" "$at" "$st")"
-    echo "${st:-queued} ${d##*/}${at:+ — starts $at}"
+    d="$(queue_add "$d" "$now" "$st")"
+    echo "${st:-queued} ${d##*/}"
   done
 }
 
@@ -610,7 +578,7 @@ cmd_queue_stage() {
   fi
   (($#)) || die "$use"
   for d in "$@"; do [[ "$d" != -* ]] || die "$use"; done
-  queue_dirs "$st" 0 "" "$@"
+  queue_dirs "$st" 0 "$@"
 }
 
 # vibe queue start ID... — staged jobs become queued: the runner starts each in a free slot.
@@ -2048,63 +2016,19 @@ cmd_queue_merge_order() {
     }'
 }
 
-# roadmap_head REPO — origin's default branch tip, fetched now.
-roadmap_head() {
-  git -C "$1" fetch -q origin 2>/dev/null || warn "${1##*/}: fetch failed"
-  git -C "$1" rev-parse -q --verify "origin/$(default_branch "$1")^{commit}" || die "no origin/$(default_branch "$1") in ${1##*/}"
-}
-
-# roadmap_items REPO REV — `<line><TAB><text>` per open top-level item of PROJECT_ROADMAP.md at REV;
-# continuation lines join the text.
-roadmap_items() {
-  local md
-  md="$(git -C "$1" show "$2:PROJECT_ROADMAP.md" 2>/dev/null)" || die "no PROJECT_ROADMAP.md at ${2:0:7} in ${1##*/}"
-  awk '
-    function flush() { if (n) print n "\t" t; n = 0 }
-    /^- \[ \] / { flush(); n = NR; t = substr($0, 7); next }
-    n && /^[ \t]+[^ \t]/ { s = $0; sub(/^[ \t]+/, "", s); t = t " " s; next }
-    { flush() }
-    END { flush() }' <<<"$md"
-}
-
-# roadmap_pin REPO — the file that holds the origin commit `vibe queue roadmap` listed last for REPO.
-roadmap_pin() { echo "$QROOT/roadmap/$(printf '%s' "$1" | tr / %)"; }
-
-# vibe queue roadmap [--full] REPO — REPO's open roadmap items on origin: `<line>: <title>`, with --full `<line>: <item>`; `new --line` reads this listing.
-cmd_queue_roadmap() {
-  local items head pin full=0
-  if [[ "${1:-}" == --full ]]; then full=1 && shift; fi
-  [[ $# == 1 && -d "$1" ]] || die "usage: vibe queue roadmap [--full] <repo>"
-  head="$(roadmap_head "$1")" || exit 1
-  items="$(roadmap_items "$1" "$head")" || exit 1
-  pin="$(roadmap_pin "$(cd "$1" && pwd)")"
-  mkdir -p "${pin%/*}"
-  echo "$head" >"$pin"
-  [[ -n "$items" ]] || {
-    echo "no open roadmap item in ${1##*/}"
-    return 0
-  }
-  if ((full)); then
-    awk -F'\t' '{ print $1 ": " $2 }' <<<"$items"
-    return 0
-  fi
-  awk -F'\t' '{ t = $2; if (match(t, /^\*\*[^*]+\*\*/)) t = substr(t, 3, RLENGTH - 4); else if (length(t) > 80) t = substr(t, 1, 80) "…"; print $1 ": " t }' <<<"$items"
-}
-
 # vibe queue new [--now] [--model M] [--timeout T] [--kind code|gpu] REPO BRANCH DONE-WHEN TASK...
-#   | --line N REPO BRANCH | --opt-in JOB REPO — a job from skills/queue-stage/references/job-prompt.md:
-# a task, the roadmap item at line N on origin, or a job that opts REPO into recurring JOB.
+#   | --opt-in JOB REPO — a job from skills/queue-stage/references/job-prompt.md:
+# a task, or a job that opts REPO into recurring JOB.
 # Refuses no done-when and a branch with a queued or running job.
 cmd_queue_new() {
-  local first=0 model=sonnet timeout=2h kind=code line="" optin="" repo branch dw task source=new title tmp n head pin
-  local use="usage: vibe queue new [--now] [--model M] [--timeout T] [--kind code|gpu] <repo> <branch> <done-when> <task>... | --line <n> <repo> <branch> | --opt-in <job> <repo>"
+  local first=0 model=sonnet timeout=2h kind=code optin="" repo branch dw task source=new title tmp n
+  local use="usage: vibe queue new [--now] [--model M] [--timeout T] [--kind code|gpu] <repo> <branch> <done-when> <task>... | --opt-in <job> <repo>"
   while [[ "${1:-}" == --* ]]; do
     case "$1" in
       --now) first=1 ;;
       --model) model="${2:-}" && shift ;;
       --timeout) timeout="${2:-}" && shift ;;
       --kind) kind="${2:-}" && shift ;;
-      --line) line="${2:-}" && shift ;;
       --opt-in) optin="${2:-}" && shift ;;
       *) die "$use" ;;
     esac
@@ -2117,19 +2041,6 @@ cmd_queue_new() {
     repo="$1" branch="opt-in-$optin"
     task="Opt this repo into the recurring job \`$optin\`: run \`vibe job add \"\$PWD\" $optin\` in the worktree root, keep or change each key for this repo, write its instructions, commit. Catalogue entry: \`$JOBS_CATALOGUE/$optin.md\`."
     dw="\`git show HEAD:.vibe-jobs/$optin.md\` succeeds and \`vibe job list \"\$PWD\"\` shows \`$optin\`, not invalid"
-  elif [[ -n "$line" ]]; then
-    if (($# != 2)) || [[ ! "$line" =~ ^[1-9][0-9]*$ ]]; then die "$use"; fi
-    repo="$1" branch="$2"
-    [[ -d "$repo" ]] || die "no directory $repo"
-    head="$(roadmap_head "$repo")" || exit 1
-    # Line N of the listing you read, not of origin now: a merge that deletes an item above shifts the lines.
-    pin="$(head -n 1 "$(roadmap_pin "$(cd "$repo" && pwd)")" 2>/dev/null || true)"
-    task="$(roadmap_items "$repo" "${pin:-$head}" | awk -F'\t' -v n="$line" '$1 == n { print $2 }')" || exit 1
-    [[ -n "$task" ]] || die "no open roadmap item at line $line of ${repo##*/}"
-    line="$(roadmap_items "$repo" "$head" | T="$task" awk -F'\t' '!f && $2 == ENVIRON["T"] { print $1; f = 1 }')" || exit 1
-    [[ -n "$line" ]] || die "the item changed or left origin since the listing: run vibe queue roadmap again"
-    dw="$(sed -nE 's/.*[Dd]one when:? *//p' <<<"$task")"
-    source="\`PROJECT_ROADMAP.md:$line\`"
   else
     (($# >= 4)) || die "$use"
     repo="$1" branch="$2" dw="$3"
@@ -3541,9 +3452,9 @@ cmd_queue() {
   local sub="${1:-}"
   shift || true
   case "$sub" in
-    add | stage | start | run | status | state | report | hold | archive | pause | resume | page | gpu | follow | conf | unlimit | set | retry | cancel | stop | steer | answer | fix | ready | new | roadmap) "cmd_queue_$sub" "$@" ;;
+    add | stage | start | run | status | state | report | hold | archive | pause | resume | page | gpu | follow | conf | unlimit | set | retry | cancel | stop | steer | answer | fix | ready | new) "cmd_queue_$sub" "$@" ;;
     merge-order) cmd_queue_merge_order "$@" ;;
-    *) die "usage: vibe queue add|stage|start|new|roadmap|run|status|state|report|hold|archive|pause|resume|page|conf|unlimit|set|retry|cancel|stop|steer|answer|fix|ready|merge-order — see vibe --help" ;;
+    *) die "usage: vibe queue add|stage|start|new|run|status|state|report|hold|archive|pause|resume|page|conf|unlimit|set|retry|cancel|stop|steer|answer|fix|ready|merge-order — see vibe --help" ;;
   esac
 }
 

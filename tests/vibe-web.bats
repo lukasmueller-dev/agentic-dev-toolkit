@@ -679,45 +679,6 @@ qnew() { find "$Q/queue" -mindepth 1 -maxdepth 1; }
   [ "$(qnew | wc -l | tr -d ' ')" = 1 ]
 }
 
-# shellcheck disable=SC2016  # Markdown backticks, not expansions
-@test "vibe queue roadmap: without --full each item is its title, a long one cut at 80; a bad flag is refused" {
-  local r long
-  r="$(make_repo proj)"
-  long="$(printf 'x%.0s' {1..90})"
-  printf -- '- [ ] **Item one** — do it.\n      Done when `make check` passes.\n- [ ] %s\n' "$long" >"$r/PROJECT_ROADMAP.md"
-  git -C "$r" add PROJECT_ROADMAP.md && git -C "$r" commit -q -m roadmap && git -C "$r" push -q origin main
-  run "$REPO_ROOT/bin/vibe" queue roadmap "$r"
-  [ "$status" -eq 0 ]
-  [ "$output" = "1: Item one"$'\n'"3: ${long:0:80}…" ]
-  run "$REPO_ROOT/bin/vibe" queue roadmap --all "$r"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *'usage: vibe queue roadmap [--full] <repo>'* ]] || false
-}
-
-# shellcheck disable=SC2016  # Markdown backticks, not expansions
-@test "vibe queue roadmap --full: the open items of origin's PROJECT_ROADMAP.md with their line; new --line queues one" {
-  local r n
-  r="$(make_repo proj)"
-  printf '# Roadmap\n\n## Items\n\n- [ ] **Item one** — do it.\n      Done when `make check` passes.\n- [x] **Old** — gone.\n- [ ] Item two has no done-when.\n' >"$r/PROJECT_ROADMAP.md"
-  git -C "$r" add PROJECT_ROADMAP.md && git -C "$r" commit -q -m roadmap && git -C "$r" push -q origin main
-  printf '# Roadmap\n\n- [ ] **Local only** — not pushed.\n' >"$r/PROJECT_ROADMAP.md"
-  git -C "$r" commit -q -am local
-  run "$REPO_ROOT/bin/vibe" queue roadmap --full "$r"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *'5: **Item one** '*'Done when `make check` passes.'$'\n''8: Item two has no done-when.'* ]] || false
-  [[ "$output" != *'Local only'* ]] || false
-  run "$REPO_ROOT/bin/vibe" queue new --line 8 "$r" item-two
-  [ "$status" -eq 1 ]
-  [[ "$output" == *'no done-when'* ]] || false
-  run "$REPO_ROOT/bin/vibe" queue new --line 5 "$r" item-one
-  [ "$status" -eq 0 ]
-  n="$(qnew)"
-  no_slot "$n/prompt.md"
-  grep -qxF -- '- **Source:** `PROJECT_ROADMAP.md:5`' "$n/prompt.md"
-  grep -qxF -- '- **Done when:** `make check` passes.' "$n/prompt.md"
-  grep -qx 'context=Item one' "$n/job"
-}
-
 # optin REPO JOB — REPO opts into the catalogue JOB, committed.
 optin() {
   mkdir -p "$1/.vibe-jobs"
@@ -792,30 +753,6 @@ optin() {
   run "$REPO_ROOT/bin/vibe" queue new --opt-in codebase-health "$r"
   [ "$status" -eq 1 ]
   [[ "$output" == *'already has'* ]] || false
-}
-
-# shellcheck disable=SC2016  # Markdown backticks, not expansions
-@test "vibe queue new --line: takes the item you listed, at its line on origin now; refuses one changed since" {
-  local r n
-  r="$(make_repo proj)"
-  printf -- '- [ ] **A** — a. Done when `a` passes.\n- [ ] **B** — b. Done when `b` passes.\n' >"$r/PROJECT_ROADMAP.md"
-  git -C "$r" add PROJECT_ROADMAP.md && git -C "$r" commit -q -m roadmap && git -C "$r" push -q origin main
-  run "$REPO_ROOT/bin/vibe" queue roadmap --full "$r"
-  [[ "$output" == *'1: **A** '*'2: **B** '* ]] || false
-  # A merged PR deletes the finished item A: B moves up to line 1.
-  printf -- '- [ ] **B** — b. Done when `b` passes.\n' >"$r/PROJECT_ROADMAP.md"
-  git -C "$r" commit -q -am "drop A" && git -C "$r" push -q origin main
-  run "$REPO_ROOT/bin/vibe" queue new --line 2 "$r" item-b
-  [ "$status" -eq 0 ]
-  n="$(qnew)"
-  grep -qx 'context=B' "$n/job"
-  grep -qxF -- '- **Source:** `PROJECT_ROADMAP.md:1`' "$n/prompt.md"
-  printf -- '- [ ] **B** — b, changed. Done when `b` passes.\n' >"$r/PROJECT_ROADMAP.md"
-  git -C "$r" commit -q -am "change B" && git -C "$r" push -q origin main
-  run "$REPO_ROOT/bin/vibe" queue new --line 2 "$r" item-b2
-  [ "$status" -eq 1 ]
-  [[ "$output" == *'changed or left origin'* ]] || false
-  [ "$(qnew | wc -l | tr -d ' ')" = 1 ]
 }
 
 # shellcheck disable=SC2016  # the stub's own $i and $(seq)

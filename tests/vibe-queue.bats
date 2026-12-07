@@ -921,44 +921,13 @@ died_job() {
   [ "$status" -ne 0 ]
 }
 
-# epoch_at 'YYYY-MM-DD HH:MM' — epoch seconds, GNU or BSD date.
-epoch_at() { date -d "$1:00" +%s 2>/dev/null || date -j -f '%Y-%m-%d %H:%M:%S' "$1:00" +%s; }
-
-@test "add --at: writes the next HH:MM as at=; a bad time, a missing time or --now with it queues nothing" {
-  local r a now at e t
-  r="$(make_repo proj)"
-  a="$BATS_TEST_TMPDIR/a"
-  mkprep "$a" "$r" x
-  for t in 25:00 24:00 23:60 9:5 noon; do
-    run "$VIBE" queue add --at "$t" "$a"
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"bad time '$t'"* ]] || false
-  done
-  run "$VIBE" queue add --at
-  [ "$status" -ne 0 ]
-  run "$VIBE" queue add --now --at 03:30 "$a"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"--now and --at"* ]] || false
-  [ -z "$(ls "$Q")" ]
-  # The current minute has passed: the next one is tomorrow.
-  now="$(date +%s)"
-  run "$VIBE" queue add --at "$(date +%H:%M)" "$a"
-  [ "$status" -eq 0 ]
-  [ ! -e "$a" ]
-  at="$(sed -n 's/^at=//p' "$Q"/*-proj-x/job)"
-  [[ "$at" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}$ ]] || false
-  e="$(epoch_at "$at")"
-  [ "$e" -gt $((now + 80000)) ]
-  [ "$e" -le $((now + 90000)) ]
-  [[ "$output" == *"starts $at"* ]] || false
-}
-
-@test "run: a job added with --at does not start before its time, starts after it; status and page show the start" {
+@test "run: a job with a future at= does not start before its time, starts after it; status and page show the start" {
   local r a j pid at
   r="$(make_repo proj)"
   a="$BATS_TEST_TMPDIR/a"
   mkprep "$a" "$r" task-a
-  "$VIBE" queue add --at 03:30 "$a"
+  echo "at=2999-01-01 03:30" >>"$a/job"
+  "$VIBE" queue add "$a"
   j="$(echo "$Q"/*-proj-task-a)"
   at="$(sed -n 's/^at=//p' "$j/job")"
   [[ "$at" == *" 03:30" ]] || false
@@ -997,53 +966,13 @@ epoch_at() { date -d "$1:00" +%s 2>/dev/null || date -j -f '%Y-%m-%d %H:%M:%S' "
   [ "$(cat "$Q/01-a/status")" = "done" ]
 }
 
-# clockdate DAY NOW — a `date` in $BATS_TEST_TMPDIR/clock that fakes `date +%F` (DAY), `date +%s` (NOW) and tomorrow; the rest is the real date.
-clockdate() {
-  mkdir -p "$BATS_TEST_TMPDIR/clock"
-  cat >"$BATS_TEST_TMPDIR/clock/date" <<EOF
-#!/bin/sh
-case "\$*" in
-  "+%F") echo $1 ;;
-  "+%s") echo $2 ;;
-  "-d +1 day +%F") echo 2026-03-29 ;;
-  *) exec /bin/date "\$@" ;;
-esac
-EOF
-  chmod +x "$BATS_TEST_TMPDIR/clock/date"
-}
-
-@test "add --at: refuses a time the spring clock change skips, tonight and today; the next real time passes" {
-  local r a
-  [ -e /usr/share/zoneinfo/Europe/Berlin ] || skip "no tz database"
-  r="$(make_repo proj)"
-  a="$BATS_TEST_TMPDIR/a"
-  mkprep "$a" "$r" x
-  export TZ=Europe/Berlin
-  # 2026-03-28 20:00 CET: 02:30 has passed, and 2026-03-29 02:30 does not exist.
-  clockdate 2026-03-28 1774724400
-  PATH="$BATS_TEST_TMPDIR/clock:$PATH" run "$VIBE" queue add --at 02:30 "$a"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"02:30 does not exist on 2026-03-29"* ]] || false
-  [ -z "$(ls "$Q")" ]
-  # 2026-03-29 01:00 CET: 02:30 today does not exist, and no arithmetic error shows.
-  clockdate 2026-03-29 1774742400
-  PATH="$BATS_TEST_TMPDIR/clock:$PATH" run "$VIBE" queue add --at 02:30 "$a"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"02:30 does not exist on 2026-03-29"* ]] || false
-  [[ "$output" != *"syntax error"* ]] || false
-  [ -z "$(ls "$Q")" ]
-  clockdate 2026-03-28 1774724400
-  PATH="$BATS_TEST_TMPDIR/clock:$PATH" run "$VIBE" queue add --at 03:30 "$a"
-  [ "$status" -eq 0 ]
-  grep -qx 'at=2026-03-29 03:30' "$Q"/*-proj-x/job
-}
-
 @test "retry: a cancelled job that waited on at= comes back without it, and starts" {
   local r a j id new
   r="$(make_repo proj)"
   a="$BATS_TEST_TMPDIR/a"
   mkprep "$a" "$r" task-a
-  "$VIBE" queue add --at 03:30 "$a"
+  echo "at=2999-01-01 03:30" >>"$a/job"
+  "$VIBE" queue add "$a"
   j="$(echo "$Q"/*-proj-task-a)"
   id="${j##*/}"
   grep -q '^at=' "$j/job"
