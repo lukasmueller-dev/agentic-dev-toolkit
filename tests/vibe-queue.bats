@@ -2686,7 +2686,7 @@ two_findings() {
   printf '%s' '{"type":"result","structured_output":{"findings":[{"file":"work.txt","line":1,"summary":"empty file","failure_scenario":"reads nothing"},{"file":"x.sh","summary":"quote it","failure_scenario":"word split"}]}}' >"$STUBS/review-1.json"
 }
 
-@test "review: STEP=<skill> puts skills/ or vendor/skills/ in the system prompt, through a symlink" {
+@test "review: STEP=<skill> puts skills/ or vendor/skills/ in the system prompt, through a symlink; no write grant on it" {
   local link="$BATS_TEST_TMPDIR/link"
   mkdir -p "$link"
   ln -s "$REPO_ROOT/claude/vibe-review.sh" "$link/vibe-review.sh"
@@ -2695,7 +2695,8 @@ two_findings() {
   grep -q '^Apply the queue-review skill from your system prompt to origin/main\.\.\.HEAD\. ' "$STUBS/claude.log"
   grep -q '^# Queue review$' "$STUBS/claude.log"
   grep -qF -- "--settings $REPO_ROOT/claude/vibe-job-settings.json " "$STUBS/claude.log"
-  grep -qF -- " --add-dir $(cd -P "$REPO_ROOT/skills/queue-review" && pwd) " "$STUBS/claude.log"
+  run grep -cF -- "--add-dir $(cd -P "$REPO_ROOT/skills/queue-review" && pwd)" "$STUBS/claude.log"
+  [ "$output" = 0 ]
   grep -qF "Its directory is $(cd -P "$REPO_ROOT/skills/queue-review" && pwd): read a file" "$STUBS/claude.log"
   run grep -c '^Run /code-review' "$STUBS/claude.log"
   [ "$output" = 0 ]
