@@ -115,11 +115,6 @@ drain() { "$VIBE" queue run --claude --drain >/dev/null 2>&1; }
   [[ "$output" == *"nosched"*"invalid: no schedule"* ]] || false
   [[ "$output" == *"nobody"*"invalid: not in the catalogue, and the repo file has no instructions"* ]] || false
   [[ "$output" != *bystander* && "$output" != *available* ]] || false
-  [[ "$output" == *"fill-queue sweep: no "*"vibe/repos"* ]] || false
-  mkdir -p "$XDG_CONFIG_HOME/vibe"
-  printf 'proj  # first\n\n%s\n' "$BATS_TEST_TMPDIR/other" >"$XDG_CONFIG_HOME/vibe/repos"
-  run "$VIBE" job list
-  [[ "$output" == *"fill-queue sweep ("*"vibe/repos): proj, other"* ]] || false
   run "$VIBE" job list --all
   [[ "$output" == *"proj"*"crashy"*"daily"*"available — vibe job add proj crashy"* ]] || false
   [[ "$output" != *bystander* ]] || false

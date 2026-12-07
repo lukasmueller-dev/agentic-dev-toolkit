@@ -84,9 +84,9 @@ tokens in.
 - `skills/codebase-map/map.sh` — renders `codebase/CODEBASE_MAP.md` into the
   target repo's `docs/`, and never overwrites an existing one
 
-- `skills/fill-queue/SKILL.md` — appends `job-pr.md` and `job-report.md` to
-  every job prompt; the job fills them in its job dir. Phase 1 fills `SPEC.md`
-  by hand after a grilling
+- `skills/queue-stage/SKILL.md` — appends `job-pr.md` and `job-report.md` to
+  every job prompt; the job fills them in its job dir. A big item fills
+  `SPEC.md` by hand after a grilling
 - `bin/vibe job` — renders `VIBE_JOB.md` into a repo (`add`), and appends
   `job-pr.md` and `job-report.md` to every recurring job's prompt (`due`, `run`)
 

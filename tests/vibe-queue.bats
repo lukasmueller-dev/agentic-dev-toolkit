@@ -5,8 +5,6 @@
 load helper
 load queue
 
-SWEEP="$REPO_ROOT/skills/fill-queue/sweep.sh"
-
 setup() { queue_setup; }
 
 # mkfeature NAME MEMBER... — the feature file $BATS_TEST_TMPDIR/NAME.md; MEMBER: "<repo> <branch> [<pr>]".
@@ -3139,72 +3137,6 @@ verify_skill() {
   grep -q '^ExecStart=%h/bin/vibe queue run --claude$' "$REPO_ROOT/claude/systemd/vibe-queue.service"
   grep -q '^ExecStart=%h/bin/gpu-queue run$' "$REPO_ROOT/claude/systemd/gpu-queue.service"
   [ -z "$(ls "$REPO_ROOT"/claude/systemd/*report* 2>/dev/null)" ]
-}
-
-@test "sweep: repos from the config in rank order, items joined, handoff next action, QUEUED" {
-  local a b
-  a="$(make_repo alpha)" b="$(make_repo beta)"
-  printf '# Roadmap\n\n## Items\n\n- [ ] First item\n      done when x.\n- [x] Finished\n- [ ] Second item\n' >"$b/PROJECT_ROADMAP.md"
-  git -C "$b" add PROJECT_ROADMAP.md
-  git -C "$b" commit -q -m roadmap
-  git -C "$b" push -q
-  "$VIBE" start -C "$a" task >/dev/null 2>&1
-  printf '## Next action\n\n_placeholder_\n\nRun the eval.\n\n## Blockers\n\nNone.\n' >"$a/.claude/worktrees/task/HANDOFF.md"
-  printf 'beta   # first\n\n%s\n' "$a" >"$XDG_CONFIG_HOME/vibe/repos"
-  mkjob 01-a "$a" task ok
-  VIBE_ROOT="$BATS_TEST_TMPDIR" run "$SWEEP"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"# 1. beta"*"# 2. alpha"* ]] || false
-  [[ "$output" == *"L5: - [ ] First item done when x."* ]] || false
-  [[ "$output" == *"L8: - [ ] Second item"* ]] || false
-  [[ "$output" != *"Finished"* ]] || false
-  [[ "$output" == *"[task] DIRTY QUEUED"*"Run the eval."*"None."* ]] || false
-  [[ "$output" != *"placeholder"* ]] || false
-  echo "done" >"$Q/01-a/status"
-  VIBE_ROOT="$BATS_TEST_TMPDIR" run "$SWEEP"
-  [[ "$output" != *"QUEUED"* ]] || false
-}
-
-@test "sweep: reads the roadmap from origin, so an item a merged PR deleted stays gone" {
-  local a o
-  a="$(make_repo alpha)"
-  printf '# Roadmap\n\n- [ ] Done elsewhere\n- [ ] Still open\n' >"$a/PROJECT_ROADMAP.md"
-  git -C "$a" add PROJECT_ROADMAP.md
-  git -C "$a" commit -q -m roadmap
-  git -C "$a" push -q
-  o="$(clone_repo alpha other)"
-  printf '# Roadmap\n\n- [ ] Still open\n' >"$o/PROJECT_ROADMAP.md"
-  git -C "$o" commit -q -am "feat: done elsewhere"
-  git -C "$o" push -q
-  run "$SWEEP" "$a"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"read from: origin/main"*"L3: - [ ] Still open"* ]] || false
-  [[ "$output" != *"Done elsewhere"* ]] || false
-  grep -q "Done elsewhere" "$a/PROJECT_ROADMAP.md"
-}
-
-@test "sweep: the open questions of PROJECT_STATUS.md on origin, the source of proposals" {
-  local a
-  a="$(make_repo alpha)"
-  printf '## Goal\n\nWalk.\n\n## Open questions\n\n_placeholder_\n\n- Does gamma 0.8 beat 0.9?\n\n## Other\n\nx\n' >"$a/PROJECT_STATUS.md"
-  git -C "$a" add PROJECT_STATUS.md
-  git -C "$a" commit -q -m status
-  git -C "$a" push -q
-  run "$SWEEP" "$a"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"## goal"*"Walk."*"## open questions"*"- Does gamma 0.8 beat 0.9?"*"## roadmap"* ]] || false
-  [[ "$output" != *"placeholder"* ]] || false
-}
-
-@test "sweep: arguments override the config; no repos at all fails" {
-  local a
-  a="$(make_repo alpha)"
-  run "$SWEEP"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"no repos"* ]] || false
-  run "$SWEEP" "$a" "$BATS_TEST_TMPDIR/nowhere"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"# 1. alpha"*"no PROJECT_ROADMAP.md"*"# 2. nowhere"*"not a git repo"* ]] || false
 }
 
 # phase_jobs REPO — one chain per phase state: done, running, to come, failed; a report job.

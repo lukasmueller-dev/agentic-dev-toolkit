@@ -29,7 +29,7 @@ When the user must do two or more actions (merge, approve, deploy, run on hardwa
 
 Do not list the later steps unless the user asks for the full plan.
 
-Exception: a skill, PR body or job report that requires a full step list keeps it (the `review-jobs` merge order).
+Exception: a skill, PR body or job report that requires a full step list keeps it (the `queue-review` merge order).
 
 # Language — ASD-STE100
 

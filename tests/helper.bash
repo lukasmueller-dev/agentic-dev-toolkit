@@ -125,6 +125,6 @@ no_slot() {
       echo "slot left: $s"
       return 1
     fi
-  done < <(awk 'NR == 1 || /^## Task/ { on = 1 } /^## Rules/ { on = 0 } on' "$REPO_ROOT/skills/fill-queue/references/job-prompt.md" | grep -o '<[^>]*>')
+  done < <(awk 'NR == 1 || /^## Task/ { on = 1 } /^## Rules/ { on = 0 } on' "$REPO_ROOT/skills/queue-stage/references/job-prompt.md" | grep -o '<[^>]*>')
   ! grep -q '<the .* template, verbatim>' "$1"
 }

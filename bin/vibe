@@ -13,7 +13,7 @@
 #                                   queue prepared job dirs (job, prompt.md); --now starts them first,
 #                                   --at holds them until that local time (the next one if it passed)
 #   vibe queue new [--now] [--model M] [--timeout T] [--kind code|gpu] <repo> <branch> <done-when> <task>...
-#                                   queue a job rendered from fill-queue's job-prompt.md
+#                                   queue a job rendered from queue-stage's job-prompt.md
 #   vibe queue new --line <n> <repo> <branch>
 #                                   the same for item <n> of the last roadmap listing, still open on origin
 #   vibe queue new --opt-in <job> <repo>
@@ -47,8 +47,8 @@
 #                                   a command an extension describes runs that extension
 #   vibe ext lines <kind>           the text of each `<kind> <text>` describe line of every extension
 #   vibe job list [--all] [<repo>...]
-#                                   recurring jobs of every repo with .vibe-jobs/, and the repos
-#                                   the fill-queue sweep covers; --all adds the jobs not opted into
+#                                   recurring jobs of every repo with .vibe-jobs/;
+#                                   --all adds the jobs not opted into
 #   vibe job due [--dry] [--max N]  queue every due recurring job (the 01:00 timer)
 #   vibe job run <repo> <job>       queue one recurring job now
 #   vibe job add <repo> <job>       opt <repo> in: write <repo>/.vibe-jobs/<job>.md
@@ -1853,7 +1853,7 @@ task_append() {
     END { if (s) put(); else { print ""; print ENVIRON["ADD"] } }' "$f" | awk 'NF || !b { print } { b = !NF }' >"$t" && mv -f "$t" "$f"
 }
 
-# vibe queue answer ID TEXT... — /review-jobs' requeue: the answer in place of Next action and Blockers of the job's HANDOFF.md (commit,
+# vibe queue answer ID TEXT... — queue-review's answer: the answer in place of Next action and Blockers of the job's HANDOFF.md (commit,
 # push) or, for a lane side job, in a retry prompt; a follow-up job is queued, the original archived.
 # The answer event first: an extension that handles TEXT ends the command.
 cmd_queue_answer() {
@@ -2028,7 +2028,7 @@ cmd_queue_roadmap() {
 }
 
 # vibe queue new [--now] [--model M] [--timeout T] [--kind code|gpu] REPO BRANCH DONE-WHEN TASK...
-#   | --line N REPO BRANCH | --opt-in JOB REPO — a job from skills/fill-queue/references/job-prompt.md:
+#   | --line N REPO BRANCH | --opt-in JOB REPO — a job from skills/queue-stage/references/job-prompt.md:
 # a task, the roadmap item at line N on origin, or a job that opts REPO into recurring JOB.
 # Refuses no done-when and a branch with a queued or running job.
 cmd_queue_new() {
@@ -2091,10 +2091,10 @@ cmd_queue_new() {
   echo "queued ${n##*/}"
 }
 
-# job_prompt TITLE TASK DONE-WHEN SOURCE KIND REPO BRANCH TIMEOUT — fill-queue's job-prompt.md, filled; TITLE is the Context too.
+# job_prompt TITLE TASK DONE-WHEN SOURCE KIND REPO BRANCH TIMEOUT — queue-stage's job-prompt.md, filled; TITLE is the Context too.
 job_prompt() {
   # shellcheck disable=SC2016  # a literal template slot
-  render_template "$SELF_ROOT/skills/fill-queue/references/job-prompt.md" \
+  render_template "$SELF_ROOT/skills/queue-stage/references/job-prompt.md" \
     '<task title>' "$1" \
     '<task, verbatim from its source>' "$2" \
     '<context>' "$1" \
@@ -3962,24 +3962,6 @@ cmd_job_list() {
         "$(fm_get "$f" schedule)" "$(fm_get "$f" day)" - "available — vibe job add $(basename "$repo") $job"
     done
   done < <(job_repos "${repos[@]+"${repos[@]}"}")
-  sweep_line
-}
-
-# sweep_line — the repos the fill-queue sweep covers (~/.config/vibe/repos).
-sweep_line() {
-  local conf="$QCONF/repos" line names=""
-  if [[ ! -f "$conf" ]]; then
-    printf '\nfill-queue sweep: no %s\n' "$conf"
-    return 0
-  fi
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%%#*}"
-    line="$(echo "$line" | tr -d '[:space:]')"
-    [[ -z "$line" ]] || names+="${names:+, }${line##*/}"
-  done <"$conf"
-  # shellcheck disable=SC2088  # a literal ~ for display
-  case "$conf" in "$HOME"/*) conf="~/${conf#"$HOME"/}" ;; esac
-  printf '\nfill-queue sweep (%s): %s\n' "$conf" "${names:-none}"
 }
 
 # job_open_prs REPO — "branch" per open PR a runner opened; empty without gh.

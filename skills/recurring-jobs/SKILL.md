@@ -8,7 +8,7 @@ argument-hint: "[list | add <job> | run <job> | timer]"
 # Recurring jobs
 
 A recurring job is a prompt plus a schedule. The 01:00 timer adds every
-due job to the vibe queue; `/review-jobs` shows the result. Runner,
+due job to the vibe queue; `queue-review` shows the result. Runner,
 layout and traps: `docs/vibe-jobs.md` in the toolkit.
 
 ## Hard boundaries — never do these
