@@ -85,7 +85,7 @@ For each feature, then each repo in table order:
 3. **Stop and wait for approval of these rows.** Apply every change the user asks for, then show the rows again.
 4. Carry out the approved rows top to bottom. Report each as one line. A failed command stops that row only: report the error and go on.
 5. `vibe queue archive` with every dir of each job (Phase 1 step 4) of each `ready`, `drop`, `ack`, `fix`, `restage` and `cancel` row carried out.
-   For a group or a feature: each done job of it. `answer` and `retry` archive the dir they name; archive the other dirs of its job after them; `hold`, `start`, `contract` and `skip` archive nothing.
+   For a group or a feature: each done job of it. A lane on `fix`: nothing; the fix job writes the lane PR from the lane jobs in the queue. `answer` and `retry` archive the dir they name; archive the other dirs of its job after them; `hold`, `start`, `contract` and `skip` archive nothing.
 6. After `ready`: `vibe queue merge-order <repo>` gives the order. Show it, one line per PR, and name the PRs that can conflict.
    A feature: one order across its repos; a repo that owns a contract row merges first.
 7. **Stop and wait before the next feature or repo.** Ask only: "Next: `<repo>` (`<n>` rows)?"
