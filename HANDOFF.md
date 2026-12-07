@@ -7,11 +7,11 @@
 
 ## State
 
-Milestones 1 and 2 of `SPEC.md` are done. `vibe queue stage [--start] <dir>...` stages jobs; `vibe queue start <id>...` queues them. The page shows a staged job under Queued with a Start button (route `start`). `staged` is in the schema and the document.
+Milestones 1 to 3 of `SPEC.md` are done. `skills/queue-stage/` and `skills/queue-review/` replace `enqueue`, `fill-queue`, `review-jobs`, `check-in` and `shutdown`. `job-prompt.md` and `feature.md` live in `skills/queue-stage/references/`. The fill-queue sweep (`sweep.sh`, `sweep_line` in `vibe job list`) is gone.
 
 ## Next action
 
-Milestone 3 of `SPEC.md`: the queue skills. Done when `./bin/skill-lint --strict skills` passes, `git grep -l 'fill-queue\|review-jobs\|enqueue' -- bin tests skills` prints nothing, and `bats tests/vibe-queue.bats tests/vibe-jobs.bats` passes.
+Milestone 4 of `SPEC.md`: the step list. Done when `git grep -l 'lean-review\|verify=' -- bin claude skills` prints nothing and `bats tests/vibe-queue.bats tests/vibe-state.bats` passes.
 
 ## Blockers
 
@@ -27,3 +27,6 @@ None.
 - `vibe queue state` is not in `vibe --help` → the help text is part of the extension contract (non-goals); the skills name the command.
 - On a client, `vibe queue state` stops with "the queue runs on the server" → `role_gate` is unchanged (non-goals).
 - `needs_you[].id` names the dir to act on: a `<id>-review<N>` or `<id>-verify` dir when that step failed, not the job id.
+- `queue-stage` Phase 4 and 7 describe review `full`/`code`/`-` and `verify=` → rewrite them for the `after=` step list in milestone 4.
+- `docs/`, `README.md`, `PROJECT_STATUS.md`, `memory/GLOBAL.md` still name the gone skills and `skills/fill-queue/...` paths → milestone 5 (`docs/vibe-extensions.md` names both moved paths).
+- `queue-review` reads `pr.md`, `report.md` and `log` from the job dir: the state document has no TL;DR field.
