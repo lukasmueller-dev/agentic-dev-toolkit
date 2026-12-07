@@ -134,3 +134,15 @@ count() {
   [ "$status" -eq 1 ]
   [ ! -e "$VIBE_STEER" ]
 }
+
+@test "gemini job: with no steer FIFO, agy takes the adapter's process, so a stop reaches it" {
+  local p
+  cat >"$STUBS/agy" <<'EOF'
+#!/usr/bin/env bash
+echo $$ >"$STUBS/pid"
+EOF
+  bash "$REPO_ROOT/gemini/vibe-job.sh" "$wt" proj-task gem-x "$prompt" 3>&- &
+  p=$!
+  wait "$p"
+  [ "$(cat "$STUBS/pid")" = "$p" ]
+}

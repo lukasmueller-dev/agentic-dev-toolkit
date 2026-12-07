@@ -41,12 +41,13 @@ if [[ -n "$session" ]]; then args+=(--conversation "$session"); fi
 user() { jq -Rsc '{event: "user", message: {content: .}}'; }
 
 if [[ ! -p "$fifo" ]]; then
-  user <"$prompt" | "$agy" "${args[@]}"
-  exit
+  msg="$(user <"$prompt")"
+  exec "$agy" "${args[@]}" <<<"$msg" # exec: a stop TERMs agy, also without timeout(1)
 fi
 
 # The prompt, then each text from the FIFO. An empty text ends the input: each result event writes one,
 # and so does the end of the output.
+# shortcut: without timeout(1) a stop TERMs this shell, not agy; trap TERM once a runner lacks timeout(1).
 exec 3<>"$fifo"
 {
   user <"$prompt"
