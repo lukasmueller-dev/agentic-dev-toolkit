@@ -12,7 +12,13 @@ set -euo pipefail
 
 dir="$1" model="${3:-}" prompt="$4" effort="${5:-}" session="${6:-}"
 # A queue job names a Claude model by default: it takes the Gemini default here.
-case "$model" in "" | sonnet | opus) model=gemini-4-neon-high ;; esac
+case "$model" in
+  "" | sonnet | opus)
+    model=gemini-4-neon-high
+    # The suffix sets an effort: agy refuses it with another --effort, so EFFORT takes the base name.
+    if [[ -n "$effort" ]]; then model=gemini-4-neon; fi
+    ;;
+esac
 fifo="${VIBE_STEER:-}"
 agy="$(command -v agy || echo "$HOME/.local/bin/agy")"
 

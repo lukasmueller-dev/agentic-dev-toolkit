@@ -65,12 +65,15 @@ count() {
   [ "$(value --output-format)" = stream-json ]
 }
 
-@test "gemini job: an empty MODEL and a queue's Claude name take the Gemini default" {
+@test "gemini job: an empty MODEL and a queue's Claude name take the Gemini default; EFFORT takes its base name" {
   local model
   for model in "" sonnet opus; do
     job
     [ "$status" -eq 0 ]
     [ "$(value --model)" = gemini-4-neon-high ]
+    job low
+    [ "$(value --model)" = gemini-4-neon ]
+    [ "$(value --effort)" = low ]
   done
 }
 
