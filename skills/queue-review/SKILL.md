@@ -25,31 +25,46 @@ Turn the queue's state into decisions and carry them out. Queue layout:
 1. Run `vibe queue state` outside the sandbox. It prints one JSON document.
    On a client it stops with "the queue runs on the server": tell the user to run the review on the server.
 2. Show one header line: `paused`, `limit` (a reset time), `machines[]` busy of slots.
-3. The rows: each entry of `needs_you[]` (`kind`, `id`, `text`), and each job of `jobs[]` with state `staged`.
-   `id` is the queue dir to act on (a review round or a verify step too), a group key (`<repo>#<branch>`) or a feature slug.
-4. For each row, read the job dir `~/.local/state/vibe/queue/<id>/` (under `$XDG_STATE_HOME` when set):
+3. The rows:
+   - each entry of `needs_you[]` (`kind`, `id`, `text`);
+   - each job of `jobs[]` with state `staged` or `held`. A held job is not in `needs_you[]`; its note is the `held` file of its dir;
+   - each job with state `done`, `pr` null and no running or queued group: a report to read;
+   - each `- ` line of `~/.local/state/vibe/triage.md`, when it exists: a PR problem of `vibe job triage` (a conflict, red CI, a comment).
+4. Commands take job dirs only. A `needs_you[]` `id` can be a group key (`<repo>#<branch>`) or a feature slug instead:
+   - a group key: the jobs of its `groups[]` entry (`jobs`);
+   - a feature slug: each job of `jobs[]` whose `group` is the slug.
+   The dirs of a job are `<id>`, and `<id>-<name>` for each of its `steps[]` named `review<N>` or `verify` with a state other than `todo`.
+5. For each row, read the job dir `~/.local/state/vibe/queue/<id>/` (under `$XDG_STATE_HOME` when set):
    `pr.md` (title and TL;DR), `report.md`, `result`, and the tail of `log` for `failed` or `timeout`.
-   A group key: the jobs of its `groups[]` entry. A feature slug: its `features[]` entry and members.
+   A feature: its `features[]` entry and the feature file `~/.local/state/vibe/features/<slug>.md`.
 
 ## Phase 2 — Propose
 
 One action per row:
 
-| Row `kind` | Actions | Command |
+| Row | Actions | Command |
 | --- | --- | --- |
 | staged job | `start`, `cancel` | `vibe queue start <id>...`, `vibe queue cancel <id>` |
+| held job | any action of its kind, after the user reads the note | as below |
 | `review` | `ready`, `fix`, `hold`, `drop` | `vibe queue ready <pr-url>...`; `vibe queue fix <pr-url> <what>` |
-| `blocked` | `answer`, `hold`, `drop` | `vibe queue answer <id> <answer>` |
+| `blocked` | `answer`, `hold`, `drop`; text `contract …`: `contract` | `vibe queue answer <id> <answer>` |
 | `failed`, `timeout`, `skipped` | `retry` with the cause, `drop` | `vibe queue retry <id> [<note>]` |
 | `checks` | `fix`, `hold`, `drop` | `vibe queue fix <pr-url> <the failed check>` |
-| `no_pr` | `retry`, `hold`; a feature member: `queue-stage` a job for it, or `drop` | as above |
-| `held` | any action above, after the user's note | as above |
+| `no_pr` | `restage`, `hold`, `drop` | `queue-stage` |
+| `held` (a feature member) | any action of its member's job | as above |
 | `test` | ask "Did your human test pass?" (the feature file's `Human test:` line): yes → `ready`, no → `hold` | `vibe queue ready --feature <slug>` |
 | `merge` | `archive` when each member PR is merged | `vibe feature archive <slug>` |
+| done job, no PR | `ack` | none |
+| triage line | `fix`, `skip` | `vibe queue fix <pr-url> <the line>` |
 
-- `hold`: `vibe queue hold <id> <the user's note>`; the row stays first in every review.
+- `hold`: `vibe queue hold <id> <the user's note>` for each job of the row; the job stays a row in every review.
 - `drop`: the user closes the PR on GitHub (give the link); then archive the row. A feature: `vibe feature archive <slug>` after its PRs close.
 - `ack`: a report to read, or nothing left to do; the row is archived.
+- `skip`: nothing; the next `vibe job triage` writes the line again while the problem stays.
+- `restage`: the runner could not push or open the PR. `queue-stage` one job on the same branch; its runner pushes and opens the PR.
+  A feature member with no job: `queue-stage` a job for its first milestone.
+- `contract`: show the proposal. Write the user's answer into the contract table of the feature file, outside the sandbox.
+  Then `vibe queue answer <id> <the new row>`, and `queue-stage` one job per other member whose repo holds a copy: make the copy match the new row.
 - A lane or chain (`groups[]`) is one decision. A job of it queued or running: no action; show its `progress`.
 
 Show the features first, then the whole action table grouped by repo: one `### <repo>` heading per repo,
@@ -63,8 +78,8 @@ For each feature, then each repo in table order:
 2. For an `answer` row, ask the question the job is blocked on.
 3. **Stop and wait for approval of these rows.** Apply every change the user asks for, then show the rows again.
 4. Carry out the approved rows top to bottom. Report each as one line. A failed command stops that row only: report the error and go on.
-5. `vibe queue archive <id>...` for every `ready`, `drop` and `ack` row carried out; for a group, each done job of it.
-   `answer`, `retry` and `fix` archive or keep their own jobs; `hold`, `start` and `cancel` archive nothing.
+5. `vibe queue archive` with every dir of each job (Phase 1 step 4) of each `ready`, `drop`, `ack`, `fix` and `restage` row carried out.
+   For a group or a feature: each done job of it. `answer` and `retry` archive their own job; `hold`, `start`, `cancel`, `contract` and `skip` archive nothing.
 6. After `ready`: `vibe queue merge-order <repo>` gives the order. Show it, one line per PR, and name the PRs that can conflict.
    A feature: one order across its repos; a repo that owns a contract row merges first.
 7. **Stop and wait before the next feature or repo.** Ask only: "Next: `<repo>` (`<n>` rows)?"
