@@ -158,7 +158,7 @@ def features():
             if line.startswith("## "):
                 on = line == "## Members"
             elif on and line.startswith("- "):
-                w = line.split() + ["", ""]
+                w = line.split() + ["", "", ""]
                 members.append((w[1].rstrip("/"), w[2], w[3]))
         out.append((os.path.basename(f)[:-3], md_line(f, "Context"), os.path.exists(f[:-3] + ".ready"), members))
     return out
@@ -221,7 +221,9 @@ def main():
 
     groups, jobs, reviews = {}, [], {}
     for (repo, br), all_ in branch.items():
-        bases = [d for d in all_ if base_of(d, jobs_kv[d]) == d]
+        # A step dir whose base job left the queue (archived) is a job of its own.
+        bases = [d for d in all_ if base_of(d, jobs_kv[d]) == d or base_of(d, jobs_kv[d]) not in jobs_kv]
+        with_pr = [d for d in all_ if first(d, "pr")]
         key = member_of.get((repo, br))
         kind = "feature" if key else "lane" if any(jobs_kv[d].get("lane") for d in bases) else "chain" if any(first(d, "milestones") for d in bases) else None
         key = key or ("%s#%s" % (repo, br) if kind else None)
@@ -238,17 +240,21 @@ def main():
                 needs.append({"kind": state, "id": os.path.basename(last), "text": first(last, "note")})
             elif state == "done" and checks_text(last):
                 needs.append({"kind": "checks", "id": os.path.basename(last), "text": checks_text(last)})
-            elif state == "done" and pr_missed(pr):
+            elif state == "done" and pr_missed(pr) and kind != "feature" and with_pr[-1] in (last, b):
                 needs.append({"kind": "no_pr", "id": os.path.basename(last), "text": pr})
             elif state == "done" and pr.startswith("http") and not live and kind != "feature":
                 reviews[pr] = key or os.path.basename(b)
         if kind in ("lane", "chain"):
             done = sum(j["state"] == "done" for j in jobs if j["group"] == key)
-            spec = read(os.path.join(first(bases[-1], "worktree"), "SPEC.md")) if kind == "chain" and first(bases[-1], "worktree") else ""
-            boxes = re.findall(r"^- \[([ x])\]", spec, re.M)
+            boxes = []
+            for d in reversed(bases if kind == "chain" else []):  # a queued next milestone has no worktree yet
+                wt = first(d, "worktree")
+                boxes = re.findall(r"^- \[([ x])\]", read(os.path.join(wt, "SPEC.md")), re.M) if wt else []
+                if boxes:
+                    break
             states = {"held" if held(d) else status(d) for d in all_}
             you = (states & YOU) or any(status(d) == "done" and not held(d) and checks_text(d) for d in all_)
-            prs = [first(d, "pr") for d in all_ if first(d, "pr")]
+            prs = [first(d, "pr") for d in with_pr]
             groups[key] = {
                 "group": key, "kind": kind, "repo": repo, "branch": br,
                 "state": "running" if states & {"running", "gpu"} else "needs_you" if you else "held" if "held" in states

@@ -124,6 +124,30 @@ q() { jq -r "$1" "$DOC"; }
   state
   [ "$(q '.groups[0] | "\(.group) \(.kind) \(.state) \(.progress.done)/\(.progress.total) \(.context)"')" = "/x/proj#c chain running 1/3 the big one" ]
   [ "$(q '[.jobs[].kind] | unique | join(",")')" = chain ]
+  echo "$wt" >"$Q/20261207-100000-proj-c/worktree"
+  rm "$Q/20261207-110000-proj-c/worktree"
+  echo queued >"$Q/20261207-110000-proj-c/status"
+  state
+  [ "$(q '.groups[0] | "\(.state) \(.progress.done)/\(.progress.total)"')" = "queued 1/3" ]
+}
+
+@test "a review round whose base job left the queue is a job of its own and needs you" {
+  rjob "$Q" 20261207-100000-proj-a-review1 failed /x/proj a review=1
+  echo "R1: fix failed" >"$Q/20261207-100000-proj-a-review1/note"
+  state
+  [ "$(q '.jobs[] | "\(.id) \(.state)"')" = "20261207-100000-proj-a-review1 failed" ]
+  [ "$(q '.needs_you[] | "\(.kind) \(.id)"')" = "failed 20261207-100000-proj-a-review1" ]
+}
+
+@test "an item's failed push needs you only while no later job on the branch holds a PR" {
+  rjob "$Q" 20261207-100000-proj-l "done" /x/proj l lane=x item=one
+  echo "push failed" >"$Q/20261207-100000-proj-l/pr"
+  state
+  [ "$(q '.needs_you[] | "\(.kind) \(.text)"')" = "no_pr push failed" ]
+  rjob "$Q" 20261207-100001-proj-l "done" /x/proj l lane=x item=two
+  echo https://github.com/o/proj/pull/9 >"$Q/20261207-100001-proj-l/pr"
+  state
+  [ "$(q '.needs_you[] | "\(.kind) \(.text)"')" = "review PR #9 to review" ]
 }
 
 @test "a feature: its members, its state, the member with no job and no PR; then the human test and the merge" {
@@ -143,6 +167,11 @@ q() { jq -r "$1" "$DOC"; }
   touch "$F/f.ready"
   state
   [ "$(q '.needs_you[] | "\(.kind) \(.id)"')" = "merge f" ]
+  echo "push failed" >"$Q/20261207-100000-proj-fa/pr"
+  printf '%s\n' '- ' >>"$F/f.md"
+  sed -i.bak 's|^- /x/proj fa.*|- /x/proj fa|' "$F/f.md"
+  state
+  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "no_pr f proj · fa: push failed" ]
 }
 
 @test "the schema check fails on a key the schema lacks, a key the document lacks and a wrong state" {
