@@ -67,7 +67,7 @@ Run `vibe queue state`. An item passes only when all are true:
 3. It changes only its own repo. A feature member changes only its member's repo.
 4. It needs no login and no secret. A GPU run has a command or config that runs as written.
 5. No open PR already carries it, unless it is that PR's handoff.
-6. Its worktree has no uncommitted change, and no job in `vibe queue state` is on its branch.
+6. Its worktree has no uncommitted change, and no job on its branch is `staged`, `queued` or `running` in `vibe queue state`.
 
 ## Phase 4 — Draft
 
