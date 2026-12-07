@@ -510,6 +510,7 @@ fake_repo() {
   # they are not config. A `case $skip)` alternation used to leak them here.
   [ ! -e "$HOME/.codex/README.md" ]
   [ ! -e "$HOME/.gemini/README.md" ]
+  [ ! -e "$HOME/.gemini/vibe-job.sh" ] # the job adapter is not config
 }
 
 @test "memory: the Claude memory imports the portable half" {

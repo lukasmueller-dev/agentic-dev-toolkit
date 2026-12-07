@@ -20,7 +20,8 @@
 #            memory/GLOBAL.md -> ~/.claude/global-memory.md, and merges
 #            claude/settings.json into your real settings.json
 #   codex    codex/* -> ~/.codex/, memory/GLOBAL.md -> ~/.codex/AGENTS.md
-#   gemini   gemini/* -> ~/.gemini/, memory/GLOBAL.md -> ~/.gemini/GEMINI.md
+#   gemini   gemini/* (not the job adapter vibe-job.sh) -> ~/.gemini/,
+#            memory/GLOBAL.md -> ~/.gemini/GEMINI.md
 #   all      every target above (the default)
 #
 # Auto-discovery: every target enumerates the repo at run time. Drop a file in
@@ -246,9 +247,9 @@ build_map() {
       map_add "$GLOBAL_MEMORY" "$GLOBAL_MEMORY_CLAUDE" claude
   fi
 
-  # Codex and Gemini currently take nothing but the shared memory; their
-  # directories are still placeholders. Both are mapped anyway so dropping a
-  # real config file in either one needs no edit here.
+  # Codex and Gemini currently take nothing but the shared memory. Both
+  # directories are mapped anyway so dropping a real config file in either one
+  # needs no edit here. `vibe` runs gemini/vibe-job.sh from the checkout.
   if want codex; then
     map_agent_home codex "$REPO/codex" "$HOME/.codex" README.md config.toml
     [[ -f "$GLOBAL_MEMORY" ]] &&
@@ -256,7 +257,7 @@ build_map() {
   fi
 
   if want gemini; then
-    map_agent_home gemini "$REPO/gemini" "$HOME/.gemini" README.md settings.json
+    map_agent_home gemini "$REPO/gemini" "$HOME/.gemini" README.md settings.json vibe-job.sh
     [[ -f "$GLOBAL_MEMORY" ]] &&
       map_add "$GLOBAL_MEMORY" "$HOME/.gemini/GEMINI.md" gemini
   fi

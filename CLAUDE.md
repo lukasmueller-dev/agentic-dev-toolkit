@@ -21,7 +21,7 @@ global memory this repo installs into every agent) and
 | `extensions/` | One `vibe` extension per folder, `extensions/<name>/<name>`; found in place by `vibe`, not installed ([`docs/vibe-extensions.md`](docs/vibe-extensions.md)) | No |
 | `memory/`     | Global memory installed into every agent            | No             |
 | `claude/`     | Claude Code config: settings, hooks, response style, systemd unit | Yes |
-| `codex/`, `gemini/` | Same idea, other agents (no config yet)       | Yes            |
+| `codex/`, `gemini/` | Same idea, other agents (no config yet; `gemini/` has a job adapter) | Yes |
 | `.claude-plugin/` | Claude Code plugin manifest + its hook wiring   | Yes            |
 | `vendor/`     | External skills, written only by `bin/plug`         | No             |
 | `docs/`       | Narrative docs, one file per topic                  | —              |
@@ -123,7 +123,7 @@ something should never require editing the installer:
 | a directory in `vendor/skills/` | `~/.claude/skills/<name>` (a local `skills/<name>` wins) |
 | a file in `claude/`        | `~/.claude/<name>`                      |
 | a script in `claude/hooks/`| nothing new — the directory is linked   |
-| a file in `codex/`, `gemini/` | `~/.codex/<name>`, `~/.gemini/<name>` |
+| a file in `codex/`, `gemini/` | `~/.codex/<name>`, `~/.gemini/<name>` (not `gemini/vibe-job.sh`) |
 
 `memory/GLOBAL.md` is the one exception: each agent reads its global
 instructions from a different hard-coded path, so that fan-out is spelled out
