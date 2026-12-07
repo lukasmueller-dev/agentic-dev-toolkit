@@ -14,6 +14,10 @@ staged straight from it. Order matters within a track; tracks are independent.
 
 ### Vibe queue follow-ups (design: PR for `job-review`)
 
+- [ ] **Remove the API price from the job stats** — `job_stats` (`bin/vibe`)
+      prints the limit share, turns and minutes only.
+      Done when `grep -l '≈\$' bin/vibe docs/vibe-queue.md` prints nothing and
+      `bats tests/vibe-queue.bats` passes.
 - [ ] **Opt every roadmap repo into `roadmap-cleanup`** — the catalogue job
       exists, but only this repo opts in, and it has never run. In each repo
       with a `PROJECT_ROADMAP.md`: `vibe job add <repo> roadmap-cleanup`, commit.
