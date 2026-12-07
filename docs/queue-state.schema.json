@@ -50,7 +50,7 @@
           "kind": { "enum": ["lane", "chain"] },
           "repo": { "type": "string" },
           "branch": { "type": "string" },
-          "state": { "enum": ["running", "needs_you", "held", "queued", "done"] },
+          "state": { "enum": ["running", "needs_you", "held", "queued", "staged", "done"] },
           "progress": { "$ref": "#/$defs/progress", "description": "lane: done items; chain: ticked SPEC.md milestones, else done jobs" },
           "context": { "type": "string" },
           "pr": { "type": ["string", "null"], "description": "the latest pr file: a URL, push failed or PR not created" },
@@ -66,7 +66,7 @@
         "additionalProperties": false,
         "properties": {
           "group": { "type": "string", "description": "the feature slug" },
-          "state": { "enum": ["needs_you", "running", "queued", "your_test", "merge"] },
+          "state": { "enum": ["needs_you", "running", "queued", "staged", "your_test", "merge"] },
           "progress": { "$ref": "#/$defs/progress" },
           "context": { "type": "string" },
           "members": {
@@ -80,7 +80,7 @@
                 "branch": { "type": "string" },
                 "pr": { "type": ["string", "null"] },
                 "state": {
-                  "enum": ["running", "queued", "done", "no_job", "no_pr", "held", "blocked", "failed", "timeout", "skipped", "checks"]
+                  "enum": ["running", "queued", "staged", "done", "no_job", "no_pr", "held", "blocked", "failed", "timeout", "skipped", "checks"]
                 },
                 "note": { "type": "string" }
               }

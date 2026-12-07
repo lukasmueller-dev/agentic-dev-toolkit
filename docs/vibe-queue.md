@@ -200,7 +200,7 @@ vibe queue ready --feature <slug>  # each member PR checked, then ready, then fe
 - At publish: a `**Feature:**` line below the TL;DR (siblings as `repo#pr`, else `repo:branch`), the decisions and contract in a `<details>`, the PR URL into the member line. Sibling bodies stay as they are.
 - Status and the report show a `Features` group first. Member jobs leave their repo groups; in the report a member job keeps its row only when it needs you. The page shows a feature as one row.
 - Count: done members / members. Done: a PR, and no job queued, running or in need of you.
-- Pill, first match: `needs you` (a member job held, blocked, failed, timed out or skipped, or done with a failed gate; a member whose last `pr` is `push failed` or `PR not created`; a member with no job and no PR), `running`, `queued`, `your test`, `merge` (`<slug>.ready`).
+- Pill, first match: `needs you` (a member job held, blocked, failed, timed out or skipped, or done with a failed gate; a member whose last `pr` is `push failed` or `PR not created`; a member with no job and no PR), `running`, `queued`, `staged`, `your test`, `merge` (`<slug>.ready`).
 - No cross-repo gate: the human test in the file is the integration check.
 
 ## Extensions

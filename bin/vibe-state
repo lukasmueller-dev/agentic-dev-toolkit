@@ -175,14 +175,14 @@ def features():
 def member_state(dirs, pr):
     """state, note, pr of one feature member from its job dirs (feature_row in bin/vibe)."""
     state = note = last_pr = ""
-    run = wait = False
+    run = wait = stg = False
     for d in dirs:
         s, n = status(d), first(d, "note") + side(d)
         if held(d):
             s, n = "held", first(d, "held")
         elif s == "done" and re.match(r"[1-9]", first(d, "gate")):
             s, n = "checks", "gate exit " + first(d, "gate")
-        run, wait = run or s in ("running", "gpu"), wait or s in ("queued", "staged")
+        run, wait, stg = run or s in ("running", "gpu"), wait or s == "queued", stg or s == "staged"
         if s in YOU | {"held", "checks"} and (not state or s == "held"):
             state, note = s, n
         c = first(d, "pr")
@@ -190,8 +190,8 @@ def member_state(dirs, pr):
         if not pr.startswith("http") and c.startswith("http"):
             pr = c
     if not state:
-        if run or wait:
-            state = "running" if run else "queued"
+        if run or wait or stg:
+            state = "running" if run else "queued" if wait else "staged"
         elif pr_missed(last_pr):
             state, note = "no_pr", last_pr
         elif not pr.startswith("http"):
@@ -218,8 +218,8 @@ def main():
             if st in ("no_pr", "held"):
                 needs.append({"kind": st, "id": slug, "text": "%s · %s: %s" % (os.path.basename(repo), br, note)})
         sts = {r["state"] for r in rows}
-        pill = ("needs_you" if sts - {"running", "queued", "done", "no_job"} else "running" if "running" in sts
-                else "queued" if "queued" in sts else "merge" if ready else "your_test")
+        pill = ("needs_you" if sts - {"running", "queued", "staged", "done", "no_job"} else "running" if "running" in sts
+                else "queued" if "queued" in sts else "staged" if "staged" in sts else "merge" if ready else "your_test")
         if pill == "your_test":
             needs.append({"kind": "test", "id": slug, "text": ctx or "Test it yourself"})
         elif pill == "merge":
@@ -271,7 +271,7 @@ def main():
             groups[key] = {
                 "group": key, "kind": kind, "repo": repo, "branch": br,
                 "state": "running" if states & {"running", "gpu"} else "needs_you" if you else "held" if "held" in states
-                else "queued" if states & {"queued", "staged"} else "done",
+                else "queued" if "queued" in states else "staged" if "staged" in states else "done",
                 "progress": {"done": boxes.count("x"), "total": len(boxes)} if boxes else {"done": done, "total": len(bases)},
                 "context": jobs_kv[bases[-1]].get("lane") or context(bases[-1], jobs_kv[bases[-1]]),
                 "pr": prs[-1] if prs else None,

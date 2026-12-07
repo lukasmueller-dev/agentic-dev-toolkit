@@ -1298,6 +1298,57 @@ EOF
   [ "$output" = 0 ]
 }
 
+@test "stage: an exported STAGE stages nothing; a failed stage leaves no status file; start names a queued job's state" {
+  local r a d
+  r="$(make_repo proj)"
+  a="$BATS_TEST_TMPDIR/a"
+  mkprep "$a" "$r" task-a
+  STAGE=prod run "$VIBE" queue add "$a"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "queued "* ]] || false
+  d="$(echo "$Q"/*-proj-task-a)"
+  [ ! -e "$d/status" ]
+  run "$VIBE" queue start "${d##*/}"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *" is queued, not staged"* ]] || false
+  mkprep "$a" "$r" "Bad Branch"
+  run "$VIBE" queue stage "$a"
+  [ "$status" -ne 0 ]
+  [ ! -e "$a/status" ]
+  mkdir -p "$BATS_TEST_TMPDIR/empty"
+  run "$VIBE" queue stage "$BATS_TEST_TMPDIR/empty"
+  [ "$status" -ne 0 ]
+  [ -z "$(ls -A "$BATS_TEST_TMPDIR/empty")" ]
+}
+
+@test "stage: a staged job on the branch does not block queue fix" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  echo "done" >"$Q/01-a/status"
+  echo https://github.com/o/proj/pull/9 >"$Q/01-a/pr"
+  mkjob 02-b "$r" task-a ok
+  echo staged >"$Q/02-b/status"
+  run "$VIBE" queue fix https://github.com/o/proj/pull/9 rename X
+  [ "$status" -eq 0 ]
+  [[ "$output" == "queued "* ]] || false
+}
+
+@test "stage: a lane of staged items and a feature with a staged member show Staged with its tooltip" {
+  local r f="$XDG_STATE_HOME/vibe/web/index.html"
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" lane-l ok lane=two items item=one
+  mkjob 02-b "$r" lane-l ok lane=two items item=two
+  mkjob 03-c "$r" feat-f ok
+  echo staged | tee "$Q/01-a/status" "$Q/02-b/status" "$Q/03-c/status" >/dev/null
+  putfeature teleop "$r feat-f"
+  run "$VIBE" queue page
+  [ "$status" -eq 0 ]
+  [ "$(grep -o 'class="st" title="It waits for you: Start queues it.">Staged<' "$f" | wc -l | tr -d ' ')" = 2 ]
+  run grep -c '>Queued<' "$f"
+  [ "$output" = 0 ]
+}
+
 @test "stop: the runner ends a running job failed, note stopped; no requeue, no push, no WIP commit" {
   local r i runner
   r="$(make_repo proj)"

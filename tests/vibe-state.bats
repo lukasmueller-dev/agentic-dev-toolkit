@@ -153,13 +153,21 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.needs_you[] | "\(.kind) \(.id)"')" = "failed 20261207-100000-proj-a-review2" ]
 }
 
-@test "a staged lane item: the job is staged, the lane queued, nothing needs you" {
+@test "a staged lane item: the job and the lane are staged, nothing needs you" {
   rjob "$Q" 20261207-100000-proj-l "done" /x/proj l lane=x item=one
   echo https://github.com/o/proj/pull/9 >"$Q/20261207-100000-proj-l/pr"
   rjob "$Q" 20261207-100001-proj-l staged /x/proj l lane=x item=two
   state
   [ "$(q '.jobs[] | "\(.title) \(.state)"' | tr '\n' ,)" = "one done,two staged," ]
-  [ "$(q '.groups[0].state')" = queued ]
+  [ "$(q '.groups[0].state')" = staged ]
+  [ "$(q '.needs_you | length')" = 0 ]
+}
+
+@test "a feature with a staged member: the member and the feature are staged" {
+  printf '%s\n' '# Feature — f' '' '## Members' '' '- /x/proj fa' >"$F/f.md"
+  rjob "$Q" 20261207-100000-proj-fa staged /x/proj fa
+  state
+  [ "$(q '.features[0] | "\(.state) \(.members[0].state)"')" = "staged staged" ]
   [ "$(q '.needs_you | length')" = 0 ]
 }
 

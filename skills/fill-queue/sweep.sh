@@ -38,7 +38,7 @@ queued() {
   for d in "$QDIR"/*/; do
     [[ -f "$d/job" ]] || continue
     st="$(head -n 1 "$d/status" 2>/dev/null || true)"
-    case "$st" in "" | queued | running | gpu) ;; *) continue ;; esac
+    case "$st" in "" | queued | staged | running | gpu) ;; *) continue ;; esac
     printf ' %s#%s' "$(basename "$(sed -n 's/^repo=//p' "$d/job")")" "$(sed -n 's/^branch=//p' "$d/job")"
   done
 }

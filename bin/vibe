@@ -445,10 +445,11 @@ branch_ok() {
   [[ "$1" != jobs/*/* && -n "$b" && "$(slug "$b")" == "$b" ]]
 }
 
-# queue_add DIR [NOW] [AT] — move a prepared job dir (`job`, `prompt.md`) into the
-# queue as <YYYYMMDD-HHMMSS>-<repo>-<branch>; NOW=1 starts it first; AT (`YYYY-MM-DD HH:MM`) holds it until then.
+# queue_add DIR [NOW] [AT] [STATUS] — move a prepared job dir (`job`, `prompt.md`) into the
+# queue as <YYYYMMDD-HHMMSS>-<repo>-<branch>; NOW=1 starts it first; AT (`YYYY-MM-DD HH:MM`) holds it until then;
+# STATUS (staged) is its status file, written after the checks.
 queue_add() {
-  local src="${1%/}" now="${2:-0}" at="${3:-}" repo branch ts d
+  local src="${1%/}" now="${2:-0}" at="${3:-}" st="${4:-}" repo branch ts d
   [[ -f "$src/job" ]] || die "no job file in $src"
   repo="$(jget "$src/job" repo)" branch="$(jget "$src/job" branch)"
   [[ -n "$repo" && -n "$branch" ]] || die "$src/job needs repo= and branch="
@@ -463,6 +464,8 @@ queue_add() {
   d="$QDIR/$ts-$(basename "$repo")-$(echo "$branch" | tr / -)"
   if ((now)); then echo now=1 >>"$src/job"; fi
   if [[ -n "$at" ]]; then echo "at=$at" >>"$src/job"; fi
+  # Before the move: the runner never sees a staged job without its status.
+  if [[ -n "$st" ]]; then echo "$st" >"$src/status"; fi
   # A copy lands complete or not at all: the runner never sees half a job.
   if ! mv "$src" "$d" 2>/dev/null; then
     cp -R "$src" "$QROOT/incoming/${d##*/}" && mv "$QROOT/incoming/${d##*/}" "$d" && rm -rf "$src"
@@ -530,10 +533,9 @@ at_due() {
   [[ -z "$e" || "$e" -le "$(date +%s)" ]]
 }
 
-# vibe queue add [--now|--at HH:MM] DIR... — queue prepared job dirs, in argument order; refuses them all on a bad after=, verify=, deadline= or usd=.
-# Each extension hears `add DIR` first: it can change the dir; a failure stops the add.
+# vibe queue add [--now|--at HH:MM] DIR... — queue prepared job dirs (queue_dirs).
 cmd_queue_add() {
-  local now=0 at="" dirs=() d use="usage: vibe queue add [--now|--at HH:MM] <dir>..."
+  local now=0 at="" dirs=() use="usage: vibe queue add [--now|--at HH:MM] <dir>..."
   while (($#)); do
     case "$1" in
       --now) now=1 ;;
@@ -543,11 +545,6 @@ cmd_queue_add() {
         at="$(next_at "$1")"
         ;;
       -h | --help) usage ;;
-      --)
-        shift
-        dirs+=("$@")
-        break
-        ;;
       -*) die "$use" ;;
       *) dirs+=("$1") ;;
     esac
@@ -555,18 +552,24 @@ cmd_queue_add() {
   done
   ((${#dirs[@]})) || die "$use"
   ((!now)) || [[ -z "$at" ]] || die "--now and --at do not go together"
-  for d in "${dirs[@]}"; do
+  queue_dirs "" "$now" "$at" "${dirs[@]}"
+}
+
+# queue_dirs STATUS NOW AT DIR... — queue_add of each DIR, in argument order; refuses them all on a bad after=, verify=,
+# deadline= or usd=. STATUS: empty (queued) or staged. Each extension hears `add DIR` first: it can change the dir; a failure stops the add.
+queue_dirs() {
+  local st="$1" now="$2" at="$3" d
+  shift 3
+  for d in "$@"; do
     [[ "$(jget "$d/job" after)" =~ ^(review|code)?$ ]] || die "$d: after=$(jget "$d/job" after) — review, code or empty"
     verify_ok "$d"
     deadline_of "$d/job" >/dev/null
     [[ "$(jget "$d/job" usd)" =~ ^([0-9]+([.][0-9]+)?)?$ ]] || die "$d: usd=$(jget "$d/job" usd) — a number of USD or empty"
   done
-  for d in "${dirs[@]}"; do
+  for d in "$@"; do
     ext_event add "$d" || die "$d: not queued — an extension refused it"
-    # Before the move: the runner never sees a staged job without its status.
-    if [[ -n "${STAGE:-}" ]]; then echo staged >"$d/status"; fi
-    d="$(queue_add "$d" "$now" "$at")"
-    echo "${STAGE:-queued} ${d##*/}${at:+ — starts $at}"
+    d="$(queue_add "$d" "$now" "$at" "$st")"
+    echo "${st:-queued} ${d##*/}${at:+ — starts $at}"
   done
 }
 
@@ -574,23 +577,24 @@ cmd_queue_add() {
 # `vibe queue start`; --start queues them as `vibe queue add` does. Not in --help: a session's command.
 cmd_queue_stage() {
   local use="usage: vibe queue stage [--start] <dir>..."
+  local st=staged d
   if [[ "${1:-}" == --start ]]; then
+    st=""
     shift
-    (($#)) || die "$use"
-    cmd_queue_add -- "$@"
-    return 0
   fi
   (($#)) || die "$use"
-  STAGE=staged cmd_queue_add -- "$@"
+  for d in "$@"; do [[ "$d" != -* ]] || die "$use"; done
+  queue_dirs "$st" 0 "" "$@"
 }
 
 # vibe queue start ID... — staged jobs become queued: the runner starts each in a free slot.
 cmd_queue_start() {
-  local d
+  local d st
   (($#)) || die "usage: vibe queue start <id>..."
   for d in "$@"; do
     d="$(queue_job "$d")"
-    [[ "$(jstate "$d" status)" == staged ]] || die "${d##*/} is $(jstate "$d" status), not staged"
+    st="$(jstate "$d" status)"
+    [[ "$st" == staged ]] || die "${d##*/} is ${st:-queued}, not staged"
   done
   for d in "$@"; do
     d="$(queue_job "$d")"
@@ -1783,12 +1787,12 @@ cmd_queue_steer() {
 # slot_gpu JOB — true for a job that holds the one GPU slot: its slot file says gpu (an extension writes it).
 slot_gpu() { [[ "$(jstate "$1" slot)" == gpu ]]; }
 
-# branch_idle JOB — dies while a job on JOB's repo and branch is queued or running.
+# branch_idle JOB — dies while a job on JOB's repo and branch is queued or running; a staged one waits for you, not for it.
 branch_idle() {
   local j s
   while IFS= read -r j; do
     s="$(jstate "$j" status)"
-    case "$s" in "" | queued | staged | running | gpu) die "${j##*/} on $(jget "$1/job" branch) is ${s:-queued} — wait until it ends" ;; esac
+    case "$s" in "" | queued | running | gpu) die "${j##*/} on $(jget "$1/job" branch) is ${s:-queued} — wait until it ends" ;; esac
   done < <(branch_jobs "$(jget "$1/job" repo)" "$(jget "$1/job" branch)")
 }
 
@@ -2510,7 +2514,7 @@ queue_jobs() {
 # ITEMS: a `NAME STATUS NOTE` line per lane job that needs you; DIR: its running job.
 # ALL: the lane's job directories, one per line. PHASES: job_phases of DIR, else of the latest chain.
 branch_card() {
-  local j st run=0 you=0 wait=0 items="" dir="" all="" repo b base=""
+  local j st run=0 you=0 wait=0 stg=0 items="" dir="" all="" repo b base=""
   group_of "$2"
   if ((${#GROUP[@]} < 2)); then
     job_card "$1" "$2" "$3" "$(job_phases "$2")"
@@ -2526,7 +2530,8 @@ branch_card() {
     all+="$j"$'\n'
     case "$st" in
       running | gpu) run=1 dir="$j" ;;
-      "" | queued | staged) wait=1 ;;
+      "" | queued) wait=1 ;;
+      staged) stg=1 ;;
       held | blocked | failed | timeout | skipped)
         you=1
         items+="$(printf '%s  %-8s %s%s' "$(short_id "$j" "$repo")" "$st" "$(jstate "$j" note)" "$(side_suffix "$j")")"$'\n'
@@ -2534,7 +2539,7 @@ branch_card() {
     esac
   done
   st="done"
-  if ((run)); then st=running; elif ((you)); then st=blocked; elif ((wait)); then st=queued; fi
+  if ((run)); then st=running; elif ((you)); then st=blocked; elif ((wait)); then st=queued; elif ((stg)); then st=staged; fi
   "$1" lane "$4" "$st" "$G_PROGRESS" "$G_NEXT" "$G_PR" "$G_CTX" "$dir" "${items%$'\n'}" "${all%$'\n'}" "$(job_phases "${dir:-$base}")"
 }
 
@@ -2710,6 +2715,7 @@ st_label() {
 st_tip() {
   case "$1" in
     Queued) echo "It waits for a free slot or for its start time." ;;
+    Staged) echo "It waits for you: Start queues it." ;;
     Running) echo "An agent works on it now." ;;
     "On the GPU") echo "It waits for its GPU run to end." ;;
     "On hold") echo "You put it aside with a note; nothing runs until you act." ;;
@@ -3536,10 +3542,10 @@ is_member() {
 # A member is done with a PR and no job queued, running or in need of you (a done job with a
 # failed gate does, and so does a last `pr` note of pr_missed); without either PR or job, it needs you. Pill: needs you, running, queued, `your test`, `merge` (ready marker).
 feature_row() {
-  local f="$1" r b p j st jn ms note n=0 ok=0 you=0 run=0 wait=0 mrun mwait any c lastpr
+  local f="$1" r b p j st jn ms note n=0 ok=0 you=0 run=0 wait=0 stg=0 mrun mwait mstg any c lastpr
   F_ITEMS="" F_MEMBERS=""
   while IFS=$'\t' read -r r b p; do
-    n=$((n + 1)) ms="" note="" mrun=0 mwait=0 any=0 lastpr=""
+    n=$((n + 1)) ms="" note="" mrun=0 mwait=0 mstg=0 any=0 lastpr=""
     while IFS= read -r j; do
       [[ -n "$j" ]] || continue
       any=1 st="$(jstate "$j" status)" jn="$(jstate "$j" note)$(side_suffix "$j")"
@@ -3547,7 +3553,8 @@ feature_row() {
       if [[ "$st" == "done" && "$(jstate "$j" gate)" =~ ^[1-9] ]]; then st=gate jn="gate exit $(jstate "$j" gate)"; fi
       case "$st" in
         running | gpu) mrun=1 ;;
-        "" | queued | staged) mwait=1 ;;
+        "" | queued) mwait=1 ;;
+        staged) mstg=1 ;;
         held | blocked | failed | timeout | skipped | gate)
           if [[ -z "$ms" ]]; then ms="$st" note="$jn"; fi
           if [[ "$st" == held ]]; then ms=held note="$(jstate "$j" held)"; fi
@@ -3563,6 +3570,8 @@ feature_row() {
         ms=running
       elif ((mwait)); then
         ms=queued
+      elif ((mstg)); then
+        ms=staged
       elif pr_missed "$lastpr"; then
         ms="$lastpr"
         F_ITEMS+="${r##*/} · $b  no PR  $lastpr"$'\n'
@@ -3578,6 +3587,7 @@ feature_row() {
     case "$ms" in
       running) run=1 ;;
       queued) wait=1 ;;
+      staged) stg=1 ;;
       "done" | "no job") ok=$((ok + 1)) ;;
       *) you=1 ;;
     esac
@@ -3590,6 +3600,8 @@ feature_row() {
     F_PILL=running
   elif ((wait)); then
     F_PILL=queued
+  elif ((stg)); then
+    F_PILL=staged
   elif [[ -f "${f%.md}.ready" ]]; then
     F_PILL=merge
   fi
