@@ -1038,6 +1038,8 @@ died_job() {
     run "$VIBE" queue conf "$v"
     [ "$status" -ne 0 ]
   done
+  run "$VIBE" queue conf "$(printf 'after=code\nweb_login=evil@example.com')"
+  [ "$status" -ne 0 ]
   run "$VIBE" queue conf review_level=max
   [ "$status" -eq 0 ]
   run "$VIBE" queue conf after=code

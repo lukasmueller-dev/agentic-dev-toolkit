@@ -1697,7 +1697,7 @@ cmd_queue_conf() {
   case "$k" in
     slots) re='^[1-9][0-9]?$' ;;
     after)
-      re='.*'
+      re='^[a-z0-9,-]*$'
       [[ -z "$(steps_bad "$v")" ]] || die "bad value for after: '$v' — $(steps_bad "$v")"
       ;;
     review_rounds) re='^[0-9]$' ;;
