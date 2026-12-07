@@ -2539,7 +2539,8 @@ branch_card() {
     esac
   done
   st="done"
-  if ((run)); then st=running; elif ((you)); then st=blocked; elif ((wait)); then st=queued; elif ((stg)); then st=staged; fi
+  # A staged item never moves by itself: a PR or missed PR beside it shows as done (PR to review).
+  if ((run)); then st=running; elif ((you)); then st=blocked; elif ((wait)); then st=queued; elif ((stg)) && [[ -z "$G_PR" ]]; then st=staged; fi
   "$1" lane "$4" "$st" "$G_PROGRESS" "$G_NEXT" "$G_PR" "$G_CTX" "$dir" "${items%$'\n'}" "${all%$'\n'}" "$(job_phases "${dir:-$base}")"
 }
 

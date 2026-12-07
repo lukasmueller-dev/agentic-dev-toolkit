@@ -1349,6 +1349,20 @@ EOF
   [ "$output" = 0 ]
 }
 
+@test "stage: a staged job beside a done PR leaves the PR under Needs you" {
+  local r f="$XDG_STATE_HOME/vibe/web/index.html"
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-l ok
+  echo "done" >"$Q/01-a/status"
+  echo https://github.com/o/proj/pull/9 >"$Q/01-a/pr"
+  mkjob 02-b "$r" task-l ok
+  echo staged >"$Q/02-b/status"
+  run "$VIBE" queue page
+  [ "$status" -eq 0 ]
+  grep -q 'data-k="you"><h2>Needs you <span class="n">1</span>' "$f"
+  grep -q 'PR #9 to review' "$f"
+}
+
 @test "stop: the runner ends a running job failed, note stopped; no requeue, no push, no WIP commit" {
   local r i runner
   r="$(make_repo proj)"

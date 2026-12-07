@@ -18,7 +18,7 @@ FDIR = os.path.join(ROOT, "features")
 CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "vibe", "queue.conf")
 FINAL = {"done", "blocked", "failed", "timeout", "skipped"}
 YOU = FINAL - {"done"}
-LIVE = {"queued", "staged", "running", "gpu"}
+LIVE = {"queued", "running", "gpu"}  # not staged: it never moves by itself, so a done PR beside it needs review
 
 
 def read(path):
