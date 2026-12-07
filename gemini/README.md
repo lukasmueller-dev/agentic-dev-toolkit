@@ -32,7 +32,7 @@ VIBE_JOB_DIR=<job dir> gemini/vibe-job.sh WORKTREE NAME MODEL PROMPT [EFFORT] [S
 | `VIBE_JOB_READ` | colon-separated folders the sandbox shows read-only (a tool on the `PATH`) |
 
 The sandbox writes only in `WORKTREE`, its git dir and `$VIBE_JOB_DIR`. A command has no network.
-The call denies writes to the git `config` and `hooks`.
+The call denies writes to the git `config`, `hooks`, `commondir` and the `WORKTREE/.git` file.
 
 ## Traps
 
@@ -50,11 +50,20 @@ The call denies writes to the git `config` and `hooks`.
 | retry after a usage limit: the job fails, the next jobs hit the same limit | the same |
 | cost line | the same |
 
-## Open: not checked with the real `agy`
+- A good job's PR says `review failed` or `verify failed` → set `after=` (empty) in `queue.conf` before a `--gemini` run.
+- That line also stops the review of Claude jobs. A job file's own `after=` wins over it.
 
-- A job that follows injected text can run code as you, through git. Check before you run untrusted work:
-  - the sandbox stops a shell command that writes the git `config` or `hooks`;
-  - no rule covers the worktree's `commondir` and `WORKTREE/.git`: a rewrite points the runner's git at another config.
+## Open
+
+A job that follows injected text can run code as you, through git. Close both before you run untrusted work:
+
+- The allow rule opens the whole git common dir: no deny rule covers other worktrees, `modules/` or `config.worktree`.
+  Try live: allow only `objects`, `refs`, `logs` and this worktree's git dir.
+- No live check shows that `agy` stops a shell command that writes a denied path.
+
+Also not checked with the real `agy`:
+
+- a job still commits with the deny rules;
 - `agy` takes `gemini-4-neon` with `--effort`.
 
 ## Install
