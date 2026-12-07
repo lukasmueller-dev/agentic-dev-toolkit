@@ -1368,6 +1368,8 @@ job_verify() {
     fi
   fi
   if [[ -n "$skip" ]]; then v="${v:+$v, }$skip"; fi
+  # A dir queued with the old verify= key has no check step in after=: a verdict, not an empty `V: `.
+  if [[ -z "$v" ]]; then v="verify failed: no check step in after="; fi
   echo "$v" >"$d/verify"
   prev="$(cat "$d/rounds" 2>/dev/null || true)"
   echo "${prev:+$prev · }V: $v" >"$d/rounds"

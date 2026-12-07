@@ -3033,6 +3033,21 @@ verify_skill() {
   [[ "$output" != *"| 03-c-verify |"* ]] || false
 }
 
+@test "verify: an <id>-verify queued with the old verify= key → 'V: verify failed' under Needs you, not an empty verdict" {
+  local r f
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=review
+  drain
+  [ "$(cat "$Q/01-a-review1/status")" = "done" ]
+  mkjob 01-a-verify "$r" task-a ok after=review verify=app review=verify
+  for f in worktree name base; do cp "$Q/01-a-review1/$f" "$Q/01-a-verify/$f"; done
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/01-a-verify/note")" = "V: verify failed: no check step in after=" ]
+  run "$VIBE" queue report
+  [[ "$output" == *"### Needs you"*"| 01-a-verify | done |"* ]] || false
+}
+
 @test "verify: a changed tracked file or a new commit → 'V: dirty' under Needs you; the runner leaves both and pushes nothing" {
   local r wt f
   r="$(make_repo proj)"
