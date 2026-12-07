@@ -101,6 +101,16 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.jobs[] | select(.branch == "c") | .steps | map("\(.name) \(.state)") | join(",")')" = "agent running,code running,lean todo,gate todo,pr todo" ]
 }
 
+@test "a job with the old verify key: its check steps and its verify dir are steps" {
+  local b="$Q/20261207-100000-proj-v"
+  rjob "$Q" "${b##*/}" "done" /x/proj v after=code verify=app
+  rjob "$Q" "${b##*/}-review1" "done" /x/proj v review=1
+  rjob "$Q" "${b##*/}-verify" "done" /x/proj v review=verify
+  echo dirty >"$b-verify/verify"
+  state
+  [ "$(q '.jobs[0].steps | map("\(.name) \(.dir | ltrimstr("20261207-100000-"))") | join(",")')" = "agent proj-v,code proj-v-review1,app proj-v-verify" ]
+}
+
 @test "a lane: one group of its items, its progress and state; a PR to review once no item runs" {
   rjob "$Q" 20261207-100000-proj-l "done" /x/proj l "lane=two light items" item=one
   rjob "$Q" 20261207-100001-proj-l running /x/proj l "lane=two light items" item=two
@@ -116,6 +126,11 @@ q() { jq -r "$1" "$DOC"; }
   state
   [ "$(q '.groups[0] | "\(.state) \(.progress.done)/\(.progress.total) \(.pr)"')" = "done 2/2 https://github.com/o/proj/pull/9" ]
   [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "review /x/proj#l PR #9 to review" ]
+  rjob "$Q" 20261207-100002-proj-l failed /x/proj l "lane=two light items" item=three
+  echo "later" >"$Q/20261207-100002-proj-l/held"
+  state
+  [ "$(q '.groups[0].state')" = held ]
+  [ "$(q '[.needs_you[] | select(.kind == "review")] | length')" = 0 ]
 }
 
 @test "a SPEC.md chain: one group, progress from the ticked milestones of its worktree" {

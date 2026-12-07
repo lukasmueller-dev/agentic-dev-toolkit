@@ -119,7 +119,8 @@ def steps(b, chain, kv):
             st = "done" if read(os.path.join(b, "report.md")) else "failed" if status(b) in FINAL else "todo"
             return out + [step("report", st, "", b)], last
     after = job["after"] if "after" in job else conf("after", "") if "after" in CONF_KEYS else "code"
-    entries = ["code" if e == "review" else e for e in after.split(",") if e]
+    # shortcut: the old verify key of a job queued before the upgrade adds its check steps (job_steps in bin/vibe)
+    entries = list(dict.fromkeys("code" if e == "review" else e for e in (after + "," + job.get("verify", "")).split(",") if e))
     fixes, checks = [e for e in entries if e not in CHECKS], [e for e in entries if e in CHECKS]
     rounds = sorted((d for d in chain if kv[d].get("review", "").isdigit()), key=lambda d: int(kv[d]["review"]))
     for d in rounds:
@@ -248,6 +249,7 @@ def main():
         kind = "feature" if key else "lane" if any(jobs_kv[d].get("lane") for d in bases) else "chain" if any(first(d, "milestones") for d in bases) else None
         key = key or ("%s#%s" % (repo, br) if kind else None)
         live = any(status(d) in LIVE for d in all_)
+        on_hold = any(held(d) for d in all_)  # a held job puts its branch's PR aside: no review
         for base, chain in chains.items():
             b, job = chain[0], jobs_kv[chain[0]]
             st, last = steps(base, chain, jobs_kv)
@@ -262,7 +264,7 @@ def main():
                 needs.append({"kind": "checks", "id": os.path.basename(last), "text": checks_text(last)})
             elif state == "done" and pr_missed(pr) and kind != "feature" and with_pr[-1] in (last, b):
                 needs.append({"kind": "no_pr", "id": os.path.basename(last), "text": pr})
-            elif state == "done" and pr.startswith("http") and not live and kind != "feature":
+            elif state == "done" and pr.startswith("http") and not live and not on_hold and kind != "feature":
                 reviews[pr] = key or os.path.basename(b)
         if kind in ("lane", "chain"):
             done = sum(j["state"] == "done" for j in jobs if j["group"] == key)
