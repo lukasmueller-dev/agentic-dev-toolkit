@@ -38,7 +38,6 @@ After a sync that adds or removes a skill: `./install.sh skills`.
 # skill  <source> <path-in-repo> [<name>]
 source mattpocock https://github.com/mattpocock/skills main
 skill  mattpocock skills/productivity/grilling
-skill  jt-proofreading . proofread
 ```
 
 - Installed name = `<name>`, else basename of the path.

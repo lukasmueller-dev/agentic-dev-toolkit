@@ -56,7 +56,7 @@ The app's new-session picker offers the repo on this machine.
 | Hand to an agent | `/queue-stage` stages a job; you start it in the queue page |
 | Finish | commit, push, open a PR, merge; a clean worktree is removed when its session ends |
 | Leftovers | `/worktree-cleanup` — removes merged worktrees and their branches after you approve |
-| Update the toolkit | `vibe update-toolkit` — pull (ff-only, clean `main` only), `install.sh`, `doctor`; reloads systemd if a unit in `claude/systemd/` changed; on a server restarts `vibe-queue.service` if `bin/vibe` or `skills/_lib/lib.sh` changed (running jobs keep going). `vibe sync` never pulls the toolkit |
+| Update the toolkit | Settings → Toolkit → Update toolkit (two taps), or `vibe update-toolkit` — pull (ff-only, clean `main` only), `install.sh`, `doctor`; reloads systemd if a unit in `claude/systemd/` changed; on a server restarts `vibe-queue.service` if `bin/vibe` or `skills/_lib/lib.sh` changed (running jobs keep going). `vibe sync` never pulls the toolkit |
 
 `vibe sync [--all]` runs git with hooks off (`agent_git`): a worktree's own hooks never run with your credentials.
 
@@ -74,7 +74,7 @@ Other notes:
 
 - `off main`: the main checkout is off the default branch — work belongs in a worktree.
 - `--all`: every repo next to the toolkit (`VIBE_ROOT`).
-- Every `vibe` call warns once when the toolkit checkout is behind `origin/main` (fetch: every `sync`, else at most every 5 min), off `main`, or dirty. Fix: `vibe update-toolkit`.
+- Every `vibe` call warns once when the toolkit checkout is behind `origin/main` (fetch: every `sync`, else at most every 5 min), off `main`, or dirty. Fix: Update toolkit on the page, or `vibe update-toolkit`.
 
 ## Remove a server
 

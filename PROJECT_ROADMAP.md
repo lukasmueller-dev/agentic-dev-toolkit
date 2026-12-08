@@ -29,11 +29,6 @@ One item per PR — sized so `queue-stage` can stage one job straight from it. O
 
 ### After the engine split (decisions: PR for `engine-two-clients`)
 
-- [ ] **Move the research jobs and writing skills out** — `experiment-hygiene`,
-      `eval-regression`, `bib-check` and the 4 vendored academic-writing skills
-      go to `agentic-research-toolkit`.
-      Done when the research repo holds them, `git grep -lE 'experiment-hygiene|eval-regression|bib-check'`
-      here prints nothing, and `bats tests/` passes.
 - [ ] **Drop the terminal output the research suites pin** — once research no
       longer reads it: the text of `vibe queue status` and `vibe queue report`,
       and the client role (`client <host>` over ssh).

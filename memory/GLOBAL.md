@@ -66,8 +66,8 @@ browser. Setup and traps: `~/github/agentic-dev-toolkit/docs/remote-sessions.md`
   stages a job with the `queue-stage` skill; I start it in the queue page.
   The page or the `queue-review` skill reviews finished jobs at any time.
 - The toolkit is installed from `~/github/agentic-dev-toolkit` by symlink, so
-  `vibe update-toolkit` updates the installed tools in place (pull, install,
-  doctor).
+  Update toolkit in the queue page's Settings (`vibe update-toolkit`) updates
+  the installed tools in place (pull, install, doctor).
 
 ## What this means for you
 
