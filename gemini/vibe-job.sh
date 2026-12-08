@@ -16,6 +16,12 @@ dir="$1" model="${3:-}" prompt="$4" effort="${5:-}" session="${6:-}"
 fifo="${VIBE_STEER:-}"
 
 cd "$dir"
+# A worktree with a submodule gets no run (gemini/README.md).
+subs="$(git ls-files -s | awk '/^160000 /')"
+if [[ -n "$subs" ]]; then
+  echo "vibe-job.sh: $PWD has a submodule, no run: see gemini/README.md" >&2
+  exit 1
+fi
 # accept-edits + proceed-in-sandbox: the pair that runs a command with no prompt and still fences the file tools.
 settings="$(jq -nc --arg w "${VIBE_JOB_DIR:?}" --arg r "${VIBE_JOB_READ:-}" --arg g "$(pwd -P)/.git" '
   ($r | split(":") | map(select(. != ""))) as $ro

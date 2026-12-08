@@ -9,7 +9,8 @@ JOB="$REPO_ROOT/gemini/vibe-job.sh"
 
 setup() {
   S="$BATS_TEST_TMPDIR"
-  mkdir -p "$S/bin" "$S/wt" "$S/job"
+  mkdir -p "$S/bin" "$S/job"
+  git init -q "$S/wt"
   unset VIBE_JOB_READ VIBE_STEER # inside a queue job the runner sets them
   cat >"$S/bin/agy" <<EOF
 #!/usr/bin/env bash
@@ -56,6 +57,14 @@ value() { grep -x -A1 -- "$1" "$S/args" | tail -n 1; }
   VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/link" proj-task "" "$S/prompt.md"
   [ "$status" -eq 0 ]
   value --settings | jq -e --arg w "$(cd -P "$S/wt" && pwd)" '.permissions.deny[0] == "write_file(\($w)/.git)"'
+}
+
+@test "gemini job: a worktree with a submodule starts no agy" {
+  git -C "$S/wt" update-index --add --cacheinfo 160000,1111111111111111111111111111111111111111,sub
+  VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/wt" proj-task "" "$S/prompt.md"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"has a submodule"* ]] || false
+  [ ! -e "$S/args" ]
 }
 
 @test "gemini job: --effort comes only with argument 5, --conversation only with argument 6" {
