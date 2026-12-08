@@ -3,7 +3,7 @@ name: codebase-health
 description: Finds documentation that has drifted out of sync with the code (docstrings, usage text, README, CLAUDE.md, status files, config comments), reports it grouped by file, then fixes the docs to match the code after the user approves, as one PR. Use when the user asks for a health check, a docs check, whether the README, docs or comments are still accurate, or for stale docs. For duplication, complexity and structure, the user runs `thermo-nuclear-code-quality-review` instead.
 ---
 
-# Codebase Health: docs drift
+# Codebase health: docs drift
 
 - Never change code. A doc fix makes the doc match the code, never the reverse.
 - Never fix before the user approves (unattended: the job prompt is the approval).

@@ -33,7 +33,7 @@ cd ~/github/agentic-dev-toolkit && ./install.sh
 | [`queue-stage`](skills/queue-stage/) | Stages the work just discussed on the vibe queue: one item, a lane or a feature; you start it |
 | [`queue-review`](skills/queue-review/) | Reviews the queue from `vibe queue state`: start, ready, answer, retry, fix, hold, drop, archive; you merge |
 | [`recurring-jobs`](skills/recurring-jobs/) | Lists, installs and checks the jobs the 01:00 timer adds to the vibe queue |
-| [`codebase-health`](skills/codebase-health/) | Drifted docs — then fixes only what you approve; weekly as a recurring job |
+| [`codebase-health`](skills/codebase-health/) | Finds drifted docs, then fixes only what you approve; weekly as a recurring job |
 | [`add-roadmap-item`](skills/add-roadmap-item/) | Turns a discussed idea into one roadmap item: task + done-when |
 | [`worktree-cleanup`](skills/worktree-cleanup/) | Removes worktrees (and their branches) whose work has landed, after you approve the list |
 
