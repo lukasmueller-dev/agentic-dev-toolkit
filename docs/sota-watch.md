@@ -15,7 +15,7 @@ recommendations formatted as roadmap items. Repo-local: the skill lives in
 - The weekly `sota-digest` job (`docs/vibe-jobs.md`) commits it on
   `jobs/sota-digest` for a draft PR.
 - An existing digest for the week is resumed, not overwritten.
-- On demand: review the file, then commit it (e.g. `commit-push-pr`).
+- On demand: review the file, then commit it.
 
 ## Accept or reject a recommendation
 

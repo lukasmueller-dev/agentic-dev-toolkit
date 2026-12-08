@@ -5,8 +5,6 @@
 load helper
 load queue
 
-SWEEP="$REPO_ROOT/skills/fill-queue/sweep.sh"
-
 setup() { queue_setup; }
 
 # mkfeature NAME MEMBER... — the feature file $BATS_TEST_TMPDIR/NAME.md; MEMBER: "<repo> <branch> [<pr>]".
@@ -923,44 +921,13 @@ died_job() {
   [ "$status" -ne 0 ]
 }
 
-# epoch_at 'YYYY-MM-DD HH:MM' — epoch seconds, GNU or BSD date.
-epoch_at() { date -d "$1:00" +%s 2>/dev/null || date -j -f '%Y-%m-%d %H:%M:%S' "$1:00" +%s; }
-
-@test "add --at: writes the next HH:MM as at=; a bad time, a missing time or --now with it queues nothing" {
-  local r a now at e t
-  r="$(make_repo proj)"
-  a="$BATS_TEST_TMPDIR/a"
-  mkprep "$a" "$r" x
-  for t in 25:00 24:00 23:60 9:5 noon; do
-    run "$VIBE" queue add --at "$t" "$a"
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"bad time '$t'"* ]] || false
-  done
-  run "$VIBE" queue add --at
-  [ "$status" -ne 0 ]
-  run "$VIBE" queue add --now --at 03:30 "$a"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"--now and --at"* ]] || false
-  [ -z "$(ls "$Q")" ]
-  # The current minute has passed: the next one is tomorrow.
-  now="$(date +%s)"
-  run "$VIBE" queue add --at "$(date +%H:%M)" "$a"
-  [ "$status" -eq 0 ]
-  [ ! -e "$a" ]
-  at="$(sed -n 's/^at=//p' "$Q"/*-proj-x/job)"
-  [[ "$at" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}$ ]] || false
-  e="$(epoch_at "$at")"
-  [ "$e" -gt $((now + 80000)) ]
-  [ "$e" -le $((now + 90000)) ]
-  [[ "$output" == *"starts $at"* ]] || false
-}
-
-@test "run: a job added with --at does not start before its time, starts after it; status and page show the start" {
+@test "run: a job with a future at= does not start before its time, starts after it; status and page show the start" {
   local r a j pid at
   r="$(make_repo proj)"
   a="$BATS_TEST_TMPDIR/a"
   mkprep "$a" "$r" task-a
-  "$VIBE" queue add --at 03:30 "$a"
+  echo "at=2999-01-01 03:30" >>"$a/job"
+  "$VIBE" queue add "$a"
   j="$(echo "$Q"/*-proj-task-a)"
   at="$(sed -n 's/^at=//p' "$j/job")"
   [[ "$at" == *" 03:30" ]] || false
@@ -999,53 +966,13 @@ epoch_at() { date -d "$1:00" +%s 2>/dev/null || date -j -f '%Y-%m-%d %H:%M:%S' "
   [ "$(cat "$Q/01-a/status")" = "done" ]
 }
 
-# clockdate DAY NOW — a `date` in $BATS_TEST_TMPDIR/clock that fakes `date +%F` (DAY), `date +%s` (NOW) and tomorrow; the rest is the real date.
-clockdate() {
-  mkdir -p "$BATS_TEST_TMPDIR/clock"
-  cat >"$BATS_TEST_TMPDIR/clock/date" <<EOF
-#!/bin/sh
-case "\$*" in
-  "+%F") echo $1 ;;
-  "+%s") echo $2 ;;
-  "-d +1 day +%F") echo 2026-03-29 ;;
-  *) exec /bin/date "\$@" ;;
-esac
-EOF
-  chmod +x "$BATS_TEST_TMPDIR/clock/date"
-}
-
-@test "add --at: refuses a time the spring clock change skips, tonight and today; the next real time passes" {
-  local r a
-  [ -e /usr/share/zoneinfo/Europe/Berlin ] || skip "no tz database"
-  r="$(make_repo proj)"
-  a="$BATS_TEST_TMPDIR/a"
-  mkprep "$a" "$r" x
-  export TZ=Europe/Berlin
-  # 2026-03-28 20:00 CET: 02:30 has passed, and 2026-03-29 02:30 does not exist.
-  clockdate 2026-03-28 1774724400
-  PATH="$BATS_TEST_TMPDIR/clock:$PATH" run "$VIBE" queue add --at 02:30 "$a"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"02:30 does not exist on 2026-03-29"* ]] || false
-  [ -z "$(ls "$Q")" ]
-  # 2026-03-29 01:00 CET: 02:30 today does not exist, and no arithmetic error shows.
-  clockdate 2026-03-29 1774742400
-  PATH="$BATS_TEST_TMPDIR/clock:$PATH" run "$VIBE" queue add --at 02:30 "$a"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"02:30 does not exist on 2026-03-29"* ]] || false
-  [[ "$output" != *"syntax error"* ]] || false
-  [ -z "$(ls "$Q")" ]
-  clockdate 2026-03-28 1774724400
-  PATH="$BATS_TEST_TMPDIR/clock:$PATH" run "$VIBE" queue add --at 03:30 "$a"
-  [ "$status" -eq 0 ]
-  grep -qx 'at=2026-03-29 03:30' "$Q"/*-proj-x/job
-}
-
 @test "retry: a cancelled job that waited on at= comes back without it, and starts" {
   local r a j id new
   r="$(make_repo proj)"
   a="$BATS_TEST_TMPDIR/a"
   mkprep "$a" "$r" task-a
-  "$VIBE" queue add --at 03:30 "$a"
+  echo "at=2999-01-01 03:30" >>"$a/job"
+  "$VIBE" queue add "$a"
   j="$(echo "$Q"/*-proj-task-a)"
   id="${j##*/}"
   grep -q '^at=' "$j/job"
@@ -1107,10 +1034,12 @@ EOF
   run "$VIBE" queue conf web_login=evil@example.com
   [ "$status" -ne 0 ]
   [[ "$output" == *"unknown key 'web_login'"* ]] || false
-  for v in slots=0 slots=x after=maybe review_level=huge memory_max=-1 steer=yes slots; do
+  for v in slots=0 slots=x after=maybe after=app,code review_level=huge memory_max=-1 steer=yes slots; do
     run "$VIBE" queue conf "$v"
     [ "$status" -ne 0 ]
   done
+  run "$VIBE" queue conf "$(printf 'after=code\nweb_login=evil@example.com')"
+  [ "$status" -ne 0 ]
   run "$VIBE" queue conf review_level=max
   [ "$status" -eq 0 ]
   run "$VIBE" queue conf after=code
@@ -1132,11 +1061,16 @@ EOF
   [ "$(cat "$Q/01-a/status")" = "done" ]
 }
 
-@test "set: now=1 starts a queued job first, after= turns its review off; a started job refuses both" {
+@test "set: now=1 starts a queued job first, after= turns its review off and keeps its checks; a started job refuses both" {
   local r
   r="$(make_repo proj)"
   mkjob 01-a "$r" task-a ok
   mkjob 02-b "$r" task-b ok
+  mkjob 03-c "$r" task-c ok after=code,blast-radius,app
+  run "$VIBE" queue set 03-c after=
+  [ "$output" = "03-c: after=blast-radius,app" ]
+  grep -qx after=blast-radius,app "$Q/03-c/job"
+  "$VIBE" queue cancel 03-c >/dev/null
   run "$VIBE" queue set 02-b now=1
   [ "$status" -eq 0 ]
   "$VIBE" queue set 02-b now=1 >/dev/null
@@ -1203,6 +1137,177 @@ EOF
   [ ! -e "$STUBS/claude.log" ]
   run "$VIBE" queue cancel 01-a
   [ "$status" -ne 0 ]
+}
+
+@test "stage: a staged job never starts; start queues it, then it runs; start refuses a queued or unknown job" {
+  local r a d
+  r="$(make_repo proj)"
+  a="$BATS_TEST_TMPDIR/a"
+  mkprep "$a" "$r" task-a
+  run "$VIBE" queue stage "$a"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "staged "*-proj-task-a ]] || false
+  [ ! -e "$a" ]
+  d="$(echo "$Q"/*-proj-task-a)"
+  [ "$(cat "$d/status")" = staged ]
+  drain
+  [ "$status" -eq 0 ]
+  [ ! -e "$STUBS/claude.log" ]
+  [ "$(cat "$d/status")" = staged ]
+  run "$VIBE" queue start "${d##*/}"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$d/status")" = queued ]
+  run "$VIBE" queue start "${d##*/}"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"not staged"* ]] || false
+  run "$VIBE" queue start 99-none
+  [ "$status" -ne 0 ]
+  drain
+  [ "$(cat "$d/status")" = "done" ]
+}
+
+@test "stage --start: the dirs are queued as add queues them, and run" {
+  local r a b
+  r="$(make_repo proj)"
+  a="$BATS_TEST_TMPDIR/a" b="$BATS_TEST_TMPDIR/b"
+  mkprep "$a" "$r" task-a
+  mkprep "$b" "$r" task-b
+  run "$VIBE" queue stage --start "$a" "$b"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^queued ' <<<"$output")" = 2 ]
+  [ ! -e "$(echo "$Q"/*-proj-task-a)/status" ]
+  drain
+  [ "$(cat "$Q"/*-proj-task-a/status "$Q"/*-proj-task-b/status | tr '\n' ' ')" = "done done " ]
+}
+
+@test "stage: cancel and set take a staged job, which stays staged after set" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  mkjob 02-b "$r" task-b ok
+  echo staged >"$Q/01-a/status"
+  echo staged >"$Q/02-b/status"
+  run "$VIBE" queue set 01-a now=1
+  [ "$status" -eq 0 ]
+  grep -qx now=1 "$Q/01-a/job"
+  [ "$(cat "$Q/01-a/status")" = staged ]
+  run "$VIBE" queue cancel 02-b
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/02-b/status")" = skipped ]
+  drain
+  [ ! -e "$STUBS/claude.log" ]
+}
+
+@test "stage: a bad after=, a flag or no dir stages nothing" {
+  local r a
+  r="$(make_repo proj)"
+  a="$BATS_TEST_TMPDIR/a"
+  mkprep "$a" "$r" task-a
+  echo after=nope >>"$a/job"
+  run "$VIBE" queue stage "$a"
+  [ "$status" -ne 0 ]
+  [ -e "$a/job" ]
+  [ ! -e "$a/status" ]
+  run "$VIBE" queue stage --now "$a"
+  [ "$status" -ne 0 ]
+  run "$VIBE" queue stage
+  [ "$status" -ne 0 ]
+  run "$VIBE" queue stage --start
+  [ "$status" -ne 0 ]
+  [ -z "$(ls -A "$Q")" ]
+}
+
+@test "stage: the page shows a staged job under Queued with a Start button; a queued job has none" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  mkjob 02-b "$r" task-b ok
+  echo staged >"$Q/01-a/status"
+  run "$VIBE" queue page
+  [ "$status" -eq 0 ]
+  [ "$(grep -o 'data-act="start"' "$XDG_STATE_HOME/vibe/web/index.html" | wc -l | tr -d ' ')" = 2 ]
+  grep -q 'data-k="queued"><summary>Queued <span class="n">2</span>' "$XDG_STATE_HOME/vibe/web/index.html"
+  grep -q 'data-id="01-a"><button data-act="start">Start</button>' "$XDG_STATE_HOME/vibe/web/index.html"
+  run grep -c 'data-id="02-b"><button data-act="start">' "$XDG_STATE_HOME/vibe/web/index.html"
+  [ "$output" = 0 ]
+}
+
+@test "stage: an exported STAGE stages nothing; a failed stage leaves no status file; start names a queued job's state" {
+  local r a d
+  r="$(make_repo proj)"
+  a="$BATS_TEST_TMPDIR/a"
+  mkprep "$a" "$r" task-a
+  STAGE=prod run "$VIBE" queue add "$a"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "queued "* ]] || false
+  d="$(echo "$Q"/*-proj-task-a)"
+  [ ! -e "$d/status" ]
+  run "$VIBE" queue start "${d##*/}"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *" is queued, not staged"* ]] || false
+  mkprep "$a" "$r" "Bad Branch"
+  run "$VIBE" queue stage "$a"
+  [ "$status" -ne 0 ]
+  [ ! -e "$a/status" ]
+  mkdir -p "$BATS_TEST_TMPDIR/empty"
+  run "$VIBE" queue stage "$BATS_TEST_TMPDIR/empty"
+  [ "$status" -ne 0 ]
+  [ -z "$(ls -A "$BATS_TEST_TMPDIR/empty")" ]
+}
+
+@test "stage: a staged job on the branch does not block queue fix" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  echo "done" >"$Q/01-a/status"
+  echo https://github.com/o/proj/pull/9 >"$Q/01-a/pr"
+  mkjob 02-b "$r" task-a ok
+  echo staged >"$Q/02-b/status"
+  run "$VIBE" queue fix https://github.com/o/proj/pull/9 rename X
+  [ "$status" -eq 0 ]
+  [[ "$output" == "queued "* ]] || false
+}
+
+@test "stage: a lane of staged items and a feature with a staged member show Staged with its tooltip" {
+  local r f="$XDG_STATE_HOME/vibe/web/index.html"
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" lane-l ok lane=two items item=one
+  mkjob 02-b "$r" lane-l ok lane=two items item=two
+  mkjob 03-c "$r" feat-f ok
+  echo staged | tee "$Q/01-a/status" "$Q/02-b/status" "$Q/03-c/status" >/dev/null
+  putfeature teleop "$r feat-f"
+  run "$VIBE" queue page
+  [ "$status" -eq 0 ]
+  [ "$(grep -o 'class="st" title="It waits for you: Start queues it.">Staged<' "$f" | wc -l | tr -d ' ')" = 2 ]
+  run grep -c '>Queued<' "$f"
+  [ "$output" = 0 ]
+}
+
+@test "stage: a staged job beside a done PR leaves the PR under Needs you" {
+  local r f="$XDG_STATE_HOME/vibe/web/index.html"
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-l ok
+  echo "done" >"$Q/01-a/status"
+  echo https://github.com/o/proj/pull/9 >"$Q/01-a/pr"
+  mkjob 02-b "$r" task-l ok
+  echo staged >"$Q/02-b/status"
+  run "$VIBE" queue page
+  [ "$status" -eq 0 ]
+  grep -q 'data-k="you"><h2>Needs you <span class="n">1</span>' "$f"
+  grep -q 'PR #9 to review' "$f"
+}
+
+@test "stage: a staged job beside a done push failed still counts 1 no PR" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-l ok
+  echo "done" >"$Q/01-a/status"
+  echo "push failed" >"$Q/01-a/pr"
+  mkjob 02-b "$r" task-l ok
+  echo staged >"$Q/02-b/status"
+  run "$VIBE" queue status
+  [ "$status" -eq 0 ]
+  [[ "$output" == "queue: 0 running · 0 on the GPU · 1 queued · 0 to review · 1 no PR"* ]] || false
 }
 
 @test "stop: the runner ends a running job failed, note stopped; no requeue, no push, no WIP commit" {
@@ -1902,12 +2007,13 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
   echo 2 >"$XDG_STATE_HOME/vibe/jobs/proj/health/fails"
   echo proj >"${CONF%/*}/repos"
   VIBE_ROOT="$BATS_TEST_TMPDIR" "$VIBE" queue page >/dev/null
-  [ "$(grep -oE '^<section class="sec"><h2>[A-Za-z ]+</h2>' "$f" | sed 's/.*<h2>//; s#</h2>##' | paste -sd, -)" = 'proj,Queue,Rescue,Session servers' ]
+  [ "$(grep -oE '^<section class="sec"><h2>[A-Za-z ]+</h2>' "$f" | sed 's/.*<h2>//; s#</h2>##' | paste -sd, -)" = 'proj,Queue,Toolkit,Rescue,Session servers' ]
   # Slots: page.js sends slots=<n> to route conf.
   grep -qF '<b>Slots</b><p>Jobs that run at the same time.</p></div><div class="jacts"><span class="ask"><input name="set" data-pre="slots=" type="number" min="1" value="4" aria-label="Slots"><button data-act="conf">Set</button></span></div>' "$f"
   grep -qF '<b>Other setting</b><p>A key=value line in ' "$f"
   grep -qF '<input name="set" placeholder="key=value" aria-label="Setting"><button data-act="conf">Set</button>' "$f"
   grep -qF '<button data-act="restart" data-confirm>Restart queue runner</button>' "$f"
+  grep -qF '<button data-act="update-toolkit" data-confirm>Update toolkit</button>' "$f"
   # Per repo a table: job, schedule, last run, state, Run; Skip for a due job, Reset for the stopped job.
   grep -qF "<section class=\"sec\"><h2>proj</h2><div class=\"card\"><table><tr><th>Job</th><th>Schedule</th><th>Last run</th><th>State</th><th></th></tr><tr><td>audit</td><td>monthly</td><td>never</td><td>due</td><td><div class=\"jacts\" data-repo=\"$r\" data-job=\"audit\"><button data-act=\"run\">Run</button><button data-act=\"skip\">Skip</button></div></td></tr><tr><td>health</td><td>weekly · sun</td><td>never</td><td>stopped</td><td><div class=\"jacts\" data-repo=\"$r\" data-job=\"health\"><button data-act=\"run\">Run</button><button data-act=\"reset\">Reset</button></div></td></tr></table></div></section>" "$f"
   for i in $(seq -w 1 25); do printf '2026-11-16 10:00:%s\tme\tvibe queue pause\t0\n' "$i" >>"$XDG_STATE_HOME/vibe/actions.log"; done
@@ -2583,52 +2689,79 @@ two_findings() {
   printf '%s' '{"type":"result","structured_output":{"findings":[{"file":"work.txt","line":1,"summary":"empty file","failure_scenario":"reads nothing"},{"file":"x.sh","summary":"quote it","failure_scenario":"word split"}]}}' >"$STUBS/review-1.json"
 }
 
-@test "review: the prompt names both passes; the rubric reaches the reviewer through a symlink" {
+@test "review: STEP=<skill> puts skills/ or vendor/skills/ in the system prompt, through a symlink; no write grant on it" {
   local link="$BATS_TEST_TMPDIR/link"
   mkdir -p "$link"
   ln -s "$REPO_ROOT/claude/vibe-review.sh" "$link/vibe-review.sh"
-  VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$link/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main
+  VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$link/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main queue-review
   [ "$status" -eq 0 ]
-  grep -q '^Run /code-review high origin/main\.\.\.HEAD\. Then apply the lean-review rubric .* both passes ' "$STUBS/claude.log"
-  grep -q '^# Lean review$' "$STUBS/claude.log"
+  grep -q '^Apply the queue-review skill from your system prompt to origin/main\.\.\.HEAD\. ' "$STUBS/claude.log"
+  grep -q '^# Queue review$' "$STUBS/claude.log"
   grep -qF -- "--settings $REPO_ROOT/claude/vibe-job-settings.json " "$STUBS/claude.log"
+  run grep -cF -- "--add-dir $(cd -P "$REPO_ROOT/skills/queue-review" && pwd)" "$STUBS/claude.log"
+  [ "$output" = 0 ]
+  grep -qF "Its directory is $(cd -P "$REPO_ROOT/skills/queue-review" && pwd): read a file" "$STUBS/claude.log"
+  run grep -c '^Run /code-review' "$STUBS/claude.log"
+  [ "$output" = 0 ]
+  VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$link/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main unslop
+  [ "$status" -eq 0 ]
+  grep -q '^Apply the unslop skill ' "$STUBS/claude.log"
 }
 
-@test "review: PASSES=code runs /code-review only, with no rubric" {
-  VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$REPO_ROOT/claude/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main code
+@test "review: no STEP runs /code-review only, with no skill" {
+  VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$REPO_ROOT/claude/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main
   [ "$status" -eq 0 ]
   grep -qx 'Run /code-review high origin/main\.\.\.HEAD\. Then return its findings through the structured output\.' "$STUBS/claude.log"
-  run grep -c 'lean-review\|^# Lean review$' "$STUBS/claude.log"
+  run grep -c '^Apply the ' "$STUBS/claude.log"
   [ "$output" = 0 ]
 }
 
-@test "review: after=code reaches the reviewer; the PR body says /code-review only" {
+@test "review: after=code,<skill> runs a round per step in order; the skill round names its step" {
   local r
   r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok after=code
+  mkjob 01-a "$r" task-a ok after=code,queue-review
+  echo "# the report" >"$Q/01-a/report.md"
   two_findings
   printf '1=fixed @SHA@\n2=open\n' >"$STUBS/verdicts"
+  printf '%s' '{"type":"result","structured_output":{"findings":[]}}' >"$STUBS/review-2.json"
   touch "$STUBS/fix-md"
   drain
-  grep -q '^after=code$' "$Q/01-a-review1/job"
-  grep -q '^Run /code-review high origin/main\.\.\.HEAD\. Then return its findings ' "$STUBS/claude.log"
-  grep -q '^\*\*Review:\*\* R1: 2 findings → 1 fixed, 1 open (/code-review only)$' "$Q/01-a-review1/pr-body.md"
+  grep -q '^step=code$' "$Q/01-a-review1/job"
+  grep -q '^step=queue-review$' "$Q/01-a-review2/job"
+  [ "$(cat "$Q/01-a-review2/report.md")" = "# the report" ]
+  [ "$(grep -c '^Run /code-review high origin/main\.\.\.HEAD\. Then return its findings ' "$STUBS/claude.log")" = 1 ]
+  [ "$(grep -c '^Apply the queue-review skill ' "$STUBS/claude.log")" = 1 ]
+  [ "$(cat "$Q/01-a-review2/note")" = "R2 queue-review: 0 findings" ]
+  [ ! -e "$Q/01-a-review1/pr" ]
+  grep -q '^\*\*Review:\*\* R1: 2 findings → 1 fixed, 1 open · R2 queue-review: 0 findings$' "$Q/01-a-review2/pr-body.md"
+  grep -q '^\*\*R2 queue-review\*\* — 0 findings$' "$Q/01-a-review2/pr-body.md"
+  run "$VIBE" queue status
+  grep -qF '✓ Agent · ✓ R1 1 fixed, 1 open · ✓ R2 0 findings · ✓ PR' <<<"$output"
 }
 
-@test "review: a missing rubric stops the round before the reviewer starts" {
+@test "review: review_rounds caps the rounds per step: two code rounds leave the skill its own two" {
+  local r d
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=code,queue-review
+  two_findings
+  cp "$STUBS/review-1.json" "$STUBS/review-2.json"
+  cp "$STUBS/review-1.json" "$STUBS/review-3.json"
+  printf '%s' '{"type":"result","structured_output":{"findings":[]}}' >"$STUBS/review-4.json"
+  printf '1=fixed @SHA@\n2=fixed @SHA@\n' >"$STUBS/verdicts"
+  touch "$STUBS/fix-big"
+  drain
+  [ "$(for d in 1 2 3 4; do sed -n 's/^step=//p' "$Q/01-a-review$d/job"; done | tr '\n' ,)" = "code,code,queue-review,queue-review," ]
+  [ ! -e "$Q/01-a-review5" ]
+  [ "$(cat "$Q/01-a-review4/pr")" = "https://example.com/pull/1" ]
+}
+
+@test "review: a missing skill stops the round before the reviewer starts" {
   local copy="$BATS_TEST_TMPDIR/copy"
   mkdir -p "$copy/claude"
   cp "$REPO_ROOT/claude/vibe-review.sh" "$copy/claude/"
-  VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$copy/claude/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main
+  VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$copy/claude/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main queue-review
   [ "$status" -ne 0 ]
   [ ! -e "$STUBS/claude.log" ]
-}
-
-@test "lean skills: no model invocation, the MIT notice stays" {
-  for s in lean-review lean-audit; do
-    grep -q '^disable-model-invocation: true$' "$REPO_ROOT/skills/$s/SKILL.md"
-    grep -q '^Copyright (c) 2026 DietrichGebert$' "$REPO_ROOT/skills/$s/LICENSE"
-  done
 }
 
 @test "review: findings → the job's session fixes them, a second round, one PR body with both rounds" {
@@ -2804,14 +2937,14 @@ verify_skill() {
   git -C "$1" add .claude && git -C "$1" commit -q -m "chore: verify skill" && git -C "$1" push -q origin main
 }
 
-@test "verify: key set → <id>-verify after the last round, on review_model and review_timeout; V: on the Review line, commands in <details>; then the gate and one PR" {
+@test "verify: check steps → <id>-verify after the last round, on review_model and review_timeout; V: on the Review line, commands in <details>; then the gate and one PR" {
   local r b
   r="$(make_repo proj)"
   verify_skill "$r"
   mkdir -p "$r/.vibe-jobs" && echo 'echo gate ran' >"$r/.vibe-jobs/gate"
   git -C "$r" add .vibe-jobs && git -C "$r" commit -q -m "chore: gate" && git -C "$r" push -q origin main
   printf 'review_model=haiku\nreview_timeout=30m\n' >>"$CONF"
-  mkjob 01-a "$r" task-a ok after=review verify=app,blast-radius
+  mkjob 01-a "$r" task-a ok after=review,app,blast-radius
   verify_json pass
   drain
   [ "$status" -eq 0 ]
@@ -2846,7 +2979,7 @@ verify_skill() {
   grep -qF -- "--settings $REPO_ROOT/claude/vibe-job-settings.json " "$STUBS/claude.log"
 }
 
-@test "verify: no key → no verify step; the last review round opens the PR" {
+@test "verify: no check step → no verify step; the last review round opens the PR" {
   local r
   r="$(make_repo proj)"
   verify_skill "$r"
@@ -2863,15 +2996,19 @@ verify_skill() {
 @test "verify: no verify skill → 'V: no verify skill' and no agent; blast-radius still runs" {
   local r
   r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok after=review verify=app
-  mkjob 02-b "$r" task-b ok after=review verify=app,blast-radius
+  mkjob 01-a "$r" task-a ok after=review,app
+  mkjob 02-b "$r" task-b ok after=review,app,blast-radius
+  mkjob 03-c "$r" task-c ok after=review,blast-radius,app
   verify_json pass
   drain
   [ "$status" -eq 0 ]
   [ "$(cat "$Q/01-a-verify/note")" = "V: no verify skill" ]
   [ "$(cat "$Q/02-b-verify/note")" = "V: pass, no verify skill" ]
+  [ "$(cat "$Q/03-c-verify/note")" = "V: pass, no verify skill" ]
+  run grep -c 'Drive the app' "$STUBS/claude.log"
+  [ "$output" = 0 ]
   [ "$(cat "$Q/01-a-verify/pr")" = "https://example.com/pull/1" ]
-  [ "$(grep -c '^Verify origin/' "$STUBS/claude.log")" = 1 ]
+  [ "$(grep -c '^Verify origin/' "$STUBS/claude.log")" = 2 ]
   grep -q '^Verify origin/main\.\.\.HEAD\. Then do the blast-radius skill ' "$STUBS/claude.log"
   grep -q '^\*\*Review:\*\* R1: review failed · V: no verify skill$' "$Q/01-a-verify/pr-body.md"
 }
@@ -2879,17 +3016,17 @@ verify_skill() {
 @test "verify: 'V: fail' and 'V: verify failed' open the PR and put the job under Needs you; 'V: no verify skill' does not" {
   local r f
   r="$(make_repo proj)"
-  mkjob 03-c "$r" task-c ok after=review verify=app
+  mkjob 03-c "$r" task-c ok after=review,app
   drain
   verify_skill "$r"
-  mkjob 01-a "$r" task-a ok after=review verify=app
+  mkjob 01-a "$r" task-a ok after=review,app
   verify_json fail
   drain
   [ "$status" -eq 0 ]
   [ "$(cat "$Q/01-a-verify/note")" = "V: fail" ]
   [ "$(cat "$Q/01-a-verify/pr")" = "https://example.com/pull/1" ]
   rm -f "$STUBS/verify.json"
-  mkjob 02-b "$r" task-b ok after=review verify=blast-radius
+  mkjob 02-b "$r" task-b ok after=review,blast-radius
   drain
   [ "$(cat "$Q/02-b-verify/note")" = "V: verify failed" ]
   [ "$(cat "$Q/03-c-verify/note")" = "V: no verify skill" ]
@@ -2899,13 +3036,40 @@ verify_skill() {
   [[ "$output" != *"| 03-c-verify |"* ]] || false
 }
 
+@test "verify: a job queued with the old verify= key before the upgrade still gets its check step" {
+  local r
+  r="$(make_repo proj)"
+  verify_skill "$r"
+  mkjob 01-a "$r" task-a ok after=review verify=app
+  verify_json pass
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/01-a-verify/note")" = "V: pass" ]
+  [ "$(cat "$Q/01-a-verify/pr")" = "https://example.com/pull/1" ]
+}
+
+@test "verify: an <id>-verify with no check step → 'V: verify failed' under Needs you, not an empty verdict" {
+  local r f
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=review
+  drain
+  [ "$(cat "$Q/01-a-review1/status")" = "done" ]
+  mkjob 01-a-verify "$r" task-a ok after=review review=verify
+  for f in worktree name base; do cp "$Q/01-a-review1/$f" "$Q/01-a-verify/$f"; done
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/01-a-verify/note")" = "V: verify failed: no check step in after=" ]
+  run "$VIBE" queue report
+  [[ "$output" == *"### Needs you"*"| 01-a-verify | done |"* ]] || false
+}
+
 @test "verify: a changed tracked file or a new commit → 'V: dirty' under Needs you; the runner leaves both and pushes nothing" {
   local r wt f
   r="$(make_repo proj)"
   verify_skill "$r"
   mkdir -p "$r/.vibe-jobs" && echo 'echo gate ran' >"$r/.vibe-jobs/gate"
   git -C "$r" add .vibe-jobs && git -C "$r" commit -q -m "chore: gate" && git -C "$r" push -q origin main
-  mkjob 01-a "$r" task-a ok after=review verify=app
+  mkjob 01-a "$r" task-a ok after=review,app
   verify_json pass
   touch "$STUBS/verify-dirty"
   drain
@@ -2915,7 +3079,7 @@ verify_skill() {
   [ "$(git -C "$wt" status --porcelain -uno)" = " M work.txt" ]
   rm -f "$STUBS/verify-dirty"
   touch "$STUBS/verify-commit"
-  mkjob 02-b "$r" task-b ok after=review verify=app
+  mkjob 02-b "$r" task-b ok after=review,app
   drain
   [ "$(cat "$Q/02-b-verify/note")" = "V: dirty" ]
   [ "$(git -C "$(cat "$Q/02-b-verify/worktree")" log -1 --format=%s)" = "chore: verify scaffold" ]
@@ -2930,37 +3094,43 @@ verify_skill() {
   [[ "$output" == *"### Needs you"*"| 01-a-verify | done |"*"V: dirty · "* ]] || false
 }
 
-@test "add: refuses verify= on a lane job, on a job with no review, a bad value, a bad after=; queues none of the dirs" {
+@test "add: refuses a check step on a lane job, an unknown step, a step twice, a fix step after a check; queues none of the dirs" {
   local r a b
   r="$(make_repo proj)"
   a="$BATS_TEST_TMPDIR/a" b="$BATS_TEST_TMPDIR/b"
   mkdir -p "$a" "$b"
   echo task >"$a/prompt.md"
   echo task >"$b/prompt.md"
-  printf 'repo=%s\nbranch=x\nafter=review\nverify=app\n' "$r" >"$a/job"
-  printf 'repo=%s\nbranch=y\nafter=review\nlane=ctx\nitem=one\nverify=app\n' "$r" >"$b/job"
+  printf 'repo=%s\nbranch=x\nafter=review,app\n' "$r" >"$a/job"
+  printf 'repo=%s\nbranch=y\nafter=review,app\nlane=ctx\nitem=one\n' "$r" >"$b/job"
   run "$VIBE" queue add "$a" "$b"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"verify= on a lane job"* ]] || false
+  [[ "$output" == *"a check step on a lane job"* ]] || false
   [ -z "$(ls "$Q")" ]
-  printf 'repo=%s\nbranch=y\nverify=app\n' "$r" >"$b/job"
-  run "$VIBE" queue add "$b"
-  [[ "$output" == *"verify= on a job with no review"* ]] || false
-  printf 'repo=%s\nbranch=y\nafter=review\noutput=report\nverify=app\n' "$r" >"$b/job"
-  run "$VIBE" queue add "$b"
-  [[ "$output" == *"verify= on a job with no review"* ]] || false
-  printf 'repo=%s\nbranch=y\nafter=review\nverify=all\n' "$r" >"$b/job"
-  run "$VIBE" queue add "$b"
-  [[ "$output" == *"verify=all — app, blast-radius or app,blast-radius"* ]] || false
   printf 'repo=%s\nbranch=y\nafter=cod\n' "$r" >"$b/job"
   run "$VIBE" queue add "$b"
-  [[ "$output" == *"after=cod — review, code or empty"* ]] || false
+  [[ "$output" == *"after=cod — cod: not code, app, blast-radius or a skill"* ]] || false
+  printf 'repo=%s\nbranch=y\nafter=_template\n' "$r" >"$b/job"
+  run "$VIBE" queue add "$b"
+  [[ "$output" == *"_template: not code"* ]] || false
+  printf 'repo=%s\nbranch=y\nafter=review,code\n' "$r" >"$b/job"
+  run "$VIBE" queue add "$b"
+  [[ "$output" == *"after=review,code — code twice"* ]] || false
+  printf 'repo=%s\nbranch=y\nafter=app,code\n' "$r" >"$b/job"
+  run "$VIBE" queue add "$b"
+  [[ "$output" == *"after=app,code — code after a check step"* ]] || false
+  printf 'repo=%s\nbranch=y\nafter=code\nverify=app\n' "$r" >"$b/job"
+  run "$VIBE" queue add "$b"
+  [[ "$output" == *"the verify key is gone — put its steps last in after (after=code,app)"* ]] || false
   [ -z "$(ls "$Q")" ]
   run "$VIBE" queue add "$a"
   [ "$status" -eq 0 ]
-  printf 'repo=%s\nbranch=y\nafter=code\nverify=app\n' "$r" >"$b/job"
-  run "$VIBE" queue add "$b"
-  [ "$status" -eq 0 ]
+  for v in app blast-radius,app code,queue-review,unslop,app; do
+    printf 'repo=%s\nbranch=y\nafter=%s\n' "$r" "$v" >"$b/job"
+    run "$VIBE" queue add "$b"
+    [ "$status" -eq 0 ]
+    mkdir -p "$b" && echo task >"$b/prompt.md"
+  done
 }
 
 @test "run: refuses a missing or unknown agent" {
@@ -2983,85 +3153,19 @@ verify_skill() {
   [ -z "$(ls "$REPO_ROOT"/claude/systemd/*report* 2>/dev/null)" ]
 }
 
-@test "sweep: repos from the config in rank order, items joined, handoff next action, QUEUED" {
-  local a b
-  a="$(make_repo alpha)" b="$(make_repo beta)"
-  printf '# Roadmap\n\n## Items\n\n- [ ] First item\n      done when x.\n- [x] Finished\n- [ ] Second item\n' >"$b/PROJECT_ROADMAP.md"
-  git -C "$b" add PROJECT_ROADMAP.md
-  git -C "$b" commit -q -m roadmap
-  git -C "$b" push -q
-  "$VIBE" start -C "$a" task >/dev/null 2>&1
-  printf '## Next action\n\n_placeholder_\n\nRun the eval.\n\n## Blockers\n\nNone.\n' >"$a/.claude/worktrees/task/HANDOFF.md"
-  printf 'beta   # first\n\n%s\n' "$a" >"$XDG_CONFIG_HOME/vibe/repos"
-  mkjob 01-a "$a" task ok
-  VIBE_ROOT="$BATS_TEST_TMPDIR" run "$SWEEP"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"# 1. beta"*"# 2. alpha"* ]] || false
-  [[ "$output" == *"L5: - [ ] First item done when x."* ]] || false
-  [[ "$output" == *"L8: - [ ] Second item"* ]] || false
-  [[ "$output" != *"Finished"* ]] || false
-  [[ "$output" == *"[task] DIRTY QUEUED"*"Run the eval."*"None."* ]] || false
-  [[ "$output" != *"placeholder"* ]] || false
-  echo "done" >"$Q/01-a/status"
-  VIBE_ROOT="$BATS_TEST_TMPDIR" run "$SWEEP"
-  [[ "$output" != *"QUEUED"* ]] || false
-}
-
-@test "sweep: reads the roadmap from origin, so an item a merged PR deleted stays gone" {
-  local a o
-  a="$(make_repo alpha)"
-  printf '# Roadmap\n\n- [ ] Done elsewhere\n- [ ] Still open\n' >"$a/PROJECT_ROADMAP.md"
-  git -C "$a" add PROJECT_ROADMAP.md
-  git -C "$a" commit -q -m roadmap
-  git -C "$a" push -q
-  o="$(clone_repo alpha other)"
-  printf '# Roadmap\n\n- [ ] Still open\n' >"$o/PROJECT_ROADMAP.md"
-  git -C "$o" commit -q -am "feat: done elsewhere"
-  git -C "$o" push -q
-  run "$SWEEP" "$a"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"read from: origin/main"*"L3: - [ ] Still open"* ]] || false
-  [[ "$output" != *"Done elsewhere"* ]] || false
-  grep -q "Done elsewhere" "$a/PROJECT_ROADMAP.md"
-}
-
-@test "sweep: the open questions of PROJECT_STATUS.md on origin, the source of proposals" {
-  local a
-  a="$(make_repo alpha)"
-  printf '## Goal\n\nWalk.\n\n## Open questions\n\n_placeholder_\n\n- Does gamma 0.8 beat 0.9?\n\n## Other\n\nx\n' >"$a/PROJECT_STATUS.md"
-  git -C "$a" add PROJECT_STATUS.md
-  git -C "$a" commit -q -m status
-  git -C "$a" push -q
-  run "$SWEEP" "$a"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"## goal"*"Walk."*"## open questions"*"- Does gamma 0.8 beat 0.9?"*"## roadmap"* ]] || false
-  [[ "$output" != *"placeholder"* ]] || false
-}
-
-@test "sweep: arguments override the config; no repos at all fails" {
-  local a
-  a="$(make_repo alpha)"
-  run "$SWEEP"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"no repos"* ]] || false
-  run "$SWEEP" "$a" "$BATS_TEST_TMPDIR/nowhere"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"# 1. alpha"*"no PROJECT_ROADMAP.md"*"# 2. nowhere"*"not a git repo"* ]] || false
-}
-
 # phase_jobs REPO — one chain per phase state: done, running, to come, failed; a report job.
 phase_jobs() {
   local r="$1"
-  endjob 01-a "$r" task-a "" after=review verify=app
-  endjob 01-a-review1 "$r" task-a "" after=review verify=app review=1
+  endjob 01-a "$r" task-a "" after=review,app
+  endjob 01-a-review1 "$r" task-a "" after=review,app review=1
   echo "R1: 2 findings → 2 fixed" >"$Q/01-a-review1/note"
-  mkjob 01-a-review2 "$r" task-a ok after=review verify=app review=2
+  mkjob 01-a-review2 "$r" task-a ok after=review,app review=2
   echo running >"$Q/01-a-review2/status"
   mkjob 02-b "$r" task-b ok after=review
-  endjob 03-c "$r" task-c "" verify=app
-  endjob 03-c-review1 "$r" task-c "" verify=app review=1
+  endjob 03-c "$r" task-c "" after=review,app
+  endjob 03-c-review1 "$r" task-c "" after=review,app review=1
   echo "R1: review failed" >"$Q/03-c-review1/note"
-  endjob 03-c-verify "$r" task-c "push failed" verify=app review=verify
+  endjob 03-c-verify "$r" task-c "push failed" after=review,app review=verify
   echo fail >"$Q/03-c-verify/verify"
   echo 1 >"$Q/03-c-verify/gate"
   mkjob 04-d "$r" task-d blocked
@@ -3076,7 +3180,7 @@ phase_jobs() {
   mkjob 08-h "$r" task-h ok output=report
 }
 
-@test "phases: the status shows each chain's phases: ✓ done, ▶ running, ○ to come, ✗ failed; R2 once queued, Verify only with the key" {
+@test "phases: the status shows each chain's phases: ✓ done, ▶ running, ○ to come, ✗ failed; R2 once queued, Verify only with a check step" {
   local r
   r="$(make_repo proj)"
   phase_jobs "$r"
@@ -3109,8 +3213,8 @@ steps() { grep -o "<div class=\"blk\" id=\"job-$1\" .*" "$XDG_STATE_HOME/vibe/we
   [ "$(steps 07-g)" = '✓ Work · ✓ Report' ]
   [ "$(steps 08-h)" = '○ Work · ○ Report' ]
   # The mark is a class; a step's detail goes into its tooltip; the Review tooltip names the passes.
-  grep -qF '<span class="run" tabindex="0" data-tip="A second agent reviews the diff with /code-review + lean-review; a finding sends the job back to Work.">● Review 2</span>' "$f"
-  grep -qF '<span class="ok" tabindex="0" data-tip="A second agent reviews the diff with /code-review + lean-review; a finding sends the job back to Work. (2 fixed)">✓ Review 1</span>' "$f"
+  grep -qF '<span class="run" tabindex="0" data-tip="A second agent reviews the diff with /code-review; a finding sends the job back to Work.">● Review 2</span>' "$f"
+  grep -qF '<span class="ok" tabindex="0" data-tip="A second agent reviews the diff with /code-review; a finding sends the job back to Work. (2 fixed)">✓ Review 1</span>' "$f"
   grep -qF "<span class=\"bad\" tabindex=\"0\" data-tip=\"The repo's own checks (.vibe-jobs/gate) run; a fail stops the PR. (exit 1)\">✗ Checks</span>" "$f"
   grep -qE '^\.steps \.bad \{ color: var\(--bad\); \}' "$f"
   grep -qE '^\.steps \.run \{ color: var\(--fg\); font-weight: 500; \}' "$f"

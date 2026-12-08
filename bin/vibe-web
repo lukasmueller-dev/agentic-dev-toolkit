@@ -33,7 +33,9 @@ ROUTES = {
     "conf": ["vibe", "queue", "conf", "{set}"],
     "unlimit": ["vibe", "queue", "unlimit"],
     "restart": ["systemctl", "--user", "restart", "vibe-queue"],
+    "update-toolkit": ["vibe", "update-toolkit"],  # write() re-execs vibe-web after its reply
     "now": ["vibe", "queue", "set", "{id}", "now=1"],
+    "start": ["vibe", "queue", "start", "{id}"],
     "noreview": ["vibe", "queue", "set", "{id}", "after="],
     "retry": ["vibe", "queue", "retry", "{id}", "{note?}"],
     "cancel": ["vibe", "queue", "cancel", "{id}"],
@@ -293,6 +295,9 @@ class Handler(BaseHTTPRequestHandler):
         if len(out) > 16000:  # a listing leads with its first item, an error ends the output: keep both ends
             out = out[:12000] + "\n…\n" + out[-4000:]
         self.reply(200, {"code": r.returncode, "out": out})
+        if argv == ROUTES["update-toolkit"] and r.returncode == 0:
+            self.wfile.flush()
+            os.execv(sys.executable, [sys.executable] + sys.argv)  # the new code and extension routes; sockets close on exec
 
     def log_message(self, fmt, *args):
         sys.stderr.write("vibe-web: %s\n" % (fmt % args))

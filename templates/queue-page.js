@@ -61,7 +61,7 @@
   const VERB = { now: 'Starting…', retry: 'Starting…', run: 'Starting…', archive: 'Archiving…', 'feature-archive': 'Archiving…', stop: 'Stopping…',
     cancel: 'Cancelling…', 'gpu-cancel': 'Cancelling…', restart: 'Restarting…', 'server-restart': 'Restarting…', pause: 'Pausing…', resume: 'Resuming…',
     hold: 'Holding…', answer: 'Sending…', steer: 'Sending…', noreview: 'Skipping…', 'feature-ready': 'Marking ready…', reset: 'Resetting…',
-    unlimit: 'Clearing…', conf: 'Saving…' };
+    unlimit: 'Clearing…', conf: 'Saving…', 'update-toolkit': 'Updating…' };
   /* pend: the writes whose buttons stay off; a write: its route (act), the JSON of its .jacts data (key), done once its POST ends. doc: the last fetched page.
      A card: the nearest [data-k] or [id] of each button of the write (a row, a block, a section), else its .jacts. */
   let pend = [], doc = null;

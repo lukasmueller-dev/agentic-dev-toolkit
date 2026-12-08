@@ -76,8 +76,8 @@ commit body's job.
 
 When the task ends the baton dies: promote what is durable (see below),
 delete the file (`git rm HANDOFF.md`, commit, push), then finish.
-`commit-push-pr` does this before it opens the PR; CI fails a `HANDOFF.md`
-left at the repo root.
+A queue job does this in its last commit; CI fails a `HANDOFF.md` left at
+the repo root.
 
 ### PR description (layer 1)
 
@@ -140,16 +140,15 @@ durable:
 
 The end of a task is the enforcement point: a finished task hands nothing
 off, so everything still in the handoff is either promoted or consciously
-discarded. Agents are instructed (via `memory/GLOBAL.md`, the
-`project-status-scaffold` and `commit-push-pr` skills) to promote and clear
-before wrapping up, and CI catches a handoff that reached the default branch.
+discarded. Agents are instructed (via `memory/GLOBAL.md` and the queue's job prompt) to
+promote and clear before wrapping up, and CI catches a handoff that reached the default branch.
 
 ## Who enforces what
 
 | Rule                                        | Enforced by                              |
 | ------------------------------------------- | ---------------------------------------- |
 | Summary contract, routing table             | `memory/GLOBAL.md` (agent instructions)  |
-| Handoff baton semantics                     | `templates/HANDOFF.md` + scaffold skill  |
-| Handoff gone at task end                    | `commit-push-pr` + CI stray-file check   |
-| Commit body is one-line facts, PR is skim+`<details>` | `skills/commit-push-pr`       |
+| Handoff baton semantics                     | `templates/HANDOFF.md` + `memory/GLOBAL.md` |
+| Handoff gone at task end                    | job prompt + CI stray-file check         |
+| Commit body is one-line facts, PR is skim+`<details>` | `memory/GLOBAL.md`, `templates/job-pr.md` |
 | Templates stay tool-neutral                 | CI (`.github/workflows/ci.yml`)          |

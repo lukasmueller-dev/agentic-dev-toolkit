@@ -15,7 +15,6 @@ global memory this repo installs into every agent) and
 | Directory     | Holds                                              | Tool-specific? |
 | ------------- | -------------------------------------------------- | -------------- |
 | `bin/`        | CLIs any agent or human can run                     | No             |
-| `completions/`| bash (`<cmd>.bash`) and zsh (`_<cmd>`) completion for a `bin/` CLI | No             |
 | `skills/`     | Agent Skills (`SKILL.md` is an open standard)       | No             |
 | `templates/`  | Documents the tools emit                            | No             |
 | `extensions/` | One `vibe` extension per folder, `extensions/<name>/<name>`; found in place by `vibe`, not installed ([`docs/vibe-extensions.md`](docs/vibe-extensions.md)) | No |
@@ -55,8 +54,8 @@ came about. If a tool needs to emit a document, it reads `templates/`.
 
 Templates must not name a specific CLI, machine, or agent. CI fails the build
 if `templates/HANDOFF.md`, `templates/PROJECT_STATUS.md`,
-`templates/PROJECT_ROADMAP.md`, `templates/VIBE_JOB.md`, `templates/SPEC.md`, `templates/FEATURE.md`, `templates/job-*.md`,
-or anything under `templates/codebase/` mentions one.
+`templates/PROJECT_ROADMAP.md`, `templates/VIBE_JOB.md`, `templates/SPEC.md`, `templates/FEATURE.md`
+or `templates/job-*.md` mentions one.
 
 **A rule in a `job-prompt.md` must not name a slot token like `<branch>`**:
 `render_template` fills it everywhere in the file. A catalogue job body is a
@@ -117,8 +116,6 @@ something should never require editing the installer:
 | Add                        | Gets linked to                          |
 | -------------------------- | --------------------------------------- |
 | a file in `bin/`           | `~/bin/<name>`                          |
-| `completions/<cmd>.bash`   | `~/.local/share/bash-completion/completions/<cmd>` |
-| `completions/_<cmd>`       | `~/.local/share/zsh/site-functions/_<cmd>` |
 | a directory in `skills/`   | `~/.claude/skills/<name>`               |
 | a directory in `vendor/skills/` | `~/.claude/skills/<name>` (a local `skills/<name>` wins) |
 | a file in `claude/`        | `~/.claude/<name>`                      |
@@ -271,7 +268,7 @@ must degrade to bare bash, do it in-process instead: `frontmatter_closed` in
 Scripts invoked through a symlink (`bin/*`, skill scripts, hooks) must resolve
 their own location by walking the symlink chain — `$0` and `$PWD` both point
 somewhere useless. Copy the `script_dir()` helper from
-`skills/handoff-brief/handoff.sh`.
+`skills/worktree-cleanup/cleanup.sh`.
 
 ## Authoring a skill
 

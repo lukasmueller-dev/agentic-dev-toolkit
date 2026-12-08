@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "vibe queue state",
+  "description": "The output of `vibe queue state` (bin/vibe-state). Every object lists all its keys; tests/vibe-state.bats fails when the document and this file differ.",
+  "type": "object",
+  "required": ["paused", "limit", "slots", "machines", "needs_you", "groups", "features", "jobs"],
+  "additionalProperties": false,
+  "properties": {
+    "paused": { "type": "boolean", "description": "vibe queue pause: no new start" },
+    "limit": { "type": ["integer", "null"], "description": "epoch of the usage-limit reset while it holds; no start before it" },
+    "slots": { "type": "integer", "description": "slots= of queue.conf: agents at once" },
+    "machines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "slots", "busy"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "slots": { "type": "integer" },
+          "busy": { "type": "integer", "description": "jobs with state running" }
+        }
+      }
+    },
+    "needs_you": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "id", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": ["blocked", "failed", "timeout", "skipped", "checks", "no_pr", "held", "review", "test", "merge"],
+            "description": "blocked..skipped: a job ended so; checks: a failed gate or verify step; no_pr: push failed, PR not created, or a feature member with no job and no PR; held: a held feature member; review: a PR to review; test, merge: a feature"
+          },
+          "id": { "type": "string", "description": "the queue dir to act on (a review round or verify step too), a group key, or a feature slug" },
+          "text": { "type": "string" }
+        }
+      }
+    },
+    "groups": {
+      "type": "array",
+      "description": "lanes and SPEC.md chains; features are in features",
+      "items": {
+        "type": "object",
+        "required": ["group", "kind", "repo", "branch", "state", "progress", "context", "pr", "jobs"],
+        "additionalProperties": false,
+        "properties": {
+          "group": { "type": "string", "description": "<repo>#<branch>" },
+          "kind": { "enum": ["lane", "chain"] },
+          "repo": { "type": "string" },
+          "branch": { "type": "string" },
+          "state": { "enum": ["running", "needs_you", "held", "queued", "staged", "done"] },
+          "progress": { "$ref": "#/$defs/progress", "description": "lane: done items; chain: ticked SPEC.md milestones, else done jobs" },
+          "context": { "type": "string" },
+          "pr": { "type": ["string", "null"], "description": "the latest pr file: a URL, push failed or PR not created" },
+          "jobs": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["group", "state", "progress", "context", "members"],
+        "additionalProperties": false,
+        "properties": {
+          "group": { "type": "string", "description": "the feature slug" },
+          "state": { "enum": ["needs_you", "running", "queued", "staged", "your_test", "merge"] },
+          "progress": { "$ref": "#/$defs/progress" },
+          "context": { "type": "string" },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["repo", "branch", "pr", "state", "note"],
+              "additionalProperties": false,
+              "properties": {
+                "repo": { "type": "string" },
+                "branch": { "type": "string" },
+                "pr": { "type": ["string", "null"] },
+                "state": {
+                  "enum": ["running", "queued", "staged", "done", "no_job", "no_pr", "held", "blocked", "failed", "timeout", "skipped", "checks"]
+                },
+                "note": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "jobs": {
+      "type": "array",
+      "description": "one per job; review rounds and the verify step are its steps",
+      "items": {
+        "type": "object",
+        "required": ["id", "repo", "branch", "state", "title", "context", "pr", "steps", "group", "kind"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "repo": { "type": "string" },
+          "branch": { "type": "string" },
+          "state": {
+            "enum": ["staged", "queued", "running", "gpu", "held", "done", "blocked", "failed", "timeout", "skipped"],
+            "description": "the state of the job's last step dir; held: vibe queue hold"
+          },
+          "title": { "type": "string", "description": "line 1 of pr.md, else item=, else the id without time and repo" },
+          "context": { "type": "string" },
+          "pr": { "type": ["string", "null"] },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "state", "text", "dir"],
+              "additionalProperties": false,
+              "properties": {
+                "name": { "type": "string", "description": "agent, report, gate, pr, or an after= entry: code or a skill (one step per review round), app, blast-radius" },
+                "state": { "enum": ["todo", "running", "done", "failed"] },
+                "text": { "type": "string" },
+                "dir": { "type": ["string", "null"], "description": "the queue dir of the step: <id>, <id>-review<N>, <id>-verify; null while todo" }
+              }
+            }
+          },
+          "group": { "type": ["string", "null"], "description": "a groups[] or features[] key" },
+          "kind": { "enum": ["lane", "chain", "feature", null] }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "progress": {
+      "type": "object",
+      "required": ["done", "total"],
+      "additionalProperties": false,
+      "properties": {
+        "done": { "type": "integer" },
+        "total": { "type": "integer" }
+      }
+    }
+  }
+}

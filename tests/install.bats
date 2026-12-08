@@ -24,9 +24,7 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   run "$INSTALL"
   [ "$status" -eq 0 ]
   [ -L "$HOME/bin/skill-lint" ]
-  [ -L "$HOME/.local/share/bash-completion/completions/vibe" ]
-  [ -L "$HOME/.local/share/zsh/site-functions/_vibe" ]
-  [ -L "$HOME/.claude/skills/project-status-scaffold" ]
+  [ -L "$HOME/.claude/skills/worktree-cleanup" ]
   [ -L "$HOME/.claude/CLAUDE.md" ]
   [ -L "$HOME/.claude/hooks" ]
   # agents/ holds only its README, so it is not linked
@@ -163,7 +161,7 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   [ ! -e "$HOME/bin/skill-lint" ]
   [ ! -e "$HOME/.claude/CLAUDE.md" ]
   [ ! -e "$HOME/.claude/hooks" ]
-  [ ! -e "$HOME/.claude/skills/project-status-scaffold" ]
+  [ ! -e "$HOME/.claude/skills/worktree-cleanup" ]
   # nothing of ours is left anywhere in HOME
   [ "$(find "$HOME" -type l | wc -l | tr -d ' ')" -eq 0 ]
 }
@@ -196,7 +194,7 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   # every symlink survives the dry run
   [ -L "$HOME/bin/skill-lint" ]
   [ -L "$HOME/.claude/CLAUDE.md" ]
-  [ -L "$HOME/.claude/skills/project-status-scaffold" ]
+  [ -L "$HOME/.claude/skills/worktree-cleanup" ]
   # and it says what it would do — "remove", never the past-tense
   # "  removed  " report line ("not removed:" notes about merged settings
   # are expected either way)
@@ -249,7 +247,22 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   [ ! -L "$HOME/.claude/skills/renamed-away" ]
   [[ "$(printf '%s\n' "$output" | plain)" == *"pruned"* ]] || false
   # and the real skills are untouched
-  [ -L "$HOME/.claude/skills/project-status-scaffold" ]
+  [ -L "$HOME/.claude/skills/worktree-cleanup" ]
+}
+
+@test "prune: install and --uninstall of bin remove the links of the gone completions/" {
+  local b="$HOME/.local/share/bash-completion/completions" z="$HOME/.local/share/zsh/site-functions"
+  mkdir -p "$b" "$z"
+  ln -s "$REPO_ROOT/completions/vibe.bash" "$b/vibe"
+  ln -s "$REPO_ROOT/completions/_vibe" "$z/_vibe"
+  run "$INSTALL" bin
+  [ "$status" -eq 0 ]
+  [ ! -L "$b/vibe" ]
+  [ ! -L "$z/_vibe" ]
+  ln -s "$REPO_ROOT/completions/_vibe" "$z/_vibe"
+  run "$INSTALL" --uninstall bin
+  [ "$status" -eq 0 ]
+  [ ! -L "$z/_vibe" ]
 }
 
 @test "prune: leaves a dangling symlink that points outside this repo" {
@@ -585,15 +598,11 @@ fake_repo() {
     # readily as "no match", so a rename would retire the check silently.
     [ -f "$REPO_ROOT/$f" ]
   done
-  # A directory is covered whole; assert it is non-empty, or a rename would
-  # make the grep below match nothing and pass.
-  [ -n "$(find "$REPO_ROOT/templates/codebase" -type f 2>/dev/null | head -1)" ]
   run grep -rniE 'claude|codex|gemini|copilot|cursor|\bmac(os|book)?\b|\bVPS\b' \
     "$REPO_ROOT"/templates/HANDOFF.md "$REPO_ROOT"/templates/PROJECT_STATUS.md \
     "$REPO_ROOT"/templates/PROJECT_ROADMAP.md "$REPO_ROOT"/templates/job-pr.md \
     "$REPO_ROOT"/templates/job-report.md "$REPO_ROOT"/templates/VIBE_JOB.md \
-    "$REPO_ROOT"/templates/SPEC.md "$REPO_ROOT"/templates/FEATURE.md \
-    "$REPO_ROOT"/templates/codebase
+    "$REPO_ROOT"/templates/SPEC.md "$REPO_ROOT"/templates/FEATURE.md
   [ "$status" -ne 0 ] || {
     echo "a template names a specific tool or machine: $output" >&2
     return 1

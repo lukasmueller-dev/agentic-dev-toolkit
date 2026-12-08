@@ -1,8 +1,7 @@
 # shellcheck shell=bash
 #
-# lib.sh — helpers shared by the skill scripts: template rendering for every
-# seed script, and brief staging for handoff-brief/handoff.sh. One renderer
-# for the placeholder contract in templates/README.md.
+# lib.sh — helpers shared by bin/vibe and the skill scripts: die/info, template rendering
+# (the placeholder contract in templates/README.md), git and worktree helpers.
 #
 # Sourced, never executed. The caller runs under `set -euo pipefail` and has
 # resolved its own real location first (script_dir cannot live here).
@@ -88,7 +87,6 @@ main_repo_root() {
   common="$(cd "$(dirname "$common")" && pwd)/$(basename "$common")"
   dirname "$common"
 }
-repo_name() { basename "$(main_repo_root)"; }
 slug() { echo "$1" | tr '[:upper:] /' '[:lower:]--' | sed 's/[^a-z0-9._-]//g'; }
 # worktree_dir BRANCH — where a brief is staged: the same place Claude Code
 # puts its own worktrees, so one 'git worktree list' shows both.
@@ -168,127 +166,4 @@ ensure_worktree() {
     fi
   fi
   info "created worktree: $dir (branch: $branch)"
-}
-
-# seed_handoff_file DIR REPO BRANCH — render templates/HANDOFF.md into DIR
-# unless one is already there.
-seed_handoff_file() {
-  local dir="$1" repo="$2" branch="$3"
-  [[ ! -f "$dir/HANDOFF.md" && -f "$TEMPLATE_DIR/HANDOFF.md" ]] || return 0
-  render_template "$TEMPLATE_DIR/HANDOFF.md" \
-    '<repo>' "$repo" \
-    '<branch>' "$branch" \
-    '<worktree>' "$dir" \
-    '<date>' "$(date '+%Y-%m-%d %H:%M %Z')" \
-    '<machine>' "$(hostname)" >"$dir/HANDOFF.md"
-  info "seeded HANDOFF.md"
-}
-
-# handoff_carries_content FILE — true when FILE holds anything beyond the
-# template's own scaffolding: blank lines, headings, '>' guidance quotes,
-# '- **Field:**' metadata, and single-line _placeholders_. A literal copy lives
-# in claude/hooks/session-start-handoff.sh; update both together. The
-# template keeps every placeholder on one line so this stays a line filter.
-handoff_carries_content() {
-  local f="$1"
-  [[ -f "$f" ]] || return 1
-  grep -qvE '^[[:space:]]*$|^#|^>|^- \*\*|^_.*_[[:space:]]*$' "$f"
-}
-
-# stage_worktree BRANCH — set STAGED_DIR to BRANCH's worktree, creating it
-# when it does not exist.
-#
-# Sets a global instead of echoing the path deliberately: 'git worktree add'
-# writes its progress to stdout, and a command substitution here would swallow
-# that into the variable instead of letting it reach the caller's stdout.
-stage_worktree() {
-  local branch="$1"
-  STAGED_DIR="$(worktree_dir "$branch")"
-  if [[ ! -d "$STAGED_DIR" ]]; then
-    ensure_worktree "$(main_repo_root)" "$branch" "$STAGED_DIR"
-  fi
-}
-
-# handoff_stage_state DIR REPO BRANCH — seed DIR's HANDOFF.md when absent and
-# print the STATE line telling the caller what it found: created (rendered
-# fresh from the template), existing-scaffold (already there but holding only
-# the template's scaffolding — fill it in like a fresh one), existing-handoff
-# (real content — refine it in place, never overwrite).
-handoff_stage_state() {
-  local dir="$1" repo="$2" branch="$3" f="$1/HANDOFF.md"
-  if [[ ! -f "$f" ]]; then
-    seed_handoff_file "$dir" "$repo" "$branch"
-    [[ -f "$f" ]] || die "no HANDOFF template at $TEMPLATE_DIR/HANDOFF.md"
-    echo "STATE=created"
-  elif handoff_carries_content "$f"; then
-    echo "STATE=existing-handoff"
-  else
-    echo "STATE=existing-scaffold"
-  fi
-}
-
-# publish_handoff DIR BRANCH COMMIT_MSG PUSH_HINT — validate that DIR's
-# HANDOFF.md is finished, commit and push BRANCH, then remove the staging
-# worktree so a new session can 'git switch BRANCH'. Only the commit message
-# and the push-failure hint differ between the callers.
-#
-# Finished means: no token survived the render, and the two sections a cold
-# session depends on were actually written. Blockers and Gotchas may keep
-# their placeholders — often there are none yet.
-publish_handoff() {
-  local dir="$1" branch="$2" msg="$3" push_hint="$4" f="$1/HANDOFF.md"
-
-  if grep -qE '<(repo|branch|worktree|date|machine)>' "$f"; then
-    die "HANDOFF.md still contains unrendered <tokens> — finish the handoff first."
-  fi
-  local heading
-  for heading in '## State' '## Next action'; do
-    grep -qxF "$heading" "$f" ||
-      die "HANDOFF.md lost its '$heading' section — restore the template structure."
-    if section_unfinished "$f" "$heading"; then
-      die "the '$heading' section is still the template placeholder — write it before publishing."
-    fi
-  done
-
-  agent_git -C "$dir" add HANDOFF.md
-  if [[ -n "$(agent_git -C "$dir" status --porcelain -- HANDOFF.md)" ]]; then
-    agent_git -C "$dir" commit -q -m "$msg"
-    info "committed the handoff"
-  fi
-  agent_push "$dir" -q -u origin "$branch" || die "$push_hint"
-  info "pushed '$branch' to origin"
-  if git -C "$(main_repo_root)" worktree remove "$dir" 2>/dev/null; then
-    info "removed the staging worktree — '$branch' is free to check out"
-  else
-    info "could not remove $dir — run: git worktree remove '$dir'"
-  fi
-}
-
-# section_unfinished FILE HEADING — true while the section under HEADING is
-# empty or still holds only the template's _italic_ placeholder paragraph
-# (which may wrap across lines: it starts with '_' and ends with '_').
-# Structural, not wording-based, so editing the template cannot silently
-# break the check.
-section_unfinished() {
-  awk -v h="$2" '
-    BEGIN { unfinished = 1; insec = 0; decided = 0; inpar = 0 }
-    $0 == h { insec = 1; next }
-    insec && !decided {
-      if ($0 ~ /^##/) {
-        if (inpar) unfinished = (first ~ /^_/ && last ~ /_$/)
-        decided = 1
-      } else if (NF) {
-        if (!inpar) { inpar = 1; first = $0 }
-        last = $0
-      } else if (inpar) {
-        unfinished = (first ~ /^_/ && last ~ /_$/)
-        decided = 1
-      }
-    }
-    END {
-      if (insec && !decided && inpar) unfinished = (first ~ /^_/ && last ~ /_$/)
-      if (!insec) unfinished = 0
-      exit unfinished ? 0 : 1
-    }
-  ' "$1"
 }

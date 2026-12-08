@@ -5,12 +5,11 @@
 > discussion that produced it. A snapshot, not a log — finished items are
 > removed; their trail lives in git history and merged PRs.
 
-_Last updated: 2026-12-02 · research-move-out_
+_Last updated: 2026-12-07 · engine-two-clients_
 
 ## Items
 
-One item per PR — sized so a `HANDOFF.md` (the `handoff-brief` skill) can be
-staged straight from it. Order matters within a track; tracks are independent.
+One item per PR — sized so `queue-stage` can stage one job straight from it. Order matters within a track; tracks are independent.
 
 ### Vibe queue follow-ups (design: PR for `job-review`)
 
@@ -27,6 +26,22 @@ staged straight from it. Order matters within a track; tracks are independent.
       action.
       Done when the page and the CLI can archive such a run, and the run
       leaves Done at once.
+
+### After the engine split (decisions: PR for `engine-two-clients`)
+
+- [ ] **Lean `codebase-health`** — cut the skill to what a `thermo-quality`
+      comparison run shows it finds that `thermo-quality` misses.
+      Done when the comparison run's report is linked from the PR and
+      `./bin/skill-lint --strict skills` passes.
+- [ ] **Move the research jobs and writing skills out** — `experiment-hygiene`,
+      `eval-regression`, `bib-check` and the 4 vendored academic-writing skills
+      go to `agentic-research-toolkit`.
+      Done when the research repo holds them, `git grep -lE 'experiment-hygiene|eval-regression|bib-check'`
+      here prints nothing, and `bats tests/` passes.
+- [ ] **Drop the terminal output the research suites pin** — once research no
+      longer reads it: the text of `vibe queue status` and `vibe queue report`,
+      and the client role (`client <host>` over ssh).
+      Done when the research repo's suites pass without them and `bats tests/` passes here.
 
 ### Health items (repo review of 2026-11-03)
 
