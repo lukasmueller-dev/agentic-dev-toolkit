@@ -343,25 +343,16 @@ gpu-queue lock -- python train.py     # a manual run that waits for the queue's 
 gpu-queue cancel <id>                 # drop a queued run, TERM a running one; the job ends failed, no <id>-gpu
 ```
 
-## Cost per job
+## Turns and minutes per job
 
 The PR footer line and the report row end with the job's size, from the last `result` event of `queue/<id>/log`:
 
 ```text
-≈$1.04 API · ≈2% 5h est. · 40 turns · 11m
+40 turns · 11m
 ```
 
-| Field | From |
-| --- | --- |
-| `≈$ API` | `total_cost_usd`: the API-price equivalent; the subscription pays, nothing bills |
-| `≈% 5h est.` | the job's 5h utilization delta (last minus first `rate_limit_event`) × its `$` ÷ the `$` of all jobs that ran at the same time (itself included), each scaled by its overlap time |
-| `turns`, `m` | `num_turns`; `duration_ms` in minutes |
-
-- Interactive sessions are not in the sum, so the share is too high.
-- No share when `resetsAt` changes during the job, the log has under two events, or a job that overlaps has no `result` event.
-- The footer is written at publish: a job still running then has no `result` event, so the report row can show a share the footer lacks.
-- The report header ends with `limit 5h: 46%, resets 14:30`: the newest `rate_limit_event` in any job log.
-- A final job keeps its share in `queue/<id>/limit-pct` once each job it overlaps is final. Delete the file to compute the share again.
+- `turns` is `num_turns`; `m` is `duration_ms` in minutes.
+- The report header ends with `limit 5h: 46%, resets 14:30`, from the newest `rate_limit_event` in any job log.
 
 ## What breaks it
 

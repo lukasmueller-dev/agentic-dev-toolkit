@@ -1914,7 +1914,7 @@ pandoc_stub() {
   [ "$output" = 0 ]
 }
 
-@test "page: a lane is one row with its progress; its block holds the next item, the item out of the lane and a job card per job; a done job shows its cost" {
+@test "page: a lane is one row with its progress; its block holds the next item, the item out of the lane and a job card per job; a done job shows its turns and minutes" {
   local r f="$XDG_STATE_HOME/vibe/web/index.html"
   r="$(make_repo proj)"
   pandoc_stub OK
@@ -1934,8 +1934,7 @@ pandoc_stub() {
   grep -qF '<details class="stack"><summary>3 jobs</summary><div class="job s-done"><div class="top"><b>alpha</b><span class="pill">Done</span></div><p>alpha.txt added' "$f"
   grep -qF '<div class="job s-blocked"><div class="top"><b>beta</b><span class="pill">Has a question</span></div><p>beta needs a decision → lane-x-beta' "$f"
   grep -qF '<div class="job s-queued"><div class="top"><b>gamma</b><span class="pill">Queued</span></div><p>Waits for a free slot.</p><div class="jacts" data-id="03-c"><button data-act="now">Start next</button><hr><button data-act="cancel" data-confirm>Cancel</button></div></div></details></div>' "$f"
-  # shellcheck disable=SC2016  # a literal $ in the expected text
-  grep -qF '<p class="stats">≈$1.50 API · 7 turns · 2m</p>' "$f"
+  grep -qF '<p class="stats">7 turns · 2m</p>' "$f"
   grep -qF '<div class="row" data-k="proj/lane-x"><i class="lamp l-bad"></i><a class="t" href="#job-proj/lane-x"><b>lane-x <span class="n">1 of 3 items</span></b><span class="why">02-b · Has a question: beta needs a decision → lane-x-beta · proj</span></a></div>' "$f"
   grep -qF '<div class="blk" id="job-proj/lane-x" hidden><div class="bh"><i class="lamp l-bad"></i><span class="st" title="One of its items needs your answer or your check.">Needs you</span><h2>lane-x <span class="n">1 of 3 items</span></h2><code class="meta">proj</code></div><div class="job lane s-blocked">' "$f"
 }
@@ -2321,132 +2320,16 @@ prim() {
   [[ "$output" != *"## 04-d — "* ]] || false
 }
 
-# endedjob ID REPO START END COST UTIL0 UTIL1 [RESET] — an ended job with a log of two
-# rate_limit_events and a result event; START and END are HH:MM:SS today.
-endedjob() {
-  local id="$1" r="${8:-1793269800}"
-  mkjob "$id" "$2" "b-$id" ok
-  echo "done" >"$Q/$id/status"
-  echo "done: $id" >"$Q/$id/note"
-  echo "$(date +%F) $3" >"$Q/$id/started"
-  echo "$(date +%F) $4" >"$Q/$id/ended"
-  {
-    echo '{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"five_hour":{"utilization":'"$6"',"resetsAt":1793269800}}}}'
-    echo '{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"five_hour":{"utilization":'"$7"',"resetsAt":'"$r"'}}}}'
-    echo '{"type":"result","duration_ms":60000,"num_turns":3,"total_cost_usd":'"$5"'}'
-  } >"$Q/$id/log"
-}
-
-@test "cost: the PR footer and the report row show the API price, turns and minutes" {
+@test "cost: the PR footer and the report row show turns and minutes, no price" {
   local r
   r="$(make_repo proj)"
   mkjob 01-a "$r" task-a cost
   drain
   [ "$status" -eq 0 ]
-  grep -qF -- "_agent job 01-a: done: costed · ≈\$1.04 API · 40 turns · 11m_" "$Q/01-a/pr-body.md"
+  grep -qF -- "_agent job 01-a: done: costed · 40 turns · 11m_" "$Q/01-a/pr-body.md"
   run "$VIBE" queue report
   [ "$status" -eq 0 ]
-  [[ "$output" == *"| 01-a | done |"*"≈\$1.04 API · 40 turns · 11m |"* ]] || false
-  [[ "$output" != *"5h est."* ]] || false
-}
-
-@test "cost: the limit share is the job cost over the cost of the jobs it overlaps, scaled by overlap time" {
-  local r f
-  r="$(make_repo proj)"
-  endedjob 01-a "$r" 10:00:00 10:09:59 1 0.40 0.48
-  endedjob 02-b "$r" 10:00:00 10:09:59 3 0.40 0.48
-  f="$BATS_TEST_TMPDIR/report.md"
-  "$VIBE" queue report >"$f"
-  grep -F '| 01-a |' "$f" | grep -qF "≈\$1.00 API · ≈2% 5h est. · 3 turns · 1m"
-  grep -F '| 02-b |' "$f" | grep -qF "≈\$3.00 API · ≈6% 5h est. · 3 turns · 1m"
-  # 05-e runs in the last tenth of 03-c and 04-d: its $20 counts for $2.
-  endedjob 03-c "$r" 12:00:00 12:09:59 1 0.40 0.48
-  endedjob 04-d "$r" 12:00:00 12:09:59 3 0.40 0.48
-  endedjob 05-e "$r" 12:09:00 12:18:59 20 0.48 0.50
-  "$VIBE" queue report >"$f"
-  grep -F '| 03-c |' "$f" | grep -qF '≈1% 5h est.'
-  grep -F '| 04-d |' "$f" | grep -qF '≈4% 5h est.'
-}
-
-@test "cost: a final job's limit share comes from its cache once no job it overlaps can change" {
-  local r f
-  r="$(make_repo proj)"
-  endedjob 01-a "$r" 10:00:00 10:09:59 1 0.40 0.48
-  endedjob 02-b "$r" 10:05:00 10:14:59 3 0.40 0.48
-  echo gpu >"$Q/02-b/status"
-  f="$BATS_TEST_TMPDIR/report.md"
-  "$VIBE" queue report >"$f"
-  grep -F '| 01-a |' "$f" | grep -qF '≈3% 5h est.'
-  [ ! -e "$Q/01-a/limit-pct" ]
-  echo "done" >"$Q/02-b/status"
-  "$VIBE" queue report >"$f"
-  [ "$(cat "$Q/01-a/limit-pct")" = 3 ]
-  # 03-c overlaps 01-a: a new scan would give 01-a ≈0%.
-  endedjob 03-c "$r" 10:00:00 10:09:59 20 0.40 0.48
-  "$VIBE" queue report >"$f"
-  grep -F '| 01-a |' "$f" | grep -qF '≈3% 5h est.'
-}
-
-@test "cost: no limit share cache while a job it overlaps is done but has no ended file (queue follow, still publishing)" {
-  local r
-  r="$(make_repo proj)"
-  endedjob 01-a "$r" 10:00:00 10:09:59 1 0.40 0.48
-  endedjob 02-b "$r" 10:05:00 10:14:59 3 0.40 0.48
-  # 2020: a span open until now overlaps 01-a at any time of day.
-  printf '2020-01-01 10:00:00\n' >"$Q/01-a/started" && printf '2020-01-01 10:09:59\n' >"$Q/01-a/ended"
-  printf '2020-01-01 10:05:00\n' >"$Q/02-b/started" && rm "$Q/02-b/ended"
-  "$VIBE" queue report >/dev/null
-  [ ! -e "$Q/01-a/limit-pct" ]
-  printf '2020-01-01 10:14:59\n' >"$Q/02-b/ended"
-  "$VIBE" queue report >/dev/null
-  [ "$(cat "$Q/01-a/limit-pct")" = 3 ]
-}
-
-@test "cost: no limit share when resetsAt changes, a neighbour has no cost, or the log has one event" {
-  local r f
-  r="$(make_repo proj)"
-  endedjob 01-a "$r" 10:00:00 10:09:59 1 0.40 0.48 1793287800
-  endedjob 02-b "$r" 11:00:00 11:09:59 1 0.40 0.48
-  endedjob 03-c "$r" 11:00:00 11:09:59 1 0.40 0.48
-  : >"$Q/03-c/log"
-  endedjob 05-e "$r" 12:00:00 12:09:59 1 0.40 0.48
-  sed -i.bak '2d' "$Q/05-e/log" && rm "$Q/05-e/log.bak"
-  f="$BATS_TEST_TMPDIR/report.md"
-  "$VIBE" queue report >"$f"
-  grep -F '| 01-a |' "$f" | grep -qF "≈\$1.00 API · 3 turns"
-  grep -F '| 02-b |' "$f" | grep -qF "≈\$1.00 API · 3 turns"
-  grep -F '| 05-e |' "$f" | grep -qF "≈\$1.00 API · 3 turns"
-  run grep -c '5h est.' "$f"
-  [ "$output" = 0 ]
-  run grep -F '| 03-c |' "$f"
-  [[ "$output" != *"API"* ]] || false
-}
-
-@test "cost: the limit share reads no job that ended before the job started or started after it ended" {
-  local r f n0 n1 i
-  r="$(make_repo proj)"
-  printf '#!/bin/sh\necho x >>"%s/date.calls"\nexec /bin/date "$@"\n' "$STUBS" >"$STUBS/date"
-  chmod +x "$STUBS/date"
-  endedjob 01-a "$r" 10:00:00 10:09:59 1 0.40 0.48
-  endedjob 02-b "$r" 10:00:00 10:09:59 3 0.40 0.48
-  : >"$STUBS/date.calls"
-  "$VIBE" queue report >/dev/null
-  n0="$(wc -l <"$STUBS/date.calls")"
-  for i in $(seq 300); do
-    mkdir -p "$XDG_STATE_HOME/vibe/archive/2020-01/old-$i"
-    echo "2020-01-01 10:00:00" >"$XDG_STATE_HOME/vibe/archive/2020-01/old-$i/started"
-    echo "2020-01-01 10:09:59" >"$XDG_STATE_HOME/vibe/archive/2020-01/old-$i/ended"
-    cp "$Q/01-a/log" "$XDG_STATE_HOME/vibe/archive/2020-01/old-$i/log"
-    mkdir -p "$XDG_STATE_HOME/vibe/archive/2020-01/new-$i"
-    echo "$(date +%F) 23:00:00" >"$XDG_STATE_HOME/vibe/archive/2020-01/new-$i/started"
-  done
-  rm "$Q"/0[12]-*/limit-pct # the scan, not its cache
-  : >"$STUBS/date.calls"
-  f="$BATS_TEST_TMPDIR/report.md"
-  "$VIBE" queue report >"$f"
-  n1="$(wc -l <"$STUBS/date.calls")"
-  [ "$n1" -eq "$n0" ]
-  grep -F '| 01-a |' "$f" | grep -qF '≈2% 5h est.'
+  [[ "$output" == *"| 01-a | done |"*"done: costed · 40 turns · 11m |"* ]] || false
 }
 
 @test "cost: the report header shows the 5h limit from the newest rate_limit_event" {
