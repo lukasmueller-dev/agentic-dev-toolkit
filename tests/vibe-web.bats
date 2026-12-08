@@ -300,6 +300,18 @@ ID=20261104-080000-proj-task
   eventually page_lacks 'data-act="(now|noreview)"'
 }
 
+@test "route start: a staged job is queued; the card drops its Start button" {
+  qjob "$ID" staged
+  run "$REPO_ROOT/bin/vibe" queue page
+  grep -q "data-id=\"$ID\"><button data-act=\"start\">Start</button>" "$Q/web/index.html"
+  run act start "{\"id\": \"$ID\"}"
+  [ "${lines[1]}" = 200 ]
+  [ "$(cat "$Q/queue/$ID/status")" = queued ]
+  eventually page_lacks 'data-act="start"'
+  run act start "{\"id\": \"$ID\"}"
+  [[ "${lines[0]}" == *'"code": 1'* ]] || false
+}
+
 @test "route retry: Run again with no note: a failed job is queued again with its own task, the old one archived" {
   local n
   qjob "$ID" failed
@@ -667,45 +679,6 @@ qnew() { find "$Q/queue" -mindepth 1 -maxdepth 1; }
   [ "$(qnew | wc -l | tr -d ' ')" = 1 ]
 }
 
-# shellcheck disable=SC2016  # Markdown backticks, not expansions
-@test "vibe queue roadmap: without --full each item is its title, a long one cut at 80; a bad flag is refused" {
-  local r long
-  r="$(make_repo proj)"
-  long="$(printf 'x%.0s' {1..90})"
-  printf -- '- [ ] **Item one** — do it.\n      Done when `make check` passes.\n- [ ] %s\n' "$long" >"$r/PROJECT_ROADMAP.md"
-  git -C "$r" add PROJECT_ROADMAP.md && git -C "$r" commit -q -m roadmap && git -C "$r" push -q origin main
-  run "$REPO_ROOT/bin/vibe" queue roadmap "$r"
-  [ "$status" -eq 0 ]
-  [ "$output" = "1: Item one"$'\n'"3: ${long:0:80}…" ]
-  run "$REPO_ROOT/bin/vibe" queue roadmap --all "$r"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *'usage: vibe queue roadmap [--full] <repo>'* ]] || false
-}
-
-# shellcheck disable=SC2016  # Markdown backticks, not expansions
-@test "vibe queue roadmap --full: the open items of origin's PROJECT_ROADMAP.md with their line; new --line queues one" {
-  local r n
-  r="$(make_repo proj)"
-  printf '# Roadmap\n\n## Items\n\n- [ ] **Item one** — do it.\n      Done when `make check` passes.\n- [x] **Old** — gone.\n- [ ] Item two has no done-when.\n' >"$r/PROJECT_ROADMAP.md"
-  git -C "$r" add PROJECT_ROADMAP.md && git -C "$r" commit -q -m roadmap && git -C "$r" push -q origin main
-  printf '# Roadmap\n\n- [ ] **Local only** — not pushed.\n' >"$r/PROJECT_ROADMAP.md"
-  git -C "$r" commit -q -am local
-  run "$REPO_ROOT/bin/vibe" queue roadmap --full "$r"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *'5: **Item one** '*'Done when `make check` passes.'$'\n''8: Item two has no done-when.'* ]] || false
-  [[ "$output" != *'Local only'* ]] || false
-  run "$REPO_ROOT/bin/vibe" queue new --line 8 "$r" item-two
-  [ "$status" -eq 1 ]
-  [[ "$output" == *'no done-when'* ]] || false
-  run "$REPO_ROOT/bin/vibe" queue new --line 5 "$r" item-one
-  [ "$status" -eq 0 ]
-  n="$(qnew)"
-  no_slot "$n/prompt.md"
-  grep -qxF -- '- **Source:** `PROJECT_ROADMAP.md:5`' "$n/prompt.md"
-  grep -qxF -- '- **Done when:** `make check` passes.' "$n/prompt.md"
-  grep -qx 'context=Item one' "$n/job"
-}
-
 # optin REPO JOB — REPO opts into the catalogue JOB, committed.
 optin() {
   mkdir -p "$1/.vibe-jobs"
@@ -767,43 +740,19 @@ optin() {
 @test "vibe queue new --opt-in: a new job on opt-in-<job> that runs vibe job add; refuses an unknown or opted-in job" {
   local r n
   r="$(make_repo proj)"
-  run "$REPO_ROOT/bin/vibe" queue new --opt-in stale-state "$r"
+  run "$REPO_ROOT/bin/vibe" queue new --opt-in sota-digest "$r"
   [ "$status" -eq 0 ]
   n="$(qnew)"
-  grep -qx branch=opt-in-stale-state "$n/job"
-  grep -qF 'vibe job add "$PWD" stale-state' "$n/prompt.md"
+  grep -qx branch=opt-in-sota-digest "$n/job"
+  grep -qF 'vibe job add "$PWD" sota-digest' "$n/prompt.md"
   no_slot "$n/prompt.md"
   run "$REPO_ROOT/bin/vibe" queue new --opt-in nosuch "$r"
   [ "$status" -eq 1 ]
   [[ "$output" == *"no recurring job 'nosuch'"* ]] || false
-  optin "$r" lean-audit
-  run "$REPO_ROOT/bin/vibe" queue new --opt-in lean-audit "$r"
+  optin "$r" codebase-health
+  run "$REPO_ROOT/bin/vibe" queue new --opt-in codebase-health "$r"
   [ "$status" -eq 1 ]
   [[ "$output" == *'already has'* ]] || false
-}
-
-# shellcheck disable=SC2016  # Markdown backticks, not expansions
-@test "vibe queue new --line: takes the item you listed, at its line on origin now; refuses one changed since" {
-  local r n
-  r="$(make_repo proj)"
-  printf -- '- [ ] **A** — a. Done when `a` passes.\n- [ ] **B** — b. Done when `b` passes.\n' >"$r/PROJECT_ROADMAP.md"
-  git -C "$r" add PROJECT_ROADMAP.md && git -C "$r" commit -q -m roadmap && git -C "$r" push -q origin main
-  run "$REPO_ROOT/bin/vibe" queue roadmap --full "$r"
-  [[ "$output" == *'1: **A** '*'2: **B** '* ]] || false
-  # A merged PR deletes the finished item A: B moves up to line 1.
-  printf -- '- [ ] **B** — b. Done when `b` passes.\n' >"$r/PROJECT_ROADMAP.md"
-  git -C "$r" commit -q -am "drop A" && git -C "$r" push -q origin main
-  run "$REPO_ROOT/bin/vibe" queue new --line 2 "$r" item-b
-  [ "$status" -eq 0 ]
-  n="$(qnew)"
-  grep -qx 'context=B' "$n/job"
-  grep -qxF -- '- **Source:** `PROJECT_ROADMAP.md:1`' "$n/prompt.md"
-  printf -- '- [ ] **B** — b, changed. Done when `b` passes.\n' >"$r/PROJECT_ROADMAP.md"
-  git -C "$r" commit -q -am "change B" && git -C "$r" push -q origin main
-  run "$REPO_ROOT/bin/vibe" queue new --line 2 "$r" item-b2
-  [ "$status" -eq 1 ]
-  [[ "$output" == *'changed or left origin'* ]] || false
-  [ "$(qnew | wc -l | tr -d ' ')" = 1 ]
 }
 
 # shellcheck disable=SC2016  # the stub's own $i and $(seq)
@@ -845,6 +794,14 @@ optin() {
   "$REPO_ROOT/bin/vibe" queue page
   grep -q 'data-act="noreview"' "$Q/web/index.html"
   printf 'web_port=%s\nweb_login=me@example.com\nafter=   # off\n' "$PORT" >"$XDG_CONFIG_HOME/vibe/queue.conf"
+  "$REPO_ROOT/bin/vibe" queue page
+  run grep -c 'data-act="noreview"' "$Q/web/index.html"
+  [ "$output" = 0 ]
+}
+
+@test "a queued verify step shows no Skip review" {
+  qjob "$ID"
+  printf 'after=code,app\nreview=verify\n' >>"$Q/queue/$ID/job"
   "$REPO_ROOT/bin/vibe" queue page
   run grep -c 'data-act="noreview"' "$Q/web/index.html"
   [ "$output" = 0 ]
@@ -1047,7 +1004,7 @@ get() {
 l = importlib.machinery.SourceFileLoader("vw", sys.argv[1]); m = importlib.util.module_from_spec(importlib.util.spec_from_loader("vw", l)); l.exec_module(m)
 print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
   [ "$status" -eq 0 ]
-  [ "$output" = 'answer archive cancel conf feature-archive feature-ready gpu-cancel hold noreview now pause reset restart resume retry run server-remove server-restart skip skip-undo steer stop unlimit' ]
+  [ "$output" = 'answer archive cancel conf feature-archive feature-ready gpu-cancel hold noreview now pause reset restart resume retry run server-remove server-restart skip skip-undo start steer stop unlimit' ]
   for r in fix merge-order new roadmap roadmap-new opt-in triage servers worktrees worktree-remove sync update-toolkit; do
     run act "$r" '{"id": "20261104-080000-proj-task", "repo": "/x", "pr": "https://github.com/o/p/pull/1", "text": "x"}'
     [ "${lines[1]}" = 404 ]

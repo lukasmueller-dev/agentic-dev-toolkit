@@ -12,9 +12,7 @@
 #   ./install.sh doctor             check what is installed and report drift
 #
 # Targets:
-#   bin      bin/* -> ~/bin/, completions/<cmd>.bash ->
-#            ~/.local/share/bash-completion/completions/<cmd>,
-#            completions/_<cmd> -> ~/.local/share/zsh/site-functions/_<cmd>
+#   bin      bin/* -> ~/bin/
 #   skills   skills/<name>/ and vendor/skills/<name>/ -> ~/.claude/skills/<name>
 #   claude   claude/CLAUDE.md + hooks/ + agents/ -> ~/.claude/ (symlinks),
 #            memory/GLOBAL.md -> ~/.claude/global-memory.md, and merges
@@ -185,16 +183,6 @@ build_map() {
         map_add "$f" "$HOME/bin/$(basename "$f")" bin
       done
     fi
-    # Completions ride with the CLI they complete: completions/<cmd>.bash.
-    for f in "$REPO"/completions/*.bash; do
-      [[ -f "$f" ]] || continue
-      map_add "$f" "$HOME/.local/share/bash-completion/completions/$(basename "$f" .bash)" bin
-    done
-    # zsh takes completions/_<cmd> from a directory on $fpath.
-    for f in "$REPO"/completions/_*; do
-      [[ -f "$f" ]] || continue
-      map_add "$f" "$HOME/.local/share/zsh/site-functions/$(basename "$f")" bin
-    done
   fi
 
   if want skills && [[ -d "$REPO/skills" ]]; then
@@ -291,11 +279,17 @@ build_map() {
 # and a target left out of TARGETS is never scanned.
 managed_dirs() {
   local rec rest dst
-  for rec in ${MAP[@]+"${MAP[@]}"}; do
-    rest="${rec#*	}"
-    dst="${rest%%	*}"
-    printf '%s\n' "${dst%/*}"
-  done | sort -u
+  {
+    for rec in ${MAP[@]+"${MAP[@]}"}; do
+      rest="${rec#*	}"
+      dst="${rest%%	*}"
+      printf '%s\n' "${dst%/*}"
+    done
+    # shortcut: the completion dirs of the gone completions/ stay scanned so their links get pruned; drop after a release.
+    if want bin; then
+      printf '%s\n' "$HOME/.local/share/bash-completion/completions" "$HOME/.local/share/zsh/site-functions"
+    fi
+  } | sort -u
 }
 
 # in_map DST — true when DST is a destination this run manages. A dangling link

@@ -2,8 +2,7 @@
 
 A feature is big work on 2 or more branches that merge together, most often in
 several repos: one member per branch, one PR each, one merge batch.
-`/fill-queue` Phase 1 and `/enqueue` both do these steps. Runner side:
-`docs/vibe-queue.md` § Features in the toolkit.
+`queue-stage` does these steps. Runner side: `docs/vibe-queue.md` § Features in the toolkit.
 
 Work that can merge in parts is separate items, not a feature.
 
@@ -14,7 +13,7 @@ Run the `grilling` skill until each section of `templates/FEATURE.md` (toolkit) 
 - Context, the human test, the members: `<absolute repo path> <branch>`, a new or an existing branch.
 - Goal, non-goals, decisions.
 - Contract: one row per interface that crosses repos — name, owner repo, each copy as `repo:path`.
-- Per member: its milestones, as in `templates/SPEC.md`. The gate (`fill-queue` Phase 3) holds per member.
+- Per member: its milestones, as in `templates/SPEC.md`. The gate (`../SKILL.md` Phase 3) holds per member.
 
 ## 2. Stage each member
 
@@ -35,7 +34,7 @@ Write the feature file from `templates/FEATURE.md` to `$TMPDIR/<feature>.md`; th
 Outside the sandbox: `vibe feature add $TMPDIR/<feature>.md`. It stops on a missing branch, a member
 of another feature or a slug in use: repair the file and run it again.
 
-## 4. Queue
+## 4. Stage
 
-One job per member with a `SPEC.md`; its task is "the first open milestone of `SPEC.md`".
+One job per member with a `SPEC.md` (`../SKILL.md` Phase 7); its task is "the first open milestone of `SPEC.md`".
 The runner adds the feature block to each prompt: do not write it.

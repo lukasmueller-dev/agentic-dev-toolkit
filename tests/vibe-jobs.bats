@@ -105,6 +105,7 @@ drain() { "$VIBE" queue run --claude --drain >/dev/null 2>&1; }
   optin "$r" custom "schedule: monthly\n" "Do the custom thing."
   optin "$r" nosched "" "Body without a schedule."
   optin "$r" nobody "schedule: daily\n"
+  optin "$r" badafter "schedule: daily\nafter: code, app\n" "Body."
   state "$r" custom last-run "$(date +%s)"
   run "$VIBE" job list
   echo "$output"
@@ -114,12 +115,8 @@ drain() { "$VIBE" queue run --claude --drain >/dev/null 2>&1; }
   [[ "$output" == *"custom"*"monthly"*"-"*"$(date +%F)"*"not due"* ]] || false
   [[ "$output" == *"nosched"*"invalid: no schedule"* ]] || false
   [[ "$output" == *"nobody"*"invalid: not in the catalogue, and the repo file has no instructions"* ]] || false
+  [[ "$output" == *"badafter"*"invalid: bad after:  app: not code, app, blast-radius or a skill"* ]] || false
   [[ "$output" != *bystander* && "$output" != *available* ]] || false
-  [[ "$output" == *"fill-queue sweep: no "*"vibe/repos"* ]] || false
-  mkdir -p "$XDG_CONFIG_HOME/vibe"
-  printf 'proj  # first\n\n%s\n' "$BATS_TEST_TMPDIR/other" >"$XDG_CONFIG_HOME/vibe/repos"
-  run "$VIBE" job list
-  [[ "$output" == *"fill-queue sweep ("*"vibe/repos): proj, other"* ]] || false
   run "$VIBE" job list --all
   [[ "$output" == *"proj"*"crashy"*"daily"*"available — vibe job add proj crashy"* ]] || false
   [[ "$output" != *bystander* ]] || false

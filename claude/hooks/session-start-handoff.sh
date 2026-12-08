@@ -34,8 +34,7 @@ root="$(git -C "$cwd" rev-parse --show-toplevel)"
 handoff="$root/HANDOFF.md"
 [[ -f "$handoff" ]] || exit 0
 
-# Same line filter as handoff_carries_content() in skills/_lib/lib.sh; update
-# both together. Hooks must not depend on other repo scripts, so it is copied.
+# True when HANDOFF.md holds more than template scaffolding (blank, heading, quote, field, _placeholder_ lines).
 grep -qvE '^[[:space:]]*$|^#|^>|^- \*\*|^_.*_[[:space:]]*$' "$handoff" || exit 0
 
 content="$(cat "$handoff")"

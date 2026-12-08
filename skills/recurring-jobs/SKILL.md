@@ -1,6 +1,6 @@
 ---
 name: recurring-jobs
-description: "Lists, installs and checks the recurring agent jobs that run unattended on a schedule (a weekly codebase-health sweep, stale-state check, toolkit self-check): shows the catalogue and what is due per repo, opts a repo into a job, runs one now, installs the 01:00 and hourly triage timers. Use when the user says 'recurring jobs', 'agent jobs', 'scheduled jobs', 'weekly sweep', 'opt this repo into', 'which jobs are due', 'run the health job now', or wants a job to run on its own every night or week."
+description: "Lists, installs and checks the recurring agent jobs that run unattended on a schedule (a weekly codebase-health sweep, a SOTA digest, toolkit self-check): shows the catalogue and what is due per repo, opts a repo into a job, runs one now, installs the 01:00 and hourly triage timers. Use when the user says 'recurring jobs', 'agent jobs', 'scheduled jobs', 'weekly sweep', 'opt this repo into', 'which jobs are due', 'run the health job now', or wants a job to run on its own every night or week."
 disable-model-invocation: true
 argument-hint: "[list | add <job> | run <job> | timer]"
 ---
@@ -8,7 +8,7 @@ argument-hint: "[list | add <job> | run <job> | timer]"
 # Recurring jobs
 
 A recurring job is a prompt plus a schedule. The 01:00 timer adds every
-due job to the vibe queue; `/review-jobs` shows the result. Runner,
+due job to the vibe queue; `queue-review` shows the result. Runner,
 layout and traps: `docs/vibe-jobs.md` in the toolkit.
 
 ## Hard boundaries — never do these
