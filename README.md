@@ -37,8 +37,7 @@ cd ~/github/agentic-dev-toolkit && ./install.sh
 | [`add-roadmap-item`](skills/add-roadmap-item/) | Turns a discussed idea into one roadmap item: task + done-when |
 | [`worktree-cleanup`](skills/worktree-cleanup/) | Removes worktrees (and their branches) whose work has landed, after you approve the list |
 
-Vendored: `grilling`, `grill-me`, and four academic-writing skills
-([docs](docs/academic-writing.md)). New skill: copy
+Vendored: `grilling` and `grill-me`. New skill: copy
 [`skills/_template/`](skills/_template/SKILL.md).
 
 ## Installing
@@ -69,7 +68,7 @@ Then start a server per repo: [docs/remote-sessions.md](docs/remote-sessions.md)
 
 - [remote sessions](docs/remote-sessions.md) · [artifact architecture](docs/artifact-architecture.md)
   · [skill quality](docs/skill-quality.md) · [skill-lint](docs/skill-lint.md)
-- [vendoring](docs/vendoring-external-skills.md) · [academic writing](docs/academic-writing.md)
+- [vendoring](docs/vendoring-external-skills.md)
   · [plugin](docs/plugin.md) · [SOTA digest](docs/sota-watch.md)
   · [vibe queue](docs/vibe-queue.md)
   · [recurring jobs](docs/vibe-jobs.md) · [vibe extensions](docs/vibe-extensions.md) · [pstack adapter](docs/pstack-adapter.md)
