@@ -1,6 +1,6 @@
 ---
 name: codebase-health
-description: Finds documentation that has drifted out of sync with the code (docstrings, usage text, README, CLAUDE.md, status files, config comments), reports it grouped by file, then fixes the docs to match the code after the user approves, as one PR. Use when the user asks for a health check, a docs check, whether the README, docs or comments are still accurate, or for stale docs. For duplication, complexity and structure, the user runs `thermo-nuclear-code-quality-review` instead.
+description: Finds documentation that has drifted out of sync with the code (docstrings, usage text, README, CLAUDE.md, status files, config comments), reports it grouped by file, then fixes the docs to match the code after the user approves, as one PR. Use when the user asks for a health check, a docs check, whether the README, docs or comments are still accurate, or for stale docs. For duplication, complexity and structure, the user runs `thermo-nuclear-code-quality-review` and names the whole repo as its scope.
 ---
 
 # Codebase health: docs drift
@@ -8,17 +8,17 @@ description: Finds documentation that has drifted out of sync with the code (doc
 - Never change code. A doc fix makes the doc match the code, never the reverse.
 - Never fix before the user approves (unattended: the job prompt is the approval).
 - One PR per run; one commit per fix.
-- Duplication, complexity and structure are out of scope: `thermo-nuclear-code-quality-review` finds them.
+- Duplication, complexity and structure are out of scope. Point the user to `thermo-nuclear-code-quality-review` with the whole repo as its scope: it reviews only the branch's changes by default.
 
 ## 1. Resolve scope
 
 - Scope: the path the user gives; default the whole repo.
 - State file: `${XDG_STATE_HOME:-~/.local/state}/codebase-health/<repo name>/state.json`, holds `{"last_scanned_commit": "<sha>", "last_run": "<ISO date>"}`.
-- State file present: check only docs that changed since that SHA, or that name a file, flag, key or command that changed (`git diff --name-only <sha>..HEAD`). Absent: full scan.
+- State file present: the targets are the files changed since that SHA (`git diff --name-only <sha>..HEAD`). Check every doc surface in a target (docstrings, comments, usage text) and every doc that names a target or its flags, keys or commands. Absent: full scan.
 
 ## 2. Scan
 
-Check every doc surface against the code it describes. Run each documented command or flag where it is cheap; else read the code.
+Check every doc surface against the code it describes. Run a documented command only if it is read-only (`--help`, `--dry-run`, a listing); else read the code. A command that writes, installs or drives hardware is never run before step 4.
 
 | Doc surface | Check against |
 | --- | --- |
