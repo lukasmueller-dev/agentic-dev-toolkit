@@ -29,10 +29,6 @@ One item per PR — sized so `queue-stage` can stage one job straight from it. O
 
 ### After the engine split (decisions: PR for `engine-two-clients`)
 
-- [ ] **Lean `codebase-health`** — cut the skill to what a `thermo-quality`
-      comparison run shows it finds that `thermo-quality` misses.
-      Done when the comparison run's report is linked from the PR and
-      `./bin/skill-lint --strict skills` passes.
 - [ ] **Move the research jobs and writing skills out** — `experiment-hygiene`,
       `eval-regression`, `bib-check` and the 4 vendored academic-writing skills
       go to `agentic-research-toolkit`.
