@@ -5,7 +5,7 @@
 > snapshot, not a log — git history is the log, so finished work is removed
 > rather than archived here.
 
-_Last updated: 2026-12-02 · research-move-out_
+_Last updated: 2026-12-07 · engine-two-clients_
 
 ## Goal
 
@@ -20,6 +20,10 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-07: **`vibe` is an engine with two clients**: agent sessions through
+  6 skills and the UI. A session stages a job; the human starts it.
+  `vibe queue state` prints one JSON document (`docs/queue-state.schema.json`);
+  `after=` is the ordered step list. Decisions: PR for `engine-two-clients`.
 - 2026-11-20: **research and `vibe ws` run as a `vibe` extension**: the
   extension lives in the private `agentic-research-toolkit` repo since
   2026-12-02; the queue names no research term. Contract:
@@ -31,11 +35,8 @@ contract and the installer's auto-discovery rules.
 - 2026-11-17: **a research is a coordinator job and parallel workers**: only the
   coordinator writes `RESEARCH.md`; it starts up to `workers=` workers, one run
   each on turing, RunPod, vast or slurm. `usd=` and `deadline=` gate a start and
-  never cut a run. A route of `/enqueue`, no new skill. Contract: the research
+  never cut a run. A route of `/queue-stage`, no new skill. Contract: the research
   repo; decisions: PR for `research-run`.
-- 2026-11-17: **one whole-repo audit job, `lean-audit`**; `repo-review` is gone.
-  `codebase-health` keeps its dedup and complexity scan: its roadmap items
-  fed 14 finished follow-up jobs. Evidence: PR for `audit-job-pick`.
 - 2026-11-18: **the queue page is a monitor with one-click decisions**: a
   centered top bar with five tabs, plain labels (`docs/vibe-queue.md` § Page
   words), a job panel open from 1200 px; specs, tasks and roadmap work stay in a
@@ -47,13 +48,9 @@ contract and the installer's auto-discovery rules.
   tool under `workspaces/`, each in a container; a service stays up with a link,
   a `kind=run` tool is a queue job (`tool=`) with stop, steer and a checked
   result. Contract: the research repo's `docs/workspaces.md`; decisions: PR for `ws-surface`.
-- 2026-11-16: **experiment jobs get `/code-review` only**: `after=code` drops
-  the `lean-review` pass; `fill-queue` proposes it when a job's result is a
-  number or a verdict. Design: PR body.
 - 2026-11-14: **the report is stdout only**: `vibe queue report` writes no file
   and has no `--week`; the page's Jobs tab shows the held jobs and the triage
   lines. Design: PR body.
-- 2026-11-07: **queue jobs run more skills**: each review round adds the `lean-review` rubric to `/code-review`; opt-in `verify=` adds a report-only `<id>-verify` step; `job_phases` feeds the page and status. Design: PR for `queue-verify-skills`.
 - 2026-11-07: **no repo hook runs with your credentials**: every unsandboxed
   git call on an agent-written tree goes through `agent_git`/`agent_push`
   (`core.hooksPath=/dev/null`). Details: `docs/vibe-queue.md`; calls: PR body.
@@ -79,8 +76,7 @@ contract and the installer's auto-discovery rules.
   over ssh, every other `queue`/`job` command stops. Design: PR body.
 - 2026-10-28: **vibe queue replaces the shifts**: one always-on queue
   (`vibe-queue.service`), 4 slots, no day/night window (2026-10-29);
-  `/fill-queue` and `/review-jobs` run any time, `check-in` and `shutdown`
-  call them; a fresh report per review, no report timers. Design: PR body.
+  `queue-review` runs any time; a fresh report per review, no report timers. Design: PR body.
 - 2026-10-27: **recurring jobs**: a job is a catalogue prompt plus a schedule;
   `vibe job due` (01:00 timer) adds due jobs to the vibe queue, one PR per
   run on `jobs/<job>`, cap 2 open job PRs per repo, two failures stop a job.
@@ -108,8 +104,8 @@ contract and the installer's auto-discovery rules.
   ntfy/session-end/skill-lint-on-edit hooks. Pre-cut state: tag
   `pre-audit-2026-10-24`. Rationale in the PR for `toolkit-audit`.
 - 2026-10-24: **Research audit.** Unused in practice: `research-lib.sh`
-  (repo-kind, exec-context detection) and roadmap Track C cut; `codebase-map`
-  reduced to a one-screen map. PR for `harness-agent-features`.
+  (repo-kind, exec-context detection) and roadmap Track C cut. PR for
+  `harness-agent-features`.
 - 2026-10-24: A research skill whose writes stay in the target repo is
   model-invocable. See the research repo's `docs/research-skills.md` §1.
 - 2026-10-24: `HANDOFF.md`, `PROJECT_STATUS.md` and `PROJECT_ROADMAP.md` are

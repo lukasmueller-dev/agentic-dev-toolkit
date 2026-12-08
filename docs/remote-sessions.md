@@ -53,8 +53,8 @@ The app's new-session picker offers the repo on this machine.
 | Start | New session in the app → own worktree `<repo>/.claude/worktrees/<name>`, branch `worktree-<name>` |
 | Start in VS Code | `vibe start <task>` → worktree `<repo>/.claude/worktrees/<task>`, branch `<task>`, opened in VS Code; prints the open PR; sessions there show as `<repo>-<task>-<two words>` |
 | Change machine | `vibe sync` before you leave (`--wip` commits dirty task branches), `vibe start <task>` on the other |
-| Brief for a later session | `/handoff-brief <task>` → `vibe start <task>`, or in a new app session: `git switch <task>, then begin per HANDOFF.md.` |
-| Finish | `/commit-push-pr`, merge; a clean worktree is removed when its session ends |
+| Hand to an agent | `/queue-stage` stages a job; you start it in the queue page |
+| Finish | commit, push, open a PR, merge; a clean worktree is removed when its session ends |
 | Leftovers | `/worktree-cleanup` — removes merged worktrees and their branches after you approve |
 | Update the toolkit | `vibe update-toolkit` — pull (ff-only, clean `main` only), `install.sh`, `doctor`; reloads systemd if a unit in `claude/systemd/` changed; on a server restarts `vibe-queue.service` if `bin/vibe` or `skills/_lib/lib.sh` changed (running jobs keep going). `vibe sync` never pulls the toolkit |
 
@@ -87,7 +87,7 @@ A `claude-rc@<repo>.service.d/` drop-in dir stays: a re-add keeps its settings.
 
 ## What breaks it
 
-- `git-lfs: not pushed` from `vibe sync` (note `git-lfs: push by hand`), the runner or `/handoff-brief` → hooks are off, so the LFS upload hook does not run. Push that branch yourself.
+- `git-lfs: not pushed` from `vibe sync` (note `git-lfs: push by hand`), or the runner → hooks are off, so the LFS upload hook does not run. Push that branch yourself.
 - `systemctl --user status claude-rc@<repo>` says `condition failed` → no
   `server` in `~/.config/vibe/role`; step 2.
 - A VS Code session is named `turing-<words>`, not `<repo>-<task>-<words>` →

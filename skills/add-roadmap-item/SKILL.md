@@ -20,13 +20,9 @@ task + done-when, readable without the discussion that produced it.
   Resolve the template like a sibling script would: this skill is reached
   through a symlink in `~/.claude/skills`, so `$PWD` is the user's repo, not
   the toolkit; resolve the skill's own directory physically (`cd -P`) and go
-  two levels up to `<toolkit>/templates/`. The sibling
-  `project-status-scaffold/scaffold.sh` is the fallback, but note it also
-  creates PROJECT_STATUS.md and HANDOFF.md when they are missing — do not run
-  it just to obtain the roadmap file in a checkout that would gain an unwanted
-  stray HANDOFF.md. You only ever *edit* the rendered file.
+  two levels up to `<toolkit>/templates/`. You only ever *edit* the rendered file.
 - **Never delete, reorder, or rewrite existing items** unless the user asks.
-  Pruning finished items belongs to `project-status-scaffold`.
+  The session that finishes an item deletes it.
 - **Never absorb rationale into the item.** The item holds the conclusion
   and a pointer; the reasoning lives in the commit/PR body or the discussion
   it links to.

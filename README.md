@@ -30,21 +30,11 @@ cd ~/github/agentic-dev-toolkit && ./install.sh
 
 | Skill | Does |
 | --- | --- |
-| [`project-status-scaffold`](skills/project-status-scaffold/) | Keeps `HANDOFF.md`, `PROJECT_STATUS.md`, `PROJECT_ROADMAP.md` current across sessions |
-| [`add-roadmap-item`](skills/add-roadmap-item/) | Turns a discussed idea into one roadmap item: task + done-when |
-| [`handoff-brief`](skills/handoff-brief/) | Distills a discussion into a `HANDOFF.md` on its own task branch |
-| [`codebase-health`](skills/codebase-health/) | Duplication, complexity, drifted docs — then fixes only what you approve; weekly as a recurring job |
-| [`codebase-map`](skills/codebase-map/) | Maps an unfamiliar repo into `docs/CODEBASE_MAP.md`, including how to get it running |
-| [`implement-test-suite`](skills/implement-test-suite/) | Stands up or extends a test suite, plan-first |
-| [`lean-review`](skills/lean-review/) | Reviews one change: correct, safe, holds under load, tested, fast, lean; second pass of every queue review round |
-| [`lean-audit`](skills/lean-audit/) | The same rubric over a whole repo: ranked findings, no code changed |
-| [`commit-push-pr`](skills/commit-push-pr/) | Stage, commit, push, open a PR |
-| [`sync-with-main`](skills/sync-with-main/) | Rebases a topic branch onto a default branch that moved |
-| [`fill-queue`](skills/fill-queue/) | Sweeps the active repos for unattended work and adds it to the vibe queue after you approve |
-| [`review-jobs`](skills/review-jobs/) | Reviews the queue's finished jobs: ready, requeue, hold, close, after you approve each repo; you merge |
-| [`check-in`](skills/check-in/) | Any time: `review-jobs`, then `fill-queue` |
-| [`shutdown`](skills/shutdown/) | Evening: pushes and hands off every worktree, then runs `fill-queue` |
+| [`queue-stage`](skills/queue-stage/) | Stages the work just discussed on the vibe queue: one item, a lane or a feature; you start it |
+| [`queue-review`](skills/queue-review/) | Reviews the queue from `vibe queue state`: start, ready, answer, retry, fix, hold, drop, archive; you merge |
 | [`recurring-jobs`](skills/recurring-jobs/) | Lists, installs and checks the jobs the 01:00 timer adds to the vibe queue |
+| [`codebase-health`](skills/codebase-health/) | Duplication, complexity, drifted docs — then fixes only what you approve; weekly as a recurring job |
+| [`add-roadmap-item`](skills/add-roadmap-item/) | Turns a discussed idea into one roadmap item: task + done-when |
 | [`worktree-cleanup`](skills/worktree-cleanup/) | Removes worktrees (and their branches) whose work has landed, after you approve the list |
 
 Vendored: `grilling`, `grill-me`, and four academic-writing skills

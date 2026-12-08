@@ -46,8 +46,8 @@ The body is the instruction set, loaded only once the skill is invoked. Write
 it as procedure, not prose.
 
 1. **State the boundaries first.** What this skill must never do is more
-   useful than what it does — see `implement-test-suite`, which opens with
-   "never change the behavior of production code".
+   useful than what it does — see `worktree-cleanup`, which opens with
+   "Hard boundaries — never do these".
 2. **Number the phases.** Detect → plan → confirm → act → deliver. If a phase
    needs user approval before the next one starts, say so in bold.
 3. **Say what "done" means**, and where to stop.
@@ -75,7 +75,7 @@ rather than editing the workflow.
 **Scripts must resolve their own location**, never trust `$PWD`: a skill runs
 inside the *user's* repo, and is normally reached through a symlinked
 directory in `~/.claude/skills`. See
-`skills/project-status-scaffold/scaffold.sh` for the symlink-walking pattern,
+`skills/worktree-cleanup/cleanup.sh` for the symlink-walking pattern,
 and use `templates/` for any document the skill emits rather than embedding a
 copy.
 
