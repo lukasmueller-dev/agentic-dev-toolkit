@@ -58,7 +58,7 @@ VIBE_JOB_DIR=<job dir> gemini/vibe-job.sh WORKTREE NAME MODEL PROMPT [EFFORT] [S
 | review and verify steps | no `vibe-review.sh`, no `vibe-verify.sh` here |
 | session resume, `HANDOFF.md` after a timeout | `bin/vibe` reads Claude events only; `agy` events differ |
 | retry after a usage limit: the job fails, the next jobs hit the same limit | the same |
-| cost line | the same |
+| turn count and run time | the same |
 
 - A job names `model=sonnet` by default → `agy` gets that name; set `model=` to an `agy` model, or empty.
 - A branch with earlier commits gets `review failed` → set `after=` (empty) in its job file.
