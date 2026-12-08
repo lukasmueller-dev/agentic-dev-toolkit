@@ -26,6 +26,10 @@ One item per PR — sized so `queue-stage` can stage one job straight from it. O
       action.
       Done when the page and the CLI can archive such a run, and the run
       leaves Done at once.
+- [ ] **Remove the cost calculation per job** — the job stats line keeps only
+      turns and minutes; the 5h usage limit stays.
+      Done when `git grep -n 'limit-pct\|job_limit_pct\|total_cost_usd\|5h est\|API ·' -- bin docs skills templates`
+      prints nothing and the 4 `tests/vibe-*.bats` suites of the queue and page pass.
 
 ### After the engine split (decisions: PR for `engine-two-clients`)
 
