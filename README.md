@@ -37,7 +37,7 @@ cd ~/github/agentic-dev-toolkit && ./install.sh
 | [`add-roadmap-item`](skills/add-roadmap-item/) | Turns a discussed idea into one roadmap item: task + done-when |
 | [`worktree-cleanup`](skills/worktree-cleanup/) | Removes worktrees (and their branches) whose work has landed, after you approve the list |
 
-Vendored: `grilling` and `grill-me`. New skill: copy
+Vendored skills: [`plugins.conf`](plugins.conf). New skill: copy
 [`skills/_template/`](skills/_template/SKILL.md).
 
 ## Installing
