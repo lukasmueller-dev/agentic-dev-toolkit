@@ -1,8 +1,11 @@
 # gemini/
 
-Placeholder for [Gemini CLI](https://github.com/google-gemini/gemini-cli)
-configuration. It takes the shared global memory and no config of its
-own yet.
+Gemini-specific files. No [Gemini CLI](https://github.com/google-gemini/gemini-cli)
+configuration yet: it takes the shared global memory.
+
+| File          | What                                                                                   |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `vibe-job.sh` | Job runner: one headless, sandboxed `agy` (Antigravity CLI) session. Call, fence and traps: its header |
 
 ## What belongs here
 
@@ -26,9 +29,8 @@ agent:
 ## Installing
 
 `./install.sh gemini` links the shared global memory to `~/.gemini/GEMINI.md`,
-and every file dropped in here to `~/.gemini/<name>`. Nothing else is in this
-directory yet — the installer discovers what it links, so adding the files is
-the only step required.
+and every file dropped in here to `~/.gemini/<name>`. The installer discovers
+what it links, so adding a file is the only step required.
 
 `settings.json` is deliberately skipped: the Gemini CLI writes to it, and a
 symlink into this repo would turn every setting it rewrites into a git diff
