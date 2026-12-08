@@ -2007,12 +2007,13 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
   echo 2 >"$XDG_STATE_HOME/vibe/jobs/proj/health/fails"
   echo proj >"${CONF%/*}/repos"
   VIBE_ROOT="$BATS_TEST_TMPDIR" "$VIBE" queue page >/dev/null
-  [ "$(grep -oE '^<section class="sec"><h2>[A-Za-z ]+</h2>' "$f" | sed 's/.*<h2>//; s#</h2>##' | paste -sd, -)" = 'proj,Queue,Rescue,Session servers' ]
+  [ "$(grep -oE '^<section class="sec"><h2>[A-Za-z ]+</h2>' "$f" | sed 's/.*<h2>//; s#</h2>##' | paste -sd, -)" = 'proj,Queue,Toolkit,Rescue,Session servers' ]
   # Slots: page.js sends slots=<n> to route conf.
   grep -qF '<b>Slots</b><p>Jobs that run at the same time.</p></div><div class="jacts"><span class="ask"><input name="set" data-pre="slots=" type="number" min="1" value="4" aria-label="Slots"><button data-act="conf">Set</button></span></div>' "$f"
   grep -qF '<b>Other setting</b><p>A key=value line in ' "$f"
   grep -qF '<input name="set" placeholder="key=value" aria-label="Setting"><button data-act="conf">Set</button>' "$f"
   grep -qF '<button data-act="restart" data-confirm>Restart queue runner</button>' "$f"
+  grep -qF '<button data-act="update-toolkit" data-confirm>Update toolkit</button>' "$f"
   # Per repo a table: job, schedule, last run, state, Run; Skip for a due job, Reset for the stopped job.
   grep -qF "<section class=\"sec\"><h2>proj</h2><div class=\"card\"><table><tr><th>Job</th><th>Schedule</th><th>Last run</th><th>State</th><th></th></tr><tr><td>audit</td><td>monthly</td><td>never</td><td>due</td><td><div class=\"jacts\" data-repo=\"$r\" data-job=\"audit\"><button data-act=\"run\">Run</button><button data-act=\"skip\">Skip</button></div></td></tr><tr><td>health</td><td>weekly · sun</td><td>never</td><td>stopped</td><td><div class=\"jacts\" data-repo=\"$r\" data-job=\"health\"><button data-act=\"run\">Run</button><button data-act=\"reset\">Reset</button></div></td></tr></table></div></section>" "$f"
   for i in $(seq -w 1 25); do printf '2026-11-16 10:00:%s\tme\tvibe queue pause\t0\n' "$i" >>"$XDG_STATE_HOME/vibe/actions.log"; done

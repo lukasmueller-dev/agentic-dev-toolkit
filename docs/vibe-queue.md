@@ -252,6 +252,7 @@ A tap posts to `/queue/api/<route>`; `bin/vibe-web` runs the route's one fixed a
 | Top bar: Pause / Resume | `pause`, `resume` | `vibe queue pause` / `resume` |
 | Settings, Slots or Other setting: Set | `conf` | `vibe queue conf <key=value>`; Slots sends `slots=<n>` |
 | Settings, limit reached: Clear usage limit | `unlimit` | `vibe queue unlimit` |
+| Settings, Toolkit: Update toolkit ✓ | `update-toolkit` | `vibe update-toolkit`; vibe-web re-execs itself after its reply |
 | Settings: Restart queue runner ✓ | `restart` | `systemctl --user restart vibe-queue` |
 | Settings, session server: Restart ✓ | `server-restart` | `systemctl --user restart claude-rc@<server>`; one per unit file |
 | Settings, session server: Remove ✓ | `server-remove` | `vibe server-remove <server>`: `systemctl --user disable --now`, then the unit symlink goes; a `.service.d/` drop-in stays |

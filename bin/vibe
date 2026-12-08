@@ -357,7 +357,8 @@ cmd_update_toolkit() {
     echo "runner restarted: vibe-queue.service"
   fi
   # vibe-web reads its extension routes at its start: a change to extensions/ restarts it too.
-  if [[ "$wbefore" != "$wafter" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then
+  # From the page (VIBE_WEB) a restart kills the request: vibe-web re-execs itself after its reply.
+  if [[ "$wbefore" != "$wafter" && -z "${VIBE_WEB:-}" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then
     if systemctl --user try-restart vibe-web.service; then
       echo "page endpoint restarted if it was running: vibe-web.service"
     else
@@ -2944,7 +2945,8 @@ gh_url() {
 setting_line() { printf '<div class="line"><div><b>%s</b><p>%s</p></div>%s</div>' "$1" "$2" "$3"; }
 
 # settings_page — the Settings tab: Slots, the Claude usage limit with Clear usage limit while limited, any key=value;
-# Restart queue runner; a Restart and a Remove per claude-rc@ server. Routes conf, unlimit, restart, server-restart, server-remove.
+# Update toolkit; Restart queue runner; a Restart and a Remove per claude-rc@ server.
+# Routes conf, unlimit, update-toolkit, restart, server-restart, server-remove.
 settings_page() {
   local r lim="None now." x="" conf="$QCONF" srv=""
   if limited; then
@@ -2960,6 +2962,8 @@ settings_page() {
     "$(setting_line Slots 'Jobs that run at the same time.' "<div class=\"jacts\"><span class=\"ask\"><input name=\"set\" data-pre=\"slots=\" type=\"number\" min=\"1\" value=\"$(esc "$(qconf slots 4)")\" aria-label=\"Slots\"><button data-act=\"conf\">Set</button></span></div>")" \
     "$(setting_line 'Claude usage limit' "$lim" "$x")" \
     "$(setting_line 'Other setting' "A key=value line in $(esc "$conf")/queue.conf." '<div class="jacts"><span class="ask"><input name="set" placeholder="key=value" aria-label="Setting"><button data-act="conf">Set</button></span></div>')"
+  printf '<section class="sec"><h2>Toolkit</h2><div class="card">%s</div></section>\n' \
+    "$(setting_line 'Update' 'Pull main, install, doctor; restart what changed.' '<div class="jacts"><button data-act="update-toolkit" data-confirm>Update toolkit</button></div>')"
   printf '<section class="sec"><h2>Rescue</h2><div class="card">%s</div></section>\n' \
     "$(setting_line 'Queue runner' 'The vibe-queue service.' '<div class="jacts"><button data-act="restart" data-confirm>Restart queue runner</button></div>')"
   printf '<section class="sec"><h2>Session servers</h2><div class="card">%s</div></section>\n' "${srv:-<p class=\"none\">No claude-rc@ unit file.</p>}"

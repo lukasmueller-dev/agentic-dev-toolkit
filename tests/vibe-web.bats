@@ -269,6 +269,36 @@ ID=20261104-080000-proj-task
   grep -q $'\tsystemctl --user restart vibe-queue\t0$' "$Q/actions.log"
 }
 
+@test "route update-toolkit: pulls, installs, doctor; no systemctl restart of vibe-web; it re-execs itself after its reply" {
+  local t o w="$BATS_TEST_TMPDIR/web"
+  t="$(make_repo kit)"
+  printf '#!/bin/sh\necho "install $*" >>"%s/install.log"\n' "$STUBS" >"$t/install.sh"
+  chmod +x "$t/install.sh"
+  git -C "$t" add install.sh && git -C "$t" commit -q -m installer && git -C "$t" push -q origin main
+  o="$(clone_repo kit kit-other)"
+  mkdir -p "$o/bin" && echo new >"$o/bin/vibe-web"
+  git -C "$o" add bin && git -C "$o" commit -q -m endpoint && git -C "$o" push -q origin main
+  # A copy of vibe-web beside a link to bin/vibe: the test changes the copy under the running server.
+  mkdir -p "$w/bin" && cp "$REPO_ROOT/bin/vibe-web" "$w/bin/" && ln -s "$REPO_ROOT/bin/vibe" "$w/bin/vibe"
+  kill "$(cat "$BATS_TEST_TMPDIR/web.pid")" && wait "$(cat "$BATS_TEST_TMPDIR/web.pid")" || true
+  VIBE_TOOLKIT="$t" "$w/bin/vibe-web" 2>>"$BATS_TEST_TMPDIR/web.log" &
+  echo $! >"$BATS_TEST_TMPDIR/web.pid"
+  curl -s -o /dev/null --retry 30 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$PORT/"
+  printf '%s\n' 'import sys; sys.stderr.write("vibe-web: new code\n")' | cat - "$w/bin/vibe-web" >"$w/new"
+  mv "$w/new" "$w/bin/vibe-web"
+  run act update-toolkit '{}'
+  [ "${lines[1]}" = 200 ]
+  [[ "${lines[0]}" == *'"code": 0'*'toolkit at '* ]] || false
+  [ "$(git -C "$t" rev-parse HEAD)" = "$(git -C "$o" rev-parse HEAD)" ]
+  [ "$(cat "$STUBS/install.log")" = "$(printf 'install \ninstall doctor')" ]
+  run grep vibe-web "$STUBS/systemctl.log"
+  [ "$status" -ne 0 ]
+  eventually grep -q 'vibe-web: new code' "$BATS_TEST_TMPDIR/web.log"
+  run act pause '{}' --retry 30 --retry-connrefused --retry-delay 1
+  [ "${lines[1]}" = 200 ]
+  [ -e "$Q/paused" ]
+}
+
 @test "routes: a hung command is killed after the timeout and blocks no later write" {
   touch "$STUBS/hang"
   run act restart '{}'
@@ -1004,8 +1034,8 @@ get() {
 l = importlib.machinery.SourceFileLoader("vw", sys.argv[1]); m = importlib.util.module_from_spec(importlib.util.spec_from_loader("vw", l)); l.exec_module(m)
 print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
   [ "$status" -eq 0 ]
-  [ "$output" = 'answer archive cancel conf feature-archive feature-ready gpu-cancel hold noreview now pause reset restart resume retry run server-remove server-restart skip skip-undo start steer stop unlimit' ]
-  for r in fix merge-order new roadmap roadmap-new opt-in triage servers worktrees worktree-remove sync update-toolkit; do
+  [ "$output" = 'answer archive cancel conf feature-archive feature-ready gpu-cancel hold noreview now pause reset restart resume retry run server-remove server-restart skip skip-undo start steer stop unlimit update-toolkit' ]
+  for r in fix merge-order new roadmap roadmap-new opt-in triage servers worktrees worktree-remove sync; do
     run act "$r" '{"id": "20261104-080000-proj-task", "repo": "/x", "pr": "https://github.com/o/p/pull/1", "text": "x"}'
     [ "${lines[1]}" = 404 ]
   done
