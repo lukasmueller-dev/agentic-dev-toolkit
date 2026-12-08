@@ -20,6 +20,9 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-08: **research jobs and academic-writing skills live only in
+  `agentic-research-toolkit`**: a repo opts into a job with a copy of its job file;
+  the plugin install loses the skills. Decisions: PR for `research-jobs-out`.
 - 2026-12-08: **a Gemini job runner, `gemini/vibe-job.sh`**: headless `agy`
   under its own sandbox, same call as the Claude runner; a queue job cannot
   commit there yet. Fence and traps: the script header; decisions: PR #233.
