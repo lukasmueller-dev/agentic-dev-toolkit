@@ -16,29 +16,13 @@ Tool-agnostic files stay at the top level ([layout](../CLAUDE.md#layout-contract
 VIBE_JOB_DIR=<job dir> gemini/vibe-job.sh WORKTREE NAME MODEL PROMPT [EFFORT] [SESSION]
 ```
 
-| Argument | Is |
-| --- | --- |
-| `WORKTREE` | the folder the session starts in |
-| `NAME` | unused: `agy` has no flag for it, nor for a turn limit |
-| `MODEL` | `--model`; empty: the `agy` default |
-| `PROMPT` | the prompt file |
-| `EFFORT` | `--effort` |
-| `SESSION` | `--conversation`: resumes that conversation |
+Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vibe-job.sh).
 
 | Variable | Holds |
 | --- | --- |
 | `VIBE_JOB_DIR` | the job dir; required |
 | `VIBE_STEER` | a FIFO; each NUL-ended text in it is one more user message |
 | `VIBE_JOB_READ` | `:`-joined folders, read-only |
-
-## Fence
-
-| What | Rule |
-| --- | --- |
-| a command | runs in the `agy` sandbox: no network, no prompt |
-| a write | `WORKTREE` and `$VIBE_JOB_DIR` only |
-| a `$VIBE_JOB_READ` folder | read; a write is denied |
-| `sudo`, `gh pr merge`, `gh pr ready`, `runpodctl`, `vastai` | denied |
 
 ## Traps
 
