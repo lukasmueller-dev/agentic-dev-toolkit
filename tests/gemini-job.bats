@@ -38,10 +38,10 @@ value() { grep -x -A1 -- "$1" "$S/args" | tail -n 1; }
   [ "$status" -eq 0 ]
   [[ "$output" == *'"event":"result"'* ]] || false
   [[ "$(tr '\n' ' ' <"$S/args")" == "--mode accept-edits --sandbox --settings "*" --input-format stream-json --output-format stream-json --model m-1 --effort high --conversation conv-1 " ]] || false
-  value --settings | jq -e --arg s "$S" '.toolPermission == "proceed-in-sandbox"
+  value --settings | jq -e --arg s "$S" --arg w "$(cd -P "$S/wt" && pwd)" '.toolPermission == "proceed-in-sandbox"
     and .permissions.allow == ["write_file(\($s)/job)", "read_file(\($s)/ro)", "read_file(\($s)/my state)"]
-    and .permissions.deny == ["write_file(\($s)/ro)", "write_file(\($s)/my state)", "command(sudo)",
-      "command(gh pr merge)", "command(gh pr ready)", "command(runpodctl)", "command(vastai)"]'
+    and .permissions.deny == ["write_file(\($w)/.git)", "write_file(\($s)/ro)", "write_file(\($s)/my state)",
+      "command(sudo)", "command(gh pr merge)", "command(gh pr ready)", "command(runpodctl)", "command(vastai)"]'
   [ "$(jq -r '.event + "|" + .message.content' "$S/stdin")" = $'user|line one\nline "two"' ]
 
   VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/wt" proj-task "" "$S/prompt.md"
@@ -49,6 +49,13 @@ value() { grep -x -A1 -- "$1" "$S/args" | tail -n 1; }
   run grep -E -- '--(model|effort|conversation)' "$S/args"
   [ "$status" -ne 0 ]
   value --settings | jq -e --arg s "$S" '.permissions.allow == ["write_file(\($s)/job)"]'
+}
+
+@test "gemini job: the .git deny holds the physical path of a linked WORKTREE" {
+  ln -s wt "$S/link"
+  VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/link" proj-task "" "$S/prompt.md"
+  [ "$status" -eq 0 ]
+  value --settings | jq -e --arg w "$(cd -P "$S/wt" && pwd)" '.permissions.deny[0] == "write_file(\($w)/.git)"'
 }
 
 @test "gemini job: --effort comes only with argument 5, --conversation only with argument 6" {

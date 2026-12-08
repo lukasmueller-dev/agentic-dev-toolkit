@@ -49,8 +49,8 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 
 ## Open
 
-- No deny rule covers `WORKTREE/.git`. A rewritten one makes the runner's git run the agent's config.
-  Not checked: that `agy` stops that write. Check it before you run untrusted work.
+- Not checked: that `agy` obeys the deny rule for `WORKTREE/.git`, above all for a shell command.
+  A rewritten file makes the runner's git run the agent's config. Check the rule before you run untrusted work.
 - Not checked: what `agy` does with `--model sonnet`.
 
 ## Install
