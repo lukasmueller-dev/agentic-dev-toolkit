@@ -5,7 +5,7 @@
 > snapshot, not a log — git history is the log, so finished work is removed
 > rather than archived here.
 
-_Last updated: 2026-12-02 · research-move-out_
+_Last updated: 2026-12-08 · gemini-job-runner_
 
 ## Goal
 
@@ -20,6 +20,9 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-08: **a Gemini job runner, `gemini/vibe-job.sh`**: headless `agy`
+  under its own sandbox, same call as the Claude runner; a queue job cannot
+  commit there yet. Fence and traps: the script header; decisions: PR #233.
 - 2026-11-20: **research and `vibe ws` run as a `vibe` extension**: the
   extension lives in the private `agentic-research-toolkit` repo since
   2026-12-02; the queue names no research term. Contract:
