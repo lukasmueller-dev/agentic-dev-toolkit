@@ -27,11 +27,6 @@ One item per PR — sized so `queue-stage` can stage one job straight from it. O
       Done when the page and the CLI can archive such a run, and the run
       leaves Done at once.
 
-### Job adapters
-
-- [ ] **Deny writes to `WORKTREE/.git` in `gemini/vibe-job.sh`** — a rewritten one makes the runner's git run the job's config.
-      Done when `bats tests/gemini-job.bats` checks the deny rule and passes.
-
 ### After the engine split (decisions: PR for `engine-two-clients`)
 
 - [ ] **Lean `codebase-health`** — cut the skill to what a `thermo-quality`
