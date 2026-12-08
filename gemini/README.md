@@ -27,6 +27,7 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 ## Traps
 
 - The run stops with `has a submodule` → no deny rule covers `<submodule>/.git`; run no Gemini job on that repo.
+- The runner's git runs a command of the job → the job rewrote `WORKTREE/.git`; keep its deny rule.
 - A turn stops with exit 0 → an action left the fence; read `denied_actions` in its result row.
 - A write under `/tmp` passes → the sandbox keeps `/tmp` writable; list the folder in `VIBE_JOB_READ`.
 - git fails in a linked worktree → the sandbox hides the main `.git`.
@@ -51,7 +52,7 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 ## Open
 
 - Not checked: that `agy` obeys the deny rule for `WORKTREE/.git`, above all for a shell command.
-  A rewritten file makes the runner's git run the agent's config. Check the rule before you run untrusted work.
+  Check the rule before you run untrusted work.
 - Not closed: a job can `git init` a folder in `WORKTREE`. After `vibe sync --wip`, the runner's git runs its config.
 - Not checked: what `agy` does with `--model sonnet`.
 

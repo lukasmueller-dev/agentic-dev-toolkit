@@ -3,13 +3,10 @@
 # vibe-job.sh WORKTREE NAME MODEL PROMPT [EFFORT] [SESSION] — `vibe queue run` hook: one headless agy
 # (Antigravity CLI) session in WORKTREE, prompt from the file PROMPT; SESSION resumes that conversation.
 # agy has no flag for NAME or for a turn limit. Nothing answers a permission prompt: a command runs in
-# the agy sandbox, with no network; writes reach WORKTREE and $VIBE_JOB_DIR only; each folder in
+# the agy sandbox, with no network; writes reach WORKTREE (not its .git) and $VIBE_JOB_DIR only; each folder in
 # $VIBE_JOB_READ (`:`-joined) is read-only. A FIFO at $VIBE_STEER: each NUL-ended text in it is one more user message.
-# Trap: a turn stops with exit 0 at the first action outside that fence → read `denied_actions` in its result row.
-# Trap: the agy sandbox keeps /tmp writable → under /tmp only a $VIBE_JOB_READ folder is fenced.
-# Trap: the runner's unsandboxed git runs a command of the agent → the agent rewrote WORKTREE/.git; keep its deny rule.
-# shortcut: the sandbox hides the main `.git` of a linked worktree, so git fails there; allow it once a queue job
-# must commit, and then deny its config, hooks and commondir.
+# Traps: gemini/README.md.
+# shortcut: a job cannot commit; once it must, allow the main `.git` and deny its config, hooks and commondir.
 set -euo pipefail
 
 dir="$1" model="${3:-}" prompt="$4" effort="${5:-}" session="${6:-}"
