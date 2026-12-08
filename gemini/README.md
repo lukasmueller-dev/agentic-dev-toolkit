@@ -79,5 +79,3 @@ It links each other file here to `~/.gemini/<name>`, except these:
 | `README.md` | documents the folder |
 | `vibe-job.sh` | `vibe` runs it from the checkout |
 | `settings.json` | the CLI writes it; merge it as `claude/settings.json` when the file appears |
-
-- `~/.gemini/vibe-job.sh` stays after an update → an older install linked it; `rm` that link once.

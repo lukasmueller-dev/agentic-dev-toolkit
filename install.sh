@@ -326,6 +326,9 @@ orphan_links() {
       printf '%s\n' "$l"
     done
   done < <(managed_dirs)
+  # shortcut: older installs linked gemini/vibe-job.sh and its target stays; drop after a release.
+  l="$HOME/.gemini/vibe-job.sh"
+  if want gemini && [[ -e "$l" ]] && owned_by_repo "$l"; then printf '%s\n' "$l"; fi
 }
 
 # prune_orphans — remove them, honouring --dry. Header printed only when there
@@ -336,10 +339,10 @@ prune_orphans() {
     n=$((n + 1))
     if ((n == 1)); then hdr "orphans"; fi
     if ((DRY)); then
-      say "  prune    $l -> $(link_target "$l" 2>/dev/null || true) (gone from the repo)"
+      say "  prune    $l -> $(link_target "$l" 2>/dev/null || true) (no longer installed)"
     else
       rm "$l"
-      ok "  pruned   $l (gone from the repo)"
+      ok "  pruned   $l (no longer installed)"
     fi
   done < <(orphan_links)
   return 0
@@ -679,7 +682,7 @@ run_doctor() {
   # the install broken.
   local orph
   while IFS= read -r orph; do
-    d_wn '%s -> %s (orphaned: gone from the repo — run ./install.sh to prune)' \
+    d_wn '%s -> %s (orphaned: no longer installed — run ./install.sh to prune)' \
       "$orph" "$(link_target "$orph" 2>/dev/null || true)"
   done < <(orphan_links)
 

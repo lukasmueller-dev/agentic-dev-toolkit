@@ -153,6 +153,7 @@ Rules the installer keeps, which any change must preserve:
   agent) are whole-directory symlinks *into* the repo, so descending would judge repo files by rules
   meant for install destinations. A dangling link at a *mapped* path is a
   different diagnosis (`dangling`, its source is missing) and is excluded.
+  One exception: an owned `~/.gemini/vibe-job.sh` link goes, though its target exists.
 
 ### The file that is merged, not symlinked
 
