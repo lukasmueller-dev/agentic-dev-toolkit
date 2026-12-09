@@ -27,6 +27,12 @@ One item per PR — sized so `queue-stage` can stage one job straight from it. O
       Done when the page and the CLI can archive such a run, and the run
       leaves Done at once.
 
+- [ ] **Own skills get the prefix `dev-`** — the prefix names the owner toolkit;
+      agentic-research-toolkit uses `research-`. Vendored skills keep their names.
+      Done when each dir of `skills/` without a leading `_` starts with `dev-`, a
+      test shows that the installer removes the stale old-name links, and the
+      repo's gate passes.
+
 ### After the engine split (decisions: PR for `engine-two-clients`)
 
 - [ ] **Drop the terminal output the research suites pin** — once research no
