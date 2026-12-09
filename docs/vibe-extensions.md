@@ -50,7 +50,6 @@ The extension sources no toolkit file and calls no `vibe` function. It reads and
 | `readonly <word>...` | on a client, `vibe` forwards the command to the server over ssh |
 | `branch <prefix>` | `branch_ok` takes `<prefix>/<slug>/<slug>` |
 | `route <act> <argv...>` | a `vibe-web` POST route in the form of its `ROUTES` table: argv starts with `vibe`, each `{x}` is an `ARGS` key; a built-in act wins; read at the `vibe-web` start |
-| `help <text>` | a line of `vibe --help`, before the `vibe job` lines; the text verbatim |
 | `wip <file>` | `queue ready` refuses a PR that holds the file |
 | `routes <file>` | a route of `/dev-queue-stage`: an absolute path to a markdown route file; form: `skills/dev-queue-stage/SKILL.md` |
 

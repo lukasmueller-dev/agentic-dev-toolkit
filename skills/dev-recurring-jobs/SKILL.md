@@ -30,7 +30,7 @@ layout and traps: `docs/vibe-jobs.md` in the toolkit.
   the new file: keep only the keys the repo overrides, write one line per repo-specific
   instruction. Ask the user to commit it.
 - **`run <job>`**: outside the sandbox, `vibe job run <repo> <job>`. Report the
-  job it printed and `vibe queue status`.
+  job it printed and `vibe queue state`.
 - **`timer`**: outside the sandbox, the two `systemctl --user` commands from `docs/vibe-jobs.md` §2.
 - **A new catalogue job**: copy `references/jobs/_template.md` to `references/jobs/<job>.md`
   in the toolkit checkout; fill the frontmatter and the body. The body is the task: what to
