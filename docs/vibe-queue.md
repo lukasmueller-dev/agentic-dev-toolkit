@@ -136,7 +136,7 @@ A `done` job is covered by a URL on its branch, and waits while a job there is q
 - `vibe queue choose <id> <n> [<option>]`: answers line `n` of the job's `needs-you` and records it in `answered`. With a PR on the branch: `vibe queue fix <pr-url> "<line> → <option>"`; else `vibe queue retry <id> <option>`. No option clears the line.
 - `vibe queue stop <id>`: a running job gets a `stop` file; the runner's next pass sends TERM to the agent, and the job ends `failed`, note `stopped`. No requeue, no gate, no push, no WIP commit. A recurring job does not count it as a fail.
 - `vibe queue unlimit` removes `limit`: jobs start again.
-- `vibe queue new <repo> <branch> <done-when> <task>`: a job from [`job-prompt.md`](../skills/dev-queue-stage/references/job-prompt.md), source `new`. No done-when, or a job on the branch queued or running: refused.
+- `vibe queue new <repo> <branch> <done-when> <task>`: a job from [`job-prompt.md`](../skills/dev-queue-stage/references/job-prompt.md). No done-when, or a job on the branch queued or running: refused.
 - Usage limit (a `rejected` `rate_limit_event` in the log): the job goes back to `queued` in its own worktree, nothing pushed; no job starts until the reset. The retry resumes the saved session.
 - Gate: after the agent (after the last review round and the verify step when due), before the PR, `bash -c` of `.vibe-jobs/gate` from a fresh fetch of `origin/<default>` — never from the job's branch — in the job's worktree. Exit code and last 20 lines go to the PR body. No gate file: no step.
 - `check=<one shell line>` in the job file: the job's done-when as a command. After the gate it runs in the worktree, unsandboxed; exit code in `check`, output in `check.log` and the PR body.
