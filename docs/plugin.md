@@ -26,7 +26,7 @@ with the layout Claude Code expects at a plugin root:
 | -------------- | ----------------- | ----------------------------------------- |
 | `skills/`      | `skills/`         | Every skill, no manifest entry needed     |
 | —              | `vendor/skills/`  | Listed in the manifest's `skills`, loaded in addition to `skills/` |
-| `bin/`         | `bin/`            | `skill-lint` and `plug` join the Bash `PATH` |
+| `bin/`         | `bin/`            | Every `bin/` script (`vibe`, `plug`, `skill-lint`, …) joins the Bash `PATH` |
 | `hooks/hooks.json` | —             | `.claude-plugin/hooks.json`               |
 
 That is not a coincidence worth over-reading — `skills/` at the top level is
