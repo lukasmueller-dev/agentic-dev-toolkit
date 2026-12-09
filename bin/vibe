@@ -1093,8 +1093,6 @@ kill_tree() {
 job_run() {
   local d="$1" rc=0 result st note="" reset r
   date '+%F %T' >"$d/started"
-  # A re-queued dir: the queue page reads the dead run's checks as this run's.
-  rm -f "$d/gate" "$d/gate.log" "$d/check" "$d/check.log"
   r="$(jget "$d/job" review)"
   if [[ "$r" == verify ]]; then
     job_verify "$d"
@@ -1269,6 +1267,8 @@ cmd_queue_run() {
           elif [[ ! -e "$d/requeued" ]]; then
             # Died once (oomd, reboot): run again in its own worktree, one time.
             date '+%F %T' >"$d/requeued"
+            # Else the queue page shows the dead run's checks while the job waits and runs again.
+            rm -f "$d/gate" "$d/gate.log" "$d/check" "$d/check.log"
             echo queued >"$d/status"
             echo "job process died — re-queued once" >"$d/note"
             rm -f "$d/pid"
