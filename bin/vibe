@@ -3425,9 +3425,10 @@ recurring_rows() {
 job_write() {
   local d="$1" repo="$2" job="$3" f last
   f="$(job_src "$repo" "$job")" last="$(job_state "$repo" "$job" last-result)"
-  printf 'repo=%s\nbranch=jobs/%s\nmodel=%s\nrecurring=%s\noutput=%s\n' \
+  # context=: the Why line of the PR body (pr_body) and the context of the state and the report.
+  printf 'repo=%s\nbranch=jobs/%s\nmodel=%s\nrecurring=%s\noutput=%s\ncontext=Recurring %s job %s.\n' \
     "$repo" "$job" "$(job_key "$repo" "$job" model sonnet)" \
-    "$job" "$(job_key "$repo" "$job" output pr)" >"$d/job"
+    "$job" "$(job_key "$repo" "$job" output pr)" "$(job_key "$repo" "$job" schedule "")" "$job" >"$d/job"
   if fm_has "$f" after; then echo "after=$(fm_get "$f" after)" >>"$d/job"; fi
   render_template "$SELF_ROOT/jobs/job-prompt.md" \
     '<job>' "$job" \
