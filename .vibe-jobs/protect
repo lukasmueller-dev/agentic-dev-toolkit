@@ -4,6 +4,9 @@ claude/vibe-job-settings.json
 claude/vibe-job.sh
 claude/vibe-review.sh
 claude/vibe-verify.sh
+claude/systemd/
+gemini/vibe-job.sh
+skills/_lib/lib.sh
 .claude-plugin/
 .vibe-jobs/
 install.sh
