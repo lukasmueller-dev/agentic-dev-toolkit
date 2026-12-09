@@ -276,6 +276,17 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   [ -L "$HOME/.claude/skills/dev-queue-add" ]
 }
 
+@test "queue skills: dev-queue-add names two approval labels, no skill names the question tool" {
+  run bash -c "grep -o '\"Approve[^\"]*\"' '$REPO_ROOT/skills/dev-queue-add/SKILL.md' | LC_ALL=C sort -u"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 2 ]
+  [ "${lines[0]}" = '"Approve (start)"' ]
+  [ "${lines[1]}" = '"Approve, hold"' ]
+  run grep -rl AskUserQuestion "$REPO_ROOT/skills"
+  [ "$status" -eq 1 ]
+}
+
 @test "skills: every dir in skills/ is dev-<name>, or starts with _ and is no skill" {
   local d
   for d in "$REPO_ROOT"/skills/*/; do

@@ -20,6 +20,8 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-09: **a choice is a selection box** (approve, merge, needs-you, babysit step);
+  the typed reply is the fallback; only a chosen option counts. Decisions: PR for `select-box`.
 - 2026-12-09: **the queue is the only backlog**: no repo keeps a roadmap; the
   roadmap skill, template and file are gone. PR for `recurring-cuts`.
 - 2026-12-09: **no human CLI**: the user never runs `vibe` by hand; `start`, `sync`,
