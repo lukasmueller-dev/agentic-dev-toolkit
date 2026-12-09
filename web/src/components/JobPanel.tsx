@@ -54,7 +54,10 @@ export function JobPanel({ job, state }: { job: Job; state: State }) {
   const link = job.link && /^https?:\/\//.test(job.link) ? job.link : null;
   const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])];
   const lastDir = dirs[dirs.length - 1]; // the job's state is this dir's: a review round or verify runs here
-  const log = useLogStream(job.started_at ? lastDir : null); // a stopped job: its last 30 lines, then the stream ends
+  const last = useLogStream(job.started_at ? lastDir : null); // a stopped job: its last 30 lines, then the stream ends
+  // A review or verify dir's log holds no agent text until a fix runs (the reviewer streams to review.json): show the job agent's log.
+  const base = useLogStream(job.started_at && lastDir !== job.id ? job.id : null);
+  const log = last.length ? last : base;
   return (
     <article aria-label={job.title} className="flex flex-col gap-6 rounded-sm border border-line bg-white p-6">
       <header className="flex flex-col gap-2">

@@ -47,8 +47,9 @@ test("Finished shows a finished job; its row opens the panel; Open shows the fai
   await page.getByRole("button", { name: /Sweep the learning rate/ }).click();
   await expect(panel.getByText("Failed.")).toHaveClass(/text-danger/);
   await expect(panel.getByRole("link", { name: "Job page ↗" })).toHaveAttribute("href", "https://desk.example.ts.net/lab/#/sweep");
+  await page.route("**/queue/api/job/*-review1/log/stream", (r) => r.fulfill({ contentType: "text/event-stream", body: "event: end\ndata: \n\n" }));
   await page.getByRole("button", { name: /React queue page/ }).click();
-  await expect(panel.getByRole("region", { name: "Log" })).toContainText("14:52 Edit: trim the README"); // done: its last lines
+  await expect(panel.getByRole("region", { name: "Log" })).toContainText("14:52 Edit: trim the README"); // done, review dir with no agent text: the job agent's lines
   await expect(panel.getByRole("link", { name: "Log ↗" })).toHaveCount(0);
   await expect(panel.getByRole("region", { name: "Needs you" })).toContainText("Options: yes · no");
   await expect(panel.getByRole("region", { name: "PR" })).toContainText("A calm page shows only decisions.");
