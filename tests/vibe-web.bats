@@ -589,6 +589,8 @@ get() {
   run get "/queue/api/job/$ID/report.md"
   [ "${lines[0]}" = "# the report" ]
   [ "${lines[1]}" = 200 ]
+  echo "**Changed:** x" >"$d/pr-body.md"
+  [ "$(get "/queue/api/job/$ID/pr-body.md" | sed -n 1p)" = "**Changed:** x" ]
   run curl -s -D - -o /dev/null -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/job/$ID/gate.log"
   [[ "$output" == *"Content-Type: text/plain; charset=utf-8"*"X-Content-Type-Options: nosniff"* ]] || false
   run get "/job/$ID/log"
