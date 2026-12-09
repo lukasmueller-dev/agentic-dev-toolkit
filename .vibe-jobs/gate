@@ -40,18 +40,32 @@ if [ -n "$shell" ]; then
   each shfmt -d -i 2 -ci <<<"$shell" || fail "shfmt -d -i 2 -ci"
 fi
 
-# Suites: each existing changed .bats file, and each .bats file that names a changed path (deleted ones too).
-# A path ends at a non-path character, so bin/vibe does not select a suite that names only bin/vibe-web.
-# A changed tests/X.bash helper selects the suites that `load X`.
+# Suites: each existing changed .bats file, and each .bats file that names a path the change reaches.
+# A changed path reaches: itself (deleted ones too); each directory above it that has a parent, as tests name skills/dev-x;
+# each script that sources it, so skills/_lib/lib.sh reaches bin/vibe; `tests/*.bats` for a changed test file,
+# which tests/suite.bats scans by glob; `load X` for a changed tests/X.bash helper.
+reach="$changed"
+while IFS= read -r f; do
+  [[ "$f" == */* ]] || continue
+  d="${f%/*}"
+  reach+=$'\n'"$(git grep -F -e "${d##*/}/${f##*/}" -- . ':!tests' | grep -E '^[^:]+:[[:space:]]*(\.|source)[[:space:]]' | cut -d: -f1 || true)"
+  while [[ "$d" == */* ]]; do
+    reach+=$'\n'"$d"
+    d="${d%/*}"
+  done
+done <<<"$changed"
+# A reached path matches between non-path characters, so bin/vibe does not select a suite that names only bin/vibe-web.
 patterns="$({
-  sed -E 's/[][\.*^$+?(){}|]/\\&/g; s/$/($|[^A-Za-z0-9._-])/' <<<"$changed"
-  sed -n 's|^tests/\(.*\)\.bash$|load \1|p' <<<"$changed"
-})"
+  printf '%s\n' "$reach"
+  sed -nE -e 's#^tests/([^/]+)\.bash$#load \1#p' -e 's#^tests/[^/]+\.(bats|bash)$#tests/*.bats#p' <<<"$changed"
+} | sed -E '/^$/d; s/[][\.*^$+?(){}|]/\\&/g; s/^/(^|[^A-Za-z0-9._-])/; s/$/($|[^A-Za-z0-9._-])/')"
 suites="$({
   grep -lE -f /dev/stdin tests/*.bats <<<"$patterns" || true
   grep -E '^tests/[^/]+\.bats$' <<<"$existing" || true
 } | sort -u)"
-# One suite at a time, never -j: vibe-queue.bats fails under load.
+# One suite at a time, never -j: vibe-queue.bats fails under load. Split on newlines only and never glob, so a name with a space stays whole.
+set -f
+IFS=$'\n'
 for t in $suites; do
   echo "gate: bats $t"
   bats "$t" || fail "bats $t"

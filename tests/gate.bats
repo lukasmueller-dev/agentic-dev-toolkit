@@ -131,3 +131,50 @@ red_suite() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"gate: FAILED: bats tests/uses.bats"* ]] || false
 }
+
+@test "a bats helper does not select a suite that loads a longer name" {
+  change tests/helper.bash $'#!/usr/bin/env bash\ntrue'
+  red_suite uses "load helper_extra"
+  job
+  change tests/helper.bash $'#!/usr/bin/env bash\ntrue # changed'
+  run gate
+  [ "$status" -eq 0 ]
+}
+
+@test "a changed test file runs tests/suite.bats, which scans tests/*.bats by glob" {
+  red_suite suite "# \"\$REPO_ROOT\"/tests/*.bats"
+  job
+  change tests/other.bats $'#!/usr/bin/env bats\n@test "green" { true; }'
+  run gate
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"gate: FAILED: bats tests/suite.bats"* ]] || false
+}
+
+@test "a changed file selects the bats files that name its directory" {
+  red_suite dir "# skills/dev-x"
+  job
+  change skills/dev-x/SKILL.md "# a skill"
+  run gate
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"gate: FAILED: bats tests/dir.bats"* ]] || false
+}
+
+@test "a changed file selects the bats files that name a script that sources it" {
+  change lib/lib.sh $'#!/usr/bin/env bash\ntrue'
+  change bin/tool $'#!/usr/bin/env bash\n. "$(dirname "$0")/../lib/lib.sh"'
+  red_suite tool "# bin/tool"
+  job
+  change lib/lib.sh $'#!/usr/bin/env bash\ntrue # changed'
+  run gate
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"gate: FAILED: bats tests/tool.bats"* ]] || false
+}
+
+@test "a bats file with a space in its name runs whole" {
+  red_suite "my suite" "# bin/tool"
+  job
+  change bin/tool $'#!/usr/bin/env bash\necho "$1"'
+  run gate
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"gate: FAILED: bats tests/my suite.bats"* ]] || false
+}
