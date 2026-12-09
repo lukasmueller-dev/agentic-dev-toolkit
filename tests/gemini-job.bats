@@ -9,7 +9,9 @@ JOB="$REPO_ROOT/gemini/vibe-job.sh"
 
 setup() {
   S="$BATS_TEST_TMPDIR"
-  mkdir -p "$S/bin" "$S/wt" "$S/job"
+  mkdir -p "$S/bin" "$S/job"
+  git init -q "$S/wt"
+  unset VIBE_JOB_READ # inside a queue job the runner sets it
   cat >"$S/bin/agy" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$@" >"$S/args"
@@ -24,8 +26,8 @@ EOF
   printf 'line one\nline "two"\n' >"$S/prompt.md"
 }
 
-# settings — the JSON the last agy call got after --settings.
-settings() { grep -x -A1 -- '--settings' "$S/args" | tail -n 1; }
+# value FLAG — the argument after FLAG in the last agy call.
+value() { grep -x -A1 -- "$1" "$S/args" | tail -n 1; }
 
 @test "gemini job: sandbox flags, a write fence from the job env, the prompt as one message" {
   run env -u VIBE_JOB_DIR bash "$JOB" "$S/wt" proj-task "" "$S/prompt.md"
@@ -33,19 +35,64 @@ settings() { grep -x -A1 -- '--settings' "$S/args" | tail -n 1; }
   [[ "$output" == *"VIBE_JOB_DIR"* ]] || false
   [ ! -e "$S/args" ]
 
-  VIBE_JOB_DIR="$S/job" VIBE_JOB_READ="$S/ro:$S/state" run bash "$JOB" "$S/wt" proj-task m-1 "$S/prompt.md" high conv-1
+  VIBE_JOB_DIR="$S/job" VIBE_JOB_READ="$S/ro::$S/my state:" run bash "$JOB" "$S/wt" proj-task m-1 "$S/prompt.md" high conv-1
   [ "$status" -eq 0 ]
   [[ "$output" == *'"event":"result"'* ]] || false
   [[ "$(tr '\n' ' ' <"$S/args")" == "--mode accept-edits --sandbox --settings "*" --input-format stream-json --output-format stream-json --model m-1 --effort high --conversation conv-1 " ]] || false
-  settings | jq -e --arg s "$S" '.toolPermission == "proceed-in-sandbox"
-    and .permissions.allow == ["write_file(\($s)/job)", "read_file(\($s)/ro)", "read_file(\($s)/state)"]
-    and (.permissions.deny | index("write_file(\($s)/ro)") != null and index("write_file(\($s)/state)") != null
-      and index("command(sudo)") != null)'
+  value --settings | jq -e --arg s "$S" --arg w "$(cd -P "$S/wt" && pwd)" '.toolPermission == "proceed-in-sandbox"
+    and .permissions.allow == ["write_file(\($s)/job)", "read_file(\($s)/ro)", "read_file(\($s)/my state)"]
+    and .permissions.deny == ["write_file(\($w)/.git)", "write_file(\($s)/ro)", "write_file(\($s)/my state)",
+      "command(sudo)", "command(gh pr merge)", "command(gh pr ready)", "command(runpodctl)", "command(vastai)"]'
   [ "$(jq -r '.event + "|" + .message.content' "$S/stdin")" = $'user|line one\nline "two"' ]
 
   VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/wt" proj-task "" "$S/prompt.md"
   [ "$status" -eq 0 ]
   run grep -E -- '--(model|effort|conversation)' "$S/args"
   [ "$status" -ne 0 ]
-  settings | jq -e --arg s "$S" '.permissions.allow == ["write_file(\($s)/job)"]'
+  value --settings | jq -e --arg s "$S" '.permissions.allow == ["write_file(\($s)/job)"]'
+}
+
+@test "gemini job: the .git deny holds the physical path of a linked WORKTREE" {
+  ln -s wt "$S/link"
+  VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/link" proj-task "" "$S/prompt.md"
+  [ "$status" -eq 0 ]
+  value --settings | jq -e --arg w "$(cd -P "$S/wt" && pwd)" '.permissions.deny[0] == "write_file(\($w)/.git)"'
+}
+
+@test "gemini job: a worktree with a submodule starts no agy" {
+  git -C "$S/wt" update-index --add --cacheinfo 160000,1111111111111111111111111111111111111111,sub
+  VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/wt" proj-task "" "$S/prompt.md"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"has a submodule"* ]] || false
+  [ ! -e "$S/args" ]
+}
+
+@test "gemini job: --effort comes only with argument 5, --conversation only with argument 6" {
+  VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/wt" proj-task "" "$S/prompt.md" high
+  [ "$status" -eq 0 ]
+  [ "$(value --effort)" = high ]
+  run grep -x -- '--conversation' "$S/args"
+  [ "$status" -ne 0 ]
+
+  VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/wt" proj-task "" "$S/prompt.md" "" conv-1
+  [ "$status" -eq 0 ]
+  [ "$(value --conversation)" = conv-1 ]
+  run grep -x -- '--effort' "$S/args"
+  [ "$status" -ne 0 ]
+}
+
+@test "gemini job: no call holds --dangerously-skip-permissions" {
+  VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/wt" proj-task m-1 "$S/prompt.md" high conv-1
+  [ "$status" -eq 0 ]
+  run grep -- '--dangerously' "$S/args"
+  [ "$status" -ne 0 ]
+}
+
+@test "gemini job: agy takes the adapter's process, so a stop reaches it" {
+  local p
+  printf '#!/usr/bin/env bash\necho $$ >"%s"\n' "$S/pid" >"$S/bin/agy"
+  VIBE_JOB_DIR="$S/job" bash "$JOB" "$S/wt" proj-task m-1 "$S/prompt.md" 3>&- &
+  p=$!
+  wait "$p"
+  [ "$(cat "$S/pid")" = "$p" ]
 }

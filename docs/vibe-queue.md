@@ -285,6 +285,7 @@ unsandboxed retry, no push to `main`/`master`, no `gh pr merge`. File tools
 (Write, Edit, NotebookEdit) are fenced to the worktree and the job dir by
 `blockWritesOutsideWorkingDirectories`; the runners pass `--add-dir "$VIBE_JOB_DIR"`.
 The sandbox may not write `queue/` or `~/.local/state/gpu-queue`: the runner runs git in `worktree` and TERMs `agent-pid` unsandboxed.
+The Gemini adapter, [`gemini/vibe-job.sh`](../gemini/vibe-job.sh), reads none of these settings: its head comment holds its fence, [`gemini/README.md`](../gemini/README.md) its traps.
 
 GPU jobs: the agent commits, then `vibe queue gpu -- <cmd>` asks for the run (`agent/gpu-cmd`).
 After the session ends `queued:`, the runner queues it in [`bin/gpu-queue`](../bin/gpu-queue), cwd the worktree (status `gpu`).
