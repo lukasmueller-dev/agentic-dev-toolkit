@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vibe-state — the queue state as one JSON document on stdout; `vibe queue state` runs it.
 
-Reads $XDG_STATE_HOME/vibe (queue/, archive/ of the last 7 days, paused, limit), ~/.config/vibe/queue.conf and the
+Reads $XDG_STATE_HOME/vibe (queue/, archive/ of the last 7 days, paused, limit, last-visit), ~/.config/vibe/queue.conf and the
 recurring-job rows `vibe queue state` passes in $VIBE_RECURRING (recurring_rows in bin/vibe); writes nothing.
 Contract: docs/queue-state.schema.json. Standard library only: the symlink install has no venv.
 """
@@ -236,7 +236,8 @@ def main():
             jobs.append({"id": os.path.basename(b), "repo": repo, "branch": br, "state": state, "title": title,
                          "context": context(b, job), "pr": pr or None, "steps": st, "group": key, "kind": kind,
                          "started_at": epoch(b, "started"), "ended_at": epoch(last, "ended"), "merged_at": merged,
-                         "merge": merge(last if os.path.exists(os.path.join(last, "merge")) else b, job)})
+                         "merge": merge(last if os.path.exists(os.path.join(last, "merge")) else b, job),
+                         "link": job.get("link") or None})
             if last in archived:
                 continue
             if state in YOU:
@@ -279,10 +280,11 @@ def main():
                 "pr": prs[-1] if prs else None,
                 "jobs": [os.path.basename(b) for b in bases],
             }
-    lim = first(ROOT, "limit")
+    lim, seen = first(ROOT, "limit"), first(ROOT, "last-visit")
     doc = {
         "paused": os.path.exists(os.path.join(ROOT, "paused")),
         "limit": int(lim) if lim.isdigit() and int(lim) > time.time() else None,
+        "last_visit": int(seen) if seen.isdigit() else None,
         "machines": [{"name": socket.gethostname(), "busy": sum(status(d) == "running" for d in dirs)}],
         "needs_you": needs,
         "groups": list(groups.values()),
