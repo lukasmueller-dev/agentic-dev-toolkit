@@ -29,15 +29,16 @@ When the user must do two or more actions (merge, approve, deploy, run on hardwa
 
 Do not list the later steps unless the user asks for the full plan.
 
-When the step is a choice, ask it with the `AskUserQuestion` tool:
+Exception: a skill, PR body or job report that requires a full step list keeps it (the `dev-queue-review` merge order).
+
+When a user can answer in the chat and the step is a choice, ask it with the `AskUserQuestion` tool. The box replaces the last line:
 
 - The step line and the why / change / risk lines stay in the text above the box.
 - The box holds the question. The recommended option comes first, marked "(Recommended)".
 - Each option's description states its effect.
 
-A step that is an action outside the chat (run on hardware, a click in another app) keeps the typed "tell me when done" line.
-
-Exception: a skill, PR body or job report that requires a full step list keeps it (the `dev-queue-review` merge order).
+A step that is an action outside the chat (run on hardware, a click in another app) keeps the typed last line.
+An unattended session (a vibe job) never asks: it follows its job rules.
 
 # Language — ASD-STE100
 
