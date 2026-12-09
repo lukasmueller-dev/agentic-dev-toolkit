@@ -302,7 +302,7 @@ drain() { "$VIBE" queue run --claude --drain >/dev/null 2>&1; }
   optin "$r" digest "after: review\n"
   "$VIBE" job run "$r" digest >/dev/null
   grep -qx 'after=review' "$(qjobs jobs-digest | tail -n 1)/job"
-  grep -qx 'after:' "$REPO_ROOT/skills/recurring-jobs/references/jobs/sota-digest.md"
+  grep -qx 'after:' "$REPO_ROOT/skills/dev-recurring-jobs/references/jobs/sota-digest.md"
 }
 
 # eval_run REPO METRIC — one evalreg run: the job queues the eval, the GPU
@@ -715,7 +715,7 @@ ended() {
 
 @test "unit: every catalogue entry has a schedule, a day when weekly, and a task body" {
   local f sched body
-  for f in "$REPO_ROOT"/skills/recurring-jobs/references/jobs/*.md; do
+  for f in "$REPO_ROOT"/skills/dev-recurring-jobs/references/jobs/*.md; do
     case "${f##*/}" in _*) continue ;; esac
     sched="$(awk 'NR > 1 && $0 == "---" { exit } index($0, "schedule:") == 1 { print $2 }' "$f")"
     [[ "$sched" == daily || "$sched" == weekly || "$sched" == monthly ]] || false

@@ -1,9 +1,9 @@
 # Recurring jobs
 
 A job is a prompt plus a schedule. At 01:00 `vibe job due` adds every due job
-to the vibe queue (`docs/vibe-queue.md`); `/queue-review` shows the result. Each
+to the vibe queue (`docs/vibe-queue.md`); `/dev-queue-review` shows the result. Each
 hour `vibe job triage` checks the open agent PRs and archives the jobs whose PR
-is merged or closed. Skill: [`skills/recurring-jobs/`](../skills/recurring-jobs/SKILL.md).
+is merged or closed. Skill: [`skills/dev-recurring-jobs/`](../skills/dev-recurring-jobs/SKILL.md).
 
 ## Requirements
 
@@ -17,7 +17,7 @@ vibe job add <repo> codebase-health      # writes <repo>/.vibe-jobs/codebase-hea
 ```
 
 Edit the file (keys override the catalogue; the body is repo-specific
-instruction), commit it. `/recurring-jobs add <job>` does the same in a session.
+instruction), commit it. `/dev-recurring-jobs add <job>` does the same in a session.
 
 ## 2. Install the timers
 
@@ -48,7 +48,7 @@ systemctl --user list-timers vibe-jobs.timer vibe-triage.timer
 
 | Job | Schedule | Output | Does |
 | --- | --- | --- | --- |
-| `codebase-health` | weekly, sat | pr, 2h | `codebase-health` unattended: docs-drift fixes as commits |
+| `codebase-health` | weekly, sat | pr, 2h | `dev-codebase-health` unattended: docs-drift fixes as commits |
 | `roadmap-cleanup` | weekly, sun | pr, 1h | deletes the roadmap items the repo proves done or dead, one proof line each; the PR changes only `PROJECT_ROADMAP.md` |
 | `toolkit-check` | weekly, sat | report, 30m | toolkit repo: `install.sh doctor`, `plug verify`, upstream vendor commits, lint, tests |
 | `sota-digest` | weekly, sat | pr, 2h | toolkit repo: the week's `docs/sota/<week>.md` by the repo-local `sota-digest` skill |
@@ -56,13 +56,13 @@ systemctl --user list-timers vibe-jobs.timer vibe-triage.timer
 | `correct` | monthly | pr, 2h | `correct` with past review findings from the queue as evidence: one check per repeated mistake |
 | `verify-maintain` | monthly | pr, 2h | repo with a `verify-*` skill: `maintain-verification-skill`; a fix in `.claude/skills/` comes as a patch |
 
-New entry: copy `skills/recurring-jobs/references/jobs/_template.md`.
+New entry: copy `skills/dev-recurring-jobs/references/jobs/_template.md`.
 
 ## Layout
 
 | Where | Holds |
 | --- | --- |
-| `skills/recurring-jobs/references/jobs/<job>.md` | catalogue: frontmatter `schedule` `day` `output` `model` `timeout` `after` `kind`, then the task |
+| `skills/dev-recurring-jobs/references/jobs/<job>.md` | catalogue: frontmatter `schedule` `day` `output` `model` `timeout` `after` `kind`, then the task |
 | `<repo>/.vibe-jobs/<job>.md` | opt-in; frontmatter overrides the same keys; body = repo instructions. No catalogue entry: needs `schedule` and a body |
 | `~/.local/state/vibe/jobs/<repo>/<job>/last-run`, `fails`, `last-result`, `skip`, `skipped` | epoch of the last `done`; failures in a row; the last `done:` result line, the prompt's **Last run**; epoch `vibe job skip` set, gone once its tick passes; epoch of the tick that used the skip |
 | `~/.local/state/vibe/queue/<id>/` | the queued job (`docs/vibe-queue.md`) |

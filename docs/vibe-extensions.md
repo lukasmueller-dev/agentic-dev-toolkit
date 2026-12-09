@@ -38,7 +38,7 @@ Environment of each call:
 | -------- | ----- |
 | `VIBE_BIN` | the `vibe` executable: an extension calls the queue only through its commands |
 | `VIBE_STATE` | the queue state root (`$XDG_STATE_HOME/vibe`); the queue is `$VIBE_STATE/queue/` |
-| `VIBE_TOOLKIT` | the toolkit checkout of that `vibe`; it replaces a caller's value. An extension reads the shared prompt files there: `skills/queue-stage/references/job-prompt.md`, `templates/job-pr.md`, `templates/job-report.md` |
+| `VIBE_TOOLKIT` | the toolkit checkout of that `vibe`; it replaces a caller's value. An extension reads the shared prompt files there: `skills/dev-queue-stage/references/job-prompt.md`, `templates/job-pr.md`, `templates/job-report.md` |
 
 The extension sources no toolkit file and calls no `vibe` function. It reads and writes the job files of the next sections.
 
@@ -51,7 +51,7 @@ The extension sources no toolkit file and calls no `vibe` function. It reads and
 | `branch <prefix>` | `branch_ok` takes `<prefix>/<slug>/<slug>` |
 | `route <act> <argv...>` | a `vibe-web` POST route in the form of its `ROUTES` table: argv starts with `vibe`, each `{x}` is an `ARGS` key; a built-in act wins; read at the `vibe-web` start |
 | `wip <file>` | `queue ready` refuses a PR that holds the file |
-| `routes <file>` | a route of `/queue-stage`: an absolute path to a markdown route file; form: `skills/queue-stage/SKILL.md` |
+| `routes <file>` | a route of `/dev-queue-stage`: an absolute path to a markdown route file; form: `skills/dev-queue-stage/SKILL.md` |
 
 ## Events
 

@@ -59,12 +59,12 @@ browser. Setup and traps: `~/github/agentic-dev-toolkit/docs/remote-sessions.md`
 
 - Every session gets its own git worktree and branch under
   `<repo>/.claude/worktrees/`; the server removes it when the session ends
-  clean. The `worktree-cleanup` skill removes the merged ones that are left.
+  clean. The `dev-worktree-cleanup` skill removes the merged ones that are left.
 - The main checkout stays on the default branch: never commit there; work in
   a worktree.
 - The day: one vibe queue runs all the time, 4 jobs at once. A session
-  stages a job with the `queue-stage` skill; I start it in the queue page.
-  The page or the `queue-review` skill reviews finished jobs at any time.
+  stages a job with the `dev-queue-stage` skill; I start it in the queue page.
+  The page or the `dev-queue-review` skill reviews finished jobs at any time.
 - The toolkit is installed from `~/github/agentic-dev-toolkit` by symlink, so
   Update toolkit in the queue page's Settings (`vibe update-toolkit`) updates
   the installed tools in place (pull, install, doctor).
@@ -80,7 +80,7 @@ a `/clear`, or the next day starts cold; anything not written down is lost.
 - Update `PROJECT_STATUS.md` (repo root) only when something durable changed: a
   decision or an architecture change. Planned work lives in
   `PROJECT_ROADMAP.md` — delete items a session finishes; add new ones through
-  the `add-roadmap-item` skill where it is available: task + done-when, one
+  the `dev-add-roadmap-item` skill where it is available: task + done-when, one
   item per task.
 - Keep these files current by hand, per the table above. A missing one
   starts from the toolkit's `templates/`.

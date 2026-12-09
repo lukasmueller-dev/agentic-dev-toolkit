@@ -24,7 +24,7 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   run "$INSTALL"
   [ "$status" -eq 0 ]
   [ -L "$HOME/bin/skill-lint" ]
-  [ -L "$HOME/.claude/skills/worktree-cleanup" ]
+  [ -L "$HOME/.claude/skills/dev-worktree-cleanup" ]
   [ -L "$HOME/.claude/CLAUDE.md" ]
   [ -L "$HOME/.claude/hooks" ]
   # agents/ holds only its README, so it is not linked
@@ -86,7 +86,7 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/.claude/skills/_template" ]
   # and the real skills were still installed
-  [ -L "$HOME/.claude/skills/codebase-health" ]
+  [ -L "$HOME/.claude/skills/dev-codebase-health" ]
 }
 
 @test "install: never installs the repo-local skills under .claude/" {
@@ -99,7 +99,7 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   run "$INSTALL" skills
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/.claude/skills/sota-digest" ]
-  [ -L "$HOME/.claude/skills/codebase-health" ]
+  [ -L "$HOME/.claude/skills/dev-codebase-health" ]
 }
 
 @test "the suite creates and deletes nothing under skills/" {
@@ -122,12 +122,12 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   local copy="$BATS_TEST_TMPDIR/repo"
   cp -R "$REPO_ROOT" "$copy"
   rm -rf "$copy/.git"
-  printf '#!/bin/sh\n' >"$copy/skills/codebase-health/noexec.sh"
-  chmod 644 "$copy/skills/codebase-health/noexec.sh"
+  printf '#!/bin/sh\n' >"$copy/skills/dev-codebase-health/noexec.sh"
+  chmod 644 "$copy/skills/dev-codebase-health/noexec.sh"
 
   run "$copy/install.sh" skills
   [ "$status" -eq 0 ]
-  [ ! -x "$copy/skills/codebase-health/noexec.sh" ]
+  [ ! -x "$copy/skills/dev-codebase-health/noexec.sh" ]
 }
 
 @test "install: warns about a non-executable bin/ file instead of fixing it" {
@@ -161,7 +161,7 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   [ ! -e "$HOME/bin/skill-lint" ]
   [ ! -e "$HOME/.claude/CLAUDE.md" ]
   [ ! -e "$HOME/.claude/hooks" ]
-  [ ! -e "$HOME/.claude/skills/worktree-cleanup" ]
+  [ ! -e "$HOME/.claude/skills/dev-worktree-cleanup" ]
   # nothing of ours is left anywhere in HOME
   [ "$(find "$HOME" -type l | wc -l | tr -d ' ')" -eq 0 ]
 }
@@ -194,7 +194,7 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   # every symlink survives the dry run
   [ -L "$HOME/bin/skill-lint" ]
   [ -L "$HOME/.claude/CLAUDE.md" ]
-  [ -L "$HOME/.claude/skills/worktree-cleanup" ]
+  [ -L "$HOME/.claude/skills/dev-worktree-cleanup" ]
   # and it says what it would do — "remove", never the past-tense
   # "  removed  " report line ("not removed:" notes about merged settings
   # are expected either way)
@@ -247,7 +247,37 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   [ ! -L "$HOME/.claude/skills/renamed-away" ]
   [[ "$(printf '%s\n' "$output" | plain)" == *"pruned"* ]] || false
   # and the real skills are untouched
-  [ -L "$HOME/.claude/skills/worktree-cleanup" ]
+  [ -L "$HOME/.claude/skills/dev-worktree-cleanup" ]
+}
+
+@test "prune: the links of the pre-dev- skill names go, the dev- names link" {
+  local n
+  "$INSTALL" >/dev/null
+  for n in add-roadmap-item codebase-health queue-review queue-stage recurring-jobs worktree-cleanup; do
+    ln -s "$REPO_ROOT/skills/$n" "$HOME/.claude/skills/$n"
+  done
+
+  run "$INSTALL" skills
+  [ "$status" -eq 0 ]
+  for n in add-roadmap-item codebase-health queue-review queue-stage recurring-jobs worktree-cleanup; do
+    [ ! -L "$HOME/.claude/skills/$n" ]
+    [ -L "$HOME/.claude/skills/dev-$n" ]
+  done
+}
+
+@test "skills: every dir in skills/ is dev-<name>, or starts with _ and is no skill" {
+  local d
+  for d in "$REPO_ROOT"/skills/*/; do
+    d="${d%/}"
+    d="${d##*/}"
+    case "$d" in
+      _* | dev-*) ;;
+      *)
+        echo "skills/$d: own skills are named dev-<name>"
+        false
+        ;;
+    esac
+  done
 }
 
 @test "prune: install and --uninstall of bin remove the links of the gone completions/" {

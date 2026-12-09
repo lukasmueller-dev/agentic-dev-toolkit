@@ -6,7 +6,7 @@ model: sonnet
 timeout: 2h
 ---
 
-Run the `codebase-health` skill (`skills/codebase-health/SKILL.md` in the
+Run the `dev-codebase-health` skill (`skills/dev-codebase-health/SKILL.md` in the
 toolkit, installed as a user skill): follow its section "Unattended: as a
 recurring job". Scope: the whole repo.
 

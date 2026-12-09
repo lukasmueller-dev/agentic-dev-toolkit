@@ -1,5 +1,5 @@
 ---
-name: codebase-health
+name: dev-codebase-health
 description: Finds documentation that has drifted out of sync with the code (docstrings, usage text, README, CLAUDE.md, status files, config comments), reports it grouped by file, then fixes the docs to match the code after the user approves, as one PR. Use when the user asks for a health check, a docs check, whether the README, docs or comments are still accurate, or for stale docs. For duplication, complexity and structure, the user runs `thermo-nuclear-code-quality-review` and names the whole repo as its scope.
 ---
 
@@ -67,7 +67,7 @@ Write the scanned SHA to the state file of step 1 after the PR is open (unattend
 
 ## Unattended: as a recurring job
 
-The job prompt (`recurring-jobs` catalogue entry `codebase-health`) is the approval. Run steps 1, 2, 3, 5, 6 and 8; skip 4 and 7.
+The job prompt (`dev-recurring-jobs` catalogue entry `codebase-health`) is the approval. Run steps 1, 2, 3, 5, 6 and 8; skip 4 and 7.
 
 - Step 3: the report goes to the job dir's `report.md` (template in the prompt), one line per finding, at most 25 lines.
 - Step 5: commit on the job's branch, not a `health/` branch.

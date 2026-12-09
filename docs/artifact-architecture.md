@@ -110,7 +110,7 @@ because it never absorbs the reasoning, only the conclusion and the pointer.
 ### `PROJECT_ROADMAP.md` (layer 3)
 
 The queue of planned work, one item per task: task + done-when, plus a
-pointer. No design discussion in the item; the `add-roadmap-item` skill
+pointer. No design discussion in the item; the `dev-add-roadmap-item` skill
 holds new items to that shape. Same snapshot discipline as the status file:
 finished items are deleted, not checked off and kept — their trail is git
 history and the merged PR.
@@ -134,7 +134,7 @@ durable:
 - Decision made mid-task → commit/PR body, plus a one-line pointer entry in
   `PROJECT_STATUS.md` when it shapes future work.
 - Work scoped in discussion but not started → a `PROJECT_ROADMAP.md` item
-  (the `add-roadmap-item` skill): task + done-when.
+  (the `dev-add-roadmap-item` skill): task + done-when.
 - `PROJECT_STATUS.md` section outgrowing a paragraph → `docs/` file plus a
   link.
 
