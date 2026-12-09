@@ -7,8 +7,8 @@ argument-hint: "[<task name>]"
 
 # Queue stage
 
-Stage the work the conversation settled. The human starts it: the Start
-button of the queue page, or the `dev-queue-review` skill. Runner and layout:
+Stage the work the conversation settled. The human starts it through the
+`dev-queue-review` skill (`vibe queue start <id>`). Runner and layout:
 `docs/vibe-queue.md` in the toolkit.
 
 ## Hard boundaries — never do these
@@ -100,4 +100,4 @@ Two approved jobs that must run in order: stage the first; then add `wait=<id>` 
 ## Done
 
 Done when `vibe queue stage` printed one `staged` (or `queued`) line per job. Report in 2 lines:
-the job ids and the route; how the human starts them (the Start button, or `vibe queue start <id>...` through `dev-queue-review`).
+the job ids and the route; how the human starts them (`vibe queue start <id>...` through `dev-queue-review`).

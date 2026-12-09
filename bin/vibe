@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# vibe — the engine: the job queue and recurring jobs, driven by agent sessions and the queue page.
+# vibe — the engine: the job queue and recurring jobs, driven by agent sessions; the queue page shows it.
 #
 #   vibe update-toolkit             pull the toolkit checkout, install, doctor
 #   vibe server-remove <name>       stop and disable claude-rc@<name>, delete its unit symlink; a .service.d/ drop-in stays

@@ -61,11 +61,12 @@ browser. Setup and traps: `~/github/agentic-dev-toolkit/docs/remote-sessions.md`
 - The main checkout stays on the default branch: never commit there; work in
   a worktree.
 - The day: one vibe queue runs all the time, 4 jobs at once. A session
-  stages a job with the `dev-queue-stage` skill; I start it in the queue page.
-  The page or the `dev-queue-review` skill reviews finished jobs at any time.
+  stages a job with the `dev-queue-stage` skill; a session started with the
+  `dev-queue-review` skill starts it. That skill also reviews finished jobs
+  at any time. The queue page only shows the state.
 - The toolkit is installed from `~/github/agentic-dev-toolkit` by symlink, so
-  Update toolkit in the queue page's Settings (`vibe update-toolkit`) updates
-  the installed tools in place (pull, install, doctor).
+  `vibe update-toolkit`, run by a session, updates the installed tools in
+  place (pull, install, doctor).
 
 ## What this means for you
 

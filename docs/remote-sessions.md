@@ -49,12 +49,12 @@ The app's new-session picker offers the repo on this machine.
 | Step | How |
 | --- | --- |
 | Start | New session in the app → own worktree `<repo>/.claude/worktrees/<name>`, branch `worktree-<name>` |
-| Hand to an agent | `/dev-queue-stage` stages a job; you start it in the queue page |
+| Hand to an agent | `/dev-queue-stage` stages a job; a session starts it with `/dev-queue-review` (`vibe queue start <id>`) |
 | Finish | commit, push, open a PR, merge; a clean worktree is removed when its session ends |
 | Leftovers | `/dev-worktree-cleanup` — removes merged worktrees and their branches after you approve |
-| Update the toolkit | Settings → Toolkit → Update toolkit (two taps), or `vibe update-toolkit` — pull (ff-only, clean `main` only), `install.sh`, `doctor`; reloads systemd if a unit in `claude/systemd/` changed; on a server restarts `vibe-queue.service` if `bin/vibe` or `skills/_lib/lib.sh` changed (running jobs keep going) |
+| Update the toolkit | a session runs `vibe update-toolkit`: pull (ff-only, clean `main` only), `install.sh`, `doctor`; reloads systemd if a unit in `claude/systemd/` changed; on a server restarts `vibe-queue.service` if `bin/vibe` or `skills/_lib/lib.sh` changed (running jobs keep going) |
 
-Settings → Toolkit shows the installed commit and whether the checkout is behind `origin/main`, off `main`, or dirty (fetch at most every 5 min). Fix: Update toolkit on the page, or `vibe update-toolkit`.
+Settings → Toolkit shows the installed commit and whether the checkout is behind `origin/main`, off `main`, or dirty (fetch at most every 5 min). Fix: a session runs `vibe update-toolkit`.
 
 ## Remove a server
 

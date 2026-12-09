@@ -34,7 +34,7 @@ review_level=high
 after=code         # the step list (Review below); empty: no step
 memory_max=12%     # per job, default 100% ÷ 8 jobs; a systemd size (6G) or infinity
 web_port=7341      # the page endpoint, 127.0.0.1 only (step 3)
-web_login=         # your tailnet login; empty: every page write gets 403
+web_login=         # your tailnet login; empty: every page read gets 403
 ```
 
 Optional, per repo: a gate the job sandbox cannot run (docker, hardware).
@@ -63,29 +63,28 @@ Serve it on the tailnet once:
 sudo tailscale serve --bg --set-path /queue ~/.local/state/vibe/web   # root: a path, not a port
 ```
 
-The page is a monitor with one-click decisions. Its buttons: [Page actions](#page-actions).
+The page is a read-only monitor. A session acts on the queue: `dev-queue-stage` stages, `dev-queue-review` starts, retries, answers and archives.
+
+- Home: a filter row, `Running` (on each load), `Open`, `Finished`. Finished: `archived`, `merged` or `closed`.
+- Row order: `failed`, `skipped`, `blocked`; `running`; `queued`, `staged`; `done`; newest id first within each. Finished rows: newest id first.
 
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
 - The phase line: `✓ Agent · ✓ R1 2 fixed · ▶ R2 · ○ Verify app · ○ Gate · ○ PR`.
   ✓ done, ▶ running, ○ to come, ✗ failed (red). R2 shows once queued, Verify only with a check step in `after=`; a report job shows `Agent · Report`.
   Gate and PR drop once the chain's last job ended without them. A branch of jobs shows its running job's chain, else the latest one.
 
-Buttons, server only: `bin/vibe-web` runs one fixed command per route; `web_login` in `queue.conf` first.
+The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.
 
 ```bash
 systemctl --user link ~/.claude/systemd/vibe-web.service
 systemctl --user enable --now vibe-web.service
 sudo tailscale serve --bg --set-path /queue/api http://127.0.0.1:7341   # web_port
-curl -s -H 'Tailscale-User-Login: <web_login>' http://127.0.0.1:7341/whoami   # {"login": "<web_login>"}
+curl -s -H 'Tailscale-User-Login: <web_login>' http://127.0.0.1:7341/settings   # {"commit": ...}
 ```
 
-- The page shows buttons only after `GET /queue/api/whoami` returns your login. Server down: the page reads, no buttons.
-- A write needs `Tailscale-User-Login` = `web_login`, POST, `Content-Type: application/json` and `Origin` = the host; else 403.
-- Each write goes to `actions.log` (time, login, command, exit code). The answer comes right after the command.
-- Buttons, routes and commands: [Page actions](#page-actions).
-- The page reads `GET state` (`vibe queue state`) every 3 s and sends `POST seen` at load and when the tab hides; `last_visit` stays the one read at load.
-- Drop, Restart queue runner and Remove open a dialog that names the target: Enter confirms, Esc cancels. Every other button runs on one click.
-- Body args are checked against a fixed pattern (`ARGS` in `bin/vibe-web`); an absent or bad one → 400, nothing runs.
+- Every GET needs `Tailscale-User-Login` = `web_login`, else 403: job logs hold code.
+- A POST gets 501. No route writes.
+- The page reads `GET state` (`vibe queue state`) every 3 s. Routes: [Page reads](#page-reads).
 
 ## 4. Verify
 
@@ -140,36 +139,15 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - A restart of the service stops only the runner (`KillMode=process`); running jobs finish and write their own status.
 - Memory: each agent, and the gate, runs in its own systemd scope with `MemoryMax=<memory_max>`, no swap. Past it the kernel kills the biggest process in that scope; oomd picks one scope too. The agent killed: `failed`, `agent killed (SIGKILL)`; a test it ran: the agent sees the kill and goes on. Other jobs and the runner keep running. `memory_max` is read at runner start.
 
-## Page actions
+## Page reads
 
-A write posts to `/queue/api/<route>`; `bin/vibe-web` runs the route's one fixed argv (`ROUTES`). ✓: a confirm button.
-
-| Where: button | Route | Command |
-| ------------- | ----- | ------- |
-| Top bar: Pause / Resume | `pause`, `resume` | `vibe queue pause` / `resume` |
-| Settings, Other setting: Set | `conf` | `vibe queue conf <key=value>` |
-| Settings, limit reached: Clear | `unlimit` | `vibe queue unlimit` |
-| Settings, Toolkit: Update toolkit | `update-toolkit` | `vibe update-toolkit`; vibe-web re-execs itself after its reply |
-| Settings: Restart queue runner ✓ | `restart` | `systemctl --user restart vibe-queue` |
-| Settings, session server: Restart | `server-restart` | `systemctl --user restart claude-rc@<server>` |
-| Settings, session server: Remove ✓ | `server-remove` | `vibe server-remove <server>`: `systemctl --user disable --now`, then the unit symlink goes; a `.service.d/` drop-in stays |
-| Recurring: Run now | `run` | `vibe job run <repo> <job>` |
-| Needs you, a question: an option | `choose` | `vibe queue choose <id> <n> <option>` |
-| Job panel, staged job: Start | `start` | `vibe queue start <id>` |
-| Job panel, open PR: Merge | `merge` | `gh pr merge <pr-url> --merge --delete-branch` |
-| Job panel, ended job: Retry with note | `retry` | `vibe queue retry <id> [<note>]`; the note field opens after the click |
-| Job panel: Drop ✓ | `cancel`, `stop`, `archive` | queued or staged: `cancel`; running: `stop`; ended: `archive` of each of its dirs |
+| Where | Route | Source |
+| ----- | ----- | ------ |
 | Every tab | `GET state`, `GET settings` | `vibe queue state`; `vibe queue settings` as `{commit, toolkit, servers, conf}` |
-| Page load, tab hidden | `POST seen` | epoch s now into `last-visit` (state's `last_visit`) |
 | Job panel: Log | `GET job/<id>/log/stream` | SSE: one `data: "<text>"` per agent text or tool call of `log`, the last 30 first; `event: end` once the job stops |
 | Job panel: PR, Log ↗ | `GET job/<id>/<file>` | `report.md`, `pr.md`, `pr-body.md`, `gate.log`, `result`, `note` as text; `log`: the last 64 KB |
 
-Not on the page (the CLI has them): single-PR close, the `run-ci` label, prompt edits, new jobs, fix jobs, worktree cleanup, `now=1`, skip review.
-
-Add a route:
-
-- Route: one line in `ROUTES` (`bin/vibe-web`). A body arg is a `"{name}"` slot at an arg's end (`claude-rc@{server}`) plus a pattern in `ARGS`. A `"{name?}"` slot drops its arg when the body has no `name`. `TOOLS` maps `vibe` to this checkout's `bin/`.
-- vibe-web runs each command with `VIBE_WEB=1` and kills it after 120 s (`VIBE_WEB_TIMEOUT`).
+Not on the page: every write. A session runs it: `vibe queue start|retry|choose|archive` through `dev-queue-review`, `vibe queue conf`, `vibe update-toolkit`.
 
 ## Layout
 
@@ -191,8 +169,6 @@ Add a route:
 | `archive/<YYYY-MM>/<id>/` | reviewed jobs (`vibe queue archive`) |
 | `web/` | the queue page: the React build of the repo's `web/` (`install.sh`) |
 | `paused` | `vibe queue pause` |
-| `last-visit` | epoch s of the page's last `POST seen`; outside `web/`, which tailscale serves |
-| `actions.log` | page writes: time, login, command, exit code (`bin/vibe-web`) |
 | `limit` | reset epoch of the last usage limit; no starts before it |
 
 The job finds its dir in `$VIBE_JOB_DIR` (`queue/<id>/agent/`). Job settings:
@@ -224,4 +200,3 @@ The PR footer line ends with the job's size, from the last `result` event of `qu
 - Your `pre-push` hook does not run on the runner's push → move a test into `.vibe-jobs/gate`. A push that adds or changes an LFS-tracked file: the runner refuses it (`git-lfs: push by hand`) → push the branch yourself.
 - `vibe queue run` started inside a sandboxed session → its jobs inherit that sandbox; use the service.
 - `/queue` returns 404 → no serve path yet; step 3. `401 ... must be root` → run it with `sudo`.
-- No buttons on the page → `vibe-web.service` down, no `/queue/api` serve path, or `web_login` is not your login: `journalctl --user -u vibe-web`.

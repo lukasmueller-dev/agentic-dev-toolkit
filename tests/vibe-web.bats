@@ -57,10 +57,9 @@ ID=20261104-080000-proj-task
   [ "${lines[1]}" = 200 ]
 }
 
-@test "vibe-web: the unit runs only on a server; a restart keeps the detached ws commands" {
+@test "vibe-web: the unit runs only on a server" {
   grep -q '^ExecStart=%h/bin/vibe-web$' "$REPO_ROOT/claude/systemd/vibe-web.service"
   grep -q '^ExecCondition=.*grep -qx server %h/.config/vibe/role' "$REPO_ROOT/claude/systemd/vibe-web.service"
-  grep -q '^KillMode=process$' "$REPO_ROOT/claude/systemd/vibe-web.service"
 }
 
 @test "vibe-web: a stalled client blocks nobody" {
