@@ -11,7 +11,7 @@ The repo's own plugins live in `claude/marketplace/` (marketplace `toolkit`, add
 | `wandb@toolkit` | the W&B MCP server, key `${WANDB_API_KEY}` | allowed; the key is unset in sandboxed Bash |
 
 - The guard: an `ask` rule prompts even where a skill's `allowed-tools` allows the call.
-- `claude/vibe-job-settings.json` denies the same three rules: a queue job rents a GPU only through `vibe queue gpu`.
+- `claude/vibe-job-settings.json` denies the same three rules: a queue job rents no GPU.
 - Cost: about 2,800 tokens in every session (`claude plugin details <plugin>`).
 
 ## Requirements

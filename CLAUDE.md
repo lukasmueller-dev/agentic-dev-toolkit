@@ -18,7 +18,6 @@ global memory this repo installs into every agent) and
 | `skills/`     | Agent Skills (`SKILL.md` is an open standard)       | No             |
 | `templates/`  | Documents the tools emit                            | No             |
 | `jobs/`       | The recurring-job catalogue and its `job-prompt.md`; read in place by `vibe job` ([`docs/vibe-jobs.md`](docs/vibe-jobs.md)) | No |
-| `extensions/` | One `vibe` extension per folder, `extensions/<name>/<name>`; found in place by `vibe`, not installed ([`docs/vibe-extensions.md`](docs/vibe-extensions.md)) | No |
 | `memory/`     | Global memory installed into every agent            | No             |
 | `claude/`     | Claude Code config: settings, hooks, response style, systemd unit | Yes |
 | `codex/`, `gemini/` | Same idea, other agents (no config yet; `gemini/` has a job adapter) | Yes |
@@ -33,8 +32,8 @@ level; anything that only makes sense for one agent goes in that agent's
 directory. Before adding a file, ask which side it belongs on. A skill that
 names Claude Code in its trigger description has been put on the wrong side.
 
-`bin/vibe`, `bin/vibe-web` and the queue page name no research, workspace,
-tool job or tool run term: that code goes in an extension. `tests/vibe-ext.bats` fails on one.
+`bin/vibe`, `bin/vibe-web`, `bin/vibe-state` and `web/` name no research, workspace,
+tool job or tool run term: that code goes in `agentic-research-toolkit`. `tests/vibe.bats` fails on one.
 
 `bin/` and `skills/` must stay where they are — live symlinks in `~/bin` and
 `~/.claude/skills` point at those paths.

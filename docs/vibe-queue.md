@@ -6,7 +6,7 @@ and refill it whenever you like.
 
 | Skill | Does |
 | --- | --- |
-| [`/dev-queue-stage`](../skills/dev-queue-stage/SKILL.md) | the work just discussed: one item, a `SPEC.md` branch, items that wait on each other (`wait=`) or an extension route; your approval; `vibe queue stage` |
+| [`/dev-queue-stage`](../skills/dev-queue-stage/SKILL.md) | the work just discussed: one item, a `SPEC.md` branch, or items that wait on each other (`wait=`); your approval; `vibe queue stage` |
 | [`/dev-queue-review`](../skills/dev-queue-review/SKILL.md) | the state of `vibe queue state`; per repo, per row start, keep, retry, fix, drop, archive |
 | 01:00 timer | adds due recurring jobs: [`vibe-jobs.md`](vibe-jobs.md) |
 
@@ -49,12 +49,9 @@ echo 'tools/test.sh --docker' >.vibe-jobs/gate    # a shell command; runs unsand
 Server machine only (`~/.config/vibe/role` holds `server`).
 
 ```bash
-systemctl --user link ~/.claude/systemd/vibe-queue.service ~/.claude/systemd/gpu-queue.service
-systemctl --user enable --now vibe-queue.service gpu-queue.service
+systemctl --user link ~/.claude/systemd/vibe-queue.service
+systemctl --user enable --now vibe-queue.service
 ```
-
-Every other machine: `echo 'client <host>' > ~/.config/vibe/role` (`<host>` takes `ssh <host>`).
-There `vibe queue status|state|report` and an extension's `readonly` commands run on the server; other `queue`, `job` and extension commands stop.
 
 ## 3. Page
 
@@ -69,7 +66,7 @@ sudo tailscale serve --bg --set-path /queue ~/.local/state/vibe/web   # root: a 
 The page is a monitor with one-click decisions. Its buttons: [Page actions](#page-actions).
 
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
-- The phase line, in `vibe queue status`: `✓ Agent · ✓ R1 2 fixed · ▶ R2 · ○ Verify app · ○ Gate · ○ PR`.
+- The phase line: `✓ Agent · ✓ R1 2 fixed · ▶ R2 · ○ Verify app · ○ Gate · ○ PR`.
   ✓ done, ▶ running, ○ to come, ✗ failed (red). R2 shows once queued, Verify only with a check step in `after=`; a report job shows `Agent · Report`.
   Gate and PR drop once the chain's last job ended without them. A branch of jobs shows its running job's chain, else the latest one.
 
@@ -93,27 +90,22 @@ curl -s -H 'Tailscale-User-Login: <web_login>' http://127.0.0.1:7341/whoami   # 
 ## 4. Verify
 
 ```bash
-vibe queue status                                   # header, then per repo each job on two lines, then its phases; a branch with 2+ jobs is one row: done/total, running or next item, PR
 vibe queue state                                    # the queue as one JSON document: docs/queue-state.schema.json (bin/vibe-state)
 vibe queue settings                                 # the Settings tab's facts as lines: commit, toolkit, server, conf
-vibe queue report                                   # on stdout: header (ends with `limit 5h: …`), "Yours", per repo Needs you → PR ready → Done, next actions
 journalctl --user -u vibe-queue -f                 # the runner's log
 vibe queue run --claude --drain                     # by hand, without the service: until nothing can start
 ```
 
-The status header counts `to review` as PRs (one per URL in a `pr` file; a branch of jobs or a review chain is one) and `no PR` as ended jobs without a URL (a report-only job too).
-A `done` job is covered by a URL on its branch, and waits while a job there is queued or running; a failed or blocked job always counts.
-
 ## Rules the runner keeps
 
-- FIFO by id `<YYYYMMDD-HHMMSS>-<repo>-<branch>`; a GPU follow-up `<id>-gpu` sorts right after its job and starts once its job has an `ended` file. A `done` job with a dead process and no `ended` file gets one on the next runner pass. `vibe queue archive` and the report skip a final job that has a `pid` file and no `ended` file: its process still writes.
+- FIFO by id `<YYYYMMDD-HHMMSS>-<repo>-<branch>`; a follow-up starts once its job has an `ended` file. `vibe queue archive` skips a final job that has a `pid` file and no `ended` file: its process still writes.
 - At most 8 jobs run at once (`RUN_MAX` in `bin/vibe`). One job per branch at a time.
 - `vibe queue add --now` starts the job before the other queued jobs. `vibe queue pause`: no new start; running jobs finish.
-- A job file with `wait=<job id>` starts once job `<id>` (with its review rounds, verify step and GPU follow-ups) ended `done` and its PR, if any, is `MERGED`; any other end (failed, skipped, archived or closed unmerged, no such job) ends it `blocked`, note `waits for <id>, which ended without a merge`. `retry` drops `wait=`.
+- A job file with `wait=<job id>` starts once job `<id>` (with its review rounds and verify step) ended `done` and its PR, if any, is `MERGED`; any other end (failed, skipped, archived or closed unmerged, no such job) ends it `blocked`, note `waits for <id>, which ended without a merge`. `retry` drops `wait=`.
 - `vibe queue conf <key>=<value>` sets one `queue.conf` key: `after`, `review_*`, `memory_max`; other keys and bad values are refused.
 - `vibe queue stage [--start] <dir>...` queues the dirs as `add` does, with status `staged`. The runner starts a staged job only after `vibe queue start <id>...` makes it `queued`. `--start` queues the dirs at once. A session stages a job, and the human starts it.
 - `vibe queue set <id> now=1|after=`, `cancel <id>`: queued or staged jobs only. `cancel`: `skipped`, note `cancelled`.
-- `vibe queue retry <id> [<note>]`: a `blocked`, `failed` or `skipped` job, or a `done` job with no PR, again as a new job (job file, `prompt.md`, its own worktree); the old one is archived. A note ends the task as `Note: <note>`. A `blocked` job needs one; with a `HANDOFF.md` the note replaces its Next action and Blockers (`Answer: <note>`, commit, push), and an extension's `answer` event can take it first.
+- `vibe queue retry <id> [<note>]`: a `blocked`, `failed` or `skipped` job, or a `done` job with no PR, again as a new job (job file, `prompt.md`, its own worktree); the old one is archived. A note ends the task as `Note: <note>`. A `blocked` job needs one; with a `HANDOFF.md` the note replaces its Next action and Blockers (`Answer: <note>`, commit, push).
 - `vibe queue choose <id> <n> [<option>]`: answers line `n` of the job's `needs-you` and records it in `answered`. A `done` job with a PR on the branch: `vibe queue fix <pr-url> "<line> → <option>"`; else `vibe queue retry <id> <option>`. No option clears the line.
 - `vibe queue stop <id>`: a running job gets a `stop` file; the runner's next pass sends TERM to the agent, and the job ends `failed`, note `stopped`. No requeue, no gate, no push, no WIP commit. A recurring job does not count it as a fail.
 - `vibe queue unlimit` removes `limit`: jobs start again.
@@ -125,12 +117,12 @@ A `done` job is covered by a URL on its branch, and waits while a job there is q
 - Hang guard: the runner kills the agent, review, gate or check when the job's logs get no new output for 1 h (`VIBE_HANG` s). The commits go out with a draft PR; `failed`, note `no output for 1 h`. A hung fix session or a verifier that moved HEAD: no push, note `…; fix cut off, no push`.
 - A job pushes nothing itself; the runner pushes and opens a draft PR (label `agent`) when it committed, or replaces the body of the PR open on the branch.
 - Archive: every 10 min one `gh pr list --state all --label agent` per repo; a settled job whose PR merged or closed (its review rounds and verify step too) gets `merged` or `closed` (epoch s), then moves to `archive/<YYYY-MM>/`. `vibe queue state` keeps it in `jobs[]` for 7 days.
-- Merge-in: before the final gate and check (no review round follows, or after the last one), the runner merges `origin/<base>` into the branch. On a conflict the runner aborts the merge, pushes the branch as it is and queues the conflict repair. The job ends `done`, note `origin/<base> conflicts → repair <id>`. A `publish=push` job (no PR) gets no merge-in.
+- Merge-in: before the final gate and check (no review round follows, or after the last one), the runner merges `origin/<base>` into the branch. On a conflict the runner aborts the merge, pushes the branch as it is and queues the conflict repair. The job ends `done`, note `origin/<base> conflicts → repair <id>`.
 - Ready: a `done` job with a green gate and check gets `gh pr ready`. An open `SPEC.md` milestone keeps the draft until the last one.
-- Blocks keep a ready PR open: `line` (an open `needs-you` line in a job dir of the branch), `findings` (the last review round left one open, or failed), `protect`, `manual` (`merge=manual` in the job file, by `dev-queue-stage`), `checks` (a red GitHub check, or `SPEC.md`, `HANDOFF.md` or a `wip` file in the diff), `conflict` (its one repair did not hold), `merge` (GitHub refused the merge; the next PR in order gets its turn). A pending check waits.
+- Blocks keep a ready PR open: `line` (an open `needs-you` line in a job dir of the branch), `findings` (the last review round left one open, or failed), `protect`, `manual` (`merge=manual` in the job file, by `dev-queue-stage`), `checks` (a red GitHub check, or `SPEC.md` or `HANDOFF.md` in the diff), `conflict` (its one repair did not hold), `merge` (GitHub refused the merge; the next PR in order gets its turn). A pending check waits.
 - Merge pass: every 10 min per repo, over the ready `agent` PRs whose newest job ended `done` and whose branch has no live job. Order 1 merges clean onto `origin/<default>` (`git merge-tree`), order 2 onto that plus order 1, and so on. Each job gets a `merge` file (`mode`, `blocks`, `order`, `conflicts`), then `gh pr merge --merge --delete-branch` takes the first unblocked PR in order, one per pass. A PR that conflicts with `main` gets one repair job, `vibe queue fix <pr-url> merge origin/main, keep the intent of both sides` on `model=sonnet`.
 - Protect file: `.vibe-jobs/protect` on `origin/<default>`, one git pathspec per line, `#` a comment. A PR whose diff touches one gets block `protect`.
-- A failed push writes `push failed` (git-lfs: `push failed (git-lfs: push by hand)`) to `pr`; a failed `gh pr create` writes `PR not created`. The `done` job shows under "Needs you" with that note, not under "Done". A failing gate keeps its row and gains the note.
+- A failed push writes `push failed` (git-lfs: `push failed (git-lfs: push by hand)`) to `pr`; a failed `gh pr create` writes `PR not created`. The `done` job is in `needs_you[]` with that note.
 - Each runner git call on a job's tree and the checkout of a resumed branch run with `core.hooksPath=/dev/null` (`agent_git` in `skills/_lib/lib.sh`): no repo hook runs, the job's own hooks included. A relative `core.hooksPath` would run them unsandboxed. `agent_push` refuses a push when `git-lfs` is installed and a commit to push adds or changes a path that `filter=lfs` maps (any `.gitattributes`, `.git/info/attributes`): the pre-push hook that uploads the LFS objects is off. A push that changes no LFS path goes through.
 - Steps: `after=` is the ordered step list, comma-separated; default `code`. Each entry once; the check steps last.
   - `code` (or `review`): `/code-review <review_level> origin/<base>...HEAD` inside a prompt (a bare slash command returns no findings).
@@ -140,19 +132,13 @@ A `done` job is covered by a URL on its branch, and waits while a job there is q
 - The last review round, or the verify step after it, pushes and opens the PR. PR body: the `**Changed:**` line of `pr.md`, then the runner's `**Why:** <context=>` and `**Trust:** <gate and check, a repair> · <R<n>: … · V: …> · <merge auto, or blocks: …>`. Findings, verdicts, verify checks and the gate and check logs sit inside `<details>`.
 - No `structured_output` → `R<n>: review failed`. The PR opens.
 - A fix session with a non-zero exit, or with an error result (a 429 spend limit) → `failed`, note `R<n>: … → fix failed: API error 429; <worktree> has uncommitted changes`. No PR; `vibe queue retry <id>` adopts the worktree.
-- No review for `queued:`, `blocked` or `failed` jobs, `output=report` jobs, or a job without commits. `after=` empty in `queue.conf` or the job file turns it off. `vibe queue add` and `vibe queue conf` refuse an unknown step, a step twice and a fix step after a check step.
+- No review for `blocked` or `failed` jobs, `output=report` jobs, or a job without commits. `after=` empty in `queue.conf` or the job file turns it off. `vibe queue add` and `vibe queue conf` refuse an unknown step, a step twice and a fix step after a check step.
 - Verify: a check step in `after=` (`dev-queue-stage` on request) queues `<id>-verify` after the last review round, or after the agent with no fix step. A fresh read-only session runs `claude/vibe-verify.sh` with `review_model`.
 - `app` follows the repo's `.claude/skills/verify-*/SKILL.md` (a human writes it: `/create-verification-skill`); none → `V: no verify skill`. `blast-radius` follows the vendored skill.
 - Verify reports only: a moved HEAD or a changed tracked file → `V: dirty`: no gate, no push, no PR, and the worktree stays as it is. `V: fail`, `dirty` or `verify failed` put a `done` job under "Needs you".
 - A `SPEC.md` job that ticks a milestone and leaves one open queues the next, with the same prompt.
-- `vibe queue status` and the report show one row per branch with 2+ jobs (`3/5`); a job row only for a job that needs you. A finished branch shows its newest job's TL;DR in the report (a GPU run's metric).
 - A restart of the service stops only the runner (`KillMode=process`); running jobs finish and write their own status.
 - Memory: each agent, and the gate, runs in its own systemd scope with `MemoryMax=<memory_max>`, no swap. Past it the kernel kills the biggest process in that scope; oomd picks one scope too. The agent killed: `failed`, `agent killed (SIGKILL)`; a test it ran: the agent sees the kill and goes on. Other jobs and the runner keep running. `memory_max` is read at runner start.
-
-## Extensions
-
-An extension adds commands, job keys and lines in the status and report: [contract](vibe-extensions.md).
-The `research` extension (research jobs, the research card, tool jobs, `vibe ws`) lives in the research repo. Without it, each of its commands prints one error line.
 
 ## Page actions
 
@@ -176,9 +162,9 @@ A write posts to `/queue/api/<route>`; `bin/vibe-web` runs the route's one fixed
 | Every tab | `GET state`, `GET settings` | `vibe queue state`; `vibe queue settings` as `{commit, toolkit, servers, conf}` |
 | Page load, tab hidden | `POST seen` | epoch s now into `last-visit` (state's `last_visit`) |
 | Job panel: Log | `GET job/<id>/log/stream` | SSE: one `data: "<text>"` per agent text or tool call of `log`, the last 30 first; `event: end` once the job stops |
-| Job panel: PR, Log ↗ | `GET job/<id>/<file>` | `report.md`, `pr.md`, `pr-body.md`, `gate.log`, `result`, `note`, `out/report.md` as text; `log`, `tool.log`: the last 64 KB; `out/files`: its file list |
+| Job panel: PR, Log ↗ | `GET job/<id>/<file>` | `report.md`, `pr.md`, `pr-body.md`, `gate.log`, `result`, `note` as text; `log`: the last 64 KB |
 
-Not on the page (the CLI has them): single-PR close, the `run-ci` label, prompt edits, new jobs, fix jobs, worktree cleanup, `now=1`, skip review, GPU cancel.
+Not on the page (the CLI has them): single-PR close, the `run-ci` label, prompt edits, new jobs, fix jobs, worktree cleanup, `now=1`, skip review.
 
 Add a route:
 
@@ -191,19 +177,17 @@ Add a route:
 
 | Path | Holds |
 | --- | --- |
-| `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `check=` `deadline=` `context=` `now=` `wait=` `follow=` `parent=` `after=` `review=` `step=` `review_model=` `card=` `publish=` `link=` (a page of the job: the panel's Job page ↗) ([extension keys](vibe-extensions.md#job-keys-and-files)), an extension's keys; the job prompt |
-| `queue/<id>/status`, `note` | `staged` `queued` `running` `gpu` `done` `blocked` `failed` `skipped`; why |
+| `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `check=` `context=` `now=` `wait=` `follow=` `parent=` `after=` `review=` `step=` `review_model=` `link=` (a page of the job: the panel's Job page ↗); the job prompt |
+| `queue/<id>/status`, `note` | `staged` `queued` `running` `done` `blocked` `failed` `skipped`; why |
 | `queue/<id>/worktree`, `base`, `log`, `pr`, `milestones` | worktree, base branch, agent stream-json, PR URL, open `SPEC.md` milestones at start |
-| `queue/<id>/agent/` | `$VIBE_JOB_DIR`, the one job-state dir the job sandbox may write; copies of `job`, `base`, `worktree`, `drain`, fresh each session; an extension's files |
-| `queue/<id>/result`, `pr.md`, `report.md` | the agent's `done:`/`queued:`/`blocked:`/`failed:` line; PR title + body (`templates/job-pr.md`); findings (`templates/job-report.md`). The runner copies them, `verdicts`, `gpu-cmd` and `paste.md` from `agent/` after each session, plain files only |
+| `queue/<id>/agent/` | `$VIBE_JOB_DIR`, the one job-state dir the job sandbox may write; copies of `job`, `base`, `worktree`, fresh each session |
+| `queue/<id>/result`, `pr.md`, `report.md` | the agent's `done:`/`blocked:`/`failed:` line; PR title + body (`templates/job-pr.md`); findings (`templates/job-report.md`). The runner copies them, `verdicts` and `needs-you` from `agent/` after each session, plain files only |
 | `queue/<id>/gate`, `gate.log`, `check`, `check.log` | the gate's or check's exit code; `$ <command>`, then its output |
-| `queue/<id>/gpu-cmd`, `gpu-job` | the run `vibe queue gpu` asked for (NUL-ended args); the `gpu-queue` job id |
 | `queue/<id>/session` | the agent's `session_id`; a usage-limit retry, a review fix and a repair resume it |
 | `queue/<id>/agent-pid`, `stop` | the running agent's pid; `vibe queue stop` asked to stop it |
 | `queue/<id>/requeued` | time the runner queued the job again after its process died; a second death ends it `failed` |
 | `queue/<id>-review<n>/` | review round `n`: `review.json` (reviewer stream-json, then its result event), `findings`, `verdicts` (`<n>=fixed <sha>` / `rejected <reason>` / `open`), `rounds`, `round-details.md` |
 | `queue/<id>-verify/` | the verify step: `verify.json` (checker stream-json, then its result event), `verify` (the `V:` verdict), `agent/evidence/` (screenshots, logs) |
-| `queue/<id>/drain`, `cost`, `infra`, `slot` | the files the queue keeps for an extension ([extension files](vibe-extensions.md#job-keys-and-files)) |
 | `archive/<YYYY-MM>/<id>/` | reviewed jobs (`vibe queue archive`) |
 | `web/` | the queue page: the React build of the repo's `web/` (`install.sh`) |
 | `paused` | `vibe queue pause` |
@@ -219,28 +203,15 @@ unsandboxed retry, no push to `main`/`master`, no `gh pr merge`. File tools
 The sandbox may not write `queue/` or `~/.local/state/gpu-queue`: the runner runs git in `worktree` and TERMs `agent-pid` unsandboxed.
 The Gemini adapter, [`gemini/vibe-job.sh`](../gemini/vibe-job.sh), reads none of these settings: its head comment holds its fence, [`gemini/README.md`](../gemini/README.md) its traps.
 
-GPU jobs: the agent commits, then `vibe queue gpu -- <cmd>` asks for the run (`agent/gpu-cmd`).
-After the session ends `queued:`, the runner queues it in [`bin/gpu-queue`](../bin/gpu-queue), cwd the worktree (status `gpu`).
-After the run, job `<id>-gpu` continues on the same branch with the exit code and log.
-A `gpu-queue` run that no job's `gpu-job` names (a manual `submit`) shows in a `GPU` block of `vibe queue status`: elapsed time, dir, last log line, command, `then`, wandb link.
-The block adds the 3 latest `finished/` runs (exit code, end time) and the `held/` and `parked/` runs (`gpu-queue` does not write those dirs yet); only running and queued runs count in "on the GPU".
-
-```bash
-gpu-queue status                      # queued, running, finished (exit code)
-gpu-queue lock -- python train.py     # a manual run that waits for the queue's GPU job
-gpu-queue cancel <id>                 # drop a queued run, TERM a running one; the job ends failed, no <id>-gpu
-```
-
 ## Turns and minutes per job
 
-The PR footer line and the report row end with the job's size, from the last `result` event of `queue/<id>/log`:
+The PR footer line ends with the job's size, from the last `result` event of `queue/<id>/log`:
 
 ```text
 40 turns · 11m
 ```
 
 - `turns` is `num_turns`; `m` is `duration_ms` in minutes.
-- The report header ends with `limit 5h: 46%, resets 14:30`, from the newest `rate_limit_event` in any job log.
 
 ## What breaks it
 
@@ -252,7 +223,5 @@ The PR footer line and the report row end with the job's size, from the last `re
 - A job `skipped`, note `uncommitted changes` → that worktree is dirty; commit or clean it.
 - Your `pre-push` hook does not run on the runner's push → move a test into `.vibe-jobs/gate`. A push that adds or changes an LFS-tracked file: the runner refuses it (`git-lfs: push by hand`) → push the branch yourself.
 - `vibe queue run` started inside a sandboxed session → its jobs inherit that sandbox; use the service.
-- Another tool uses the GPU → wrap it: `gpu-queue lock -- <cmd>`.
 - `/queue` returns 404 → no serve path yet; step 3. `401 ... must be root` → run it with `sudo`.
 - No buttons on the page → `vibe-web.service` down, no `/queue/api` serve path, or `web_login` is not your login: `journalctl --user -u vibe-web`.
-- `no server configured` or `the queue runs on the server` → this machine is a client; step 2, or `ssh <host>`.

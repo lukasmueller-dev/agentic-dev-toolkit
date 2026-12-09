@@ -63,10 +63,9 @@ Rules the dispatcher keeps:
 
 - Due: 1 (`daily`), 7 (`weekly`) or 28 (`monthly`) days after the date of `last-run`, on `day` when set.
 - `last-run` is written when the job is queued, by the timer or `vibe job run`: a weekly job stays on its day.
-- A job with an unfinished copy in the queue (`queued`, `running`, `gpu`) is not queued again; its state is `queued`.
+- A job with an unfinished copy in the queue (`queued`, `running`) is not queued again; its state is `queued`.
 - One branch per job, `jobs/<job>`, reused while its PR is open; the runner replaces the PR body.
 - `after`: `review` (the default) queues a review before the PR opens (`docs/vibe-queue.md`). `after:` empty skips it; `sota-digest` does, a digest has no correctness to review.
-- The job prompt names no GPU run: GPU work moves to research. A run queued with `vibe queue gpu` still gets its follow-up `<id>-gpu`; `last-result` changes when the follow-up ends.
 - A job whose PR merged or closed: the runner archives it ([archive](vibe-queue.md)).
 
 ## What breaks it

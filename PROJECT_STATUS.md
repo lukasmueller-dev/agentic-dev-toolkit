@@ -38,32 +38,17 @@ contract and the installer's auto-discovery rules.
   6 skills and the UI. A session stages a job; the human starts it.
   `vibe queue state` prints one JSON document (`docs/queue-state.schema.json`);
   `after=` is the ordered step list. Decisions: PR for `engine-two-clients`.
-- 2026-11-20: **research and `vibe ws` run as a `vibe` extension**: the
-  extension lives in the private `agentic-research-toolkit` repo since
-  2026-12-02; the queue names no research term. Contract:
-  `docs/vibe-extensions.md`; decisions: PR for `extension-seam`, PR for `research-move-out`.
+- 2026-12-09: **research runs outside the queue**: `agentic-research-toolkit` runs
+  on its own; the queue has no extension seam, GPU slot, client role, status or
+  report, and names no research term. Decisions: PR for `research-out`.
 - 2026-11-19: **agent tools come as Claude Code plugins from the baseline**:
   RunPod and Vast.ai pinned upstream, W&B MCP from `claude/marketplace/`; keys in
   `~/.config/vibe/secrets.env` (+ `secrets/<repo>.env`); `ask` guard on GPU CLIs.
   Recipe: `docs/claude-plugins.md`; decisions: PR #220.
-- 2026-11-17: **a research is a coordinator job and parallel workers**: only the
-  coordinator writes `RESEARCH.md`; it starts up to `workers=` workers, one run
-  each on turing, RunPod, vast or slurm. `usd=` and `deadline=` gate a start and
-  never cut a run. A route of `/dev-queue-stage`, no new skill. Contract: the research
-  repo; decisions: PR for `research-run`.
 - 2026-11-18: **the queue page is a monitor with one-click decisions**: a
   centered top bar with five tabs, plain labels, a job panel open from 1200 px;
   specs, tasks and roadmap work stay in a session. The React build of `web/`
   replaced the bash render. Decisions: PR for `queue-page-v2`.
-- 2026-11-19: **a research card reads one state line**: state first, box end last;
-  progress from an optional `PROGRESS {…}` log line; spend counts the coordinator
-  chain. Contract: the research repo; decisions: PR for `research-card-status`.
-- 2026-11-15: **outside research tools run through `vibe ws`**: one folder per
-  tool under `workspaces/`, each in a container; a service stays up with a link,
-  a `kind=run` tool is a queue job (`tool=`) with stop, steer and a checked
-  result. Contract: the research repo's `docs/workspaces.md`; decisions: PR for `ws-surface`.
-- 2026-11-14: **the report is stdout only**: `vibe queue report` writes no file
-  and has no `--week`; the page's Jobs tab shows the held jobs. Design: PR body.
 - 2026-11-07: **no repo hook runs with your credentials**: every unsandboxed
   git call on an agent-written tree goes through `agent_git`/`agent_push`
   (`core.hooksPath=/dev/null`). Details: `docs/vibe-queue.md`; calls: PR body.
@@ -82,9 +67,8 @@ contract and the installer's auto-discovery rules.
   `web/index.html` each pass, `tailscale serve` delivers it. 2026-11-04: its
   buttons post to the write endpoint `bin/vibe-web` (`/queue/api`, your
   `web_login` only; one route, one fixed argv). Design: PR body.
-- 2026-10-28: **the queue runs only on the server**: a client's `role` is
-  `client <host>`; `vibe queue status|state|report` run there
-  over ssh, every other `queue`/`job` command stops. Design: PR body.
+- 2026-10-28: **the queue runs only on the server**: each unit runs only with
+  `role` = `server`. Design: PR body.
 - 2026-10-28: **vibe queue replaces the shifts**: one always-on queue
   (`vibe-queue.service`), at most 8 jobs at once, no day/night window (2026-10-29);
   `dev-queue-review` runs any time; a fresh report per review, no report timers. Design: PR body.
@@ -143,6 +127,6 @@ contract and the installer's auto-discovery rules.
 ## Open questions
 
 - Each sandboxed job can write every job dir: the sandbox grants the whole
-  queue dir. The runner's `status`, `note`, `cost` and `gate.log` there are
+  queue dir. The runner's `status`, `note` and `gate.log` there are
   plain writes. A fix needs a runner-owned state dir, or a sandbox that grants
   a job only its own dir. Detail: PR for `research-run`.
