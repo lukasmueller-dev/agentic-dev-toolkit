@@ -3,10 +3,10 @@
 # vibe-job.sh WORKTREE NAME MODEL PROMPT [EFFORT] [SESSION] — `vibe queue run` hook: one headless agy
 # (Antigravity CLI) session in WORKTREE, prompt from the file PROMPT; SESSION resumes that conversation.
 # agy has no flag for NAME or for a turn limit. Nothing answers a permission prompt: a command runs in
-# the agy sandbox, with no network; writes reach WORKTREE (not its .git) and $VIBE_JOB_DIR only; each folder in
-# $VIBE_JOB_READ (`:`-joined) is read-only.
+# the agy sandbox, with no network; writes reach WORKTREE (not its .git file), its git dirs (not their config,
+# hooks, worktrees/, commondir or gitdir file) and $VIBE_JOB_DIR only; each folder in $VIBE_JOB_READ (`:`-joined)
+# is read-only.
 # Traps: gemini/README.md.
-# shortcut: a job cannot commit; once it must, allow the main `.git` and deny its config, hooks and commondir.
 set -euo pipefail
 
 dir="$1" model="${3:-}" prompt="$4" effort="${5:-}" session="${6:-}"
@@ -18,12 +18,20 @@ if [[ -n "$subs" ]]; then
   echo "vibe-job.sh: $PWD has a submodule, no run: see gemini/README.md" >&2
   exit 1
 fi
+common="$(cd -P "$(git rev-parse --git-common-dir)" && pwd)"
+gitdir="$(cd -P "$(git rev-parse --git-dir)" && pwd)"
+mkdir -p "$common/hooks" # agy drops a deny rule whose path is missing
 # accept-edits + proceed-in-sandbox: the pair that runs a command with no prompt and still fences the file tools.
-settings="$(jq -nc --arg w "${VIBE_JOB_DIR:?}" --arg r "${VIBE_JOB_READ:-}" --arg g "$(pwd -P)/.git" '
+# The longer path wins: the own gitdir is writable inside the denied worktrees/.
+settings="$(jq -nc --arg w "${VIBE_JOB_DIR:?}" --arg r "${VIBE_JOB_READ:-}" --arg t "$(pwd -P)" \
+  --arg c "$common" --arg g "$gitdir" '
   ($r | split(":") | map(select(. != ""))) as $ro
   | {toolPermission: "proceed-in-sandbox", permissions: {
-      allow: (["write_file(\($w))"] + ($ro | map("read_file(\(.))"))),
-      deny: (["write_file(\($g))"] + ($ro | map("write_file(\(.))"))
+      allow: (["write_file(\($w))", "write_file(\($c))", "write_file(\($g))"] + ($ro | map("read_file(\(.))"))),
+      deny: (["write_file(\($t)/.git)"]
+        + (["config", "config.worktree", "hooks", "worktrees"] | map("write_file(\($c)/\(.))"))
+        + (["commondir", "gitdir", "config.worktree"] | map("write_file(\($g)/\(.))"))
+        + ($ro | map("write_file(\(.))"))
         + ["command(sudo)", "command(gh pr merge)", "command(gh pr ready)", "command(runpodctl)", "command(vastai)"])}}')"
 args=(--mode accept-edits --sandbox --settings "$settings"
   --input-format stream-json --output-format stream-json)

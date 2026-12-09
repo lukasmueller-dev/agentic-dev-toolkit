@@ -29,7 +29,9 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 - The runner's git runs a command of the job → the job rewrote `WORKTREE/.git`; keep its deny rule.
 - A turn stops with exit 0 → an action left the fence; read `denied_actions` in its result row.
 - A write under `/tmp` passes → the sandbox keeps `/tmp` writable; list the folder in `VIBE_JOB_READ`.
-- git fails in a linked worktree → the sandbox hides the main `.git`.
+- A commit fails with `Read-only file system` → `WORKTREE` is a main checkout, and its `.git` deny covers the git dir;
+  use a linked worktree.
+- A deny rule has no effect → its path is missing, and `agy` drops the rule; make the path before the run.
 - A file tool writes in another repo → the call has `--sandbox` alone; keep `--mode accept-edits` with `proceed-in-sandbox`.
 - A command leaves the sandbox → the call has `--dangerously-skip-permissions` or `--mode auto`; add neither.
 - `agy` takes the next word as its prompt → the call has `--print`; leave it out.
@@ -39,7 +41,6 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 
 | Missing | Because |
 | --- | --- |
-| commits, and so a PR | git fails in the job's worktree; the edits stay there |
 | review and verify steps | no `vibe-review.sh`, no `vibe-verify.sh` here |
 | session resume, `HANDOFF.md` after a timeout | `bin/vibe` reads Claude events only; `agy` events differ |
 | retry after a usage limit: the job fails, the next jobs hit the same limit | the same |
@@ -50,8 +51,10 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 
 ## Open
 
-- Not checked: that `agy` obeys the deny rule for `WORKTREE/.git`, above all for a shell command.
-  Check the rule before you run untrusted work.
+- Checked with `agy` 1.5.27 on 2026-12-09, by a shell command in a linked worktree: `git commit` passes;
+  each deny rule stops a write and a rename. Not checked: the file tools. Check again after an `agy` update.
+- Not closed: a job can make `config.worktree` in a git dir (missing path). Git reads it once `extensions.worktreeConfig`
+  is on; `git sparse-checkout` sets it.
 - Not closed: a job can `git init` a folder in `WORKTREE`. After `vibe sync --wip`, the runner's git runs its config.
 - Not checked: what `agy` does with `--model sonnet`.
 
