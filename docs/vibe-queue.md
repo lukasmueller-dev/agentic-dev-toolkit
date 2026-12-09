@@ -14,6 +14,7 @@ and refill it whenever you like.
 
 - `gh` logged in, systemd user services; `systemd-run --user` for the memory cap.
 - The repos trusted once (`docs/remote-sessions.md` step 1).
+- Node 22 with `npm` on the units' PATH (`~/.local/bin`, `~/bin`, `/usr/bin`). Node under nvm only: `ln -s ~/.nvm/versions/node/<v>/bin/{node,npm,npx} ~/.local/bin/`.
 - A sandbox that starts: `bwrap --ro-bind / / --unshare-net true` exits 0.
   Jobs exit instead of running unsandboxed (`failIfUnavailable`).
 

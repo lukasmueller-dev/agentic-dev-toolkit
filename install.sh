@@ -773,6 +773,11 @@ install_web() {
   local out="${XDG_STATE_HOME:-$HOME/.local/state}/vibe/web"
   grep -qx server "$HOME/.config/vibe/role" 2>/dev/null || return 0
   hdr "queue page"
+  local unit_path="$HOME/.local/bin:$HOME/bin:/usr/local/bin:/usr/bin:/bin" # PATH= of the vibe-queue and vibe-web units
+  if command -v npm >/dev/null 2>&1 && ! PATH="$unit_path" command -v npm >/dev/null 2>&1; then
+    warn "  npm is not on the PATH of vibe-queue and vibe-web: a check= with npm and Update toolkit fail"
+    warn "    ln -s $(dirname "$(command -v npm)")/{node,npm,npx} ~/.local/bin/"
+  fi
   if ! command -v npm >/dev/null 2>&1; then
     warn "  npm not found: the queue page is not built"
   elif (cd "$REPO/web" && npm ci --no-audit --no-fund --loglevel=error && npm run build) >/dev/null; then
