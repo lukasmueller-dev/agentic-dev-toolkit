@@ -1289,6 +1289,30 @@ two_findings() {
   [ -d "$Q/02-b-review2" ]
 }
 
+@test "review: after=code,unslop → code rounds, then unslop rounds that may change pr.md; the round cap counts per step" {
+  local r k b
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=code,unslop
+  two_findings
+  for k in 2 3 4; do cp "$STUBS/review-1.json" "$STUBS/review-$k.json"; done
+  printf '1=fixed @SHA@\n2=fixed pr.md\n' >"$STUBS/verdicts"
+  touch "$STUBS/fix-big" "$STUBS/fix-pr"
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(grep -h '^step=' "$Q"/01-a-review*/job | paste -sd, -)" = "step=code,step=code,step=unslop,step=unslop" ]
+  [ "$(grep -c '^Run /code-review ' "$STUBS/claude.log")" = 2 ]
+  [ "$(grep -c '^Apply the unslop skill ' "$STUBS/claude.log")" = 2 ]
+  [ "$(grep -c 'pr create' "$STUBS/gh.log")" = 1 ]
+  [ ! -e "$STUBS/review-1.pr" ]
+  grep -q '^feat: queue work$' "$STUBS/review-3.pr"
+  grep -qx 'Do not change result or pr.md. Do not push.' "$Q/01-a-review1/fix.md"
+  grep -qF "change $Q/01-a-review3/agent/pr.md" "$Q/01-a-review3/fix.md"
+  b="$Q/01-a-review4/pr-body.md"
+  [ "$(grep -c '^unslopped$' "$b")" = 2 ]
+  grep -q '^\*\*Trust:\*\* R1: 2 findings → 2 fixed · R2: 2 findings → 2 fixed · R3 unslop: 2 findings → 2 fixed · R4 unslop: 2 findings → 2 fixed · ' "$b"
+  grep -q '^\*\*R3\*\* — 2 findings → 2 fixed$' "$b"
+}
+
 @test "review: on by default; no structured_output → the PR opens with 'R1: review failed'" {
   local r b
   r="$(make_repo proj)"
