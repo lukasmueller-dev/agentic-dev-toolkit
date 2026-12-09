@@ -22,6 +22,8 @@
 #   vibe queue fix <pr-url> <text>  a follow-up job on the PR's branch: fix <text>
 #   vibe queue choose <id> <n> [<option>]
 #                                   answer needs-you line n: fix on the branch's PR, else retry; no option clears it
+#   vibe queue wait                 block until news: one line per job end, PR merge or close, new needs-you entry
+#   vibe queue babysit <url>        record the babysit session's https:// URL for the page
 #   vibe queue run --<agent> [--drain]
 #                                   the runner (vibe-queue.service); --drain: until nothing can start
 #   vibe job due [--dry]            queue every due recurring job (the 01:00 timer); `vibe queue state` lists them
@@ -1900,12 +1902,44 @@ cmd_queue_settings() {
   printf 'conf\t%s\n' "$l"
 }
 
+# wait_news — one line per news item in the queue state (no recurring rows): `<state> <id> <pr|->`, `needs-you <id> <text>`.
+wait_news() {
+  "$SELF_ROOT/bin/vibe-state" | jq -r '
+    (.jobs[] | select(.state | test("^(done|failed|blocked|skipped|merged|closed)$")) | "\(.state) \(.id) \(.pr // "-")"),
+    (.needs_you[] | "needs-you \(.id) \(.text | gsub("\n"; " "))")'
+}
+
+# vibe queue wait — block until a news line appears that was not there at the start; print the new lines.
+cmd_queue_wait() {
+  local start now new
+  [[ $# -eq 0 ]] || die "usage: vibe queue wait"
+  start="$(wait_news)" || die "vibe queue state failed"
+  while :; do
+    sleep "${VIBE_WAIT_EVERY:-30}"
+    now="$(wait_news)" || continue
+    new="$(printf '%s\n' "$now" | awk 'NR == FNR { seen[$0] = 1; next } $0 != "" && !seen[$0]' <(printf '%s\n' "$start") -)"
+    if [[ -n "$new" ]]; then
+      printf '%s\n' "$new"
+      return 0
+    fi
+  done
+}
+
+# vibe queue babysit URL — record the babysit session's URL in $QROOT/babysit; a new call writes over it.
+cmd_queue_babysit() {
+  local LC_ALL=C
+  [[ $# -eq 1 && "$1" =~ ^https://[!-~]+$ ]] || die "usage: vibe queue babysit <https://url of printable ASCII>"
+  mkdir -p "$QROOT"
+  printf '%s\n' "$1" >"$QROOT/babysit"
+  echo "babysit $1"
+}
+
 cmd_queue() {
   local sub="${1:-}"
   shift || true
   case "$sub" in
-    add | stage | start | run | state | archive | pause | resume | settings | conf | unlimit | set | retry | cancel | stop | fix | choose | new) "cmd_queue_$sub" "$@" ;;
-    *) die "usage: vibe queue add|stage|start|new|run|state|archive|pause|resume|settings|conf|unlimit|set|retry|cancel|stop|fix|choose" ;;
+    add | stage | start | run | state | archive | pause | resume | settings | conf | unlimit | set | retry | cancel | stop | fix | choose | new | wait | babysit) "cmd_queue_$sub" "$@" ;;
+    *) die "usage: vibe queue add|stage|start|new|run|state|wait|babysit|archive|pause|resume|settings|conf|unlimit|set|retry|cancel|stop|fix|choose" ;;
   esac
 }
 

@@ -1719,3 +1719,31 @@ EOF
   [ "$(find "$Q" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ]
   [ -z "$(merges)" ]
 }
+
+@test "queue wait: silent while nothing changes; a job that ends done prints done <id> -" {
+  local out="$BATS_TEST_TMPDIR/wait.out"
+  rjob "$Q" 01-a running /x/proj task-a
+  rjob "$Q" 02-b "done" /x/proj task-b
+  VIBE_WAIT_EVERY=0.2 run timeout 2 "$VIBE" queue wait
+  [ "$status" -eq 124 ]
+  [ -z "$output" ]
+  VIBE_WAIT_EVERY=0.2 timeout 10 "$VIBE" queue wait >"$out" 3>&- &
+  local pid=$!
+  sleep 2
+  echo "done" >"$Q/01-a/status"
+  wait "$pid"
+  [ "$(cat "$out")" = "done 01-a -" ]
+}
+
+@test "queue babysit: refuses an http:// URL; writes an https:// one over the last" {
+  run "$VIBE" queue babysit http://x
+  [ "$status" -ne 0 ]
+  [ ! -e "$XDG_STATE_HOME/vibe/babysit" ]
+  run "$VIBE" queue babysit "https://claude.ai/code/session_01 x"
+  [ "$status" -ne 0 ]
+  "$VIBE" queue babysit https://claude.ai/code/session_01a >/dev/null
+  run "$VIBE" queue babysit https://claude.ai/code/session_01b
+  [ "$status" -eq 0 ]
+  [ "$output" = "babysit https://claude.ai/code/session_01b" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/babysit")" = https://claude.ai/code/session_01b ]
+}
