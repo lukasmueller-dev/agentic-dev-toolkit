@@ -720,7 +720,7 @@ print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
 }
 
 @test "route merge: gh pr merge of a done queue job's PR with --merge --delete-branch; another URL is 400, a foreign or blocked PR 403" {
-  qjob "$ID" done
+  qjob "$ID" "done"
   echo https://github.com/o/p/pull/12 >"$Q/queue/$ID/pr"
   run act merge '{"pr": "https://github.com/o/p/pull/12"}'
   [ "${lines[1]}" = 200 ]
