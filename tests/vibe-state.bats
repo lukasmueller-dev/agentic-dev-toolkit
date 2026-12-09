@@ -109,6 +109,23 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.jobs[] | select(.branch == "c") | .steps | map("\(.name) \(.state)") | join(",")')" = "agent running,code running,gate todo,pr todo" ]
 }
 
+@test "cmd: what each step ran or will run; the gate's command once gate.log holds it" {
+  local b="$Q/20261207-100000-proj-a"
+  rjob "$Q" "${b##*/}" "done" /x/proj a model=opus effort=high after=code,app "check=make test" review_model=haiku
+  rjob "$Q" "${b##*/}-review1" running /x/proj a model=opus review=1 step=code "check=make test" review_model=haiku
+  echo "review_level=max # deep" >"$HOME/.config/vibe/queue.conf"
+  state
+  [ "$(q '.jobs[0].steps | map("\(.name)=\(.cmd)") | join(",")')" = "agent=opus · high,code=/code-review max (haiku),app=verify-* skill,gate=.vibe-jobs/gate,check=make test,pr=gh pr create --draft" ]
+  printf '$ bats tests/\nok 1\n' >"$b-review1/gate.log"
+  rjob "$Q" 20261207-090000-proj-r running /x/proj r model=sonnet output=report
+  state
+  [ "$(q '.jobs[] | select(.branch == "a") | .steps[3] | "\(.state) \(.cmd)"')" = "running bats tests/" ]
+  printf '$ .vibe-jobs/gate\ncd web\nnpm test\nok 1\n' >"$b-review1/gate.log"
+  state
+  [ "$(q '.jobs[] | select(.branch == "a") | .steps[3].cmd')" = ".vibe-jobs/gate" ]
+  [ "$(q '.jobs[] | select(.branch == "r") | .steps | map("\(.name)=\(.cmd)") | join(",")')" = "agent=sonnet,report=report.md" ]
+}
+
 @test "archived jobs: merged or closed in the last 7 days stay in jobs[] with their times; none needs you" {
   local a="$XDG_STATE_HOME/vibe/archive/2026-12" old
   rjob "$a" 20261207-100000-proj-m "done" /x/proj m
