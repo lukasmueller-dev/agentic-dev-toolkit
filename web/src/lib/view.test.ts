@@ -69,8 +69,9 @@ describe("the panel", () => {
     expect(waits(docs)).toEqual({ text: "Queued. Waits for docs to merge.", fail: false });
     expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1").text).toBe("Queued. Waits for docs to merge.");
     expect(waits(docs, "done").text).toBe("Queued. Waits for a free slot.");
-    expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1", true)).toEqual(ended);
+    expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1", true)).toEqual({ text: "Queued. Waits for a free slot.", fail: false }); // merged by hand, then archived
     expect(waits(docs, "done", "push failed")).toEqual(ended);
+    expect(waits(docs, "done", "push failed", true)).toEqual(ended);
     for (const s of ["failed", "skipped", "blocked", "closed"] as const) expect(waits(docs, s)).toEqual(ended);
     expect(waits(docs, "merged").text).toBe("Queued. Waits for a free slot.");
     expect(waits("20261101-000000-toolkit-archived").text).toBe("Queued. Waits for a free slot.");

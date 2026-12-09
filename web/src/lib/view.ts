@@ -137,9 +137,11 @@ export function statusSentence(job: Job, needs: Need[], state: State): { text: s
     }
     case "queued": {
       const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // gone from state: archived over 7 days ago
-      // wait_ok from the chain's state and pr: merged or done with no PR starts it; closed, a no-PR reason or an archived open PR blocks it.
-      if (!waited || waited.state === "merged" || (waited.state === "done" && !waited.pr)) return { text: "Queued. Waits for a free slot.", fail: false };
-      const blocks = waited.state === "closed" || (waited.state === "done" && (waited.archived || !waited.pr?.startsWith("http")));
+      // wait_ok from the chain's state and pr: merged or done with no PR starts it; closed or a no-PR reason blocks it.
+      // An archived PR can be merged with no `merged` state (`vibe queue archive`): not red; the runner asks GitHub and blocks an unmerged one.
+      if (!waited || waited.state === "merged" || (waited.state === "done" && (!waited.pr || (waited.archived && waited.pr.startsWith("http")))))
+        return { text: "Queued. Waits for a free slot.", fail: false };
+      const blocks = waited.state === "closed" || (waited.state === "done" && !waited.pr?.startsWith("http"));
       if (FAILED.includes(waited.state) || waited.state === "blocked" || blocks)
         return { text: `Queued. Waits for ${shortId(waited)}, which ended without a merge.`, fail: true };
       return { text: `Queued. Waits for ${shortId(waited)} to merge.`, fail: false };
