@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 #
 # .vibe-jobs/gate — the merge gate of agent PRs, run the way the runner runs it (`bash -c`), in a throwaway repo.
+# Commits before `job` land on main (the base); commits after it are the job's change.
 
 load helper
 
@@ -20,28 +21,113 @@ change() {
   git -C "$work" commit -q -m "change $1"
 }
 
-@test "a shellcheck error in a changed shell file fails the gate" {
+# job — push main, then branch the job off it.
+job() {
+  git -C "$work" push -q origin main
   git -C "$work" checkout -q -b job
+}
+
+# red_suite NAME BODY — a tests/NAME.bats on main with one red test; BODY is its first line.
+red_suite() {
+  change "tests/$1.bats" "$(printf '#!/usr/bin/env bats\n%s\n@test "red" { false; }' "$2")"
+}
+
+@test "a shellcheck error in a changed shell file fails the gate" {
+  job
   change bin/tool $'#!/usr/bin/env bash\necho $1'
   run gate
   [ "$status" -ne 0 ]
   [[ "$output" == *"gate: FAILED: shellcheck"* ]] || false
 }
 
+@test "a shfmt difference in a changed shell file fails the gate" {
+  job
+  change bin/tool $'#!/usr/bin/env bash\necho   "$1"'
+  run gate
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"gate: FAILED: shfmt -d -i 2 -ci"* ]] || false
+}
+
 @test "a clean change passes the gate" {
-  git -C "$work" checkout -q -b job
+  job
   change bin/tool $'#!/usr/bin/env bash\necho "$1"'
   run gate
   [ "$status" -eq 0 ]
   [[ "$output" == *"gate: ok"* ]] || false
 }
 
+@test "no change passes the gate" {
+  job
+  run gate
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"gate: no changed files"* ]] || false
+}
+
+@test "a changed file that is not a shell file is not linted" {
+  job
+  change notes.txt $'echo $1\nif then'
+  run gate
+  [ "$status" -eq 0 ]
+}
+
+@test "a changed shell file with a non-ASCII name is linted" {
+  job
+  change 'bin/tëst' $'#!/usr/bin/env bash\necho $1'
+  run gate
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"gate: FAILED: shellcheck"* ]] || false
+}
+
+@test "a name the gate cannot read fails the gate, never passes it" {
+  job
+  change 'bin/a"b' $'#!/usr/bin/env bash\necho "$1"'
+  run gate
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"gate: FAILED: shfmt -f"* ]] || false
+}
+
+@test "a changed .bats file runs, and fails the gate when red" {
+  job
+  red_suite new "# nothing"
+  run gate
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"gate: FAILED: bats tests/new.bats"* ]] || false
+}
+
 @test "a red bats file that names a changed path fails the gate" {
-  change tests/tool.bats $'#!/usr/bin/env bats\n# bin/tool\n@test "red" { false; }'
-  git -C "$work" push -q origin main
-  git -C "$work" checkout -q -b job
+  red_suite tool "# bin/tool"
+  job
   change bin/tool $'#!/usr/bin/env bash\necho "$1"'
   run gate
   [ "$status" -ne 0 ]
   [[ "$output" == *"gate: FAILED: bats tests/tool.bats"* ]] || false
+}
+
+@test "a bats file that names only a longer path is not run" {
+  red_suite tool "# bin/tool-extra"
+  job
+  change bin/tool $'#!/usr/bin/env bash\necho "$1"'
+  run gate
+  [ "$status" -eq 0 ]
+}
+
+@test "a deleted path still selects the bats files that name it" {
+  change bin/old $'#!/usr/bin/env bash\necho "$1"'
+  red_suite old "# bin/old"
+  job
+  git -C "$work" rm -q bin/old
+  git -C "$work" commit -q -m "drop bin/old"
+  run gate
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"gate: FAILED: bats tests/old.bats"* ]] || false
+}
+
+@test "a changed bats helper selects the bats files that load it" {
+  change tests/helper.bash $'#!/usr/bin/env bash\ntrue'
+  red_suite uses "load helper"
+  job
+  change tests/helper.bash $'#!/usr/bin/env bash\nfalse'
+  run gate
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"gate: FAILED: bats tests/uses.bats"* ]] || false
 }
