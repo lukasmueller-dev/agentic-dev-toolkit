@@ -60,7 +60,8 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
   command write there; the `WORKTREE/.git` and read-folder denies stop a file tool. Not checked: the git-dir denies.
 - Not closed: a job can make `config.worktree` in a git dir (missing path). Git reads it once `extensions.worktreeConfig`
   is on; `git sparse-checkout` sets it.
-- Not closed: a job can `git init` a folder in `WORKTREE`. The runner's git then runs its config.
+- Not closed: a job can `git init` a folder in `WORKTREE`, commit in it and `git add` it (a gitlink). The runner's
+  `git status` then runs its `core.fsmonitor`.
 - Not checked: what `agy` does with `--model sonnet`.
 
 ## Install
