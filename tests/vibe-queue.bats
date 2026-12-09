@@ -459,6 +459,37 @@ locked_out() (
   [ ! -e "$m" ]
 }
 
+@test "run: a branch pushed from another machine is adopted with its commits, not shadowed by a fresh branch" {
+  local r o w
+  r="$(make_repo proj)"
+  o="$(clone_repo proj other)"
+  git -C "$o" switch -q -c feat
+  git -C "$o" commit -q --allow-empty -m "work elsewhere"
+  git -C "$o" push -q -u origin feat
+  mkjob 01-a "$r" feat ok
+  drain
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  w="$r/.claude/worktrees/feat"
+  git -C "$w" merge-base --is-ancestor "$(git -C "$o" rev-parse HEAD)" HEAD
+}
+
+@test "run: a clean worktree behind its upstream is fast-forwarded before the job" {
+  local r o w
+  r="$(make_repo proj)"
+  o="$(clone_repo proj other)"
+  git -C "$o" switch -q -c feat
+  git -C "$o" push -q -u origin feat
+  git -C "$r" fetch -q origin
+  git -C "$r" worktree add -q --track -b feat "$r/.claude/worktrees/feat" origin/feat
+  git -C "$o" commit -q --allow-empty -m "later work elsewhere"
+  git -C "$o" push -q origin feat
+  mkjob 01-a "$r" feat ok
+  drain
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  w="$r/.claude/worktrees/feat"
+  git -C "$w" merge-base --is-ancestor "$(git -C "$o" rev-parse HEAD)" HEAD
+}
+
 @test "run: the runner does not push a job that adds an LFS-tracked file, with hooks off" {
   local r lfs="$BATS_TEST_TMPDIR/lfs"
   r="$(make_repo proj)"
