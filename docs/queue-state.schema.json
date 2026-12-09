@@ -61,7 +61,7 @@
       "description": "one per job in the queue, or archived with an end in the last 7 days; review rounds and the verify step are its steps",
       "items": {
         "type": "object",
-        "required": ["id", "repo", "branch", "state", "title", "context", "pr", "steps", "group", "kind", "started_at", "ended_at", "merged_at"],
+        "required": ["id", "repo", "branch", "state", "title", "context", "pr", "steps", "group", "kind", "started_at", "ended_at", "merged_at", "merge"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string" },
@@ -92,7 +92,19 @@
           "kind": { "enum": ["chain", null] },
           "started_at": { "type": ["integer", "null"], "description": "epoch s the job's first step started" },
           "ended_at": { "type": ["integer", "null"], "description": "epoch s its last step ended" },
-          "merged_at": { "type": ["integer", "null"], "description": "epoch s its PR merged" }
+          "merged_at": { "type": ["integer", "null"], "description": "epoch s its PR merged" },
+          "merge": {
+            "type": "object",
+            "description": "the runner's last merge pass over its ready PR (the job dir's `merge` file); before one: no block, order null",
+            "required": ["mode", "blocks", "order", "conflicts"],
+            "additionalProperties": false,
+            "properties": {
+              "mode": { "enum": ["auto", "manual"], "description": "merge= of the job file; manual: the runner never merges the PR" },
+              "blocks": { "type": "array", "items": { "enum": ["line", "findings", "protect", "manual", "checks", "conflict"] }, "description": "each keeps the PR open: a needs-you file, open review findings, a .vibe-jobs/protect path, merge=manual, a red check, a conflict its one repair did not solve" },
+              "order": { "type": ["integer", "null"], "description": "its place in the trial-merge order onto the default branch; null: it conflicts" },
+              "conflicts": { "type": "array", "items": { "type": "string" }, "description": "job ids of PRs earlier in the order it conflicts with, or main" }
+            }
+          }
         }
       }
     },
