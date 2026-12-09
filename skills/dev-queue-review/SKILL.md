@@ -21,10 +21,13 @@ A box answers one row or one step, and approves that row or step only.
 - The babysit's one step for the user: the step is the question.
   A step with one action gets that action and "Not now".
 - Put the recommended option first and mark it "(Recommended)", except for a merge.
-- More than 4 options, or a label too long for a box: use the typed reply.
-- Only a chosen option is the user's word. Any other result is not: free text, an empty answer, a cancel, an error.
+- One option: add "Not now". More than 4 options, or a label too long for a box: use the typed reply.
+- After a box, only a chosen option is the user's word. Any other result is not: free text, an empty answer, a cancel, an error.
   Do nothing for that row; ask again.
-- Phase 3 step 3 (approval of a repo's rows) and step 6 ("Next: `<repo>`?") stay typed replies.
+- A typed reply is the user's word where no box was asked: no box tool, Phase 3 step 3 (approval of a repo's rows), step 6 ("Next: `<repo>`?").
+  A typed approval at step 3 covers the table's actions, not a merge. A merge needs its own word: the "Merge" option, or a typed reply that names the PR.
+- A box answer holds for the state it asked about. After it, run `vibe queue state` again.
+  If the row changed, or the PR has a new head, drop the answer and ask again.
 
 ## Hard boundaries — never do these
 
