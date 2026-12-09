@@ -295,6 +295,25 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   [ ! -L "$z/_vibe" ]
 }
 
+@test "prune: install and --uninstall of gemini remove the old link of the job adapter" {
+  local l="$HOME/.gemini/vibe-job.sh"
+  mkdir -p "$HOME/.gemini"
+  ln -s "$REPO_ROOT/gemini/vibe-job.sh" "$l"
+  run "$INSTALL" gemini
+  [ "$status" -eq 0 ]
+  [ ! -L "$l" ]
+  ln -s "$REPO_ROOT/gemini/vibe-job.sh" "$l"
+  run "$INSTALL" --uninstall gemini
+  [ "$status" -eq 0 ]
+  [ ! -L "$l" ]
+  # a link to a file outside this repo is not ours
+  : >"$BATS_TEST_TMPDIR/own.sh"
+  ln -s "$BATS_TEST_TMPDIR/own.sh" "$l"
+  run "$INSTALL" gemini
+  [ "$status" -eq 0 ]
+  [ -L "$l" ]
+}
+
 @test "prune: leaves a dangling symlink that points outside this repo" {
   "$INSTALL" >/dev/null
   ln -s "$BATS_TEST_TMPDIR/elsewhere/some-skill" "$HOME/.claude/skills/foreign"
@@ -553,6 +572,7 @@ fake_repo() {
   # they are not config. A `case $skip)` alternation used to leak them here.
   [ ! -e "$HOME/.codex/README.md" ]
   [ ! -e "$HOME/.gemini/README.md" ]
+  [ ! -e "$HOME/.gemini/vibe-job.sh" ] # the job adapter is not config
 }
 
 @test "memory: the Claude memory imports the portable half" {
