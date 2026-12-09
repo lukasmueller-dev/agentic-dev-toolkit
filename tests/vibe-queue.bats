@@ -2440,7 +2440,10 @@ verify_skill() {
   [ -z "$(ls "$Q")" ]
   run "$VIBE" queue add "$a"
   [ "$status" -eq 0 ]
-  for v in app blast-radius,app code,dev-queue-review,unslop,app; do
+  printf 'repo=%s\nbranch=y\nafter=code,dev-queue-review\n' "$r" >"$b/job"
+  run "$VIBE" queue add "$b"
+  [[ "$output" == *"dev-queue-review: not code, app or blast-radius"* ]] || false
+  for v in app blast-radius,app code,app; do
     printf 'repo=%s\nbranch=y\nafter=%s\n' "$r" "$v" >"$b/job"
     run "$VIBE" queue add "$b"
     [ "$status" -eq 0 ]
