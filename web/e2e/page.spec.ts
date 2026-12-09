@@ -41,12 +41,15 @@ test("Finished shows a finished job; its row opens the panel; Open shows the fai
   await page.getByRole("button", { name: /chore: archived by hand/ }).click();
   const panel = page.getByRole("complementary", { name: "Job" });
   await expect(panel.getByRole("heading", { name: "chore: archived by hand" })).toBeVisible();
+  await expect(panel.getByRole("region", { name: "Log" })).toHaveCount(0); // never started: no log
   await filter(page, "Open").click();
   await expect(rows(page).first()).toContainText("Sweep the learning rate");
   await page.getByRole("button", { name: /Sweep the learning rate/ }).click();
   await expect(panel.getByText("Failed.")).toHaveClass(/text-danger/);
   await expect(panel.getByRole("link", { name: "Job page ↗" })).toHaveAttribute("href", "https://desk.example.ts.net/lab/#/sweep");
   await page.getByRole("button", { name: /React queue page/ }).click();
+  await expect(panel.getByRole("region", { name: "Log" })).toContainText("14:52 Edit: trim the README"); // done: its last lines
+  await expect(panel.getByRole("link", { name: "Log ↗" })).toHaveCount(0);
   await expect(panel.getByRole("region", { name: "Needs you" })).toContainText("Options: yes · no");
   await expect(panel.getByRole("region", { name: "PR" })).toContainText("A calm page shows only decisions.");
   expect(writes).toEqual([]);

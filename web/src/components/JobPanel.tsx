@@ -54,7 +54,7 @@ export function JobPanel({ job, state }: { job: Job; state: State }) {
   const link = job.link && /^https?:\/\//.test(job.link) ? job.link : null;
   const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])];
   const lastDir = dirs[dirs.length - 1]; // the job's state is this dir's: a review round or verify runs here
-  const log = useLogStream(job.state === "running" ? lastDir : null);
+  const log = useLogStream(job.started_at ? lastDir : null); // a stopped job: its last 30 lines, then the stream ends
   return (
     <article aria-label={job.title} className="flex flex-col gap-6 rounded-sm border border-line bg-white p-6">
       <header className="flex flex-col gap-2">
@@ -63,21 +63,20 @@ export function JobPanel({ job, state }: { job: Job; state: State }) {
         </span>
         <h2 className="m-0 text-lg leading-6 font-semibold">{job.title}</h2>
         <p className={cn("m-0", status.fail && "text-danger")}>{status.text}</p>
-        <p className="m-0 flex flex-wrap gap-4 text-[13px]">
-          {pr && (
-            <a href={pr} target="_blank" rel="noreferrer">
-              PR ↗
-            </a>
-          )}
-          {link && (
-            <a href={link} target="_blank" rel="noreferrer">
-              Job page ↗
-            </a>
-          )}
-          <a href={`api/job/${lastDir}/log`} target="_blank" rel="noreferrer">
-            Log ↗
-          </a>
-        </p>
+        {(pr || link) && (
+          <p className="m-0 flex flex-wrap gap-4 text-[13px]">
+            {pr && (
+              <a href={pr} target="_blank" rel="noreferrer">
+                PR ↗
+              </a>
+            )}
+            {link && (
+              <a href={link} target="_blank" rel="noreferrer">
+                Job page ↗
+              </a>
+            )}
+          </p>
+        )}
       </header>
       {needs.length > 0 && (
         <Section title="Needs you">
