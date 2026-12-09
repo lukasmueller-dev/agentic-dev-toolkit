@@ -13,7 +13,9 @@ description: Finds documentation that has drifted out of sync with the code (doc
 ## 1. Resolve scope
 
 - Scope: the path the user gives; default the whole repo.
-- Targets: the files in scope changed in the last 7 days (`git log --since='7 days ago' --name-only --pretty=format: -- <scope>`; skip deleted files). Check every doc surface in a target (docstrings, comments, usage text) and every doc that names a target or its flags, keys or commands.
+- Targets, user run: every file in scope.
+- Targets, unattended run: the files in scope changed in the last 7 days (`git log --since='7 days ago' --name-only --pretty=format: -- <scope>`; skip deleted files).
+- Check every doc surface in a target (docstrings, comments, usage text) and every doc that names a target or its flags, keys or commands.
 
 ## 2. Scan
 
