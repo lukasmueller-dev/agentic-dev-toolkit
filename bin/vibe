@@ -677,10 +677,11 @@ job_ready() {
 }
 
 # merge_in JOB — merge origin/<base> into the job's branch before its final gate and check=. False on a conflict:
-# the merge aborted, the branch as it was.
+# the merge aborted, the branch as it was. publish=push (no PR): no merge.
 merge_in() {
   local wt base
   wt="$(jstate "$1" worktree)" base="$(jstate "$1" base)"
+  if [[ "$(jget "$1/job" publish)" == push ]]; then return 0; fi
   agent_git -C "$wt" fetch -q origin "refs/heads/$base" 2>/dev/null || return 0
   if agent_git -C "$wt" merge -q --no-edit -m "Merge origin/$base" FETCH_HEAD; then return 0; fi
   agent_git -C "$wt" merge --abort 2>/dev/null || true
