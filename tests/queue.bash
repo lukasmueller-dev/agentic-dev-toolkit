@@ -152,7 +152,7 @@ case "\$1 \$2" in
   "pr create") echo "https://example.com/pull/1" ;;
   "pr view") cat "$STUBS/pr-state" 2>/dev/null || true ;;
   "pr diff") cat "$STUBS/pr-files" 2>/dev/null || true ;;
-  "pr merge") [ ! -f "$STUBS/merge-fails" ] || exit 1 ;;
+  "pr merge") ! grep -qx "\$3" "$STUBS/merge-fails" 2>/dev/null || exit 1 ;;
   "pr list")
     case "\$*" in
       *isDraft*) cat "$STUBS/ready-prs" 2>/dev/null || true ;;

@@ -2779,6 +2779,18 @@ EOF
   [ "$(cat "$Q/02-b/merge")" = "$(printf 'mode=auto\nblocks=\norder=2\nconflicts=')" ]
 }
 
+@test "merge pass: a PR GitHub refuses gets block merge; the next PR in order merges" {
+  local r
+  r="$(make_repo proj)"
+  prjob 01-a "$r" task-a 1 a.txt a
+  prjob 02-b "$r" task-b 2 b.txt b
+  echo 1 >"$STUBS/merge-fails"
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(merges)" = "$(printf 'pr merge 1 -R https://github.com/o/proj --merge --delete-branch\npr merge 2 -R https://github.com/o/proj --merge --delete-branch')" ]
+  [ "$(cat "$Q/01-a/merge")" = "$(printf 'mode=auto\nblocks=merge\norder=1\nconflicts=')" ]
+}
+
 @test "merge pass: each block keeps its PR open; a pending check waits; a failed newest job is left alone" {
   local r k
   r="$(make_repo proj)"

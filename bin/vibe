@@ -1476,7 +1476,8 @@ merge_pass() {
 # first: their trial-merge order (order 1 merges clean onto origin/<default>, order 2 onto that plus 1, …), a `merge`
 # file in each job (mode, blocks, order, conflicts), one conflict repair per PR, then a merge of the first unblocked PR
 # in order. Blocks: line (a needs-you file), findings (open after the last review round), protect (the diff touches a
-# pathspec of origin's .vibe-jobs/protect), manual (merge=manual), checks (pr_check), conflict (the repair is used).
+# pathspec of origin's .vibe-jobs/protect), manual (merge=manual), checks (pr_check), conflict (the repair is used),
+# merge (gh pr merge failed this pass).
 repo_merge() {
   local repo="$1" base url d i j k=0 n=0 t c b ck cur more spec
   local D=() U=() H=() O=() B=() P=() specs=()
@@ -1559,10 +1560,11 @@ repo_merge() {
       if bounded 120 gh pr merge "${U[$i]##*/}" -R "${U[$i]%/pull/*}" --merge --delete-branch >/dev/null; then
         info "merged ${U[$i]}"
         archive_chain "${D[$i]}" merged "$(date +%s)"
-      else
-        warn "gh pr merge ${U[$i]} failed"
+        return 0
       fi
-      return 0
+      # GitHub refused it: block `merge` on the page, and the next PR in order gets its turn.
+      warn "gh pr merge ${U[$i]} failed"
+      awk '/^blocks=$/ { $0 = "blocks=merge" } 1' "${D[$i]}/merge" >"${D[$i]}/merge.tmp" && mv "${D[$i]}/merge.tmp" "${D[$i]}/merge"
     done
   done
 }
