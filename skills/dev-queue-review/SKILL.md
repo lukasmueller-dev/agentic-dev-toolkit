@@ -1,6 +1,6 @@
 ---
 name: dev-queue-review
-description: "Reviews the vibe queue from its state document (`vibe queue state`): proposes one action per row that needs the human, has a PR to review or waits staged — start, keep, retry, fix, drop, archive — one decision for a SPEC.md chain, walks the repos one at a time and carries out only the approved actions with `vibe` commands; the runner merges. Use when the user says 'review the jobs', 'review the queue', 'check in', 'what did the agents do', 'start the staged jobs', or wants the queue's results checked."
+description: "Reviews the vibe queue from its state document (`vibe queue state`): proposes one action per row that needs the human, has a PR to review or waits staged — start, keep, retry, fix, drop, archive — one decision for a SPEC.md chain, walks the repos one at a time and carries out only the approved actions with `vibe` commands; the runner merges. Also runs the one babysit session: it waits on `vibe queue wait`, reports each batch of news and acts only on the user's word. Use when the user says 'review the jobs', 'review the queue', 'check in', 'what did the agents do', 'start the staged jobs', 'babysit the queue', or wants the queue's results checked."
 disable-model-invocation: true
 ---
 
@@ -9,15 +9,16 @@ disable-model-invocation: true
 Turn the queue's state into decisions and carry them out. Queue layout:
 `docs/vibe-queue.md` in the toolkit; the document's fields:
 `docs/queue-state.schema.json`.
+A start prompt with "Babysit" runs the `## Babysit` loop; it uses the phases below for each review.
 
 ## Hard boundaries — never do these
 
-- **Never merge a PR or mark it ready.** The runner does both; `jobs[].merge` shows what keeps a PR open.
+- **Never merge a PR or mark it ready without the user's word.** The runner does both; `jobs[].merge` shows what keeps a PR open.
 - **Never carry out a row without approval of its repo's rows**.
 - **Never start a staged job the user did not approve.**
 - **Never change code or a job's files.** The user's words go through `vibe queue retry` or `fix`.
 - **Never archive a row you did not carry out.** A skipped row stays for the next review.
-- **Change the queue and the PRs only with `vibe` commands.**
+- **Change the queue and the PRs only with `vibe` commands.** One exception: a merge on the user's word uses `gh pr merge` (no `vibe` command merges).
 
 ## Phase 1 — Read
 
@@ -78,3 +79,39 @@ For each repo in table order:
 Done when every repo the user said yes to is walked and its approved rows are carried out.
 Report in at most 6 lines: started, retried, archived, and `Decisions/risks:`.
 Leftover worktrees: suggest the `dev-worktree-cleanup` skill.
+
+## Babysit
+
+One babysit session watches the whole queue, reports, and takes the reviews.
+Other sessions add jobs with `dev-queue-add` and stop. Any session can still run a review.
+
+Start prompt: `Babysit the vibe queue: use the dev-queue-review skill.`
+
+### Register
+
+1. Get this session's id. In the desktop or web app: `jq -r '.bridgeSessionId // empty' ~/.claude/sessions/"$CLAUDE_PID".json`.
+2. An id: run `vibe queue babysit https://claude.ai/code/<id>` outside the sandbox. The page links this session.
+   No id: this is a terminal session. Tell the user that the page shows no link to it.
+3. Name the session `Babysit: vibe queue` if the agent can rename it.
+4. Run `vibe queue state`. Write one short message: what needs the user now (`needs_you[]`), and the one step for the user.
+   The first `wait` records the current state as seen and reports only what changes after it.
+
+### Loop
+
+1. Run `vibe queue wait` outside the sandbox as a background command with the longest timeout.
+2. `wait` prints lines (`<state> <id> <pr>`, `needs-you <id> <text>`):
+   - Run `vibe queue state`.
+   - Write one short message: what changed, what needs the user, and the one step for the user.
+   - Send one push notification with the first line of the message.
+   - Run `wait` again.
+3. `wait` ends with no lines (its timeout): run it again and say nothing.
+4. `wait` exits non-zero: tell the user its error. Do not run it again until the user answers.
+
+### What it does alone
+
+- Read only: the state, the PR, its diff, a clone of the PR head in `mktemp -d`, the PR's check line.
+- On the user's word only: merge (`gh pr merge <n> -R <repo URL> --merge --delete-branch`, the one non-`vibe` write), `retry`, `choose`, `start`, `cancel`.
+  The user's word for one row is its approval; carry out that row only.
+  The runner still merges a PR with no `merge.blocks` by itself.
+- Before each answer, run `vibe queue state` again. The state is the truth, not the chat.
+- A review the user asks for: Phases 1–3 above.
