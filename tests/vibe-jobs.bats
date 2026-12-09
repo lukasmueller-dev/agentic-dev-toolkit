@@ -218,6 +218,12 @@ rec() {
   [ "$(head -n 1 "$STUBS/head-report")" = "next" ]
   # Own commits: the worktree stays on its branch at the agent's start.
   [ "$(head -n 1 "$STUBS/head-health")" = "feat: work" ]
+  # A removed worktree whose local branch is left: the new worktree moves too.
+  git -C "$r" worktree remove "$r/.claude/worktrees/jobs/report"
+  git -C "$r" commit -q --allow-empty -m "third" && git -C "$r" push -q origin main
+  "$VIBE" job run "$r" report >/dev/null
+  drain
+  [ "$(head -n 1 "$STUBS/head-report")" = "third" ]
 }
 
 @test "job run: the key after reaches the job file from the job's one file; sota-digest turns the review off" {
