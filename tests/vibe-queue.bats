@@ -2215,7 +2215,7 @@ two_findings() {
   [ "$(cat "$Q/02-b-review1/pr")" = "https://example.com/pull/1" ]
 }
 
-@test "review: a silent fix session → the hang guard ends the round failed, the commits pushed with a draft PR" {
+@test "review: a silent fix session → the hang guard ends the round failed; the half fix is not pushed" {
   local r
   r="$(make_repo proj)"
   mkjob 01-a "$r" task-a ok after=review
@@ -2223,8 +2223,22 @@ two_findings() {
   touch "$STUBS/fix-sleep"
   VIBE_HANG=1 timeout 60 "$VIBE" queue run --claude --drain >/dev/null 2>&1
   [ "$(cat "$Q/01-a-review1/status")" = failed ]
-  [ "$(cat "$Q/01-a-review1/note")" = "no output for 1 s" ]
-  [ "$(cat "$Q/01-a-review1/pr")" = "https://example.com/pull/1" ]
+  [ "$(cat "$Q/01-a-review1/note")" = "no output for 1 s; fix cut off, no push" ]
+  [ ! -e "$Q/01-a-review1/pr" ]
+  [ -z "$(git -C "$BATS_TEST_TMPDIR/proj.git" branch --list task-a)" ]
+}
+
+@test "verify: a silent verifier that committed → the hang guard ends it failed; its commit is not pushed" {
+  local r
+  r="$(make_repo proj)"
+  verify_skill "$r"
+  mkjob 01-a "$r" task-a ok after=review,app
+  touch "$STUBS/verify-commit" "$STUBS/verify-sleep"
+  VIBE_HANG=1 timeout 60 "$VIBE" queue run --claude --drain >/dev/null 2>&1
+  [ "$(cat "$Q/01-a-verify/status")" = failed ]
+  [ "$(cat "$Q/01-a-verify/note")" = "no output for 1 s; verify dirty, no push" ]
+  [ -z "$(git -C "$BATS_TEST_TMPDIR/proj.git" branch --list task-a)" ]
+  [ -z "$(grep 'pr create' "$STUBS/gh.log" 2>/dev/null || true)" ]
 }
 
 @test "review: review_rounds caps the rounds; review_trivial sets the bar" {

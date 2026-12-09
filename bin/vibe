@@ -943,7 +943,7 @@ job_review() {
     if ((count > 0)); then
       before="$(agent_git -C "$wt" rev-parse HEAD)"
       review_fix "$d" || rc=$?
-      if stopped "$d" || hung "$d"; then return 0; fi
+      if stopped "$d" || hung "$d" "fix cut off"; then return 0; fi
       ev="$(job_result "$d")"
       if ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; then
         # A fix cut off (API error, crash) may leave half a fix: fail, no publish; `vibe queue retry` adopts the worktree.
@@ -1012,11 +1012,13 @@ job_verify() {
     tip="$(git -C "$wt" rev-parse HEAD)" model="$(jget "$d/job" review_model)"
     agent_exec "$d" vibe-verify.sh "$wt" "$(jstate "$d" name)-verify" \
       "${model:-$(qconf review_model sonnet)}" "$(jstate "$d" base)" "$k" >"$d/verify.json" 2>>"$d/log" || rc=$?
-    if stopped "$d" || hung "$d"; then return 0; fi
+    if stopped "$d"; then return 0; fi
     # shortcut: untracked files do not count (sandbox placeholders); count them once a leftover skips a job.
     if [[ "$(git -C "$wt" rev-parse HEAD)" != "$tip" || -n "$(git -C "$wt" status --porcelain -uno)" ]]; then
       v=dirty
-    elif ((rc != 0)) || ! v="$(jq -er '.structured_output.verdict | select(. == "pass" or . == "fail")' "$d/verify.json" 2>/dev/null)"; then
+    fi
+    if hung "$d" "${v:+verify $v}"; then return 0; fi
+    if [[ -z "$v" ]] && { ((rc != 0)) || ! v="$(jq -er '.structured_output.verdict | select(. == "pass" or . == "fail")' "$d/verify.json" 2>/dev/null)"; }; then
       v="verify failed"
     fi
   fi
@@ -1055,11 +1057,16 @@ HANG="${VIBE_HANG:-3600}" # the hang guard: seconds with no new log output
 # hang_text — HANG as the note names it: `1 h`, else `N s`.
 hang_text() { if ((HANG % 3600)); then echo "$HANG s"; else echo "$((HANG / 3600)) h"; fi; }
 
-# hung JOB — true when the hang guard killed a process of JOB; the job then ends failed after a push and a draft PR.
+# hung JOB [WHY] — true when the hang guard killed a process of JOB; the job then ends failed after a push
+# and a draft PR. WHY (a half fix, a dirty verify): no push, note `no output for 1 h; WHY, no push`.
 hung() {
   [[ -e "$1/hung" ]] || return 1
-  job_publish "$1" || true
-  job_end "$1" failed "no output for $(hang_text)"
+  if [[ -n "${2:-}" ]]; then
+    job_end "$1" failed "no output for $(hang_text); $2, no push"
+  else
+    job_publish "$1" || true
+    job_end "$1" failed "no output for $(hang_text)"
+  fi
 }
 
 # job_quiet JOB — seconds since the newest write to one of JOB's logs.

@@ -34,6 +34,7 @@ case "\$prompt" in
     echo "\$prompt" >>"$STUBS/claude.log"
     [ ! -f "$STUBS/verify-dirty" ] || echo dirty >>work.txt
     [ ! -f "$STUBS/verify-commit" ] || { echo x >x.txt && git add x.txt && git commit -q -m "chore: verify scaffold"; }
+    [ ! -f "$STUBS/verify-sleep" ] || sleep 30
     if [ -f "$STUBS/verify.json" ]; then cat "$STUBS/verify.json"; else echo '{"type":"result","result":"no schema"}'; fi
     exit 0
     ;;
