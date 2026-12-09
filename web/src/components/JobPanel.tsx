@@ -1,10 +1,8 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useJobFile, useLogStream, type Job, type State } from "@/api";
-import { Action } from "@/components/Action";
 import { Markdown } from "@/components/Markdown";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { dropVerb, jobOf, mergeLines, prDir, prParts, repoName, shortId, statusSentence } from "@/lib/view";
+import { jobOf, mergeLines, prDir, prParts, repoName, shortId, statusSentence } from "@/lib/view";
 
 const MARK = { done: "✓", running: "●", failed: "✗", todo: "○" } as const;
 const MARK_TONE = { done: "text-pass", running: "text-accent", failed: "text-danger", todo: "text-muted" } as const;
@@ -15,38 +13,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h3 className="m-0 font-mono text-label font-semibold text-muted uppercase">{title}</h3>
       {children}
     </section>
-  );
-}
-
-/** Retry: the note field opens only after the click. */
-function Retry({ id }: { id: string }) {
-  const [open, setOpen] = useState(false);
-  const [note, setNote] = useState("");
-  if (!open)
-    return (
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        Retry with note
-      </Button>
-    );
-  return (
-    <span className="flex w-full flex-col gap-2">
-      <textarea
-        aria-label="Note"
-        autoFocus
-        rows={3}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        className="rounded-sm border border-line-strong bg-white p-2 font-sans text-sm text-ink"
-      />
-      <span className="flex gap-2">
-        <Action verb="retry" variant="default" body={note.trim() ? { id, note: note.trim() } : { id }} onDone={() => setOpen(false)}>
-          Retry
-        </Action>
-        <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-          Cancel
-        </Button>
-      </span>
-    </span>
   );
 }
 
@@ -79,15 +45,14 @@ function PrText({ job }: { job: Job }) {
   );
 }
 
-/** The right column: one job, its decisions first. */
-export function JobPanel({ job, state, login }: { job: Job; state: State; login: string | null }) {
+/** The right column: one job, read-only; a session acts on it. */
+export function JobPanel({ job, state }: { job: Job; state: State }) {
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
   const status = statusSentence(job, needs);
   const merge = mergeLines(job);
-  const drop = dropVerb(job.state);
   const pr = job.pr?.startsWith("http") ? job.pr : null;
   const link = job.link && /^https?:\/\//.test(job.link) ? job.link : null;
-  const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])]; // archive moves one dir
+  const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])];
   const lastDir = dirs[dirs.length - 1]; // the job's state is this dir's: a review round or verify runs here
   const log = useLogStream(job.state === "running" ? lastDir : null);
   return (
@@ -119,15 +84,7 @@ export function JobPanel({ job, state, login }: { job: Job; state: State; login:
           {needs.map((n) => (
             <div key={n.id + n.kind} className="flex flex-col gap-2">
               <p className={cn("m-0", n.kind === "failed" && "text-danger")}>{n.text}</p>
-              {login && n.kind === "line" && n.options.length > 0 && (
-                <span className="flex flex-wrap gap-2">
-                  {n.options.map((o) => (
-                    <Action key={o} verb="choose" body={{ id: n.id.split(":")[0], line: n.id.split(":")[1], option: o }}>
-                      {o}
-                    </Action>
-                  ))}
-                </span>
-              )}
+              {n.options.length > 0 && <p className="m-0 text-muted">Options: {n.options.join(" · ")}</p>}
             </div>
           ))}
         </Section>
@@ -155,26 +112,6 @@ export function JobPanel({ job, state, login }: { job: Job; state: State; login:
         </Section>
       )}
       {pr && <PrText job={job} />}
-      {login && (
-        <footer className="flex flex-wrap items-start gap-2 border-t border-line pt-4">
-          {pr && job.state === "done" && job.merge.blocks.length === 0 && (
-            <Action verb="merge" variant="default" body={{ pr }}>
-              Merge
-            </Action>
-          )}
-          {job.state === "staged" && (
-            <Action verb="start" variant="default" body={{ id: job.id }}>
-              Start
-            </Action>
-          )}
-          {["done", "blocked", "failed", "skipped"].includes(job.state) && <Retry id={lastDir} />}
-          {drop && (
-            <Action verb={drop} variant="danger" body={drop === "archive" ? dirs.map((id) => ({ id })) : { id: lastDir }} confirm={`Drop ${shortId(job)} (${repoName(job.repo)})?`}>
-              Drop
-            </Action>
-          )}
-        </footer>
-      )}
     </article>
   );
 }

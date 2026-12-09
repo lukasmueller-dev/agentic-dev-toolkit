@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { sendSeen, useLogin, useQueueState } from "@/api";
-import { Action } from "@/components/Action";
+import { useEffect, useState } from "react";
+import { useQueueState } from "@/api";
 import { Home } from "@/components/Home";
 import { Recurring } from "@/components/Recurring";
 import { Settings } from "@/components/Settings";
@@ -16,20 +15,8 @@ const tabOf = () => (location.hash.replace(/^#\/?/, "") === "recurring" ? "recur
 
 export function App() {
   const state = useQueueState();
-  const login = useLogin();
   const [tab, setTab] = useState(tabOf);
   const [picked, setPicked] = useState<string | null>(null);
-  // The last visit read at load holds for the whole visit; seen goes out after that read and when the tab hides.
-  const lastVisit = useRef<number | null | undefined>(undefined);
-  if (state.data && lastVisit.current === undefined) lastVisit.current = state.data.last_visit;
-  const loaded = state.data !== undefined;
-  useEffect(() => {
-    if (!loaded) return;
-    void sendSeen();
-    const hide = () => document.visibilityState === "hidden" && void sendSeen();
-    document.addEventListener("visibilitychange", hide);
-    return () => document.removeEventListener("visibilitychange", hide);
-  }, [loaded]);
   useEffect(() => {
     const on = () => setTab(tabOf());
     window.addEventListener("hashchange", on);
@@ -56,19 +43,7 @@ export function App() {
             </a>
           ))}
         </nav>
-        <span className="ml-auto">
-          {login &&
-            state.data &&
-            (state.data.paused ? (
-              <Action verb="resume" body={{}}>
-                Resume
-              </Action>
-            ) : (
-              <Action verb="pause" body={{}}>
-                Pause
-              </Action>
-            ))}
-        </span>
+        {state.data?.paused && <span className="ml-auto text-muted">Paused</span>}
       </header>
       <main>
         {state.error && !state.data && (
@@ -76,9 +51,9 @@ export function App() {
             The queue state did not load: {state.error.message}
           </p>
         )}
-        {state.data && tab === "" && <Home state={state.data} lastVisit={lastVisit.current ?? null} login={login} picked={picked} onPick={setPicked} />}
-        {state.data && tab === "recurring" && <Recurring rows={state.data.recurring} login={login} />}
-        {state.data && tab === "settings" && <Settings state={state.data} login={login} />}
+        {state.data && tab === "" && <Home state={state.data} picked={picked} onPick={setPicked} />}
+        {state.data && tab === "recurring" && <Recurring rows={state.data.recurring} />}
+        {state.data && tab === "settings" && <Settings state={state.data} />}
       </main>
     </div>
   );

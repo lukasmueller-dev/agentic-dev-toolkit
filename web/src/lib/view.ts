@@ -1,8 +1,6 @@
-import type { Job, JobState, Need, NeedKind, State } from "@/api";
+import type { Job, JobState, Need, State } from "@/api";
 
-export const NEED_LABEL: Record<NeedKind, string> = { line: "Question", failed: "Failed", merge: "Waits for a merge", conflict: "Conflict" };
-
-const FAILED: JobState[] = ["failed", "skipped"]; // blocked: a question, counted under new questions
+const FAILED: JobState[] = ["failed", "skipped"]; // blocked: a question, not a failure
 const GONE: JobState[] = ["merged", "closed"];
 
 export const repoName = (repo: string) => repo.replace(/\/+$/, "").split("/").pop() ?? repo;
@@ -22,26 +20,6 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function jobOf(state: State, id: string): Job | undefined {
   const dir = id.split(":")[0];
   return state.jobs.find((j) => j.id === dir || j.steps.some((s) => s.dir === dir));
-}
-
-export type NeedRow = { need: Need; label: string; job: Job | undefined; where: string; line: string | null };
-
-export function needRows(state: State): NeedRow[] {
-  return state.needs_you.map((need) => {
-    const job = jobOf(state, need.id);
-    return {
-      need,
-      label: NEED_LABEL[need.kind],
-      job,
-      where: job ? `${repoName(job.repo)} / ${job.branch}` : need.id,
-      line: need.kind === "line" ? (need.id.split(":")[1] ?? null) : null,
-    };
-  });
-}
-
-export function needsHeading(n: number) {
-  if (n === 0) return "Nothing needs you";
-  return n === 1 ? "1 thing needs you" : `${n} things need you`;
 }
 
 const startOfDay = (now: number) => {
@@ -65,21 +43,6 @@ export function summary(state: State, now: number): string[] {
     `${plural(merged, "PR", "PRs")} merged today · ${plural(failed, "job", "jobs")} failed today`,
     next ? `Next recurring run: ${next.job} (${repoName(next.repo)}) on ${next.next_run}` : "No recurring job",
   ];
-}
-
-export type Since = { merged: Job[]; failed: Job[]; newLines: number };
-
-/** What changed after LAST (epoch s; null: no visit before, so all of the state counts). */
-export function since(state: State, last: number | null): Since {
-  const after = (t: number | null) => t !== null && t > (last ?? 0);
-  return {
-    merged: state.jobs.filter((j) => after(j.merged_at)),
-    failed: state.jobs.filter((j) => FAILED.includes(j.state) && after(j.ended_at)),
-    newLines: state.needs_you.filter((n) => {
-      const j = n.kind === "line" ? jobOf(state, n.id) : undefined;
-      return j !== undefined && after(j.ended_at ?? j.started_at);
-    }).length,
-  };
 }
 
 export type Tone = "fail" | "run" | "pass" | "muted";
@@ -116,11 +79,28 @@ export function mergePlace(state: State, job: Job) {
 
 export type RepoRow = { job: Job; meta: string; word: string; tone: Tone };
 
-/** One group per repo, its jobs in state order; merged and closed jobs show only under Since. */
-export function repos(state: State): { repo: string; name: string; rows: RepoRow[] }[] {
+export type Filter = "running" | "open" | "finished";
+
+/** Finished: archived, merged or closed. */
+export const finished = (j: Job) => j.archived || GONE.includes(j.state);
+
+const MATCH: Record<Filter, (j: Job) => boolean> = {
+  running: (j) => j.state === "running" && !finished(j),
+  open: (j) => !finished(j),
+  finished,
+};
+
+export const filterCount = (state: State, f: Filter) => state.jobs.filter(MATCH[f]).length;
+
+// Open rows: what failed or asks first, then what runs, then what waits, then done; newest id first within a rank.
+const RANK: Partial<Record<JobState, number>> = { failed: 0, skipped: 0, blocked: 0, running: 1, queued: 2, staged: 2, done: 3 };
+const rank = (j: Job, f: Filter) => (f === "finished" ? 0 : (RANK[j.state] ?? 3));
+
+/** One group per repo with a row of the filter F, its rows by rank. */
+export function repos(state: State, f: Filter): { repo: string; name: string; rows: RepoRow[] }[] {
+  const jobs = state.jobs.filter(MATCH[f]).sort((a, b) => rank(a, f) - rank(b, f) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
   const out = new Map<string, RepoRow[]>();
-  for (const job of state.jobs) {
-    if (GONE.includes(job.state)) continue;
+  for (const job of jobs) {
     const pr = prNumber(job.pr);
     const meta = [shortId(job), pr && `PR #${pr}`, mergePlace(state, job)].filter(Boolean).join(" · ");
     out.set(job.repo, [...(out.get(job.repo) ?? []), { job, meta, ...stateWord(job.state) }]);
@@ -158,7 +138,7 @@ export function statusSentence(job: Job, needs: Need[]): { text: string; fail: b
     case "queued":
       return { text: "Queued. Waits for a free slot.", fail: false };
     case "staged":
-      return { text: "Staged. Start queues it.", fail: false };
+      return { text: "Staged. A session starts it.", fail: false };
     case "blocked":
       return { text: `Has a question${need ? `: ${need}` : "."}`, fail: true };
     case "failed":
@@ -198,14 +178,6 @@ export function prParts(md: string): { fields: { label: string; text: string }[]
   const fields = [...md.matchAll(/^\*\*(Changed|Why|Trust):\*\* ?(.*)$/gm)].map((m) => ({ label: m[1], text: m[2] }));
   const d = /<details>\s*(?:<summary>[^<]*<\/summary>)?([\s\S]*?)<\/details>/.exec(md);
   return { fields, details: d ? d[1].trim() : "" };
-}
-
-/** The route Drop runs by state; null: no Drop. */
-export function dropVerb(s: JobState): "cancel" | "stop" | "archive" | null {
-  if (s === "queued" || s === "staged") return "cancel";
-  if (s === "running") return "stop";
-  if (s === "done" || s === "blocked" || FAILED.includes(s)) return "archive";
-  return null;
 }
 
 /** The dir of the step that holds the PR text: the pr step's, else the job's. */

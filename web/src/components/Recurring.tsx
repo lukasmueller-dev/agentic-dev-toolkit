@@ -1,12 +1,11 @@
 import type { Recurring as Row } from "@/api";
-import { Action } from "@/components/Action";
 import { repoName } from "@/lib/view";
 
 const th = "py-2 pr-6 text-left font-mono text-label font-semibold text-muted uppercase";
 const td = "border-t border-line py-2 pr-6 align-top";
 
-/** The recurring jobs of each opted-in repo: schedule, last and next run, Run now. */
-export function Recurring({ rows, login }: { rows: Row[]; login: string | null }) {
+/** The recurring jobs of each opted-in repo: schedule, last and next run, state. */
+export function Recurring({ rows }: { rows: Row[] }) {
   const repos = [...new Set(rows.map((r) => r.repo))];
   return (
     <div className="flex flex-col gap-8">
@@ -25,7 +24,6 @@ export function Recurring({ rows, login }: { rows: Row[]; login: string | null }
                 <th className={th}>Last run</th>
                 <th className={th}>Next run</th>
                 <th className={th}>State</th>
-                <th className={th} />
               </tr>
             </thead>
             <tbody>
@@ -38,13 +36,6 @@ export function Recurring({ rows, login }: { rows: Row[]; login: string | null }
                     <td className={td}>{r.last_run ?? "never"}</td>
                     <td className={td}>{r.next_run ?? "–"}</td>
                     <td className={r.state === "invalid" ? `${td} text-danger` : td}>{r.state}</td>
-                    <td className={td}>
-                      {login && (
-                        <Action verb="run" body={{ repo: r.repo, job: r.job }}>
-                          Run now
-                        </Action>
-                      )}
-                    </td>
                   </tr>
                 ))}
             </tbody>
