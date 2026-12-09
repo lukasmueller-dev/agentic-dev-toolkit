@@ -26,7 +26,7 @@ handoff discipline, and how a task becomes a session.
 
 ## What does *not* belong here
 
-- **Anything naming a specific agent or vendor.** CI fails the build if
+- **Anything naming a specific agent or vendor.** `tests/install.bats` fails if
   `GLOBAL.md` does. Referring to `CLAUDE.md`/`AGENTS.md`/`GEMINI.md` as
   filenames is fine — those are the open conventions each agent reads.
 - **Response style, model choice, tool-use habits** — agent-coupled, so they

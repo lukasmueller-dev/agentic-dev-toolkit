@@ -5,7 +5,7 @@ The queue names no extension term. With no extension, `vibe` works, and an exten
 
 The `research` extension lives in the research repo; its `install.sh` writes the config line below.
 Before an extension leaves `extensions/`, write its config line on the server; else a running job of it loses its events, and its commands print the unknown-command error.
-`vibe`, `vibe-web` and the page name no research or workspace term; CI fails on one.
+`vibe`, `vibe-web` and the page name no research or workspace term; `tests/vibe-ext.bats` fails on one.
 Tests: `tests/vibe-ext.bats` holds the contract with stub extensions. The research repo's suites run against a toolkit checkout and load `tests/helper.bash`, `queue.bash`, `web.bash` and `page_check.py` by path: a change there breaks them.
 
 ## Discovery
