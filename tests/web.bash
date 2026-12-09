@@ -11,17 +11,14 @@ web_env() {
   STUBS="$BATS_TEST_TMPDIR/stubs"
   mkdir -p "$STUBS"
   printf '#!/bin/sh\necho "$*" >>"%s/systemctl.log"\n[ ! -f "%s/hang" ] || exec sleep 30\n' "$STUBS" "$STUBS" >"$STUBS/systemctl"
-  # gh: logs its args; per PR number N (the URL tail) prints STUBS/state-N, checks-N, files-N, else state, checks, files.
+  # gh: logs its args; per PR number N (the URL tail) prints STUBS/state-N, else STUBS/state.
   cat >"$STUBS/gh" <<EOF
 #!/bin/sh
 echo "\$*" >>"$STUBS/gh.log"
 n="\${3##*/}"
 f() { cat "$STUBS/\$1-\$n" 2>/dev/null || cat "$STUBS/\$1" 2>/dev/null || true; }
 case "\$1 \$2 \$*" in
-  "pr view "*statusCheckRollup*) f checks ;;
   "pr view "*state*) f state ;;
-  "pr diff "*) f files ;;
-  "pr list "*) cat "$STUBS/prs" ;;
 esac
 EOF
   # git: origin's URL from STUBS/origin (none: exit 2), every other call to the real git; a clone's own origin never shows.
@@ -31,7 +28,7 @@ EOF
   chmod +x "$STUBS/systemctl" "$STUBS/gh" "$STUBS/git"
   PATH="$STUBS:$PATH"
   git_env
-  export VIBE_WEB_TIMEOUT=3 VIBE_ROOT="$BATS_TEST_TMPDIR"
+  export VIBE_WEB_TIMEOUT=15 VIBE_ROOT="$BATS_TEST_TMPDIR" VIBE_TOOLKIT="$BATS_TEST_TMPDIR/no-toolkit"
 }
 
 # web_start — the server on $PORT, with the current environment; its pid in web.pid.
@@ -44,6 +41,8 @@ web_start() {
 teardown() {
   eventually rendered || true # the render after the last write must not outlive the test
   kill "$(cat "$BATS_TEST_TMPDIR/web.pid")" 2>/dev/null || true
+  # A failed test shows the server's log: a render failure lands there only.
+  if [ -z "${BATS_TEST_COMPLETED:-}" ]; then sed 's/^/web.log: /' "$BATS_TEST_TMPDIR/web.log" 2>/dev/null || true; fi
 }
 
 # eventually CMD... — CMD succeeds within 10 s: the server renders the page after it answers a write.

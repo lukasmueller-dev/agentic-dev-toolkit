@@ -167,6 +167,14 @@ def steps(b, chain, kv):
     return out, last
 
 
+def merge(d, job):
+    """The `merge` file the runner's merge pass writes (repo_merge in bin/vibe); before one: no block, no order."""
+    kv = keys(os.path.join(d, "merge"))
+    o = kv.get("order", "")
+    return {"mode": kv.get("mode") or ("manual" if job.get("merge") == "manual" else "auto"), "blocks": kv.get("blocks", "").split(),
+            "order": int(o) if o.isdigit() else None, "conflicts": kv.get("conflicts", "").split()}
+
+
 def context(d, job):
     return job.get("context") or md_line(os.path.join(d, "pr.md"), "Context") or md_line(os.path.join(d, "report.md"), "Context")
 
@@ -217,7 +225,8 @@ def main():
             title = first(last, "pr.md") or first(b, "pr.md") or short_id(b, repo)
             jobs.append({"id": os.path.basename(b), "repo": repo, "branch": br, "state": state, "title": title,
                          "context": context(b, job), "pr": pr or None, "steps": st, "group": key, "kind": kind,
-                         "started_at": epoch(b, "started"), "ended_at": epoch(last, "ended"), "merged_at": merged})
+                         "started_at": epoch(b, "started"), "ended_at": epoch(last, "ended"), "merged_at": merged,
+                         "merge": merge(last if os.path.exists(os.path.join(last, "merge")) else b, job)})
             if last in archived:
                 continue
             if state in YOU:

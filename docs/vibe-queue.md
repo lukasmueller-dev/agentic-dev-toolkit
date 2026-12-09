@@ -7,7 +7,7 @@ and refill it whenever you like.
 | Skill | Does |
 | --- | --- |
 | [`/dev-queue-stage`](../skills/dev-queue-stage/SKILL.md) | the work just discussed: one item, a `SPEC.md` branch, items that wait on each other (`wait=`) or an extension route; your approval; `vibe queue stage` |
-| [`/dev-queue-review`](../skills/dev-queue-review/SKILL.md) | the state of `vibe queue state`; per repo, per row start, ready, retry, fix, drop, archive; gives the merge order |
+| [`/dev-queue-review`](../skills/dev-queue-review/SKILL.md) | the state of `vibe queue state`; per repo, per row start, keep, retry, fix, drop, archive |
 | 01:00 timer | adds due recurring jobs: [`vibe-jobs.md`](vibe-jobs.md) |
 
 ## Requirements
@@ -143,6 +143,11 @@ A `done` job is covered by a URL on its branch, and waits while a job there is q
 - Hang guard: the runner kills the agent, review, gate or check when the job's logs get no new output for 1 h (`VIBE_HANG` s). The commits go out with a draft PR; `failed`, note `no output for 1 h`. A hung fix session or a verifier that moved HEAD: no push, note `…; fix cut off, no push`.
 - A job pushes nothing itself; the runner pushes and opens a draft PR (label `agent`) when it committed, or replaces the body of the PR open on the branch.
 - Archive: every 10 min one `gh pr list --state all --label agent` per repo; a settled job whose PR merged or closed (its review rounds and verify step too) gets `merged` or `closed` (epoch s), then moves to `archive/<YYYY-MM>/`. `vibe queue state` keeps it in `jobs[]` for 7 days.
+- Merge-in: before the final gate and check (no review round follows, or after the last one), the runner merges `origin/<base>` into the branch. On a conflict the runner aborts the merge, pushes the branch as it is and queues the conflict repair. The job ends `done`, note `origin/<base> conflicts → repair <id>`. A `publish=push` job (no PR) gets no merge-in.
+- Ready: a `done` job with a green gate and check gets `gh pr ready`. An open `SPEC.md` milestone keeps the draft until the last one.
+- Blocks keep a ready PR open: `line` (a non-empty `needs-you` in a job dir of the branch), `findings` (the last review round left one open, or failed), `protect`, `manual` (`merge=manual` in the job file, by `dev-queue-stage`), `checks` (a red GitHub check, or `SPEC.md`, `HANDOFF.md` or a `wip` file in the diff), `conflict` (its one repair did not hold), `merge` (GitHub refused the merge; the next PR in order gets its turn). A pending check waits.
+- Merge pass: every 10 min per repo, over the ready `agent` PRs whose newest job ended `done` and whose branch has no live job. Order 1 merges clean onto `origin/<default>` (`git merge-tree`), order 2 onto that plus order 1, and so on. Each job gets a `merge` file (`mode`, `blocks`, `order`, `conflicts`), then `gh pr merge --merge --delete-branch` takes the first unblocked PR in order, one per pass. A PR that conflicts with `main` gets one repair job, `vibe queue fix <pr-url> merge origin/main, keep the intent of both sides` on `model=sonnet`.
+- Protect file: `.vibe-jobs/protect` on `origin/<default>`, one git pathspec per line, `#` a comment. A PR whose diff touches one gets block `protect`.
 - A failed push writes `push failed` (git-lfs: `push failed (git-lfs: push by hand)`) to `pr`; a failed `gh pr create` writes `PR not created`. The `done` job shows under "Needs you" with that note, not under "Done". A failing gate keeps its row and gains the note.
 - Each runner git call on a job's tree and the checkout of a resumed branch run with `core.hooksPath=/dev/null` (`agent_git` in `skills/_lib/lib.sh`): no repo hook runs, the job's own hooks included. A relative `core.hooksPath` would run them unsandboxed. `agent_push` refuses a push when `git-lfs` is installed and a commit to push adds or changes a path that `filter=lfs` maps (any `.gitattributes`, `.git/info/attributes`): the pre-push hook that uploads the LFS objects is off. A push that changes no LFS path goes through.
 - Steps: `after=` is the ordered step list, comma-separated; default `code`. Each entry once; the check steps last.
@@ -234,7 +239,7 @@ The output of a write, under the block:
 - The button is off with a verb (`Starting…`, `Archiving…`) while the write runs.
   After the write worked or got no answer, the button stays off until a fetched page shows a change in its card, at most 60 s. A failed or refused write turns it on again.
 
-Not on the page (the CLI has them): merge, single-PR ready or close, the `run-ci` label, prompt edits, new jobs, fix jobs, merge order, worktree cleanup, toolkit update.
+Not on the page (the CLI has them): single-PR close, the `run-ci` label, prompt edits, new jobs, fix jobs, worktree cleanup, toolkit update.
 
 Add a route or a button:
 

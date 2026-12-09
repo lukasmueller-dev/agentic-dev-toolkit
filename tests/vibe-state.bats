@@ -255,3 +255,17 @@ q() { jq -r "$1" "$DOC"; }
   [ "$status" -eq 1 ]
   [[ "$output" == *"usage: vibe queue state"* ]] || false
 }
+
+@test "merge: the merge file of a job's last dir; before one, its merge= key and no order" {
+  local b="$Q/20261207-100000-proj-a"
+  rjob "$Q" "${b##*/}" "done" /x/proj a after=review merge=manual
+  rjob "$Q" 20261207-100001-proj-b "done" /x/proj b
+  state
+  [ "$(q '.jobs[] | select(.branch == "a") | .merge | "\(.mode) \(.blocks) \(.order) \(.conflicts)"')" = 'manual [] null []' ]
+  rjob "$Q" "${b##*/}-review1" "done" /x/proj a review=1
+  printf 'mode=manual\nblocks=line manual\norder=\nconflicts=main\n' >"$b-review1/merge"
+  printf 'mode=auto\nblocks=\norder=1\nconflicts=\n' >"$Q/20261207-100001-proj-b/merge"
+  state
+  [ "$(q '.jobs[] | select(.branch == "a") | .merge | "\(.mode) \(.blocks | join(",")) \(.order) \(.conflicts | join(","))"')" = 'manual line,manual null main' ]
+  [ "$(q '.jobs[] | select(.branch == "b") | .merge | "\(.mode) \(.blocks | length) \(.order)"')" = 'auto 0 1' ]
+}

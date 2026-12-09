@@ -104,7 +104,8 @@ Add the whole `SPEC.md` for a big item, and what `## Approve` names for a route 
 Per approved job, in the order of the draft, write a fresh dir (`mktemp -d`):
 
 - `job`: `repo=<absolute path>`, `branch=<slug>`, `model=<model>`, `context=<context>`, `check=<check>`;
-  `effort=<level>` only when the user named one; `after=<steps>` always, `after=` for `-`.
+  `effort=<level>` only when the user named one; `after=<steps>` always, `after=` for `-`;
+  `merge=manual` only when the user says so at approval: the runner then never merges the PR.
 - `prompt.md`: `references/job-prompt.md` with every `<…>` filled.
   The two template slots take `templates/job-pr.md` and `templates/job-report.md` from the toolkit, verbatim.
 - Route file: add what its `## Add` section names.

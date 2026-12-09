@@ -1,6 +1,6 @@
 ---
 name: dev-queue-review
-description: "Reviews the vibe queue from its state document (`vibe queue state`): proposes one action per row that needs the human, has a PR to review or waits staged — start, ready, retry, fix, drop, archive — one decision for a SPEC.md chain, walks the repos one at a time, carries out only the approved actions with `vibe` commands and gives the merge order; the user merges. Use when the user says 'review the jobs', 'review the queue', 'check in', 'what did the agents do', 'start the staged jobs', 'merge the agent PRs', or wants the queue's results checked."
+description: "Reviews the vibe queue from its state document (`vibe queue state`): proposes one action per row that needs the human, has a PR to review or waits staged — start, keep, retry, fix, drop, archive — one decision for a SPEC.md chain, walks the repos one at a time and carries out only the approved actions with `vibe` commands; the runner merges. Use when the user says 'review the jobs', 'review the queue', 'check in', 'what did the agents do', 'start the staged jobs', or wants the queue's results checked."
 disable-model-invocation: true
 ---
 
@@ -12,12 +12,12 @@ Turn the queue's state into decisions and carry them out. Queue layout:
 
 ## Hard boundaries — never do these
 
-- **Never merge a PR.** You mark it ready and give the merge order; the user merges.
+- **Never merge a PR or mark it ready.** The runner does both; `jobs[].merge` shows what keeps a PR open.
 - **Never carry out a row without approval of its repo's rows**.
 - **Never start a staged job the user did not approve.**
 - **Never change code or a job's files.** The user's words go through `vibe queue retry` or `fix`.
 - **Never archive a row you did not carry out.** A skipped row stays for the next review.
-- **Change the queue and the PRs only with `vibe` commands.** `vibe queue ready` refuses a PR with a failing check or a `SPEC.md` or `HANDOFF.md` in its diff.
+- **Change the queue and the PRs only with `vibe` commands.**
 
 ## Phase 1 — Read
 
@@ -43,7 +43,7 @@ One action per row:
 | Row | Actions | Command |
 | --- | --- | --- |
 | staged job | `start`, `cancel` | `vibe queue start <id>...`, `vibe queue cancel <id>` |
-| `review` | `ready`, `fix`, `drop` | `vibe queue ready <pr-url>...`; `vibe queue fix <pr-url> <what>` |
+| `review` | `keep`, `fix`, `drop` | none; `vibe queue fix <pr-url> <what>` |
 | `blocked` | `retry` with the answer, `drop` | `vibe queue retry <id> <answer>`: it sends the answer to a `HANDOFF.md` |
 | `failed`, `skipped` | `retry` with the cause, `drop` | `vibe queue retry <id> [<note>]` |
 | `checks` | `fix`, `drop` | `vibe queue fix <pr-url> <the failed check>` |
@@ -51,6 +51,7 @@ One action per row:
 | `no_pr` | `restage`, `drop` | `dev-queue-stage` |
 | done job, no PR | `ack` | none |
 
+- `keep`: the runner merges the PR once `merge.blocks` is empty; the row stays in the queue.
 - `drop`: the user closes the PR on GitHub (give the link); then archive the row.
 - `ack`: a report to read, or nothing left to do; the row is archived.
 - `restage`: the runner could not push or open the PR. `dev-queue-stage` one job on the same branch; its runner pushes and opens the PR.
@@ -69,14 +70,13 @@ For each repo in table order:
 2. For a `blocked` row, ask the question the job is blocked on.
 3. **Stop and wait for approval of these rows.** Apply every change the user asks for, then show the rows again.
 4. Carry out the approved rows top to bottom. Report each as one line. A failed command stops that row only: report the error and go on.
-5. `vibe queue archive` with every dir of each job (Phase 1 step 4) of each `ready`, `drop`, `ack`, `fix`, `restage` and `cancel` row carried out.
+5. `vibe queue archive` with every dir of each job (Phase 1 step 4) of each `drop`, `ack`, `fix`, `restage` and `cancel` row carried out.
    For a group: each done job of it. `retry` archives the dir it names; archive the other dirs of its job after it; `start` and `skip` archive nothing.
-6. After `ready`: `vibe queue merge-order <repo>` gives the order. Show it, one line per PR, and name the PRs that can conflict.
-7. **Stop and wait before the next repo.** Ask only: "Next: `<repo>` (`<n>` rows)?"
+6. **Stop and wait before the next repo.** Ask only: "Next: `<repo>` (`<n>` rows)?"
    On yes, start at step 1 for it. On no, skip it; its rows stay for the next review.
 
 ## Done
 
 Done when every repo the user said yes to is walked and its approved rows are carried out.
-Report in at most 6 lines: started, marked ready, retried, archived, and `Decisions/risks:`.
+Report in at most 6 lines: started, retried, archived, and `Decisions/risks:`.
 Leftover worktrees: suggest the `dev-worktree-cleanup` skill.
