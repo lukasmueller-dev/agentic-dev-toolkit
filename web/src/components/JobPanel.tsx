@@ -86,6 +86,7 @@ export function JobPanel({ job, state, login }: { job: Job; state: State; login:
   const merge = mergeLines(job);
   const drop = dropVerb(job.state);
   const pr = job.pr?.startsWith("http") ? job.pr : null;
+  const link = job.link && /^https?:\/\//.test(job.link) ? job.link : null;
   const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])]; // archive moves one dir
   const lastDir = dirs[dirs.length - 1]; // the job's state is this dir's: a review round or verify runs here
   const log = useLogStream(job.state === "running" ? lastDir : null);
@@ -103,8 +104,8 @@ export function JobPanel({ job, state, login }: { job: Job; state: State; login:
               PR ↗
             </a>
           )}
-          {job.link && (
-            <a href={job.link} target="_blank" rel="noreferrer">
+          {link && (
+            <a href={link} target="_blank" rel="noreferrer">
               Job page ↗
             </a>
           )}
