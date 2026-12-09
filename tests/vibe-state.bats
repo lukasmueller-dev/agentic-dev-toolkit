@@ -86,7 +86,7 @@ q() { jq -r "$1" "$DOC"; }
   printf 'feat: the a\n\n**Context:** from pr.md\n' >"$b-verify/pr.md"
   state
   [ "$(q '.jobs | length')" = 1 ]
-  [ "$(q '.jobs[0].steps[] | "\(.name) \(.state) \(.text)"' | tr '\n' ,)" = "agent done ,code done 2 fixed,code done 0 findings,app done pass,gate done ,check done ,pr done https://github.com/o/proj/pull/7," ]
+  [ "$(q '.jobs[0].steps[] | "\(.name) \(.state) \(.text)"' | tr '\n' ,)" = "agent done ,code 1 done 2 fixed,code 2 done 0 findings,app done pass,gate done ,check done ,pr done https://github.com/o/proj/pull/7," ]
   [ "$(q '.jobs[0].steps | map(.dir | ltrimstr("20261207-100000-")) | join(",")')" = "proj-a,proj-a-review1,proj-a-review2,proj-a-verify,proj-a-verify,proj-a-verify,proj-a-verify" ]
   [ "$(q '.jobs[0] | "\(.title) · \(.pr)"')" = "feat: the a · https://github.com/o/proj/pull/7" ]
   [ "$(q '.needs_you | length')" = 0 ]
@@ -106,7 +106,7 @@ q() { jq -r "$1" "$DOC"; }
   rjob "$Q" 20261207-090000-proj-c-review1 running /x/proj c after=code review=1 step=code
   state
   [ "$(q '.jobs[] | select(.branch == "b") | .steps | map("\(.name) \(.state) \(.dir)") | join(",")')" = "agent todo 20261207-090000-proj-b,code todo null,blast-radius todo null,gate todo null,check todo null,pr todo null" ]
-  [ "$(q '.jobs[] | select(.branch == "c") | .steps | map("\(.name) \(.state)") | join(",")')" = "agent running,code running,gate todo,pr todo" ]
+  [ "$(q '.jobs[] | select(.branch == "c") | .steps | map("\(.name) \(.state)") | join(",")')" = "agent running,code 1 running,gate todo,pr todo" ]
 }
 
 @test "cmd: what each step ran or will run; the gate's command once gate.log holds it" {
@@ -115,7 +115,7 @@ q() { jq -r "$1" "$DOC"; }
   rjob "$Q" "${b##*/}-review1" running /x/proj a model=opus review=1 step=code "check=make test" review_model=haiku
   echo "review_level=max # deep" >"$HOME/.config/vibe/queue.conf"
   state
-  [ "$(q '.jobs[0].steps | map("\(.name)=\(.cmd)") | join(",")')" = "agent=opus · high,code=/code-review max (haiku),app=verify-* skill,gate=.vibe-jobs/gate,check=make test,pr=gh pr create --draft" ]
+  [ "$(q '.jobs[0].steps | map("\(.name)=\(.cmd)") | join(",")')" = "agent=opus · high,code 1=/code-review max (haiku),app=verify-* skill,gate=.vibe-jobs/gate,check=make test,pr=gh pr create --draft" ]
   printf '$ bats tests/\nok 1\n' >"$b-review1/gate.log"
   rjob "$Q" 20261207-090000-proj-r running /x/proj r model=sonnet output=report
   state
@@ -156,7 +156,7 @@ q() { jq -r "$1" "$DOC"; }
   rjob "$Q" "${b##*/}-verify" "done" /x/proj v review=verify
   echo dirty >"$b-verify/verify"
   state
-  [ "$(q '.jobs[0].steps | map("\(.name) \(.dir | ltrimstr("20261207-100000-"))") | join(",")')" = "agent proj-v,code proj-v-review1,app proj-v-verify" ]
+  [ "$(q '.jobs[0].steps | map("\(.name) \(.dir | ltrimstr("20261207-100000-"))") | join(",")')" = "agent proj-v,code 1 proj-v-review1,app proj-v-verify" ]
 }
 
 @test "a SPEC.md chain: one group, progress from the ticked milestones of its worktree" {
@@ -201,7 +201,7 @@ q() { jq -r "$1" "$DOC"; }
   echo "done" >"$Q/20261207-100000-proj-a-review1/status"
   state
   [ "$(q '.jobs | length')" = 1 ]
-  [ "$(q '.jobs[0].steps | map("\(.name) \(.state)") | join(",")')" = "code done,code running,unslop todo,gate todo,pr todo" ]
+  [ "$(q '.jobs[0].steps | map("\(.name) \(.state)") | join(",")')" = "code 1 done,code 2 running,unslop todo,gate todo,pr todo" ]
 }
 
 @test "unslop: a step of the default list; its round shows the step, its result and the skill as cmd" {
@@ -214,12 +214,40 @@ q() { jq -r "$1" "$DOC"; }
   rjob "$Q" "${b##*/}-review2" "done" /x/proj a review=2 step=unslop
   echo "R2 unslop: 2 findings → 2 fixed" >"$b-review2/note"
   state
-  [ "$(q '.jobs[0].steps[2] | "\(.name) \(.state) \(.text) · \(.cmd)"')" = "unslop done 2 fixed · unslop skill" ]
+  [ "$(q '.jobs[0].steps[2] | "\(.name) \(.state) \(.text) · \(.cmd)"')" = "unslop 2 done 2 fixed · unslop skill" ]
   # after= reordered during the code round: unslop has no round yet.
   rjob "$Q" 20261207-110000-proj-b "done" /x/proj b after=unslop,code
   rjob "$Q" 20261207-110000-proj-b-review1 running /x/proj b after=unslop,code review=1 step=code
   state
-  [ "$(q '.jobs[] | select(.branch == "b") | .steps | map("\(.name) \(.state)") | join(",")')" = "agent done,code running,unslop todo,gate todo,pr todo" ]
+  [ "$(q '.jobs[] | select(.branch == "b") | .steps | map("\(.name) \(.state)") | join(",")')" = "agent done,code 1 running,unslop todo,gate todo,pr todo" ]
+}
+
+@test "step marks: a running round with check.log and no gate.log is done, the gate step is skipped and check runs" {
+  local b="$Q/20261207-100000-proj-a"
+  rjob "$Q" "${b##*/}" "done" /x/proj a after=code check=true
+  rjob "$Q" "${b##*/}-review1" "done" /x/proj a review=1
+  echo "R1: 1 fixed" >"$b-review1/note"
+  rjob "$Q" "${b##*/}-review2" running /x/proj a review=2 step=code check=true
+  state
+  [ "$(q '.jobs[0].steps | map("\(.name) \(.state)") | join(",")')" = "agent done,code 1 done,code 2 running,gate todo,check todo,pr todo" ]
+  echo "ok" >"$b-review2/check.log"
+  state
+  [ "$(q '.jobs[0].steps | map("\(.name) \(.state)") | join(",")')" = "agent done,code 1 done,code 2 done,check running,pr todo" ]
+  echo "$ make test" >"$b-review2/gate.log"
+  state
+  [ "$(q '.jobs[0].steps | map("\(.name) \(.state)") | join(",")')" = "agent done,code 1 done,code 2 done,gate running,check running,pr todo" ]
+}
+
+@test "step marks: each review round is named <step> <n>, its cmd stays the step's" {
+  local b="$Q/20261207-100000-proj-a"
+  rjob "$Q" "${b##*/}" "done" /x/proj a model=opus after=code review_model=haiku
+  rjob "$Q" "${b##*/}-review1" "done" /x/proj a review=1 step=code review_model=haiku
+  echo "R1: 2 fixed" >"$b-review1/note"
+  rjob "$Q" "${b##*/}-review2" "done" /x/proj a review=2 step=code review_model=haiku
+  echo "R2: 0 findings" >"$b-review2/note"
+  state
+  [ "$(q '.jobs[0].steps | map(.name) | join(",")')" = "agent,code 1,code 2" ]
+  [ "$(q '.jobs[0].steps | map(.cmd) | join(",")')" = "opus,/code-review high (haiku),/code-review high (haiku)" ]
 }
 
 @test "archived review round 1: round 2 stays a step of its job and needs you" {
@@ -227,7 +255,7 @@ q() { jq -r "$1" "$DOC"; }
   rjob "$Q" 20261207-100000-proj-a-review2 failed /x/proj a review=2
   state
   [ "$(q '.jobs | length')" = 1 ]
-  [ "$(q '.jobs[0] | "\(.state) \(.steps | map("\(.name) \(.state)") | join(","))"')" = "failed agent done,code failed" ]
+  [ "$(q '.jobs[0] | "\(.state) \(.steps | map("\(.name) \(.state)") | join(","))"')" = "failed agent done,code 2 failed" ]
   [ "$(q '.needs_you[] | "\(.kind) \(.id)"')" = "failed 20261207-100000-proj-a-review2" ]
 }
 
