@@ -75,6 +75,19 @@ value() { grep -x -A1 -- "$1" "$S/args" | tail -n 1; }
       "write_file(\($c)/worktrees/lw/gitdir)", "write_file(\($c)/worktrees/lw/config.worktree)"]'
 }
 
+@test "gemini job: a read folder that holds WORKTREE or the job dir gets no deny, so a file tool writes there" {
+  local r
+  r="$(cd -P "$S" && pwd)/state" # <state>/worktrees/<name> and <state>/agents/<id>, with <state> read-only
+  git_env
+  git -C "$S/wt" commit -q --allow-empty -m init
+  git -C "$S/wt" worktree add -q "$r/worktrees/n1"
+  VIBE_JOB_DIR="$r/agents/a1" VIBE_JOB_READ="$S/wt:$r:$r/agents" run bash "$JOB" "$r/worktrees/n1" proj-task "" "$S/prompt.md"
+  [ "$status" -eq 0 ]
+  value --settings | jq -e --arg s "$S" --arg r "$r" '.permissions.deny as $d | ($d | index("write_file(\($s)/wt)"))
+    and ($d | index("write_file(\($r)/worktrees/n1/.git)")) and ([$d[] | select(startswith("write_file(\($r)"))]
+      == ["write_file(\($r)/worktrees/n1/.git)"])'
+}
+
 @test "gemini job: a worktree with a submodule starts no agy" {
   git -C "$S/wt" update-index --add --cacheinfo 160000,1111111111111111111111111111111111111111,sub
   VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/wt" proj-task "" "$S/prompt.md"
