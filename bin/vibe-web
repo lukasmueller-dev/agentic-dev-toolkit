@@ -161,9 +161,11 @@ def renderer():
         RENDERING.set()
         DIRTY.clear()
         try:
-            subprocess.run([VIBE, "queue", "page"], stdin=subprocess.DEVNULL, capture_output=True, check=False, timeout=TIMEOUT)
-        except (subprocess.TimeoutExpired, OSError):  # no fork (ENOMEM), no bin/vibe mid-update: the next write tries again
-            pass
+            r = subprocess.run([VIBE, "queue", "page"], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", check=False, timeout=TIMEOUT)
+            if r.returncode:
+                sys.stderr.write("vibe-web: render failed (%d): %s\n" % (r.returncode, (r.stdout + r.stderr).strip()[-500:]))
+        except (subprocess.TimeoutExpired, OSError) as e:  # no fork (ENOMEM), no bin/vibe mid-update: the next write tries again
+            sys.stderr.write("vibe-web: render failed: %s\n" % e)
         RENDERING.clear()
 
 

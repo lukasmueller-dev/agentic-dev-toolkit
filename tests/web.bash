@@ -41,6 +41,8 @@ web_start() {
 teardown() {
   eventually rendered || true # the render after the last write must not outlive the test
   kill "$(cat "$BATS_TEST_TMPDIR/web.pid")" 2>/dev/null || true
+  # A failed test shows the server's log: a render failure lands there only.
+  if [ -z "${BATS_TEST_COMPLETED:-}" ]; then sed 's/^/web.log: /' "$BATS_TEST_TMPDIR/web.log" 2>/dev/null || true; fi
 }
 
 # eventually CMD... — CMD succeeds within 10 s: the server renders the page after it answers a write.
