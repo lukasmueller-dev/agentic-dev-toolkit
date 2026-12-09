@@ -60,7 +60,7 @@ function Sheet({ job, state, onClose }: { job: Job; state: State; onClose: () =>
         e.preventDefault();
         history.back();
       }}
-      className="m-0 mt-auto box-border max-h-[calc(100dvh-64px)] w-full max-w-none overflow-y-auto rounded-t-sm border-0 bg-white p-0 pb-[env(safe-area-inset-bottom)] text-ink backdrop:bg-ink/40"
+      className="m-0 mt-auto box-border max-h-[calc(100dvh-64px)] w-full max-w-none overflow-y-auto rounded-t-sm border-0 bg-white p-0 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-ink backdrop:bg-ink/40"
     >
       <div className="sticky top-0 z-10 flex justify-end bg-white px-2 pt-2">
         <button type="button" aria-label="Close" onClick={() => history.back()} className="grid size-11 cursor-pointer place-items-center border-0 bg-transparent text-muted">

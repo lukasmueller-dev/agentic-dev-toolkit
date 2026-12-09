@@ -76,7 +76,7 @@ export function App() {
 
   if (phone) {
     return (
-      <div className="box-border flex flex-col gap-4 px-5 pt-[max(12px,env(safe-area-inset-top))] pb-[calc(80px+env(safe-area-inset-bottom))]">
+      <div className="box-border flex flex-col gap-4 pr-[max(20px,env(safe-area-inset-right))] pl-[max(20px,env(safe-area-inset-left))] pt-[max(12px,env(safe-area-inset-top))] pb-[calc(80px+env(safe-area-inset-bottom))]">
         {tab === "" && (
           <header className="flex items-end justify-between gap-4 pt-4">
             <h1 className="m-0 text-[32px] leading-[38px] font-semibold">Queue</h1>
@@ -85,7 +85,7 @@ export function App() {
           </header>
         )}
         {main}
-        <nav aria-label="Tabs" className="fixed inset-x-0 bottom-0 z-10 flex justify-around border-t border-line bg-white px-4 pt-1.5 pb-[env(safe-area-inset-bottom)]">
+        <nav aria-label="Tabs" className="fixed inset-x-0 bottom-0 z-10 flex justify-around border-t border-line bg-white pt-1.5 pr-[max(16px,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)] pl-[max(16px,env(safe-area-inset-left))]">
           {TABS.map(([key, name, icon]) => (
             <a
               key={key}
