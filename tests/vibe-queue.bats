@@ -307,7 +307,13 @@ mkwt() { git -C "$1" worktree add -q --no-track -b "$2" "$1/.claude/worktrees/$2
   local r
   r="$(make_repo proj)"
   mkjob 01-a "$r" task-a ok 'check=test -f fixed.txt'
+  # The queue page's steps, as they are while the repair session runs.
+  cat >"$STUBS/claude.more" <<EOF
+[ "\$mode" != repair ] || "$VIBE" queue state | jq -r '.jobs[0].steps | map("\(.name) \(.state)") | join(",")' >"$STUBS/during-repair"
+EOF
   drain
+  [ "$(cat "$STUBS/during-repair")" = "agent running,check failed,pr todo" ]
+  [ ! -e "$Q/01-a/repairing" ]
   [ "$(cat "$Q/01-a/status")" = failed ]
   [ "$(cat "$Q/01-a/note")" = "check failed after repair: test -f fixed.txt" ]
   [ "$(cat "$Q/01-a/check")" = 1 ]
@@ -475,6 +481,13 @@ died_job() {
   local r
   r="$(make_repo proj)"
   died_job 01-a "$r" task-a
+  # The dead run's checks: the queue page reads a left-over log as a finished agent.
+  touch "$Q/01-a/gate" "$Q/01-a/gate.log" "$Q/01-a/check" "$Q/01-a/check.log" "$Q/01-a/repairing"
+  "$VIBE" queue pause >/dev/null
+  drain
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ -z "$(find "$Q/01-a" -name 'gate*' -o -name 'check*' -o -name repairing)" ]
+  "$VIBE" queue resume >/dev/null
   drain
   [ "$status" -eq 0 ]
   [ "$(cat "$Q/01-a/status")" = "done" ]
