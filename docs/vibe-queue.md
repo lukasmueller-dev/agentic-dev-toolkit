@@ -58,7 +58,7 @@ There `vibe queue status|state|report` and an extension's `readonly` commands ru
 ## 3. Page
 
 The page is the React build in `~/.local/state/vibe/web/`; `install.sh` builds it from `web/`.
-`pandoc` renders the Markdown if present. Raw HTML in the text shows as code; a link or image with a scheme other than `http`, `https` or `mailto` shows as text.
+Build by hand: `cd web && npm ci && npm run build`, then copy `web/dist/` there. Tests: `npm test` (Vitest), `npx playwright test`.
 Serve it on the tailnet once:
 
 ```bash
@@ -85,7 +85,8 @@ curl -s -H 'Tailscale-User-Login: <web_login>' http://127.0.0.1:7341/whoami   # 
 - A write needs `Tailscale-User-Login` = `web_login`, POST, `Content-Type: application/json` and `Origin` = the host; else 403.
 - Each write goes to `actions.log` (time, login, command, exit code). The answer comes right after the command.
 - Buttons, routes and commands: [Page actions](#page-actions).
-- A `.md` in the panel keeps raw tags: `style` elements go, and every attribute except `href`, `src`, `alt`, `title`, `type`, `checked`, `start`. Its buttons do nothing; CSP blocks scripts and frames.
+- The page reads `GET state` (`vibe queue state`) every 3 s and sends `POST seen` at load and when the tab hides; `last_visit` stays the one read at load.
+- Drop, Restart queue runner and Remove open a dialog that names the target: Enter confirms, Esc cancels. Every other button runs on one click.
 - Body args are checked against a fixed pattern (`ARGS` in `bin/vibe-web`); an absent or bad one → 400, nothing runs.
 
 ## 4. Verify
@@ -160,29 +161,27 @@ A write posts to `/queue/api/<route>`; `bin/vibe-web` runs the route's one fixed
 | ------------- | ----- | ------- |
 | Top bar: Pause / Resume | `pause`, `resume` | `vibe queue pause` / `resume` |
 | Settings, Other setting: Set | `conf` | `vibe queue conf <key=value>` |
-| Settings, limit reached: Clear usage limit | `unlimit` | `vibe queue unlimit` |
-| Settings, Toolkit: Update toolkit ✓ | `update-toolkit` | `vibe update-toolkit`; vibe-web re-execs itself after its reply |
+| Settings, limit reached: Clear | `unlimit` | `vibe queue unlimit` |
+| Settings, Toolkit: Update toolkit | `update-toolkit` | `vibe update-toolkit`; vibe-web re-execs itself after its reply |
 | Settings: Restart queue runner ✓ | `restart` | `systemctl --user restart vibe-queue` |
-| Settings, session server: Restart ✓ | `server-restart` | `systemctl --user restart claude-rc@<server>`; one per unit file |
+| Settings, session server: Restart | `server-restart` | `systemctl --user restart claude-rc@<server>` |
 | Settings, session server: Remove ✓ | `server-remove` | `vibe server-remove <server>`: `systemctl --user disable --now`, then the unit symlink goes; a `.service.d/` drop-in stays |
-| Recurring: Run | `run` | `vibe job run <repo> <job>` |
-| Staged job: Start | `start` | `vibe queue start <id>` |
-| Queued job: Start next | `now` | `vibe queue set <id> now=1` |
-| Queued job with a review: Skip review | `noreview` | `vibe queue set <id> after=` |
-| Queued job: Cancel ✓ | `cancel` | `vibe queue cancel <id>` |
-| Running job: Stop ✓ | `stop` | `vibe queue stop <id>` |
-| Job on the GPU: Cancel GPU run ✓ | `gpu-cancel` | `gpu-queue cancel <gpu>` |
-| Has a question, Failed, Ran out of time, Skipped: Run again | `retry` | `vibe queue retry <id> [<note>]`; the note field is optional, needed for Has a question |
-| Ended job: Archive ✓ | `archive` | `vibe queue archive <id>` |
-| Job panel: Activity | `GET job/<id>/activity` | the last 5 agent texts and 5 tool calls of `log`, newest first, as JSON; no `log`: 404 |
-| Job panel, Files: a link | `GET job/<id>/<file>` | `report.md`, `pr.md`, `gate.log`, `result`, `note`, `out/report.md` as text; `log`, `tool.log`: the last 64 KB; `out/files`: its file list; a `.md` with `?html` rendered |
-| Any write: the output | `GET writes` | `{"writes": <n>, "render": <true or false>}`: the writes that hold or wait for the lock; a render runs or waits |
+| Recurring: Run now | `run` | `vibe job run <repo> <job>` |
+| Needs you, a question: an option | `choose` | `vibe queue choose <id> <n> <option>` |
+| Job panel, staged job: Start | `start` | `vibe queue start <id>` |
+| Job panel, open PR: Merge | `merge` | `gh pr merge <pr-url> --merge --delete-branch` |
+| Job panel, ended job: Retry with note | `retry` | `vibe queue retry <id> [<note>]`; the note field opens after the click |
+| Job panel: Drop ✓ | `cancel`, `stop`, `archive` | queued or staged: `cancel`; running: `stop`; ended: `archive` of each of its dirs |
+| Every tab | `GET state`, `GET settings` | `vibe queue state`; `vibe queue settings` as `{commit, toolkit, servers, conf}` |
+| Page load, tab hidden | `POST seen` | epoch s now into `last-visit` (state's `last_visit`) |
+| Job panel: Log | `GET job/<id>/log/stream` | SSE: one `data: "<text>"` per agent text or tool call of `log`, the last 30 first; `event: end` once the job stops |
+| Job panel: PR, Log ↗ | `GET job/<id>/<file>` | `report.md`, `pr.md`, `pr-body.md`, `gate.log`, `result`, `note`, `out/report.md` as text; `log`, `tool.log`: the last 64 KB; `out/files`: its file list |
 
-Not on the page (the CLI has them): single-PR close, the `run-ci` label, prompt edits, new jobs, fix jobs, worktree cleanup, toolkit update.
+Not on the page (the CLI has them): single-PR close, the `run-ci` label, prompt edits, new jobs, fix jobs, worktree cleanup, `now=1`, skip review, GPU cancel.
 
 Add a route:
 
-- Route: one line in `ROUTES` (`bin/vibe-web`). A body arg is a `"{name}"` slot at an arg's end (`claude-rc@{server}`) plus a pattern in `ARGS`. A `"{name?}"` slot drops its arg when the body has no `name`. `TOOLS` maps `vibe` and `gpu-queue` to this checkout's `bin/`.
+- Route: one line in `ROUTES` (`bin/vibe-web`). A body arg is a `"{name}"` slot at an arg's end (`claude-rc@{server}`) plus a pattern in `ARGS`. A `"{name?}"` slot drops its arg when the body has no `name`. `TOOLS` maps `vibe` to this checkout's `bin/`.
 - vibe-web runs each command with `VIBE_WEB=1` and kills it after 120 s (`VIBE_WEB_TIMEOUT`).
 
 ## Layout
@@ -191,7 +190,7 @@ Add a route:
 
 | Path | Holds |
 | --- | --- |
-| `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `check=` `deadline=` `context=` `now=` `wait=` `follow=` `parent=` `after=` `review=` `step=` `review_model=` `card=` `publish=` ([extension keys](vibe-extensions.md#job-keys-and-files)), an extension's keys; the job prompt |
+| `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `check=` `deadline=` `context=` `now=` `wait=` `follow=` `parent=` `after=` `review=` `step=` `review_model=` `card=` `publish=` `link=` (a page of the job: the panel's Job page ↗) ([extension keys](vibe-extensions.md#job-keys-and-files)), an extension's keys; the job prompt |
 | `queue/<id>/status`, `note` | `staged` `queued` `running` `gpu` `done` `blocked` `failed` `skipped`; why |
 | `queue/<id>/worktree`, `base`, `log`, `pr`, `milestones` | worktree, base branch, agent stream-json, PR URL, open `SPEC.md` milestones at start |
 | `queue/<id>/agent/` | `$VIBE_JOB_DIR`, the one job-state dir the job sandbox may write; copies of `job`, `base`, `worktree`, `drain`, fresh each session; an extension's files |
@@ -207,6 +206,7 @@ Add a route:
 | `archive/<YYYY-MM>/<id>/` | reviewed jobs (`vibe queue archive`) |
 | `web/` | the queue page: the React build of the repo's `web/` (`install.sh`) |
 | `paused` | `vibe queue pause` |
+| `last-visit` | epoch s of the page's last `POST seen`; outside `web/`, which tailscale serves |
 | `actions.log` | page writes: time, login, command, exit code (`bin/vibe-web`) |
 | `limit` | reset epoch of the last usage limit; no starts before it |
 
