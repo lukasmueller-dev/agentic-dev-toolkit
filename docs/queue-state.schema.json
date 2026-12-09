@@ -62,7 +62,7 @@
       "description": "one per job in the queue, or archived with an end in the last 7 days; review rounds and the verify step are its steps",
       "items": {
         "type": "object",
-        "required": ["id", "repo", "branch", "state", "title", "context", "pr", "steps", "group", "kind", "started_at", "ended_at", "merged_at", "archived", "merge", "link"],
+        "required": ["id", "repo", "branch", "state", "title", "context", "pr", "steps", "group", "kind", "started_at", "ended_at", "merged_at", "archived", "merge", "link", "wait"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string" },
@@ -96,6 +96,7 @@
           "merged_at": { "type": ["integer", "null"], "description": "epoch s its PR merged" },
           "archived": { "type": "boolean", "description": "its last dir is in archive/: the job is finished" },
           "link": { "type": ["string", "null"], "description": "link= of the job file: a page of the job (research sets its page URL)" },
+          "wait": { "type": ["string", "null"], "description": "wait= of the job file: the id of the job whose PR merge this job waits for; null: it waits for a free slot" },
           "merge": {
             "type": "object",
             "description": "the runner's last merge pass over its ready PR (the job dir's `merge` file); before one: no block, order null",
