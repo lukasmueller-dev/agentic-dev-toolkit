@@ -4251,7 +4251,7 @@ cmd_ext() {
       shift
       cmd_server_remove "$@"
       ;;
-    *) die "unknown command '${1:-}'" ;;
+    *) die "unknown command '${1:-}' — usage: vibe ext|queue|job|feature|update-toolkit|server-remove" ;;
   esac
   exit
 }
