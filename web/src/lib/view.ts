@@ -185,7 +185,7 @@ export const prDir = (job: Job) => job.steps.find((s) => s.name === "pr" && s.di
 
 const EVIDENCE: Record<string, string | null> = { agent: "result", gate: "gate.log", check: "check.log", pr: null, report: null };
 
-/** The job file a step row opens with; null: no dir or no evidence (pr, report). A fix or check step: round-details.md. */
+/** The job file a step row opens with; null: no dir or no evidence (pr, report). A fix step (code, a skill) or an app or blast-radius check: round-details.md. */
 export function evidenceFile(s: Step): string | null {
   return s.dir ? (s.name in EVIDENCE ? EVIDENCE[s.name] : "round-details.md") : null;
 }
