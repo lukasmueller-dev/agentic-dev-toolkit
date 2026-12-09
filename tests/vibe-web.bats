@@ -615,7 +615,8 @@ get() {
 # shellcheck disable=SC2016  # literal JSON
 @test "vibe-web: no route the page dropped is left in ROUTES; a post to one is 404" {
   local r
-  run python3 -c 'import importlib.machinery, importlib.util, sys
+  # -B: no bin/__pycache__; the .pyc embeds the worktree path, which can hold 'gpu-queue'.
+  run python3 -B -c 'import importlib.machinery, importlib.util, sys
 l = importlib.machinery.SourceFileLoader("vw", sys.argv[1]); m = importlib.util.module_from_spec(importlib.util.spec_from_loader("vw", l)); l.exec_module(m)
 print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
   [ "$status" -eq 0 ]
