@@ -2797,16 +2797,19 @@ EOF
   git -C "$r" checkout -q main
   mkdir -p "$r/.vibe-jobs" && printf 'claude/hooks/\n# a comment\n' >"$r/.vibe-jobs/protect"
   git -C "$r" add .vibe-jobs && git -C "$r" commit -q -m "chore: protect" && git -C "$r" push -q origin main
-  for k in failed line findings protect manual checks handoff pending; do
+  for k in failed line findings unreviewed protect manual checks handoff pending; do
     rm -rf "${Q:?}"/* "$STUBS/ready-prs" "$STUBS/pr-state" "$STUBS/pr-files" "$STUBS/gh.log"
     case "$k" in
       protect) prjob 01-a "$r" "b-$k" 1 claude/hooks/x.sh x ;;
       manual) prjob 01-a "$r" "b-$k" 1 a.txt a merge=manual ;;
       *) prjob 01-a "$r" "b-$k" 1 a.txt a ;;
     esac
+    # A follow-up job on the branch, not the PR's job, holds needs-you and the rounds (a review round, verify, a fix).
+    mkdir "$Q/01-a-review1" && cp "$Q/01-a/job" "$Q/01-a/status" "$Q/01-a/ended" "$Q/01-a-review1/"
     case "$k" in
-      line) echo "a question" >"$Q/01-a/needs-you" ;;
-      findings) printf '1. a.txt:1 — x\n2. a.txt:2 — y\n' >"$Q/01-a/findings" && echo 1=fixed abc >"$Q/01-a/verdicts" ;;
+      line) echo "a question" >"$Q/01-a-review1/needs-you" ;;
+      findings) echo "R1: 2 findings → 1 fixed, 1 open" >"$Q/01-a-review1/rounds" ;;
+      unreviewed) echo "R1: review failed" >"$Q/01-a-review1/rounds" ;;
       checks) printf 'SUCCESS\nFAILURE\n' >"$STUBS/pr-state" ;;
       handoff) printf 'a.txt\nHANDOFF.md\n' >"$STUBS/pr-files" ;;
       pending) printf 'SUCCESS\nIN_PROGRESS\n' >"$STUBS/pr-state" ;;
@@ -2819,11 +2822,18 @@ EOF
       handoff) [ "$(jget "$Q/01-a/merge" blocks)" = checks ] ;;
       pending) [ "$(jget "$Q/01-a/merge" blocks)" = "" ] ;;
       failed) [ ! -e "$Q/01-a/merge" ] ;;
+      unreviewed) [ "$(jget "$Q/01-a/merge" blocks)" = findings ] ;;
       *) [ "$(jget "$Q/01-a/merge" blocks)" = "$k" ] ;;
     esac
     [ "$k" = failed ] || [ "$(jget "$Q/01-a/merge" order)" = 1 ]
   done
   [ "$(jget "$Q/01-a/merge" mode)" = auto ]
+  # A later round with no open finding clears the block.
+  rm -rf "${Q:?}"/* "$STUBS/ready-prs" "$STUBS/pr-state" "$STUBS/gh.log"
+  prjob 01-a "$r" b-later 1 a.txt a
+  echo "R1: 2 findings → 1 fixed, 1 open · R2: 1 finding → 1 fixed · V: pass" >"$Q/01-a/rounds"
+  drain
+  [ -n "$(merges)" ]
 }
 
 @test "merge pass: a conflicting PR orders after the clean one; the first unblocked PR in order merges" {

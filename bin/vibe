@@ -1472,10 +1472,26 @@ merge_pass() {
   done < <(sort -u <<<"$repos")
 }
 
+# review_blocks JOB — " line" and/or " findings" over every job on JOB's branch: the PR's job, its review rounds,
+# verify step and fixes. line: a non-empty needs-you. findings: the last review round left one open or failed.
+review_blocks() {
+  local j rd="" line="" last
+  while IFS= read -r j; do
+    [[ -n "$j" ]] || continue
+    if [[ -s "$j/needs-you" ]]; then line=" line"; fi
+    # Each follow-up copies rounds on, and job dirs sort oldest first: the last one with rounds holds them all.
+    if [[ -f "$j/rounds" ]]; then rd="$j"; fi
+  done < <(branch_jobs "$(jget "$1/job" repo)" "$(jget "$1/job" branch)")
+  printf '%s' "$line"
+  [[ -n "$rd" ]] || return 0
+  last="$(awk -F ' · ' '{ for (i = 1; i <= NF; i++) if ($i ~ /^R[0-9]+:/) r = $i } END { print r }' "$rd/rounds")"
+  case "$last" in *open | *"review failed") printf ' findings' ;; esac
+}
+
 # repo_merge REPO — REPO's ready agent PRs whose newest job ended done and whose branch has no live job, oldest job
 # first: their trial-merge order (order 1 merges clean onto origin/<default>, order 2 onto that plus 1, …), a `merge`
 # file in each job (mode, blocks, order, conflicts), one conflict repair per PR, then a merge of the first unblocked PR
-# in order. Blocks: line (a needs-you file), findings (open after the last review round), protect (the diff touches a
+# in order. Blocks: line and findings (review_blocks), protect (the diff touches a
 # pathspec of origin's .vibe-jobs/protect), manual (merge=manual), checks (pr_check), conflict (the repair is used),
 # merge (gh pr merge failed this pass).
 repo_merge() {
@@ -1533,8 +1549,7 @@ repo_merge() {
         done
       fi
     fi
-    if [[ -s "$d/needs-you" ]]; then b+=" line"; fi
-    if [[ -f "$d/findings" ]] && [[ "$(review_tally "$d" "$(grep -c '' "$d/findings" || true)")" == *open ]]; then b+=" findings"; fi
+    b+="$(review_blocks "$d")"
     if ((${#specs[@]})) && ! agent_git -C "$repo" diff --quiet "refs/remotes/origin/$base...${H[$i]}" -- "${specs[@]}"; then b+=" protect"; fi
     if [[ "$(jget "$d/job" merge)" == manual ]]; then b+=" manual"; fi
     ck="$(pr_check "${U[$i]}")"
