@@ -1093,6 +1093,8 @@ kill_tree() {
 job_run() {
   local d="$1" rc=0 result st note="" reset r
   date '+%F %T' >"$d/started"
+  # A re-queued dir: the queue page reads the dead run's checks as this run's.
+  rm -f "$d/gate" "$d/gate.log" "$d/check" "$d/check.log"
   r="$(jget "$d/job" review)"
   if [[ "$r" == verify ]]; then
     job_verify "$d"

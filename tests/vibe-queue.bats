@@ -475,12 +475,15 @@ died_job() {
   local r
   r="$(make_repo proj)"
   died_job 01-a "$r" task-a
+  # The dead run's checks: the queue page reads a left-over log as a finished agent.
+  touch "$Q/01-a/gate" "$Q/01-a/gate.log" "$Q/01-a/check" "$Q/01-a/check.log"
   drain
   [ "$status" -eq 0 ]
   [ "$(cat "$Q/01-a/status")" = "done" ]
   [ -s "$Q/01-a/requeued" ]
   [ "$(grep -c proj-task-a "$STUBS/claude.log")" = 1 ]
   [ "$(cat "$r/.claude/worktrees/task-a/wip.txt")" = half ]
+  [ -z "$(find "$Q/01-a" -name 'gate*' -o -name 'check*')" ]
 }
 
 @test "died: a job that dies a second time ends as failed and does not run" {
