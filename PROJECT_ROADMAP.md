@@ -34,6 +34,13 @@ One item per PR — sized so `queue-stage` can stage one job straight from it. O
       and the client role (`client <host>` over ssh).
       Done when the research repo's suites pass without them and `bats tests/` passes here.
 
+- [ ] **Remove the human-only vibe commands** — the user never runs `vibe` by
+      hand: `vibe start`, `vibe sync`, `vibe status --<agent>`, `vibe --help`,
+      their hooks `claude/vibe-start.sh`, `claude/vibe-status.sh` and `toolkit_check`.
+      Done when
+      `grep -rnE 'vibe (start|sync|status)\b|vibe --help|vibe help|vibe-(start|status)\.sh|toolkit_check' bin/ claude/ docs/ memory/ skills/ tests/ README.md`
+      prints nothing and `bats tests/vibe.bats tests/vibe-ext.bats tests/install.bats` passes.
+
 ### Health items (repo review of 2026-11-03)
 
 - [ ] **[health] Prove the job write fence** — `blockWritesOutsideWorkingDirectories`
