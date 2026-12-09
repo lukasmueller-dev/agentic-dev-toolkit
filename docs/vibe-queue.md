@@ -72,9 +72,9 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Row order: `failed`, `skipped`, `blocked`; `running`; `queued`, `staged`; `done`; newest id first within each. Finished rows: newest id first.
 
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
-- The phase line: `✓ Agent · ✓ R1 2 fixed · ▶ R2 · ○ Verify app · ○ Gate · ○ PR`.
-  ✓ done, ▶ running, ○ to come, ✗ failed (red). R2 shows once queued, Verify only with a check step in `after=`; a report job shows `Agent · Report`.
-  Gate and PR drop once the chain's last job ended without them. A branch of jobs shows its running job's chain, else the latest one.
+- Steps: a table, one row per step of `steps[]`: the mark and name, `cmd` (one truncated line), the result `text`.
+  ✓ done, ● running, ○ to come, ✗ failed (the row is red). A report job shows `agent · report`.
+- A row with a `dir` opens on its evidence, fetched on open and every 3 s while its step runs (none yet: "No evidence yet."): code round, its section of `round-details.md`; app, blast-radius, the `**V**` section; gate, check, the last 20 lines of `gate.log`, `check.log`; agent, the `result` line.
 
 The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.
 
@@ -150,7 +150,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 | ----- | ----- | ------ |
 | Every tab | `GET state`, `GET settings` | `vibe queue state`; `vibe queue settings` as `{commit, toolkit, servers, conf}` |
 | Job panel: Log | `GET job/<id>/log/stream` | SSE: one `data: "<text>"` per agent text or tool call of `log`, the last 30 first; `event: end` once the job stops. A stopped job: the last 30, then `end` |
-| Job panel: PR | `GET job/<id>/<file>` | `report.md`, `pr.md`, `pr-body.md`, `gate.log`, `result`, `note` as text |
+| Job panel: PR, Steps | `GET job/<id>/<file>` | `report.md`, `pr.md`, `pr-body.md`, `gate.log`, `check.log`, `round-details.md`, `result`, `note` as text; a log: its last 64 KiB from a line start; a job in `archive/` too |
 
 Not on the page: every write. A session runs it: `vibe queue start|retry|choose|archive` through `dev-queue-review`, `vibe queue conf`, `vibe update-toolkit`.
 
@@ -165,7 +165,7 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 | `queue/<id>/worktree`, `base`, `log`, `pr`, `milestones` | worktree, base branch, agent stream-json, PR URL, open `SPEC.md` milestones at start |
 | `queue/<id>/agent/` | `$VIBE_JOB_DIR`, the one job-state dir the job sandbox may write; copies of `job`, `base`, `worktree`, fresh each session |
 | `queue/<id>/result`, `pr.md`, `report.md` | the agent's `done:`/`blocked:`/`failed:` line; PR title + body (`templates/job-pr.md`); findings (`templates/job-report.md`). The runner copies them, `verdicts` and `needs-you` from `agent/` after each session, plain files only |
-| `queue/<id>/gate`, `gate.log`, `check`, `check.log` | the gate's or check's exit code; `$ <command>`, then its output |
+| `queue/<id>/gate`, `gate.log`, `check`, `check.log` | the gate's or check's exit code; `$ <command>`, then its output; a multi-line gate script: `$ .vibe-jobs/gate`, the script, then its output |
 | `queue/<id>/session` | the agent's `session_id`; a usage-limit retry, a review fix and a repair resume it |
 | `queue/<id>/agent-pid`, `stop` | the running agent's pid; `vibe queue stop` asked to stop it |
 | `queue/<id>/requeued` | time the runner queued the job again after its process died; a second death ends it `failed` |

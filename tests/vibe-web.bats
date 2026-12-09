@@ -459,6 +459,10 @@ optin() {
   [ "${lines[1]}" = 200 ]
   echo "**Changed:** x" >"$d/pr-body.md"
   [ "$(get "/queue/api/job/$ID/pr-body.md" | sed -n 1p)" = "**Changed:** x" ]
+  echo '$ make check' >"$d/check.log"
+  echo "**R1** — 0 findings" >"$d/round-details.md"
+  [ "$(get "/queue/api/job/$ID/check.log" | sed -n 1p)" = '$ make check' ]
+  [ "$(get "/queue/api/job/$ID/round-details.md" | sed -n 1p)" = "**R1** — 0 findings" ]
   run curl -s -D - -o /dev/null -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/job/$ID/gate.log"
   [[ "$output" == *"Content-Type: text/plain; charset=utf-8"*"X-Content-Type-Options: nosniff"* ]] || false
   for p in "job/$ID/log" "job/$ID/job" "job/$ID/pr.md" "job/$ID/../$ID/note" "job/$ID/.." "job/../queue/$ID/note" "job/$ID/missing/note"; do
@@ -481,12 +485,31 @@ optin() {
   [ "$(grep '^data: "' <<<"$output")" = 'data: "plain line"' ]
 }
 
-@test "GET job/<id>/gate.log: from its start; a nested path is 404" {
+@test "GET job/<id>/<file>: an archived job's file is served too" {
+  local d="$Q/archive/2026-11/$ID"
+  mkdir -p "$d"
+  echo "**R1** — 0 findings" >"$d/round-details.md"
+  run get "/queue/api/job/$ID/round-details.md"
+  [ "${lines[0]}" = "**R1** — 0 findings" ]
+  [ "${lines[1]}" = 200 ]
+  run get "/queue/api/job/$ID/gate.log"
+  [[ "$output" == *$'\n404' ]] || false
+}
+
+@test "GET job/<id>/gate.log and check.log: a small log whole; a big one its last 64 KiB from a line start; a nested path is 404" {
   local d="$Q/queue/$ID"
   qjob "$ID" running
-  { echo '$ make test' && python3 -c 'print("x" * 100000)'; } >"$d/gate.log"
+  printf '$ make test\nok 1\n' >"$d/gate.log"
   run get "/queue/api/job/$ID/gate.log"
   [ "${lines[0]}" = '$ make test' ]
+  { echo '$ make test' && seq 1 60000 && echo 'not ok 1 the end'; } >"$d/check.log"
+  run get "/queue/api/job/$ID/check.log"
+  [ "${lines[${#lines[@]} - 2]}" = 'not ok 1 the end' ]
+  [[ "${lines[0]}" =~ ^[0-9]+$ ]] || false
+  [ "${#output}" -lt 70000 ]
+  { echo '$ make test' && python3 -c 'print("x" * 100000)'; } >"$d/gate.log"
+  run get "/queue/api/job/$ID/gate.log"
+  [ "${#lines[0]}" -gt 60000 ]
   mkdir -p "$d/out" && echo x >"$d/out/report.md"
   run get "/queue/api/job/$ID/out/report.md"
   [[ "$output" == *$'\n404' ]] || false

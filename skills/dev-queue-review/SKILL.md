@@ -11,6 +11,24 @@ Turn the queue's state into decisions and carry them out. Queue layout:
 `docs/queue-state.schema.json`.
 A start prompt with "Babysit" runs the `## Babysit` loop; it uses the phases below for each review.
 
+## How to ask
+
+Ask each decision below as a multiple-choice question when the agent has a tool for it; else as a typed reply.
+A box answers one row or one step, and approves that row or step only.
+
+- A merge approval: the options "Not now", then "Merge". Mark neither "(Recommended)".
+- A needs-you line with options (`[a] [b]`): one option per bracket; the text of the line is the question.
+- The babysit's one step for the user: the step is the question.
+  A step with one action gets that action and "Not now".
+- Put the recommended option first and mark it "(Recommended)", except for a merge.
+- One option: add "Not now". More than 4 options, or a label too long for a box: use the typed reply.
+- After a box, only a chosen option is the user's word. Any other result is not: free text, an empty answer, a cancel, an error.
+  Do nothing for that row; ask again.
+- A typed reply is the user's word where no box was asked: no box tool, Phase 3 step 3 (approval of a repo's rows), step 6 ("Next: `<repo>`?").
+  A typed approval at step 3 covers the table's actions, not a merge. A merge needs its own word: the "Merge" option, or a typed reply that names the PR.
+- A box answer holds for the state it asked about. After it, run `vibe queue state` again.
+  If the row changed, or the PR has a new head, drop the answer and ask again.
+
 ## Hard boundaries — never do these
 
 - **Never merge a PR or mark it ready without the user's word.** The runner does both; `jobs[].merge` shows what keeps a PR open.
@@ -66,7 +84,7 @@ then `# · id · kind · title · context · Changed · action · why`. Do not a
 For each repo in table order:
 
 1. Show its rows again with the full context: the job's `context`, the Changed and Trust lines of a PR, the blocker of a blocked job.
-2. For a `blocked` row, ask the question the job is blocked on.
+2. For a `blocked` row, ask the question the job is blocked on (How to ask).
 3. **Stop and wait for approval of these rows.** Apply every change the user asks for, then show the rows again.
 4. Carry out the approved rows top to bottom. Report each as one line. A failed command stops that row only: report the error and go on.
 5. `vibe queue archive` with every dir of each job (Phase 1 step 4) of each `drop`, `ack`, `fix`, `restage` and `cancel` row carried out.
@@ -93,7 +111,7 @@ Start prompt: `Babysit the vibe queue: use the dev-queue-review skill.`
 2. An id: run `vibe queue babysit https://claude.ai/code/<id>` outside the sandbox. The page links this session.
    No id: this is a terminal session. Tell the user that the page shows no link to it.
 3. Name the session `Babysit: vibe queue` if the agent can rename it.
-4. Run `vibe queue state`. Write one short message: what needs the user now (`needs_you[]`), and the one step for the user.
+4. Run `vibe queue state`. Write one short message: what needs the user now (`needs_you[]`), and the one step for the user, asked as in How to ask.
    `wait` reports each change since the last `wait` of any session. Its first lines can repeat this message.
 
 ### Loop
@@ -101,7 +119,7 @@ Start prompt: `Babysit the vibe queue: use the dev-queue-review skill.`
 1. Run `vibe queue wait` outside the sandbox as a background command with the longest timeout.
 2. `wait` prints lines (`<state> <id> <pr>`, `needs-you <id> <text>`):
    - Run `vibe queue state`.
-   - Write one short message: what changed, what needs the user, and the one step for the user.
+   - Write one short message: what changed, what needs the user, and the one step for the user, asked as in How to ask.
    - Send one push notification with the first line of the message.
    - Run `wait` again.
 3. `wait` ends with no lines (its timeout): run it again and say nothing.
@@ -110,7 +128,7 @@ Start prompt: `Babysit the vibe queue: use the dev-queue-review skill.`
 ### What it does alone
 
 - Read only: the state, the PR, its diff, a clone of the PR head in `mktemp -d`, the PR's check line.
-- On the user's word only: merge (`gh pr merge <n> -R <repo URL> --merge --delete-branch`, the one non-`vibe` write), `retry`, `choose`, `start`, `cancel`.
+- On the user's word only (ask a merge as in How to ask): merge (`gh pr merge <n> -R <repo URL> --merge --delete-branch`, the one non-`vibe` write), `retry`, `choose`, `start`, `cancel`.
   The user's word for one row is its approval; carry out that row only.
   The runner still merges a PR with no `merge.blocks` by itself.
 - Before each answer, run `vibe queue state` again. The state is the truth, not the chat.

@@ -333,6 +333,7 @@ mkwt() { git -C "$1" worktree add -q --no-track -b "$2" "$1/.claude/worktrees/$2
   drain
   [ "$(cat "$Q/02-b/status")" = "done" ]
   [ "$(cat "$Q/02-b/gate")" = 0 ]
+  [ "$(head -n 1 "$Q/02-b/gate.log")" = '$ test -f fixed.txt' ]
   grep -q "The runner's check failed on your commits: .vibe-jobs/gate" "$Q/02-b/repair.md"
   rm "$STUBS/repair-fix"
   mkjob 03-c "$r" task-c ok 'check=test -f work.txt'
@@ -508,6 +509,7 @@ died_job() {
   [ "$(cat "$Q/01-a/note")" = "check failed after repair: .vibe-jobs/gate" ]
   [ "$(cat "$Q/01-a/gate")" = 3 ]
   grep -q '^docker stage red in task-a$' "$Q/01-a/gate.log"
+  [ "$(head -n 1 "$Q/01-a/gate.log")" = '$ .vibe-jobs/gate' ]
   grep -qF '**Gate:** exit 3' "$Q/01-a/pr-body.md"
   grep -q '^docker stage red in task-a$' "$Q/01-a/pr-body.md"
 }

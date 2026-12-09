@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Job } from "@/api";
 import { NOW, PR_BODY, STATE } from "@/lib/fixture";
-import { BABYSIT_PROMPT, babysitLink, filterCount, finished, mergeLines, prParts, repos, statusSentence, summary } from "@/lib/view";
+import { BABYSIT_PROMPT, babysitLink, evidenceFile, evidenceText, filterCount, finished, mergeLines, prParts, repos, statusSentence, summary } from "@/lib/view";
 
 const job = (id: string) => STATE.jobs.find((j) => j.id.endsWith(id))!;
 const ids = (f: Parameters<typeof repos>[1]) => repos(STATE, f).flatMap((g) => g.rows.map((r) => r.job.id.replace(/^\d{8}-\d{6}-/, "")));
@@ -85,6 +85,18 @@ describe("the panel", () => {
     const p = prParts(PR_BODY);
     expect(p.fields.map((f) => f.label)).toEqual(["Changed", "Why", "Trust"]);
     expect(p.details).toBe("- `web/` builds into the page folder.");
+  });
+
+  it("opens a step row with its evidence: result line, log tail, its round's or the verify section", () => {
+    const [agent, code, gate, pr] = job("queue-ui").steps;
+    expect([agent, code, gate, pr, job("docs").steps[1]].map(evidenceFile)).toEqual(["result", "round-details.md", "gate.log", null, null]);
+    expect(evidenceText(agent, "done: the page\nmore")).toBe("done: the page");
+    const log = ["$ make", ...Array.from({ length: 25 }, (_, i) => `line ${i + 1}`)].join("\n") + "\n";
+    expect(evidenceText(gate, log).split("\n")).toEqual(Array.from({ length: 20 }, (_, i) => `line ${i + 6}`));
+    const details = "**R1** — 2 findings → 2 fixed\n\na.ts:3 bug → fixed\n\n**R2** — 0 findings\n\n**V** — pass\n\n    $ npm test\n";
+    expect(evidenceText(code, details)).toBe("**R1** — 2 findings → 2 fixed\n\na.ts:3 bug → fixed");
+    expect(evidenceText({ ...code, name: "app", dir: "x-verify" }, details)).toBe("**V** — pass\n\n    $ npm test");
+    expect(evidenceText({ ...code, dir: "x-review3" }, details)).toBe(""); // R3 cut off: R1's findings are not its evidence
   });
 });
 

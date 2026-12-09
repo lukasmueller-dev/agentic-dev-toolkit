@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 export type NeedKind = "line" | "failed" | "merge" | "conflict";
 export type Need = { kind: NeedKind; id: string; text: string; options: string[] };
 export type JobState = "staged" | "queued" | "running" | "done" | "blocked" | "failed" | "skipped" | "merged" | "closed";
-export type Step = { name: string; state: "todo" | "running" | "done" | "failed"; text: string; dir: string | null };
+export type Step = { name: string; state: "todo" | "running" | "done" | "failed"; text: string; dir: string | null; cmd: string };
 export type Merge = { mode: "auto" | "manual"; blocks: string[]; order: number | null; conflicts: string[] };
 export type Job = {
   id: string;
@@ -65,10 +65,11 @@ export function useSettings() {
 }
 
 /** A job file as text (bin/vibe-web FILES); null when absent. */
-export function useJobFile(dir: string | null, name: string) {
+export function useJobFile(dir: string | null, name: string, live = false) {
   return useQuery({
     queryKey: ["file", dir, name],
     enabled: dir !== null,
+    refetchInterval: live ? 3000 : false,
     queryFn: async () => {
       const answer = await fetch(`api/job/${dir}/${name}`, { cache: "no-store" });
       return answer.ok ? answer.text() : null;
