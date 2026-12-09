@@ -37,6 +37,12 @@ describe("since your last visit", () => {
     expect(s.newLines).toBe(1);
   });
 
+  it("counts a blocked job as a question, not as failed", () => {
+    const blocked = { ...STATE, jobs: STATE.jobs.map((j) => (j.state === "failed" ? { ...j, state: "blocked" as const } : j)) };
+    expect(since(blocked, LAST).failed).toEqual([]);
+    expect(summary(blocked, NOW)[1]).toBe("1 PR merged today · 0 jobs failed today");
+  });
+
   it("counts nothing that ended before it", () => {
     expect(since(STATE, NOW)).toEqual({ merged: [], failed: [], newLines: 0 });
   });

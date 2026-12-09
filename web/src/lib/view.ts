@@ -2,7 +2,7 @@ import type { Job, JobState, Need, NeedKind, State } from "@/api";
 
 export const NEED_LABEL: Record<NeedKind, string> = { line: "Question", failed: "Failed", merge: "Waits for a merge", conflict: "Conflict" };
 
-const FAILED: JobState[] = ["failed", "blocked", "skipped"];
+const FAILED: JobState[] = ["failed", "skipped"]; // blocked: a question, counted under new questions
 const GONE: JobState[] = ["merged", "closed"];
 
 export const repoName = (repo: string) => repo.replace(/\/+$/, "").split("/").pop() ?? repo;
@@ -208,7 +208,7 @@ export function prParts(md: string): { fields: { label: string; text: string }[]
 export function dropVerb(s: JobState): "cancel" | "stop" | "archive" | null {
   if (s === "queued" || s === "staged") return "cancel";
   if (s === "running") return "stop";
-  if (s === "done" || FAILED.includes(s)) return "archive";
+  if (s === "done" || s === "blocked" || FAILED.includes(s)) return "archive";
   return null;
 }
 
