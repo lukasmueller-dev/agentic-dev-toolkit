@@ -7,7 +7,7 @@ and refill it whenever you like.
 | Skill | Does |
 | --- | --- |
 | [`/dev-queue-add`](../skills/dev-queue-add/SKILL.md) | the work just discussed: one item, a `SPEC.md` branch, or items that wait on each other (`wait=`); your approval starts it (`vibe queue stage --start`); "hold" only stages it |
-| [`/dev-queue-review`](../skills/dev-queue-review/SKILL.md) | the state of `vibe queue state`; per repo, per row start, keep, retry, fix, drop, archive |
+| [`/dev-queue-review`](../skills/dev-queue-review/SKILL.md) | the state of `vibe queue state`; per repo, per row start, keep, retry, fix, drop, archive; the babysit session ([Babysit](#babysit)) |
 | 01:00 timer | adds due recurring jobs: [`vibe-jobs.md`](vibe-jobs.md) |
 
 ## Requirements
@@ -65,6 +65,9 @@ sudo tailscale serve --bg --set-path /queue ~/.local/state/vibe/web   # root: a 
 
 The page is a read-only monitor. A session acts on the queue: `dev-queue-add` adds and starts on approval; `dev-queue-review` starts a held job, retries, answers and archives.
 
+- Header: "Babysit session" links the babysit session; a green dot while it is `busy` or `idle`, grey when `unknown`. Desk: `claude://claude.ai/code/<id>`; phone (≤1023 px): `https://claude.ai/code/<id>`.
+  No babysit or a `gone` one: "New babysit session" opens `claude://code/new?q=<start prompt>`; a phone copies the start prompt and opens `https://claude.ai/code`.
+
 - Home: a filter row, `Running` (on each load), `Open`, `Finished`. Finished: `archived`, `merged` or `closed`.
 - Row order: `failed`, `skipped`, `blocked`; `running`; `queued`, `staged`; `done`; newest id first within each. Finished rows: newest id first.
 
@@ -91,6 +94,8 @@ curl -s -H 'Tailscale-User-Login: <web_login>' http://127.0.0.1:7341/settings   
 ```bash
 vibe queue state                                    # the queue as one JSON document: docs/queue-state.schema.json (bin/vibe-state)
 vibe queue settings                                 # the Settings tab's facts as lines: commit, toolkit, server, conf
+vibe queue wait                                     # blocks until news, then one line each: `<state> <id> <pr|->`, `needs-you <id> <text>`
+vibe queue babysit https://claude.ai/code/<id>      # records the babysit session for the page; a new call writes over it
 journalctl --user -u vibe-queue -f                 # the runner's log
 vibe queue run --claude --drain                     # by hand, without the service: until nothing can start
 ```
@@ -170,6 +175,7 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 | `web/` | the queue page: the React build of the repo's `web/` (`install.sh`) |
 | `paused` | `vibe queue pause` |
 | `limit` | reset epoch of the last usage limit; no starts before it |
+| `babysit` | the babysit session's URL (`vibe queue babysit`); `vibe queue state` adds its `busy`/`idle`/`gone`/`unknown` from the agent's `sessions/*.json` |
 
 The job finds its dir in `$VIBE_JOB_DIR` (`queue/<id>/agent/`). Job settings:
 [`claude/vibe-job-settings.json`](../claude/vibe-job-settings.json) — no
@@ -178,6 +184,16 @@ unsandboxed retry, no push to `main`/`master`, no `gh pr merge`. File tools
 `blockWritesOutsideWorkingDirectories`; the runners pass `--add-dir "$VIBE_JOB_DIR"`.
 The sandbox may not write `queue/` or `~/.local/state/gpu-queue`: the runner runs git in `worktree` and TERMs `agent-pid` unsandboxed.
 The Gemini adapter, [`gemini/vibe-job.sh`](../gemini/vibe-job.sh), reads none of these settings: its head comment holds its fence, [`gemini/README.md`](../gemini/README.md) its traps.
+
+## Babysit
+
+One chat session watches the whole queue and takes the reviews. Sessions that add a job stop after `queued <id>`.
+
+- Start prompt: `Babysit the vibe queue: use the dev-queue-review skill.` (the page's "New babysit session" link).
+- It runs `vibe queue babysit <its URL>`, then keeps `vibe queue wait` running in the background.
+- News: a job ends `done`, `failed`, `blocked` or `skipped`; its PR is `merged` or `closed`; a new `needs_you[]` entry. `wait` reads the state every 30 s (`VIBE_WAIT_EVERY`) and prints only lines that were not there at its start.
+- Per batch of news: one short message and one push notification. No news: it says nothing.
+- Alone it only reads. It merges, retries, answers, starts or cancels on your word only.
 
 ## Turns and minutes per job
 

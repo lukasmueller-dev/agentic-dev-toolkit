@@ -110,3 +110,5 @@ Two approved jobs that must run in order: add the first as above; then add `wait
 
 Done when `vibe queue stage` printed one `queued` (or `staged`) line per job. Report in 2 lines:
 the job ids and the route; for a held job, how to start it (`vibe queue start <id>...` through `dev-queue-review`).
+After `queued <id>` this session stops. Tell the user that the babysit session (`dev-queue-review`) reports on the job.
+Do not watch the job.
