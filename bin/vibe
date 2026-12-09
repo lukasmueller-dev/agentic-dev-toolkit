@@ -691,8 +691,9 @@ merge_in() {
 # merge_conflict JOB — after a failed merge_in: publish the branch as it is, queue the PR's one conflict repair
 # (repair_queue), end the job done.
 merge_conflict() {
-  local d="$1" url n note
-  note="origin/$(jstate "$d" base) conflicts"
+  local d="$1" url n note r
+  r="$(jstate "$d" result)"
+  note="${r:+$r; }origin/$(jstate "$d" base) conflicts"
   job_publish "$d" || true
   url="$(jstate "$d" pr)"
   if [[ "$url" != http* ]]; then

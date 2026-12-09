@@ -2756,7 +2756,7 @@ EOF
   [ "$status" -eq 0 ]
   n="$(ls -d "$Q"/2*-proj-task-b)"
   [ "$(echo "$n" | wc -l)" -eq 1 ]
-  [ "$(cat "$Q/02-b/note")" = "origin/main conflicts → repair ${n##*/}" ]
+  [ "$(cat "$Q/02-b/note")" = "done: work; origin/main conflicts → repair ${n##*/}" ]
   [ "$(jget "$n/job" model)" = sonnet ]
   [ "$(jget "$n/job" repair)" = conflict ]
   grep -qF 'Fix on https://example.com/pull/1 (the task above is done; do only this): merge origin/main, keep the intent of both sides' "$n/prompt.md"
