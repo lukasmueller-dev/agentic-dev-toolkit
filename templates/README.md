@@ -11,7 +11,6 @@ copy.
 | `FEATURE.md`         | the queue's `features/<feature>.md` | Short — one per feature across repos; archived once its PRs merge |
 | `PROJECT_STATUS.md`  | repo root       | Long  — one per repo            |
 | `PROJECT_ROADMAP.md` | repo root       | Long  — one per repo; finished items removed, not archived |
-| `skill-lint.conf.example` | `<repo>/.skill-lint.conf` | Config, not a document; copied per repo |
 | `job-pr.md`          | a job's `pr.md` (PR title + body) | Short — one per unattended job run |
 | `job-report.md`      | a job's `report.md` | Short — one per unattended job run; the morning report reads it |
 | `VIBE_JOB.md`       | `<repo>/.vibe-jobs/<job>.md` | Long — one per repo × recurring job; opts the repo in |

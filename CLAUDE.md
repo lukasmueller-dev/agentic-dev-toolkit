@@ -365,11 +365,6 @@ vendored code.
 (normally the main clone). Run from a worktree it reports every link as
 "not ours" — that is the ownership check working, not breakage.
 
-**Pass `skills` to `skill-lint` explicitly.** With no argument it prefers
-`./.claude/skills` over `./skills`, so a bare run at this repo's root
-checks the one skill in *this repo's own* Claude config and reports
-success — green, having linted none of the skills you shipped.
-
 **Inside a sandboxed agent job, `.claude/` placeholder files in the worktree root
 fail 3 `install.bats` tests, `shfmt -f .` and `git add -A`.** Run the lint and that
 suite in a `git clone` in `mktemp -d` (other sessions share `$TMPDIR`); add files by name.

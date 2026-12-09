@@ -81,7 +81,7 @@ copy.
 
 ## Before you commit
 
-Run `skill-lint skills/` — it clears the mechanical rows (SQ1–SQ8, SQ14). Then
+Run `skill-lint skills/` — it clears the mechanical rows (SQ1–SQ8). Then
 eyeball the judgment rows it cannot:
 
 - [ ] `description` says *what* and *when*, trigger words first (SQ9)
