@@ -719,7 +719,9 @@ print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
   [ ! -e "$Q/actions.log" ]
 }
 
-@test "route merge: gh pr merge of a GitHub PR URL with --merge --delete-branch; another URL is 400" {
+@test "route merge: gh pr merge of a done queue job's PR with --merge --delete-branch; another URL is 400, a foreign or blocked PR 403" {
+  qjob "$ID" done
+  echo https://github.com/o/p/pull/12 >"$Q/queue/$ID/pr"
   run act merge '{"pr": "https://github.com/o/p/pull/12"}'
   [ "${lines[1]}" = 200 ]
   grep -qx 'pr merge https://github.com/o/p/pull/12 --merge --delete-branch' "$STUBS/gh.log"
@@ -727,6 +729,11 @@ print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
     run act merge "{\"pr\": \"$pr\"}"
     [ "${lines[1]}" = 400 ]
   done
+  run act merge '{"pr": "https://github.com/o/other/pull/7"}'
+  [ "${lines[1]}" = 403 ]
+  echo failed >"$Q/queue/$ID/status"
+  run act merge '{"pr": "https://github.com/o/p/pull/12"}'
+  [ "${lines[1]}" = 403 ]
   [ "$(wc -l <"$STUBS/gh.log" | tr -d ' ')" = 1 ]
 }
 

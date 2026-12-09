@@ -156,7 +156,7 @@ export function JobPanel({ job, state, login }: { job: Job; state: State; login:
       {pr && <PrText job={job} />}
       {login && (
         <footer className="flex flex-wrap items-start gap-2 border-t border-line pt-4">
-          {pr && job.state === "done" && (
+          {pr && job.state === "done" && job.merge.blocks.length === 0 && (
             <Action verb="merge" variant="default" body={{ pr }}>
               Merge
             </Action>

@@ -146,6 +146,16 @@ def job_dir_fd(qid):
     return os.open(os.path.join(QROOT, "queue", qid), os.O_RDONLY | os.O_DIRECTORY)
 
 
+def mergeable(pr):
+    """True when a done job of `vibe queue state` has PR and no merge.blocks: gh pr merge is not undone."""
+    try:
+        r = subprocess.run([VIBE, "queue", "state"], stdin=subprocess.DEVNULL, capture_output=True, check=False, timeout=TIMEOUT)
+        jobs = json.loads(r.stdout).get("jobs", [])
+    except (subprocess.TimeoutExpired, OSError, ValueError, AttributeError):
+        return False
+    return any(j.get("pr") == pr and j.get("state") == "done" and not (j.get("merge") or {}).get("blocks") for j in jobs)
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 10  # a stalled client drops after 10 s
     def reply(self, code, obj, ctype="application/json"):
@@ -313,6 +323,8 @@ class Handler(BaseHTTPRequestHandler):
         argv = argv_of(self.route(), body)
         if argv is None:
             return self.reply(400, {"error": "bad args"})
+        if self.route() == "merge" and not mergeable(body["pr"]):
+            return self.reply(403, {"error": "not the PR of a done queue job without merge blocks"})
         with WRITE:
             return self.write(who, argv)
 
