@@ -537,6 +537,15 @@ newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID"; }
   [ "$output" = 0 ]
 }
 
+@test "page: the job panel shows the open needs-you lines as text, no option button" {
+  qjob "$ID" blocked
+  printf 'Pick <a> plan [a] [b]\n\nThe docs moved.\n' >"$Q/queue/$ID/needs-you"
+  printf '3\t\n' >"$Q/queue/$ID/answered"
+  run "$REPO_ROOT/bin/vibe" queue page
+  grep -qF '<h3>Needs you</h3><p>1. Pick &lt;a&gt; plan [a] [b]</p>' "$Q/web/index.html"
+  page_lacks 'docs moved|data-act="choose"'
+}
+
 @test "route choose: a job with no PR is retried with the option; the line is recorded in the archived dir" {
   local n
   qjob "$ID" blocked
