@@ -2779,13 +2779,13 @@ EOF
   [ "$(cat "$Q/02-b/merge")" = "$(printf 'mode=auto\nblocks=\norder=2\nconflicts=')" ]
 }
 
-@test "merge pass: each block keeps its PR open; a pending check waits" {
+@test "merge pass: each block keeps its PR open; a pending check waits; a failed newest job is left alone" {
   local r k
   r="$(make_repo proj)"
   git -C "$r" checkout -q main
   mkdir -p "$r/.vibe-jobs" && printf 'claude/hooks/\n# a comment\n' >"$r/.vibe-jobs/protect"
   git -C "$r" add .vibe-jobs && git -C "$r" commit -q -m "chore: protect" && git -C "$r" push -q origin main
-  for k in line findings protect manual checks handoff pending; do
+  for k in failed line findings protect manual checks handoff pending; do
     rm -rf "${Q:?}"/* "$STUBS/ready-prs" "$STUBS/pr-state" "$STUBS/pr-files" "$STUBS/gh.log"
     case "$k" in
       protect) prjob 01-a "$r" "b-$k" 1 claude/hooks/x.sh x ;;
@@ -2798,6 +2798,7 @@ EOF
       checks) printf 'SUCCESS\nFAILURE\n' >"$STUBS/pr-state" ;;
       handoff) printf 'a.txt\nHANDOFF.md\n' >"$STUBS/pr-files" ;;
       pending) printf 'SUCCESS\nIN_PROGRESS\n' >"$STUBS/pr-state" ;;
+      failed) echo failed >"$Q/01-a/status" ;;
     esac
     drain
     [ "$status" -eq 0 ]
@@ -2805,9 +2806,10 @@ EOF
     case "$k" in
       handoff) [ "$(jget "$Q/01-a/merge" blocks)" = checks ] ;;
       pending) [ "$(jget "$Q/01-a/merge" blocks)" = "" ] ;;
+      failed) [ ! -e "$Q/01-a/merge" ] ;;
       *) [ "$(jget "$Q/01-a/merge" blocks)" = "$k" ] ;;
     esac
-    [ "$(jget "$Q/01-a/merge" order)" = 1 ]
+    [ "$k" = failed ] || [ "$(jget "$Q/01-a/merge" order)" = 1 ]
   done
   [ "$(jget "$Q/01-a/merge" mode)" = auto ]
 }

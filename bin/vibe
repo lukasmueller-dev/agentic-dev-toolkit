@@ -1471,7 +1471,7 @@ merge_pass() {
   done < <(sort -u <<<"$repos")
 }
 
-# repo_merge REPO — REPO's ready agent PRs whose newest job is settled and whose branch has no live job, oldest job
+# repo_merge REPO — REPO's ready agent PRs whose newest job ended done and whose branch has no live job, oldest job
 # first: their trial-merge order (order 1 merges clean onto origin/<default>, order 2 onto that plus 1, …), a `merge`
 # file in each job (mode, blocks, order, conflicts), one conflict repair per PR, then a merge of the first unblocked PR
 # in order. Blocks: line (a needs-you file), findings (open after the last review round), protect (the diff touches a
@@ -1485,7 +1485,8 @@ repo_merge() {
   while IFS= read -r d; do
     [[ -n "$d" ]] || continue
     d="${d%/pr}"
-    if job_settled "$d" && [[ -z "$(branch_live "$d")" ]]; then D+=("$d"); fi
+    # A newest job that failed (a red check pushes too) or blocked needs you, not a merge.
+    if job_settled "$d" && [[ "$(jstate "$d" status)" == "done" && -z "$(branch_live "$d")" ]]; then D+=("$d"); fi
   done < <(while IFS= read -r u; do
     if [[ -n "$u" ]]; then grep -lxF -- "$u" "$QDIR"/*/pr 2>/dev/null | sort | tail -n 1 || true; fi
   done <<<"$url" | sort)
