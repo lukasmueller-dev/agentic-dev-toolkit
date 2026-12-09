@@ -39,17 +39,18 @@ value() { grep -x -A1 -- "$1" "$S/args" | tail -n 1; }
   [ "$status" -eq 0 ]
   [[ "$output" == *'"event":"result"'* ]] || false
   [[ "$(tr '\n' ' ' <"$S/args")" == "--mode accept-edits --sandbox --settings "*" --input-format stream-json --output-format stream-json --model m-1 --effort high --conversation conv-1 " ]] || false
-  value --settings | jq -e --arg s "$S" --arg w "$(cd -P "$S/wt" && pwd)" '.toolPermission == "proceed-in-sandbox"
-    and .permissions.allow == ["write_file(\($s)/job)", "read_file(\($s)/ro)", "read_file(\($s)/my state)"]
-    and .permissions.deny == ["write_file(\($w)/.git)", "write_file(\($s)/ro)", "write_file(\($s)/my state)",
-      "command(sudo)", "command(gh pr merge)", "command(gh pr ready)", "command(runpodctl)", "command(vastai)"]'
+  value --settings | jq -e --arg s "$S" '.toolPermission == "proceed-in-sandbox"
+    and ([.permissions.allow[] | select(contains("/.git") | not)]
+      == ["write_file(\($s)/job)", "read_file(\($s)/ro)", "read_file(\($s)/my state)"])
+    and ([.permissions.deny[] | select(contains("/.git") | not)] == ["write_file(\($s)/ro)", "write_file(\($s)/my state)",
+      "command(sudo)", "command(gh pr merge)", "command(gh pr ready)", "command(runpodctl)", "command(vastai)"])'
   [ "$(jq -r '.event + "|" + .message.content' "$S/stdin")" = $'user|line one\nline "two"' ]
 
   VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/wt" proj-task "" "$S/prompt.md"
   [ "$status" -eq 0 ]
   run grep -E -- '--(model|effort|conversation)' "$S/args"
   [ "$status" -ne 0 ]
-  value --settings | jq -e --arg s "$S" '.permissions.allow == ["write_file(\($s)/job)"]'
+  value --settings | jq -e --arg s "$S" '[.permissions.allow[] | select(contains("/.git") | not)] == ["write_file(\($s)/job)"]'
 }
 
 @test "gemini job: the .git deny holds the physical path of a linked WORKTREE" {
@@ -57,6 +58,21 @@ value() { grep -x -A1 -- "$1" "$S/args" | tail -n 1; }
   VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/link" proj-task "" "$S/prompt.md"
   [ "$status" -eq 0 ]
   value --settings | jq -e --arg w "$(cd -P "$S/wt" && pwd)" '.permissions.deny[0] == "write_file(\($w)/.git)"'
+}
+
+@test "gemini job: a linked WORKTREE may commit: its git dirs are writable, their config, hooks and links are not" {
+  git_env
+  git -C "$S/wt" commit -q --allow-empty -m init
+  git -C "$S/wt" worktree add -q "$S/lw"
+  rm -rf "$S/wt/.git/hooks"
+  VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/lw" proj-task "" "$S/prompt.md"
+  [ "$status" -eq 0 ]
+  [ -d "$S/wt/.git/hooks" ] # agy drops a deny rule whose path is missing
+  value --settings | jq -e --arg s "$S" --arg c "$(cd -P "$S/wt/.git" && pwd)" --arg t "$(cd -P "$S/lw" && pwd)" '
+    .permissions.allow == ["write_file(\($s)/job)", "write_file(\($c))", "write_file(\($c)/worktrees/lw)"]
+    and .permissions.deny[:8] == ["write_file(\($t)/.git)", "write_file(\($c)/config)", "write_file(\($c)/config.worktree)",
+      "write_file(\($c)/hooks)", "write_file(\($c)/worktrees)", "write_file(\($c)/worktrees/lw/commondir)",
+      "write_file(\($c)/worktrees/lw/gitdir)", "write_file(\($c)/worktrees/lw/config.worktree)"]'
 }
 
 @test "gemini job: a worktree with a submodule starts no agy" {
