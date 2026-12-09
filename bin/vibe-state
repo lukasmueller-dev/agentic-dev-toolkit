@@ -119,6 +119,30 @@ def step(name, state, text="", d=None):
 
 
 CHECKS = ("app", "blast-radius")
+CMD = {"app": "verify-* skill", "report": "report.md", "pr": "gh pr create --draft"}
+
+
+def command(name, job, d):
+    """What step NAME ran or will run; job: the job file of its dir d (None while todo)."""
+    if name == "agent":
+        return job.get("model", "") + (" · " + job["effort"] if job.get("effort") else "")
+    if name == "code":
+        return "/code-review %s (%s)" % (conf("review_level", "high"), job.get("review_model") or conf("review_model", "sonnet"))
+    if name == "gate":
+        line = first(d, "gate.log") if d else ""
+        return line[2:] if line.startswith("$ ") else ".vibe-jobs/gate"
+    if name == "check":
+        return job.get("check", "")
+    return CMD.get(name, name + " skill")
+
+
+def with_cmd(out, chain, kv):
+    """out with the cmd of each step (command)."""
+    path = {os.path.basename(d): d for d in chain}
+    for s in out:
+        d = path.get(s["dir"])
+        s["cmd"] = command(s["name"], kv.get(d) or kv[chain[0]], d)
+    return out
 
 
 def steps(b, chain, kv):
@@ -130,7 +154,7 @@ def steps(b, chain, kv):
         out.append(step("agent", mark(b), "", b))
         if job.get("output") == "report":
             st = "done" if read(os.path.join(b, "report.md")) else "failed" if status(b) in FINAL else "todo"
-            return out + [step("report", st, "", b)], last
+            return with_cmd(out + [step("report", st, "", b)], chain, kv), last
     after = job["after"] if "after" in job else conf("after", "") if "after" in CONF_KEYS else "code"
     # shortcut: the old verify key of a job queued before the upgrade adds its check steps (job_steps in bin/vibe)
     entries = list(dict.fromkeys("code" if e == "review" else e for e in (after + "," + job.get("verify", "")).split(",") if e))
@@ -170,7 +194,7 @@ def steps(b, chain, kv):
         out.append(step("pr", "failed", p, last))
     elif open_:
         out.append(step("pr", "todo"))
-    return out, last
+    return with_cmd(out, chain, kv), last
 
 
 def merge(d, job):
