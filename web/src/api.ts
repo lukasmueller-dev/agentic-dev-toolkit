@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 export type NeedKind = "line" | "failed" | "merge" | "conflict";
 export type Need = { kind: NeedKind; id: string; text: string; options: string[] };
 export type JobState = "staged" | "queued" | "running" | "done" | "blocked" | "failed" | "skipped" | "merged" | "closed";
-export type Step = { name: string; state: "todo" | "running" | "done" | "failed"; text: string; dir: string | null };
+export type Step = { name: string; state: "todo" | "running" | "done" | "failed"; text: string; dir: string | null; cmd: string };
 export type Merge = { mode: "auto" | "manual"; blocks: string[]; order: number | null; conflicts: string[] };
 export type Job = {
   id: string;

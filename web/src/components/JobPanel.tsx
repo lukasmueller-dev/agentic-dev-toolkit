@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
-import { useJobFile, useLogStream, type Job, type State } from "@/api";
+import { useState, type ReactNode } from "react";
+import { useJobFile, useLogStream, type Job, type State, type Step } from "@/api";
 import { Markdown } from "@/components/Markdown";
 import { cn } from "@/lib/utils";
-import { jobOf, mergeLines, prDir, prParts, repoName, shortId, statusSentence } from "@/lib/view";
+import { evidenceFile, evidenceText, jobOf, mergeLines, prDir, prParts, repoName, shortId, statusSentence } from "@/lib/view";
 
 const MARK = { done: "✓", running: "●", failed: "✗", todo: "○" } as const;
 const MARK_TONE = { done: "text-pass", running: "text-accent", failed: "text-danger", todo: "text-muted" } as const;
@@ -42,6 +42,81 @@ function PrText({ job }: { job: Job }) {
         </details>
       )}
     </Section>
+  );
+}
+
+// Desk: step · cmd · result in one line; phone: the result goes under the cmd.
+const ROW = "grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 py-1.5 sm:grid-cols-[7.5rem_minmax(0,1.2fr)_minmax(0,1fr)]";
+
+/** The 3 cells of a step row: one truncated line each; an open row shows them in full. */
+function StepCells({ step, open = false }: { step: Step; open?: boolean }) {
+  const fail = step.state === "failed";
+  const fit = open ? "[overflow-wrap:anywhere]" : "truncate";
+  return (
+    <>
+      <span className={cn("truncate", fail && "text-danger")}>
+        <span className={MARK_TONE[step.state]}>{MARK[step.state]}</span> {step.name}
+      </span>
+      <span className={cn(fit, "font-mono text-xs leading-[22px]")}>{step.cmd}</span>
+      <span className={cn(fit, "col-start-2 sm:col-start-auto", fail ? "text-danger" : "text-muted")}>{step.text}</span>
+    </>
+  );
+}
+
+/** A step's evidence, fetched once the row opens. */
+function Evidence({ step, file }: { step: Step; file: string }) {
+  const text = useJobFile(step.dir, file).data;
+  const shown = text ? evidenceText(step, text) : "";
+  return (
+    <div className="pt-1 pb-3">
+      {!shown ? (
+        <p className="m-0 text-muted">No {file} yet.</p>
+      ) : file === "round-details.md" ? (
+        <Markdown text={shown} />
+      ) : (
+        <pre className="m-0 max-h-72 overflow-y-auto rounded-sm bg-soft p-3 font-mono text-xs whitespace-pre-wrap">{shown}</pre>
+      )}
+    </div>
+  );
+}
+
+function StepRow({ step }: { step: Step }) {
+  const file = evidenceFile(step);
+  const [open, setOpen] = useState(false);
+  if (!file) {
+    return (
+      <div className={cn(ROW, "border-t border-line pl-4")}>
+        <StepCells step={step} />
+      </div>
+    );
+  }
+  return (
+    <details className="border-t border-line" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className={cn(ROW, "cursor-pointer list-none pl-4 hover:bg-soft [&::-webkit-details-marker]:hidden")}>
+        <StepCells step={step} open={open} />
+      </summary>
+      {open && (
+        <div className="pl-4">
+          <Evidence step={step} file={file} />
+        </div>
+      )}
+    </details>
+  );
+}
+
+/** One row per step: mark and name, cmd, result; a row with a dir opens on its evidence. */
+function StepTable({ steps }: { steps: Step[] }) {
+  return (
+    <div className="flex flex-col">
+      <div className={cn(ROW, "pl-4 font-mono text-label text-muted uppercase")} aria-hidden="true">
+        <span>Step</span>
+        <span>Ran</span>
+        <span className="hidden sm:block">Result</span>
+      </div>
+      {steps.map((s, i) => (
+        <StepRow key={i} step={s} />
+      ))}
+    </div>
   );
 }
 
@@ -90,13 +165,7 @@ export function JobPanel({ job, state }: { job: Job; state: State }) {
       )}
       {job.steps.length > 0 && (
         <Section title="Steps">
-          <p className="m-0 flex flex-wrap gap-x-4 gap-y-1">
-            {job.steps.map((s, i) => (
-              <span key={i} title={s.text || undefined}>
-                <span className={MARK_TONE[s.state]}>{MARK[s.state]}</span> {s.name}
-              </span>
-            ))}
-          </p>
+          <StepTable steps={job.steps} />
         </Section>
       )}
       {log.length > 0 && (

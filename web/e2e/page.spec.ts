@@ -89,3 +89,25 @@ test("a phone shows one column", async ({ page }) => {
   expect(panel!.y).toBeGreaterThan(list!.y + list!.height);
   await page.screenshot({ path: "test-results/home-390.png", fullPage: true });
 });
+
+test("Steps: a row per step with its cmd and result; a row with a dir opens on its evidence", async ({ page }) => {
+  await page.route("**/queue/api/job/*-review1/round-details.md", (r) =>
+    r.fulfill({ body: "**R1** — 2 findings → 2 fixed\n\nweb/a.ts:3 a bug → fixed\n\n**R2** — 0 findings\n", contentType: "text/plain" }),
+  );
+  await page.route("**/queue/api/job/*/gate.log", (r) => r.fulfill({ body: "$ bats tests/\nnot ok 3 the gate\n", contentType: "text/plain" }));
+  await open(page);
+  await filter(page, "Open").click();
+  await page.getByRole("button", { name: /React queue page/ }).click();
+  const steps = page.getByRole("complementary", { name: "Job" }).getByRole("region", { name: "Steps" });
+  await expect(steps).toContainText("/code-review high (sonnet)");
+  await steps.getByText("2 findings → 2 fixed").click();
+  await expect(steps).toContainText("web/a.ts:3 a bug → fixed");
+  await expect(steps).not.toContainText("R2");
+  await page.screenshot({ path: "test-results/steps-1440.png", fullPage: true });
+  await page.getByRole("button", { name: /shellcheck the hooks/ }).click();
+  await steps.locator("summary", { hasText: "gate" }).click();
+  await expect(steps.getByText("not ok 3 the gate")).toBeVisible();
+  await expect(steps.locator("summary", { hasText: "gate" }).getByText("exit 1")).toHaveClass(/text-danger/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "test-results/steps-390.png", fullPage: true });
+});

@@ -1,4 +1,4 @@
-import type { Job, JobState, Need, State } from "@/api";
+import type { Job, JobState, Need, State, Step } from "@/api";
 
 const FAILED: JobState[] = ["failed", "skipped"]; // blocked: a question, not a failure
 const GONE: JobState[] = ["merged", "closed"];
@@ -182,3 +182,23 @@ export function prParts(md: string): { fields: { label: string; text: string }[]
 
 /** The dir of the step that holds the PR text: the pr step's, else the job's. */
 export const prDir = (job: Job) => job.steps.find((s) => s.name === "pr" && s.dir)?.dir ?? job.id;
+
+const EVIDENCE: Record<string, string | null> = { agent: "result", gate: "gate.log", check: "check.log", pr: null, report: null };
+
+/** The job file a step row opens with; null: no dir or no evidence (pr, report). A fix or check step: round-details.md. */
+export function evidenceFile(s: Step): string | null {
+  return s.dir ? (s.name in EVIDENCE ? EVIDENCE[s.name] : "round-details.md") : null;
+}
+
+/** The part of evidenceFile(s) the row shows: a log's last 20 lines, the result line, a round's or the verify step's section. */
+export function evidenceText(s: Step, text: string): string {
+  if (s.name === "gate" || s.name === "check") return text.trimEnd().split("\n").slice(-20).join("\n");
+  if (s.name === "agent") return text.split("\n")[0];
+  const round = /-review(\d+)$/.exec(s.dir ?? "")?.[1];
+  const tag = round ? `**R${round}**` : "**V**";
+  const lines = text.split("\n");
+  const from = lines.findIndex((l) => l.startsWith(`${tag} — `));
+  if (from < 0) return text.trim();
+  const to = lines.findIndex((l, i) => i > from && /^\*\*(R\d+|V)\*\* — /.test(l));
+  return lines.slice(from, to < 0 ? undefined : to).join("\n").trim();
+}
