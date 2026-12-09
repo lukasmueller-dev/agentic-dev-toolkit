@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Merge gate for agent PRs: lint the changed shell files, run the bats files that name a changed path.
+# The runner runs it with `bash -c` in the job worktree (docs/vibe-queue.md, Gate).
+set -euo pipefail
+
+fail() {
+  echo "gate: FAILED: $*"
+  exit 1
+}
+
+# each CMD... — run CMD with the names on stdin (one per line) as its arguments.
+each() { tr '\n' '\0' | xargs -0 "$@"; }
+
+changed="$(git diff --name-only --diff-filter=d origin/main...HEAD)" || fail "git diff origin/main...HEAD"
+if [ -z "$changed" ]; then
+  echo "gate: no changed files"
+  exit 0
+fi
+
+# A clean copy of HEAD: the .claude/ placeholders of a sandboxed worktree fail install.bats and `shfmt -f .`.
+copy="$(mktemp -d "${TMPDIR:-/tmp}/gate.XXXXXX")"
+trap 'rm -rf "$copy"' EXIT
+git clone -q . "$copy/repo" || fail "git clone of HEAD"
+cd "$copy/repo"
+
+# shfmt -f keeps the shell files (by shebang, minus vendor/); `shfmt -d` alone does not skip vendor/.
+shell="$(each shfmt -f <<<"$changed")"
+if [ -n "$shell" ]; then
+  echo "gate: shellcheck"
+  each shellcheck <<<"$shell" || fail "shellcheck"
+  echo "gate: shfmt -d -i 2 -ci"
+  each shfmt -d -i 2 -ci <<<"$shell" || fail "shfmt -d -i 2 -ci"
+fi
+
+# Each changed .bats file, and each one that names a changed path. One at a time, never -j: vibe-queue.bats fails under load.
+suites="$({
+  grep -lF -f /dev/stdin tests/*.bats <<<"$changed" || true
+  grep -E '^tests/[^/]+\.bats$' <<<"$changed" || true
+} | sort -u)"
+for t in $suites; do
+  echo "gate: bats $t"
+  bats "$t" || fail "bats $t"
+done
+
+echo "gate: ok"
