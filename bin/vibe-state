@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """vibe-state — the queue state as one JSON document on stdout; `vibe queue state` runs it.
 
-Reads $XDG_STATE_HOME/vibe (queue/, archive/ of the last 7 days, paused, limit), ~/.config/vibe/queue.conf and the
-recurring-job rows `vibe queue state` passes in $VIBE_RECURRING (recurring_rows in bin/vibe); writes nothing.
+Reads $XDG_STATE_HOME/vibe (queue/, archive/ of the last 7 days, paused, limit, babysit), ~/.config/vibe/queue.conf,
+the agent's sessions/*.json and the recurring-job rows `vibe queue state` passes in $VIBE_RECURRING (recurring_rows in bin/vibe); writes nothing.
 Contract: docs/queue-state.schema.json. Standard library only: the symlink install has no venv.
 """
 import glob
@@ -196,6 +196,31 @@ def recurring():
     return [{k: v or None for k, v in zip(names, line.split("\x1f"))} for line in os.environ.get("VIBE_RECURRING", "").splitlines() if line]
 
 
+def session_state(url):
+    """busy, idle, gone or unknown: the live agent session whose bridgeSessionId is the URL's session_<id>."""
+    # shortcut: it reads the agent's own process files (sessions/*.json, /proc); a new file form or no /proc (macOS) reads gone or unknown
+    m = re.search(r"session_[A-Za-z0-9]+", url)
+    sdir = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "sessions")
+    if not m or not os.path.isdir(sdir) or not os.path.isdir("/proc"):
+        return "unknown"
+    for p in glob.glob(os.path.join(sdir, "*.json")):
+        try:
+            s = json.loads(read(p))
+        except ValueError:
+            continue
+        if not isinstance(s, dict) or s.get("bridgeSessionId") != m.group(0) or not isinstance(s.get("pid"), int):
+            continue
+        stat = read("/proc/%d/stat" % s["pid"]).rsplit(")", 1)[-1].split()  # field 3 onward: comm may hold spaces
+        if len(stat) > 19 and str(s.get("procStart")) == stat[19]:  # field 22, the start time: no reused pid
+            return "busy" if s.get("status") == "busy" else "idle"
+    return "gone"
+
+
+def babysit():
+    url = first(ROOT, "babysit")
+    return {"url": url, "state": session_state(url)} if url else None
+
+
 def main():
     dirs = sorted(p[:-4] for p in glob.glob(os.path.join(QDIR, "*", "job")))
     now = time.time()
@@ -237,7 +262,7 @@ def main():
                          "context": context(b, job), "pr": pr or None, "steps": st, "group": key, "kind": kind,
                          "started_at": epoch(b, "started"), "ended_at": epoch(last, "ended"), "merged_at": merged, "archived": last in archived,
                          "merge": merge(last if os.path.exists(os.path.join(last, "merge")) else b, job),
-                         "link": job.get("link") or None})
+                         "link": job.get("link") or None, "wait": job.get("wait") or None})
             if last in archived:
                 continue
             if state in YOU:
@@ -289,6 +314,7 @@ def main():
         "groups": list(groups.values()),
         "jobs": jobs,
         "recurring": recurring(),
+        "babysit": babysit(),
     }
     json.dump(doc, sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")

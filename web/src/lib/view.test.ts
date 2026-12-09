@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Job } from "@/api";
 import { NOW, PR_BODY, STATE } from "@/lib/fixture";
-import { filterCount, finished, mergeLines, prParts, repos, statusSentence, summary } from "@/lib/view";
+import { BABYSIT_PROMPT, babysitLink, filterCount, finished, mergeLines, prParts, repos, statusSentence, summary } from "@/lib/view";
 
 const job = (id: string) => STATE.jobs.find((j) => j.id.endsWith(id))!;
 const ids = (f: Parameters<typeof repos>[1]) => repos(STATE, f).flatMap((g) => g.rows.map((r) => r.job.id.replace(/^\d{8}-\d{6}-/, "")));
@@ -51,10 +51,25 @@ describe("filters", () => {
 
 describe("the panel", () => {
   it("says one status sentence; red on failure", () => {
-    expect(statusSentence(job("queue-ui"), [])).toEqual({ text: "Done. Checks passed. Merges after your answer.", fail: false });
-    expect(statusSentence(job("lint"), STATE.needs_you.slice(1, 2))).toEqual({ text: "Done. Checks failed. Waits for a red check.", fail: true });
-    expect(statusSentence(job("sweep"), []).fail).toBe(true);
-    expect(statusSentence(job("intro"), []).text).toBe("Done. Waits for your merge.");
+    expect(statusSentence(job("queue-ui"), [], STATE)).toEqual({ text: "Done. Checks passed. Merges after your answer.", fail: false });
+    expect(statusSentence(job("lint"), STATE.needs_you.slice(1, 2), STATE)).toEqual({ text: "Done. Checks failed. Waits for a red check.", fail: true });
+    expect(statusSentence(job("sweep"), [], STATE).fail).toBe(true);
+    expect(statusSentence(job("intro"), [], STATE).text).toBe("Done. Waits for your merge.");
+  });
+
+  it("says what a queued job waits for: a free slot, a job's merge, or a job that failed", () => {
+    const waits = (wait: string | null, waited?: Job["state"]) => {
+      const queued = { ...job("hooks"), wait };
+      const jobs = waited ? STATE.jobs.map((j) => (j.id === wait ? { ...j, state: waited } : j)) : STATE.jobs;
+      return statusSentence(queued, [], { ...STATE, jobs });
+    };
+    const docs = job("docs").id;
+    expect(waits(null)).toEqual({ text: "Queued. Waits for a free slot.", fail: false });
+    expect(waits(docs)).toEqual({ text: "Queued. Waits for docs to merge.", fail: false });
+    expect(waits(docs, "done").text).toBe("Queued. Waits for docs to merge.");
+    for (const s of ["failed", "skipped", "blocked"] as const) expect(waits(docs, s)).toEqual({ text: "Queued. Waits for docs, which failed.", fail: true });
+    expect(waits(docs, "merged").text).toBe("Queued. Waits for a free slot.");
+    expect(waits("20261101-000000-toolkit-archived").text).toBe("Queued. Waits for a free slot.");
   });
 
   it("gives the merge lines", () => {
@@ -66,5 +81,19 @@ describe("the panel", () => {
     const p = prParts(PR_BODY);
     expect(p.fields.map((f) => f.label)).toEqual(["Changed", "Why", "Trust"]);
     expect(p.details).toBe("- `web/` builds into the page folder.");
+  });
+});
+
+describe("babysitLink", () => {
+  const url = "https://claude.ai/code/session_01abc";
+  it("links a live session: the app on a desk, the web on a phone", () => {
+    expect(babysitLink({ url, state: "idle" }, false)).toEqual({ text: "Babysit session", href: "claude://claude.ai/code/session_01abc", live: true });
+    expect(babysitLink({ url, state: "busy" }, true)).toEqual({ text: "Babysit session", href: url, live: true });
+    expect(babysitLink({ url, state: "unknown" }, false).live).toBe(false);
+  });
+
+  it("offers a new session when none is recorded or it is gone; a phone copies the start prompt", () => {
+    expect(babysitLink(null, false)).toEqual({ text: "New babysit session", href: `claude://code/new?q=${encodeURIComponent(BABYSIT_PROMPT)}` });
+    expect(babysitLink({ url, state: "gone" }, true)).toEqual({ text: "New babysit session", href: "https://claude.ai/code", copy: BABYSIT_PROMPT });
   });
 });

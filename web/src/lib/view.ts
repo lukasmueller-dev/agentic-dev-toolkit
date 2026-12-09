@@ -1,4 +1,4 @@
-import type { Job, JobState, Need, State } from "@/api";
+import type { Babysit, Job, JobState, Need, State } from "@/api";
 
 const FAILED: JobState[] = ["failed", "skipped"]; // blocked: a question, not a failure
 const GONE: JobState[] = ["merged", "closed"];
@@ -125,7 +125,7 @@ export function waitsFor(job: Job) {
 }
 
 /** The panel's one status sentence; fail: it shows red. */
-export function statusSentence(job: Job, needs: Need[]): { text: string; fail: boolean } {
+export function statusSentence(job: Job, needs: Need[], state: State): { text: string; fail: boolean } {
   const need = needs.find((n) => n.kind === "failed")?.text;
   const checks = job.steps.filter((s) => s.name === "gate" || s.name === "check");
   const checksFailed = checks.some((s) => s.state === "failed");
@@ -135,8 +135,12 @@ export function statusSentence(job: Job, needs: Need[]): { text: string; fail: b
       const step = job.steps.find((s) => s.state === "running");
       return { text: `Running${step ? `: ${step.name}` : ""}.`, fail: false };
     }
-    case "queued":
-      return { text: "Queued. Waits for a free slot.", fail: false };
+    case "queued": {
+      const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // gone from state: archived over 7 days ago
+      if (!waited || waited.state === "merged") return { text: "Queued. Waits for a free slot.", fail: false };
+      if (FAILED.includes(waited.state) || waited.state === "blocked") return { text: `Queued. Waits for ${shortId(waited)}, which failed.`, fail: true };
+      return { text: `Queued. Waits for ${shortId(waited)} to merge.`, fail: false };
+    }
     case "staged":
       return { text: "Staged. A session starts it.", fail: false };
     case "blocked":
@@ -182,3 +186,15 @@ export function prParts(md: string): { fields: { label: string; text: string }[]
 
 /** The dir of the step that holds the PR text: the pr step's, else the job's. */
 export const prDir = (job: Job) => job.steps.find((s) => s.name === "pr" && s.dir)?.dir ?? job.id;
+
+export const BABYSIT_PROMPT = "Babysit the vibe queue: use the dev-queue-review skill.";
+
+/** The header link: the babysit session (live: a green dot), else a new one; a desk opens the app, a phone the web. */
+export function babysitLink(b: Babysit | null, phone: boolean): { text: string; href: string; live?: boolean; copy?: string } {
+  if (!b || b.state === "gone") {
+    return phone ? { text: "New babysit session", href: "https://claude.ai/code", copy: BABYSIT_PROMPT } : { text: "New babysit session", href: `claude://code/new?q=${encodeURIComponent(BABYSIT_PROMPT)}` };
+  }
+  const id = b.url.match(/session_[A-Za-z0-9]+/)?.[0];
+  const href = !id ? b.url : phone ? `https://claude.ai/code/${id}` : `claude://claude.ai/code/${id}`;
+  return { text: "Babysit session", href, live: b.state === "busy" || b.state === "idle" };
+}

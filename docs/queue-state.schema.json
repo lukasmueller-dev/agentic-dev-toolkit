@@ -3,7 +3,7 @@
   "title": "vibe queue state",
   "description": "The output of `vibe queue state` (bin/vibe-state). Every object lists all its keys; tests/vibe-state.bats fails when the document and this file differ.",
   "type": "object",
-  "required": ["paused", "limit", "machines", "needs_you", "groups", "jobs", "recurring"],
+  "required": ["paused", "limit", "machines", "needs_you", "groups", "jobs", "recurring", "babysit"],
   "additionalProperties": false,
   "properties": {
     "paused": { "type": "boolean", "description": "vibe queue pause: no new start" },
@@ -62,7 +62,7 @@
       "description": "one per job in the queue, or archived with an end in the last 7 days; review rounds and the verify step are its steps",
       "items": {
         "type": "object",
-        "required": ["id", "repo", "branch", "state", "title", "context", "pr", "steps", "group", "kind", "started_at", "ended_at", "merged_at", "archived", "merge", "link"],
+        "required": ["id", "repo", "branch", "state", "title", "context", "pr", "steps", "group", "kind", "started_at", "ended_at", "merged_at", "archived", "merge", "link", "wait"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string" },
@@ -96,6 +96,7 @@
           "merged_at": { "type": ["integer", "null"], "description": "epoch s its PR merged" },
           "archived": { "type": "boolean", "description": "its last dir is in archive/: the job is finished" },
           "link": { "type": ["string", "null"], "description": "link= of the job file: a page of the job (research sets its page URL)" },
+          "wait": { "type": ["string", "null"], "description": "wait= of the job file: the id of the job whose PR merge this job waits for; null: it waits for a free slot" },
           "merge": {
             "type": "object",
             "description": "the runner's last merge pass over its ready PR (the job dir's `merge` file); before one: no block, order null",
@@ -128,6 +129,16 @@
           "next_run": { "type": ["string", "null"], "description": "YYYY-MM-DD the 01:00 timer queues it; null when invalid" },
           "state": { "enum": ["due", "not due", "queued", "invalid"], "description": "queued: an unfinished copy is in the queue" }
         }
+      }
+    },
+    "babysit": {
+      "type": ["object", "null"],
+      "description": "the session `vibe queue babysit` recorded; null: none",
+      "required": ["url", "state"],
+      "additionalProperties": false,
+      "properties": {
+        "url": { "type": "string", "description": "https://claude.ai/code/session_<id>" },
+        "state": { "enum": ["busy", "idle", "gone", "unknown"], "description": "gone: no live session with that id; unknown: no session_ id, no sessions dir or no /proc" }
       }
     }
   },

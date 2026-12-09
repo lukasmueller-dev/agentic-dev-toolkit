@@ -24,6 +24,7 @@ export type Job = {
   archived: boolean;
   merge: Merge;
   link: string | null;
+  wait: string | null;
 };
 export type Recurring = {
   repo: string;
@@ -35,6 +36,7 @@ export type Recurring = {
   next_run: string | null;
   state: "due" | "not due" | "queued" | "invalid";
 };
+export type Babysit = { url: string; state: "busy" | "idle" | "gone" | "unknown" };
 export type State = {
   paused: boolean;
   limit: number | null;
@@ -43,6 +45,7 @@ export type State = {
   groups: unknown[];
   jobs: Job[];
   recurring: Recurring[];
+  babysit: Babysit | null;
 };
 export type Settings = { commit: string; toolkit: string[]; servers: string[]; conf: string };
 

@@ -24,7 +24,7 @@ def check(v, s, root, path):
     t = s.get("type")
     if t and not any(fits(v, x) for x in ([t] if isinstance(t, str) else t)):
         return "%s: %r is no %s" % (path, v, t)
-    if "properties" in s:
+    if "properties" in s and v is not None:  # a nullable object
         if sorted(s.get("required", [])) != sorted(s["properties"]):
             return "%s: schema requires %s, lists %s" % (path, s.get("required"), list(s["properties"]))
         if s.get("additionalProperties") is not False:
