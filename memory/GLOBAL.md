@@ -13,7 +13,6 @@ architecture: `~/github/agentic-dev-toolkit/docs/artifact-architecture.md`.
 | Why a change was made, alternatives rejected           | commit body — one line per reason        |
 | Task intent, what to verify, risks                     | PR description (detail in `<details>`)   |
 | Durable picture: goal, architecture, decisions         | `PROJECT_STATUS.md` (snapshot, not a log) |
-| Planned work                                           | `PROJECT_ROADMAP.md` — task + done-when per item; finished items deleted |
 | Decision rationale referenced from PROJECT_STATUS      | commit/PR body — status holds one line + pointer |
 | Rules that should change agent behavior                | the repo's instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) |
 | One topic in depth (still scannable)                   | `docs/`                                  |
@@ -32,7 +31,7 @@ branch as a stray file; CI fails on one.
 
 # Write for scanning, not reading
 
-Repo prose — README, docs, recipes, status and roadmap files, code comments,
+Repo prose — README, docs, recipes, status files, code comments,
 docstrings, TOML comments — is scanned, not read. Assume nobody reads a
 paragraph. Commit and PR bodies are the same: a few one-line facts each.
 
@@ -45,8 +44,7 @@ paragraph. Commit and PR bodies are the same: a few one-line facts each.
   lines.
 - Code comments and docstrings: one line, what not why. A trap gets one line
   naming the symptom and the fix. No module-level essays.
-- Status/roadmap files: one line per decision or open question plus a
-  pointer. Roadmap items are task + done-when, no design discussion.
+- Status files: one line per decision or open question plus a pointer.
 - Rewriting is the default, not trimming: when asked to cut, rewrite the file
   from its facts and aim for a third of the original length.
 - Chat can carry explanation; the repo cannot. Add rationale only when asked.
@@ -78,10 +76,7 @@ a `/clear`, or the next day starts cold; anything not written down is lost.
   the next session should do first. Update it *before* I wrap up, not after I
   ask.
 - Update `PROJECT_STATUS.md` (repo root) only when something durable changed: a
-  decision or an architecture change. Planned work lives in
-  `PROJECT_ROADMAP.md` — delete items a session finishes; add new ones through
-  the `dev-add-roadmap-item` skill where it is available: task + done-when, one
-  item per task.
+  decision or an architecture change.
 - Keep these files current by hand, per the table above. A missing one
   starts from the toolkit's `templates/`.
 
