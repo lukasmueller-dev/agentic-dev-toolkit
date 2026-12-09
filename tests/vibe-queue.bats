@@ -332,6 +332,21 @@ mkwt() { git -C "$1" worktree add -q --no-track -b "$2" "$1/.claude/worktrees/$2
   [ ! -e "$Q/03-c/repair.md" ]
 }
 
+@test "check: a red gate on a report job or a job with no commits is a note, no repair" {
+  local r
+  r="$(make_repo proj)"
+  mkdir -p "$r/.vibe-jobs" && echo 'exit 4' >"$r/.vibe-jobs/gate"
+  git -C "$r" add .vibe-jobs && git -C "$r" commit -q -m "chore: gate" && git -C "$r" push -q origin main
+  mkjob 01-a "$r" task-a ok output=report 'check=false'
+  mkjob 02-b "$r" task-b seq 'check=false'
+  drain
+  for d in 01-a 02-b; do
+    [ "$(cat "$Q/$d/status")" = "done" ]
+    [ ! -e "$Q/$d/repair.md" ]
+  done
+  [ "$(cat "$Q/01-a/gate")" = 4 ]
+}
+
 @test "archive: the runner archives a settled job whose PR merged or closed, its review rounds too; state shows merged" {
   local r a
   r="$(make_repo proj)"

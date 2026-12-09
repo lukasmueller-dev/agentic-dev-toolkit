@@ -785,12 +785,17 @@ review_next() {
   fi
 }
 
-# review_due JOB — true when the job has a step and commits ahead of its base.
-review_due() {
+# job_code JOB — true when the job makes a PR (no output=report) and has commits ahead of its base.
+job_code() {
   local d="$1" ahead
-  if [[ -z "$(job_steps "$d")" || "$(jget "$d/job" output)" == report ]]; then return 1; fi
+  if [[ "$(jget "$d/job" output)" == report ]]; then return 1; fi
   ahead="$(agent_git -C "$(jstate "$d" worktree)" rev-list --count "origin/$(jstate "$d" base)..HEAD" 2>/dev/null || echo 0)"
   ((ahead > 0))
+}
+
+# review_due JOB — true when the job has a step and commits ahead of its base.
+review_due() {
+  [[ -n "$(job_steps "$1")" ]] && job_code "$1"
 }
 
 # review_base JOB — the job a review round (<id>-review<N>) or the verify step (<id>-verify) follows; else JOB.
@@ -1145,7 +1150,8 @@ job_run() {
     esac
   fi
   if stopped "$d"; then return 0; fi
-  if [[ "$st" == "done" ]]; then
+  # Repair only what the job committed: a report job or one with no commits keeps a red gate as a note.
+  if [[ "$st" == "done" ]] && job_code "$d"; then
     job_checks "$d" || return 0
   else
     job_gate "$d" || true
