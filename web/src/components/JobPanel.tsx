@@ -63,9 +63,9 @@ function StepCells({ step, open = false }: { step: Step; open?: boolean }) {
   );
 }
 
-/** A step's evidence, fetched once the row opens. */
+/** A step's evidence, fetched once the row opens; every 3 s while the step runs. */
 function Evidence({ step, file }: { step: Step; file: string }) {
-  const text = useJobFile(step.dir, file).data;
+  const text = useJobFile(step.dir, file, step.state === "running").data;
   const shown = text ? evidenceText(step, text) : "";
   return (
     <div className="pt-1 pb-3">
@@ -97,7 +97,7 @@ function StepRow({ step }: { step: Step }) {
       </summary>
       {open && (
         <div className="pl-4">
-          <Evidence step={step} file={file} />
+          <Evidence key={step.state} step={step} file={file} />
         </div>
       )}
     </details>

@@ -133,6 +133,20 @@ test("Steps: an open row follows its step when the list changes", async ({ page 
   await expect(steps.locator("details[open]")).toHaveCount(0);
 });
 
+test("Steps: a running step's log refreshes while its row is open, and once more when the step ends", async ({ page }) => {
+  let log = "$ make\nline 1\n";
+  await page.route("**/queue/api/job/*/gate.log", (r) => r.fulfill({ body: log, contentType: "text/plain" }));
+  await open(page, withSteps([at("agent", "done", DOCS), at("gate", "running", DOCS), at("pr", "todo", null)]));
+  const steps = page.getByRole("complementary", { name: "Job" }).getByRole("region", { name: "Steps" });
+  await steps.locator("summary", { hasText: "gate" }).click();
+  await expect(steps).toContainText("line 1");
+  log += "line 2\n";
+  await expect(steps).toContainText("line 2", { timeout: 8000 });
+  log += "not ok 3 the end\n";
+  await page.route("**/queue/api/state", (r) => r.fulfill({ json: withSteps([at("agent", "done", DOCS), at("gate", "failed", DOCS), at("pr", "todo", null)]) }));
+  await expect(steps).toContainText("not ok 3 the end", { timeout: 8000 });
+});
+
 test("header: the babysit session link with a green dot; with none, a link to start one", async ({ page }) => {
   const writes = await open(page);
   const header = page.getByRole("banner");

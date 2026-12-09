@@ -64,10 +64,11 @@ export function useSettings() {
 }
 
 /** A job file as text (bin/vibe-web FILES); null when absent. */
-export function useJobFile(dir: string | null, name: string) {
+export function useJobFile(dir: string | null, name: string, live = false) {
   return useQuery({
     queryKey: ["file", dir, name],
     enabled: dir !== null,
+    refetchInterval: live ? 3000 : false,
     queryFn: async () => {
       const answer = await fetch(`api/job/${dir}/${name}`, { cache: "no-store" });
       return answer.ok ? answer.text() : null;
