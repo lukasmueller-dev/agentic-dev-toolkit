@@ -23,7 +23,7 @@ _One line per decision from the grilling: the choice and the reason._
 
 ## Milestones
 
-_One checkbox per milestone, in order: `- [ ] <what> — <code|gpu> — done when <a check a command can make>`. A gpu milestone names its command, its expected run time and the metric that counts as success. The last milestone is the end action._
+_One checkbox per milestone, in order: `- [ ] <what> — done when <a check a command can make>`. The last milestone is the end action._
 
 ## End action
 

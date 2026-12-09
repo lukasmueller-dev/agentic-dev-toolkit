@@ -1,6 +1,6 @@
 ---
 name: dev-queue-stage
-description: "Stages the work this session just settled on the vibe queue as headless jobs that each end in a draft PR. The human starts the staged jobs. Use when the user says 'stage this', 'queue this', 'put this on the queue', 'let an agent do this', or a discussion has scoped work that an unattended agent should do instead of this session. A big item becomes a SPEC.md on its own branch; an item that fits a route file of a vibe extension takes that route."
+description: "Stages the work this session just settled on the vibe queue as headless jobs that each end in a draft PR. The human starts the staged jobs. Use when the user says 'stage this', 'queue this', 'put this on the queue', 'let an agent do this', or a discussion has scoped work that an unattended agent should do instead of this session. A big item becomes a SPEC.md on its own branch."
 disable-model-invocation: true
 argument-hint: "[<task name>]"
 ---
@@ -17,8 +17,8 @@ button of the queue page, or the `dev-queue-review` skill. Runner and layout:
 - **Never create, write or push anything before that approval.**
 - **Never start a job unless the human said to start it.** Only then use `--start`.
 - **Never stage an item that fails the gate** (Phase 3). Show the failed rule and stop.
-- **Never stage on a branch that has a job staged, queued, running or `gpu`** in `vibe queue state`.
-- **Never write a `SPEC.md` or a route's work order for a section the user did not settle.** Grill the gap first.
+- **Never stage on a branch that has a job staged, queued or running** in `vibe queue state`.
+- **Never write a `SPEC.md` section the user did not settle.** Grill the gap first.
 - **Never change the repo yourself** on the small route.
 - **Never write in the queue directory.** Only `vibe` commands change the queue.
 
@@ -35,25 +35,8 @@ the first step. If the discussion settled no item, say so and stop.
 
 - **Small:** one done-when. Route: prompt only.
 - **Big:** several milestones. Route: `SPEC.md`.
-- **Route file:** `vibe ext lines routes` prints one route file per line. Read each. An item that fits its first paragraph takes that route.
-  Two route files fit: show both and ask the user. A route file that fits wins over Small and Big.
 
 Propose the route in the draft. The user may change it.
-
-## Route files
-
-An extension adds a route with a `routes <file>` describe line (`docs/vibe-extensions.md` in the toolkit).
-The file is markdown. Its links resolve from its own directory.
-Skip a line that is no absolute path, no readable file, or lacks `## Draft`, `## Approve` or `## Add`; tell the user which and why.
-
-| Part | Holds | Phase |
-| ---- | ----- | ----- |
-| `# <route>` | line 1: the route name | 2 |
-| the first paragraph | when an item takes the route | 2 |
-| `## Draft` | required: the fields of the draft, more gate rules, the sections to grill | 4 |
-| `## Approve` | required: what the draft shows | 5 |
-| `## Stage` | the worktree, files and commit before the stage; no section: nothing | 6 |
-| `## Add` | required: the job keys and files of the job dir | 7 |
 
 ## Phase 3 — Gate
 
@@ -64,7 +47,7 @@ Run `vibe queue state`. An item passes only when all are true:
 3. It changes only its own repo.
 4. It needs no login and no secret.
 5. No open PR already carries it, unless it is that PR's handoff.
-6. Its worktree has no uncommitted change, and no job on its branch is `staged`, `queued`, `running` or `gpu` in `vibe queue state`.
+6. Its worktree has no uncommitted change, and no job on its branch is `staged`, `queued` or `running` in `vibe queue state`.
 
 ## Phase 4 — Draft
 
@@ -82,7 +65,6 @@ Per job:
 - Big: the full `SPEC.md` from `templates/SPEC.md` (toolkit). Take each section from the conversation.
   Run the `grilling` skill on the sections it left open, and on those only. The gate applies to each milestone.
   One job; its task is "the first open milestone of `SPEC.md`". The runner queues the next milestone when one is done.
-- Route file: its `## Draft` section; grill only the open sections.
 
 ## Phase 5 — Approve
 
@@ -93,15 +75,14 @@ Show the draft as one piece: the route, then 4 lines per job, no table:
 3. The branch, its steps and its `wait=`.
 4. Only the non-defaults: `opus`, `merge=manual`.
 
-Add the whole `SPEC.md` for a big item, and what `## Approve` names for a route file.
+Add the whole `SPEC.md` for a big item.
 **Stop and wait for explicit approval.** Apply each change the user asks for, then show the draft again.
 
-## Phase 6 — Prepare (big, route file)
+## Phase 6 — Prepare (big)
 
 - Big: outside the sandbox, `git -C <repo> worktree add -b <slug> <repo>/.claude/worktrees/<slug>`.
   Write `SPEC.md` from the template and `HANDOFF.md` from `templates/HANDOFF.md` (toolkit);
   its next action is the first milestone with its done-when. Commit `docs(spec): <slug>`, push.
-- Route file: its `## Stage` section.
 
 ## Phase 7 — Stage
 
@@ -112,7 +93,6 @@ Per approved job, in the order of the draft, write a fresh dir (`mktemp -d`):
   `merge=manual` only when the user says so at approval: the runner then never merges the PR.
 - `prompt.md`: `references/job-prompt.md` with every `<…>` filled.
   The template slot takes `templates/job-pr.md` from the toolkit, verbatim.
-- Route file: add what its `## Add` section names.
 
 Then, outside the sandbox: `vibe queue stage <dir>...`. The human said to start: `vibe queue stage --start <dir>...`.
 Two approved jobs that must run in order: stage the first; then add `wait=<id>` from its `staged <id>` line to the second's `job`, and stage it.

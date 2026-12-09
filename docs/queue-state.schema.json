@@ -70,7 +70,7 @@
           "repo": { "type": "string" },
           "branch": { "type": "string" },
           "state": {
-            "enum": ["staged", "queued", "running", "gpu", "done", "blocked", "failed", "skipped", "merged", "closed"],
+            "enum": ["staged", "queued", "running", "done", "blocked", "failed", "skipped", "merged", "closed"],
             "description": "the state of the job's last step dir; merged or closed: the runner archived it after its PR merged or closed"
           },
           "title": { "type": "string", "description": "line 1 of pr.md, else the id without time and repo" },

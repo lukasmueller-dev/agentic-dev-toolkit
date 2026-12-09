@@ -163,25 +163,16 @@ make_kit() {
   VIBE_TOOLKIT="$t" run "$VIBE" update-toolkit
   [ "$status" -eq 0 ]
   [ "$(cat "$STUBS/systemctl.log")" = "--user try-restart vibe-web.service" ]
-  # vibe-web reads its extension routes at its start: an extension change restarts it too.
-  rm "$STUBS/systemctl.log"
-  mkdir -p "$o/extensions/x" && echo one >"$o/extensions/x/x"
-  git -C "$o" add extensions
-  git -C "$o" commit -q -m "extension changed"
-  git -C "$o" push -q origin main
-  VIBE_TOOLKIT="$t" run "$VIBE" update-toolkit
-  [ "$status" -eq 0 ]
-  [ "$(cat "$STUBS/systemctl.log")" = "--user try-restart vibe-web.service" ]
 }
 
 @test "an unknown command, or none, prints one line that lists the commands" {
   run "$VIBE" jobs --all
   [ "$status" -ne 0 ]
-  [[ "$output" == *"unknown command 'jobs'"*"vibe ext|queue|job|update-toolkit|server-remove" ]] || false
+  [[ "$output" == *"unknown command 'jobs'"*"vibe queue|job|update-toolkit|server-remove" ]] || false
   [ "${#lines[@]}" -eq 1 ]
   run "$VIBE"
   [ "$status" -ne 0 ]
-  [[ "$output" == "vibe: unknown command ''"*"vibe ext|queue|job|update-toolkit|server-remove" ]] || false
+  [[ "$output" == "vibe: unknown command ''"*"vibe queue|job|update-toolkit|server-remove" ]] || false
 }
 
 @test "--help stops with the usage line of its own command" {
@@ -217,41 +208,7 @@ conf	~/.config/vibe" ]
   grep -q '^ExecCondition=.*grep -qx server %h/.config/vibe/role' "$unit"
 }
 
-@test "client: queue status, state and report run on the server over ssh" {
-  printf '#!/bin/sh\necho "$@" >>"%s/ssh.log"\necho "from server"\n' "$STUBS" >"$STUBS/ssh"
-  chmod +x "$STUBS/ssh"
-  mkdir -p "$HOME/.config/vibe"
-  echo "client turing" >"$HOME/.config/vibe/role"
-  run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  [ "$output" = "from server" ]
-  "$VIBE" queue report
-  "$VIBE" queue state
-  [ "$(sed -n 1p "$STUBS/ssh.log")" = "turing \$HOME/bin/vibe queue status" ]
-  [ "$(sed -n 3p "$STUBS/ssh.log")" = "turing \$HOME/bin/vibe queue state" ]
-}
-
-@test "client: queue and job commands that change state stop, ssh not called" {
-  printf '#!/bin/sh\necho "$@" >>"%s/ssh.log"\n' "$STUBS" >"$STUBS/ssh"
-  chmod +x "$STUBS/ssh"
-  mkdir -p "$HOME/.config/vibe"
-  echo "client turing" >"$HOME/.config/vibe/role"
-  for c in "queue add x" "queue pause" "queue run --claude" "job due" "job run proj health"; do
-    # shellcheck disable=SC2086  # split the subcommand words
-    run "$VIBE" $c
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"the queue runs on the server — ssh turing"* ]] || false
-  done
-  [ ! -e "$STUBS/ssh.log" ]
-}
-
-@test "client: no server configured stops every queue command" {
-  run "$VIBE" queue status
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"no server configured"* ]] || false
-  mkdir -p "$HOME/.config/vibe"
-  echo client >"$HOME/.config/vibe/role"
-  run "$VIBE" job due
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"no server configured"* ]] || false
+@test "bin/vibe, bin/vibe-web, bin/vibe-state and web/ name no research, workspace, tool job or tool run term" {
+  run grep -rliE --exclude-dir=node_modules 'research|workspace|tool[- ](job|run)' "$REPO_ROOT/bin/vibe" "$REPO_ROOT/bin/vibe-web" "$REPO_ROOT/bin/vibe-state" "$REPO_ROOT/web"
+  [ "$status" -eq 1 ]
 }

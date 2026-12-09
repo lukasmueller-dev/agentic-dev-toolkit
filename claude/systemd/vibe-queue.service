@@ -3,7 +3,7 @@
 
 [Unit]
 Description=agent job queue runner
-Wants=network-online.target gpu-queue.service
+Wants=network-online.target
 After=network-online.target
 
 [Service]

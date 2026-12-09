@@ -277,10 +277,7 @@ URL=https://github.com/o/proj/pull/7
 newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID"; }
 
 @test "route retry: a blocked job's note replaces next action and blockers in HANDOFF.md; commit, push, follow-up queued, original archived" {
-  local r wt n x="$BATS_TEST_TMPDIR/ext/kind/kind"
-  mkdir -p "${x%/*}"
-  printf '%s\n' '#!/bin/sh' "if [ \"\$1 \$2\" = 'event follow' ]; then echo \"\$5\" >>$BATS_TEST_TMPDIR/kind; fi" >"$x"
-  chmod +x "$x" && echo "$x" >"$XDG_CONFIG_HOME/vibe/extensions"
+  local r wt n
   r="$(make_repo proj)" wt="$BATS_TEST_TMPDIR/wt"
   git -C "$r" worktree add -q -b task "$wt"
   printf '# Handoff\n\n## Next action\n\nPick a plan.\n\n## Blockers\n\nPlan A or B?\n\n## Gotchas\n\n- keep me\n' >"$wt/HANDOFF.md"
@@ -294,7 +291,6 @@ newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID"; }
   grep -qx -- '- keep me' "$wt/HANDOFF.md"
   [ "$(git -C "$wt" log -1 --format=%s)" = "docs(handoff): $ID unblocked" ]
   [ "$(git -C "$BATS_TEST_TMPDIR/proj.git" rev-parse task)" = "$(git -C "$wt" rev-parse HEAD)" ]
-  [ "$(cat "$BATS_TEST_TMPDIR/kind")" = answer ] # the follow kind an extension hears
   [ -d "$Q/archive/$(date +%Y-%m)/$ID" ]
   n="$(newjob)"
   grep -qx branch=task "$n/job"
@@ -605,42 +601,13 @@ get() {
   [ "${lines[1]}" = 403 ]
 }
 
-@test "route job/<id>/tool.log, out/report.md, out/files: the log's tail, the report, the file list; a link out of the job dir is 404" {
+@test "route job/<id>/gate.log: from its start, not a log tail; a nested path is 404" {
   local d="$Q/queue/$ID"
   qjob "$ID" running
-  printf 'tool=kapso\n' >>"$d/job"
-  python3 -c 'import sys; [print("step %06d %s" % (i, "x" * 90)) for i in range(2000)]' >"$d/tool.log"
-  run get "/queue/api/job/$ID/tool.log"
-  [[ "$output" == *$'\nstep 001999 '*$'\n200' ]] || false
-  [ "${#output}" -le 65540 ]
-  mkdir -p "$d/out/files/sub" "$BATS_TEST_TMPDIR/secret"
-  echo "# Tool report" >"$d/out/report.md"
-  echo a,b >"$d/out/files/table.csv"
-  echo x >"$d/out/files/sub/b.txt"
-  run get "/queue/api/job/$ID/out/report.md"
-  [ "${lines[0]}" = "# Tool report" ]
-  run get "/queue/api/job/$ID/out/files/"
-  [ "$output" = "$(printf 'table.csv\nsub/b.txt\n\n200')" ]
-  # A name that is not UTF-8 (Linux; APFS refuses it): a ? in the list, not a dropped connection.
-  if touch "$d/out/files/caf$(printf '\351').txt" 2>/dev/null; then
-    run get "/queue/api/job/$ID/out/files/"
-    [ "${lines[0]}" = "caf?.txt" ]
-    [ "${lines[3]}" = 200 ]
-    rm "$d/out/files/caf"*
-  fi
-  # gate.log is no log tail: the first line, the command, stays.
   { echo '$ make test' && python3 -c 'print("x" * 100000)'; } >"$d/gate.log"
   run get "/queue/api/job/$ID/gate.log"
   [ "${lines[0]}" = '$ make test' ]
-  echo hidden >"$BATS_TEST_TMPDIR/secret/report.md"
-  rm -rf "$d/out/files"
-  ln -s "$BATS_TEST_TMPDIR/secret" "$d/out/files"
-  for p in out/files out/job out/report.md/x; do
-    run get "/queue/api/job/$ID/$p"
-    [[ "$output" == *$'\n404' ]] || false
-  done
-  rm -rf "$d/out"
-  ln -s "$BATS_TEST_TMPDIR/secret" "$d/out"
+  mkdir -p "$d/out" && echo x >"$d/out/report.md"
   run get "/queue/api/job/$ID/out/report.md"
   [[ "$output" == *$'\n404' ]] || false
 }
@@ -666,27 +633,6 @@ print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
   [ "${lines[1]}" = 200 ]
   [[ "${lines[0]}" == *'"code": 0'*'bad '?'ufffd byte'* ]] || false
   grep -q $'\tsystemctl --user restart vibe-queue\t0$' "$Q/actions.log"
-}
-
-@test "extension routes: a vibe argv with ARGS slots is a route; a built-in act, another program or an unknown slot is skipped with a log line" {
-  local x="$BATS_TEST_TMPDIR/ext/kard/kard"
-  mkdir -p "${x%/*}"
-  # shellcheck disable=SC2016 # the stub's own $1
-  printf '%s\n' '#!/bin/sh' '[ "$1" = describe ] || exit 0' 'echo "route kard-go vibe queue pause"' 'echo "route stop vibe queue cancel {id}"' \
-    'echo "route shx sh -c {id}"' 'echo "route badkey vibe queue stop {nokey}"' >"$x"
-  chmod +x "$x" && echo "$x" >"$XDG_CONFIG_HOME/vibe/extensions"
-  kill "$(cat "$BATS_TEST_TMPDIR/web.pid")"
-  web_start
-  run act kard-go '{}'
-  [ "${lines[1]}" = 200 ]
-  grep -q $'\tvibe queue pause\t' "$Q/actions.log"
-  run act stop "{\"id\": \"$ID\"}"
-  grep -q $'\tvibe queue stop '"$ID"$'\t' "$Q/actions.log"
-  for r in shx badkey; do
-    run act "$r" "{\"id\": \"$ID\"}"
-    [ "${lines[1]}" = 404 ]
-  done
-  [ "$(grep -c '^vibe-web: route skipped: ' "$BATS_TEST_TMPDIR/web.log")" = 3 ]
 }
 
 @test "GET state: the vibe queue state JSON; GET settings: commit, toolkit lines, servers and conf; both need the login" {
