@@ -20,6 +20,9 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-08: **`codebase-health` checks docs drift only**: dedup, complexity
+  and structure go to `thermo-nuclear-code-quality-review`. Comparison: PR for
+  `lean-codebase-health`.
 - 2026-12-08: **research jobs and academic-writing skills live only in
   `agentic-research-toolkit`**: a repo opts into a job with a copy of its job file;
   the plugin install loses the skills. Decisions: PR for `research-jobs-out`.
