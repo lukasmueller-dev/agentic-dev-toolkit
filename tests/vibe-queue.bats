@@ -2855,3 +2855,17 @@ EOF
   [ "$(jget "$Q/01-a/merge" blocks)" = conflict ]
   [ -z "$(merges)" ]
 }
+
+@test "merge pass: a git without merge-tree --write-tree queues no repair and writes no merge file" {
+  local r
+  r="$(make_repo proj)"
+  prjob 01-a "$r" task-a 1 a.txt one
+  printf '#!/bin/sh\ncase " $* " in *" merge-tree "*) exit 129 ;; esac\nexec "%s" "$@"\n' "$(command -v git)" >"$STUBS/git"
+  chmod +x "$STUBS/git"
+  "$VIBE" queue pause
+  drain
+  [ "$status" -eq 0 ]
+  [ ! -e "$Q/01-a/merge" ]
+  [ "$(find "$Q" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ]
+  [ -z "$(merges)" ]
+}

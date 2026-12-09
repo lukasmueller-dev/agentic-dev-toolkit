@@ -1498,6 +1498,11 @@ repo_merge() {
   done
   agent_git -C "$repo" fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" 2>/dev/null || return 1
   cur="$(agent_git -C "$repo" rev-parse "refs/remotes/origin/$base")"
+  # git < 2.38 has no merge-tree --write-tree: every PR would read as a conflict and get a repair job.
+  if ! agent_git -C "$repo" merge-tree --write-tree "$cur" "$cur" >/dev/null 2>&1; then
+    warn "git merge-tree --write-tree failed: the merge pass needs git 2.38 or newer"
+    return 1
+  fi
   # The trial order: each turn, the oldest PR left that merges clean onto the merges so far.
   more=1
   while ((more)); do
