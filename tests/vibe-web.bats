@@ -469,10 +469,11 @@ optin() {
   [ "${lines[1]}" = 403 ]
 }
 
-@test "GET job/<id>/<file> and log/stream: an archived job is read from archive/<month>/" {
+@test "GET job/<id>/<file> and log/stream: an archived job is read from the latest archive/<month>/" {
   local d="$Q/archive/2026-11/$ID"
   qjob "$ID" "done"
-  mkdir -p "${d%/*}" && mv "$Q/queue/$ID" "$d"
+  mkdir -p "${d%/*}" "$Q/archive/2026-10/$ID" && mv "$Q/queue/$ID" "$d"
+  echo "# the old report" >"$Q/archive/2026-10/$ID/report.md"
   echo "# the report" >"$d/report.md"
   echo 'plain line' >"$d/log"
   [ "$(get "/queue/api/job/$ID/report.md" | sed -n 1p)" = "# the report" ]
