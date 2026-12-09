@@ -69,6 +69,9 @@ describe("the phone", () => {
       ["check", "pass", "thesis · PR #31 · Waits for your merge"],
     ]);
     expect(groups[2].rows.map((r) => r.mark)).toEqual(["dashed", "clock"]);
+    const checks = { kind: "merge" as const, id: job("intro").id, text: "PR #31 waits: checks", options: [] };
+    const red = { ...STATE, needs_you: [checks], jobs: STATE.jobs.map((j) => (j === job("intro") ? { ...j, merge: { ...j.merge, mode: "auto" as const, blocks: ["checks"] } } : j)) };
+    expect(stateGroups(red).groups[0].rows.find((r) => r.job.id === job("intro").id)).toMatchObject({ mark: "x", tone: "fail", meta: "thesis · PR #31 · Waits for a red check" });
     const conflict = { kind: "conflict" as const, id: job("intro").id, text: "PR #31: its conflict repair failed; merge it by hand", options: [] };
     expect(stateGroups({ ...STATE, needs_you: [conflict] }).groups[0].rows.find((r) => r.job === job("intro"))).toMatchObject({
       mark: "x",

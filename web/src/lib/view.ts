@@ -127,7 +127,8 @@ function phoneRow(state: State, job: Job): PhoneRow {
   const own = stateWord(job.state);
   const question = job.state === "blocked" || needs.some((n) => n.kind === "line");
   const bad = needs.find((n) => n.kind === "failed" || n.kind === "conflict"); // a conflict line: its repair failed
-  const failed = FAILED.includes(job.state) || bad !== undefined;
+  const red = needs.length > 0 && job.merge.blocks.some((b) => b === "checks" || b === "merge"); // a red check, or GitHub refused the merge
+  const failed = FAILED.includes(job.state) || bad !== undefined || red;
   const merge = needs.length && job.pr?.startsWith("http") ? waitsFor(job).slice(0, -1) : undefined; // a merge line
   const need = FAILED.includes(job.state) ? undefined : (bad?.text.replace(/^PR #\d+: /, "") ?? merge); // the meta names the PR
   const word = question ? "Has a question" : (need ?? own.word);
