@@ -47,6 +47,17 @@ mkwt() { git -C "$1" worktree add -q --no-track -b "$2" "$1/.claude/worktrees/$2
   [ "$(cat "$Q/01-a/note")" = "done: work.txt added" ]
 }
 
+@test "publish: the PR body holds Changed, then Why (context=) and Trust; the job line goes last" {
+  local r
+  r="$(make_repo proj)"
+  run_max 1
+  mkjob 01-a "$r" task-a ok "context=The repo lacks work.txt." check=true merge=manual
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(grep -A2 '^\*\*Changed:\*\*' "$Q/01-a/pr-body.md")" = "$(printf '%s\n' '**Changed:** work.txt added.' '**Why:** The repo lacks work.txt.' '**Trust:** check pass · blocks: manual')" ]
+  [ "$(tail -n 2 "$Q/01-a/pr-body.md" | head -n 1)" = "_agent job 01-a: done: work.txt added_" ]
+}
+
 @test "run: the agent is headless, sandboxed by the job settings, named <repo>-<branch>" {
   local r
   r="$(make_repo proj)"
@@ -2157,9 +2168,9 @@ two_findings() {
   grep -q '^follow=1$' "$Q/01-a-review1/job"
   grep -q '^review=2$' "$Q/01-a-review2/job"
   b="$(cat "$Q/01-a-review2/pr-body.md")"
-  grep -q '^\*\*Review:\*\* R1: 2 findings → 1 fixed, 1 rejected · R2: 0 findings$' "$Q/01-a-review2/pr-body.md"
+  grep -q '^\*\*Trust:\*\* R1: 2 findings → 1 fixed, 1 rejected · R2: 0 findings · merge auto$' "$Q/01-a-review2/pr-body.md"
   # shellcheck disable=SC2016 # the backticks are literal
-  [[ "$b" == *"**Review:**"*"<details>"*'1. `work.txt:1` — empty file Failure: reads nothing → fixed '*'2. `x.sh:?` — quote it Failure: word split → rejected not reachable'*"**R2** — 0 findings"*"</details>"* ]] || false
+  [[ "$b" == *"**Trust:**"*"<details>"*'1. `work.txt:1` — empty file Failure: reads nothing → fixed '*'2. `x.sh:?` — quote it Failure: word split → rejected not reachable'*"**R2** — 0 findings"*"</details>"* ]] || false
   [[ "$b" == *"**Changed:** work.txt added."* ]] || false
 }
 
@@ -2174,7 +2185,7 @@ two_findings() {
   drain
   [ ! -e "$Q/01-a-review2" ]
   [ "$(cat "$Q/01-a-review1/note")" = "R1: 2 findings → 1 fixed, 1 open" ]
-  grep -q '^\*\*Review:\*\* R1: 2 findings → 1 fixed, 1 open$' "$Q/01-a-review1/pr-body.md"
+  grep -q '^\*\*Trust:\*\* R1: 2 findings → 1 fixed, 1 open · blocks: findings$' "$Q/01-a-review1/pr-body.md"
   grep -q -- '-p --model opus --name proj-task-a-review1 ' "$STUBS/claude.log"
   grep -q '^Run /code-review low origin/main\.\.\.HEAD\. ' "$STUBS/claude.log"
 }
@@ -2251,7 +2262,7 @@ two_findings() {
   touch "$STUBS/fix-big"
   drain
   [ ! -e "$Q/01-a-review2" ]
-  grep -q '^\*\*Review:\*\* R1: 2 findings → 2 fixed$' "$Q/01-a-review1/pr-body.md"
+  grep -q '^\*\*Trust:\*\* .*R1: 2 findings → 2 fixed · merge auto$' "$Q/01-a-review1/pr-body.md"
   rm -f "$STUBS/review-count" "$STUBS/fix-big"
   printf 'after=\nreview_trivial=0\n' >"$CONF"
   touch "$STUBS/fix-md"
@@ -2272,7 +2283,7 @@ two_findings() {
   [ "$(cat "$Q/01-a-review1/pr")" = "https://example.com/pull/1" ]
   grep -q -- 'pr create --draft --base main --head task-a --title feat: queue work' "$STUBS/gh.log"
   b="$(cat "$Q/01-a-review1/pr-body.md")"
-  [[ "$b" == *"**Review:** R1: review failed"*"<details>"*"**R1** — review failed"*"</details>"* ]] || false
+  [[ "$b" == *"**Trust:** R1: review failed · blocks: findings"*"<details>"*"**R1** — review failed"*"</details>"* ]] || false
   git -C "$BATS_TEST_TMPDIR/proj.git" rev-parse -q --verify refs/heads/task-a
 }
 
@@ -2337,9 +2348,9 @@ verify_skill() {
   grep -q '^# Blast radius$' "$STUBS/claude.log"
   grep -q '^# pstack adapter$' "$STUBS/claude.log"
   grep -q 'start it, drive it and stop it in one Bash call' "$STUBS/claude.log"
-  grep -q '^\*\*Review:\*\* R1: review failed · V: pass$' "$Q/01-a-verify/pr-body.md"
+  grep -q '^\*\*Trust:\*\* gate pass · R1: review failed · V: pass · blocks: findings$' "$Q/01-a-verify/pr-body.md"
   b="$(cat "$Q/01-a-verify/pr-body.md")"
-  [[ "$b" == *"**Review:**"*"<details>"*"**R1** — review failed"*"**V** — pass"$'\n\n''    $ curl -s localhost:8080/health'$'\n''    ok 200'$'\n''    ```'$'\n''    </details>'$'\n\n'*"</details>"*"**Gate:** exit 0"* ]] || false
+  [[ "$b" == *"**Trust:**"*"<details>"*"**R1** — review failed"*"**V** — pass"$'\n\n''    $ curl -s localhost:8080/health'$'\n''    ok 200'$'\n''    ```'$'\n''    </details>'$'\n\n'*"**Gate:** exit 0"*"</details>"* ]] || false
   [ "$(grep -c '^</details>$' "$Q/01-a-verify/pr-body.md")" = 1 ]
 }
 
@@ -2385,7 +2396,7 @@ verify_skill() {
   [ "$(cat "$Q/01-a-verify/pr")" = "https://example.com/pull/1" ]
   [ "$(grep -c '^Verify origin/' "$STUBS/claude.log")" = 2 ]
   grep -q '^Verify origin/main\.\.\.HEAD\. Then do the blast-radius skill ' "$STUBS/claude.log"
-  grep -q '^\*\*Review:\*\* R1: review failed · V: no verify skill$' "$Q/01-a-verify/pr-body.md"
+  grep -q '^\*\*Trust:\*\* .*R1: review failed · V: no verify skill · ' "$Q/01-a-verify/pr-body.md"
 }
 
 @test "verify: 'V: fail' and 'V: verify failed' open the PR and put the job under Needs you; 'V: no verify skill' does not" {
@@ -2463,7 +2474,7 @@ verify_skill() {
   for d in 01-a-verify 02-b-verify; do
     [ ! -e "$Q/$d/gate.log" ]
     [ ! -e "$Q/$d/pr" ]
-    grep -q '^\*\*Review:\*\* .*V: dirty' "$Q/$d/pr.md"
+    grep -q '^\*\*V\*\* — dirty' "$Q/$d/pr.md"
   done
   run "$VIBE" queue report
   [[ "$output" == *"### Needs you"*"| 01-a-verify | done |"*"V: dirty · "* ]] || false
@@ -2797,7 +2808,7 @@ EOF
   git -C "$r" checkout -q main
   mkdir -p "$r/.vibe-jobs" && printf 'claude/hooks/\n# a comment\n' >"$r/.vibe-jobs/protect"
   git -C "$r" add .vibe-jobs && git -C "$r" commit -q -m "chore: protect" && git -C "$r" push -q origin main
-  for k in failed line findings unreviewed protect manual checks handoff pending; do
+  for k in failed line findings unreviewed vfail protect manual checks handoff pending; do
     rm -rf "${Q:?}"/* "$STUBS/ready-prs" "$STUBS/pr-state" "$STUBS/pr-files" "$STUBS/gh.log"
     case "$k" in
       protect) prjob 01-a "$r" "b-$k" 1 claude/hooks/x.sh x ;;
@@ -2810,6 +2821,7 @@ EOF
       line) echo "a question" >"$Q/01-a-review1/needs-you" ;;
       findings) echo "R1: 2 findings → 1 fixed, 1 open" >"$Q/01-a-review1/rounds" ;;
       unreviewed) echo "R1: review failed" >"$Q/01-a-review1/rounds" ;;
+      vfail) echo "R1: 0 findings · V: fail" >"$Q/01-a-review1/rounds" ;;
       checks) printf 'SUCCESS\nFAILURE\n' >"$STUBS/pr-state" ;;
       handoff) printf 'a.txt\nHANDOFF.md\n' >"$STUBS/pr-files" ;;
       pending) printf 'SUCCESS\nIN_PROGRESS\n' >"$STUBS/pr-state" ;;
@@ -2822,7 +2834,7 @@ EOF
       handoff) [ "$(jget "$Q/01-a/merge" blocks)" = checks ] ;;
       pending) [ "$(jget "$Q/01-a/merge" blocks)" = "" ] ;;
       failed) [ ! -e "$Q/01-a/merge" ] ;;
-      unreviewed) [ "$(jget "$Q/01-a/merge" blocks)" = findings ] ;;
+      unreviewed | vfail) [ "$(jget "$Q/01-a/merge" blocks)" = findings ] ;;
       *) [ "$(jget "$Q/01-a/merge" blocks)" = "$k" ] ;;
     esac
     [ "$k" = failed ] || [ "$(jget "$Q/01-a/merge" order)" = 1 ]

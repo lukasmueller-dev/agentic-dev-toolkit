@@ -25,16 +25,14 @@ Turn the queue's state into decisions and carry them out. Queue layout:
    On a client it stops with "the queue runs on the server": tell the user to run the review on the server.
 2. Show one header line: `paused`, `limit` (a reset time), `machines[]` busy.
 3. The rows:
-   - each entry of `needs_you[]` (`kind`, `id`, `text`);
+   - each entry of `needs_you[]` (`kind`, `id`, `text`, `options`);
    - each job of `jobs[]` with state `staged`;
    - each job with state `done`, `pr` null, no dir in `needs_you[]` and no running, `gpu` or queued group: a report to read.
      Skip it when its `job` file has `card=<ext>` and `vibe ext list` names `<ext>`: that extension's card holds the job;
-4. Commands take job dirs only. A `needs_you[]` `id` can be a group key (`<repo>#<branch>`) instead:
-   - a group key: the jobs of its `groups[]` entry (`jobs`);
-   - a `review` row of a job: each job of `jobs[]` with the same `pr`; a `/fix` job on the branch shares its PR.
+4. Commands take job dirs only. A `line` `id` is `<dir>:<line number>`.
    The dirs of a job are the distinct `dir` values of its `steps[]`, in order: steps share a dir, and `vibe queue archive` stops at a repeated one.
 5. For each row, read the last dir of the job (the last of step 4) under `~/.local/state/vibe/queue/` (under `$XDG_STATE_HOME` when set):
-   `pr.md` (title, TL;DR and the `**Review:**` line of a review round), `report.md`, `result`, and the tail of `log` for `failed`.
+   `pr.md` (title and Changed line), `pr-body.md` (its Why and Trust lines), `report.md`, `result`, and the tail of `log` for `failed`.
 
 ## Phase 2 — Propose
 
@@ -43,12 +41,14 @@ One action per row:
 | Row | Actions | Command |
 | --- | --- | --- |
 | staged job | `start`, `cancel` | `vibe queue start <id>...`, `vibe queue cancel <id>` |
-| `review` | `keep`, `fix`, `drop` | none; `vibe queue fix <pr-url> <what>` |
-| `blocked` | `retry` with the answer, `drop` | `vibe queue retry <id> <answer>`: it sends the answer to a `HANDOFF.md` |
-| `failed`, `skipped` | `retry` with the cause, `drop` | `vibe queue retry <id> [<note>]` |
-| `checks` | `fix`, `drop` | `vibe queue fix <pr-url> <the failed check>` |
-| `checks`, job `pr` null (`V: dirty`: nothing pushed) | `restage`, `drop` | `restage` below; first the verifier's uncommitted change |
-| `no_pr` | `restage`, `drop` | `dev-queue-stage` |
+| `line` | `choose` an option, `clear` | `vibe queue choose <dir> <n> [<option>]`: a done job with a PR gets a fix job, else a retry; no option clears it |
+| `failed`, job state `blocked` | `retry` with the answer, `drop` | `vibe queue retry <id> <answer>`: it sends the answer to a `HANDOFF.md` |
+| `failed`, job state `failed` or `skipped` | `retry` with the cause, `drop` | `vibe queue retry <id> [<note>]` |
+| `failed`, job `pr` `push failed` or `PR not created` | `restage`, `drop` | `dev-queue-stage` |
+| `failed`, text `V: fail` or `V: verify failed` | `fix`, `drop` | `vibe queue fix <pr-url> <the failed check>` |
+| `failed`, text `V: dirty` (nothing pushed) | `restage`, `drop` | `restage` below; first the verifier's uncommitted change |
+| `merge` | `keep`, `fix`, `drop` | none; `vibe queue fix <pr-url> <what>` |
+| `conflict` | `fix`, `drop` | `vibe queue fix <pr-url> <merge the base in>` |
 | done job, no PR | `ack` | none |
 
 - `keep`: the runner merges the PR once `merge.blocks` is empty; the row stays in the queue.
@@ -60,13 +60,13 @@ One action per row:
 - A chain (`groups[]`) is one decision. A job of it queued, running or `gpu`: no action; show its `progress`.
 
 Show the whole action table grouped by repo: one `### <repo>` heading per repo,
-then `# · id · kind · title · context · TL;DR · action · why`. Do not ask for approval yet.
+then `# · id · kind · title · context · Changed · action · why`. Do not ask for approval yet.
 
 ## Phase 3 — Walk each repo
 
 For each repo in table order:
 
-1. Show its rows again with the full context: the `Context` line, the TL;DR, the Verify line of a PR, the blocker of a blocked job.
+1. Show its rows again with the full context: the job's `context`, the Changed and Trust lines of a PR, the blocker of a blocked job.
 2. For a `blocked` row, ask the question the job is blocked on.
 3. **Stop and wait for approval of these rows.** Apply every change the user asks for, then show the rows again.
 4. Carry out the approved rows top to bottom. Report each as one line. A failed command stops that row only: report the error and go on.

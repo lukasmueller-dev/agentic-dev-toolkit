@@ -83,12 +83,18 @@ def num(d, name):
     return int(v) if v.isdigit() else None
 
 
-def checks_text(d):
-    """`Checks failed (exit N)` or `Verify: <verdict>` of a failed gate or verify step; else ""."""
-    g = first(d, "gate")
-    if re.match(r"[1-9]", g):
-        return "Checks failed (exit %s)" % g
-    return "Verify: " + first(d, "verify") if verify_failed(d) else ""
+OPTIONS = re.compile(r"(\s*\[[^\]]*\])+\s*$")
+
+
+def open_lines(d):
+    """(n, text, options) per open needs-you line n of d: not blank, not in d/answered (open_lines in bin/vibe)."""
+    done = {line.split("\t", 1)[0] for line in read(os.path.join(d, "answered")).split("\n")}
+    out = []
+    for n, line in enumerate(read(os.path.join(d, "needs-you")).split("\n"), 1):
+        if line.strip() and str(n) not in done:
+            m = OPTIONS.search(line)
+            out.append((n, line[: m.start()] if m else line, re.findall(r"\[([^\]]*)\]", m.group(0)) if m else []))
+    return out
 
 
 def pr_missed(t):
@@ -200,7 +206,11 @@ def main():
         branch.setdefault((jobs_kv[d].get("repo", "").rstrip("/"), jobs_kv[d].get("branch", "")), []).append(d)
 
     needs = []
-    groups, jobs, reviews = {}, [], {}
+    groups, jobs = {}, []
+
+    def need(kind, d, text, options=(), suffix=""):
+        needs.append({"kind": kind, "id": os.path.basename(d) + suffix, "text": text, "options": list(options)})
+
     for (repo, br), all_ in branch.items():
         chains = {}  # base dir -> its dirs in the queue; an archived base keeps its steps together
         for d in all_:
@@ -230,13 +240,24 @@ def main():
             if last in archived:
                 continue
             if state in YOU:
-                needs.append({"kind": state, "id": os.path.basename(last), "text": first(last, "note")})
-            elif state == "done" and checks_text(last):
-                needs.append({"kind": "checks", "id": os.path.basename(last), "text": checks_text(last)})
+                need("failed", last, first(last, "note"))
+            elif state == "done" and verify_failed(last):  # V: dirty pushed nothing; V: fail blocks the merge
+                need("failed", last, "V: " + first(last, "verify"))
             elif state == "done" and pr_missed(pr) and with_pr[-1] in (last, b):
-                needs.append({"kind": "no_pr", "id": os.path.basename(last), "text": pr})
-            elif state == "done" and pr.startswith("http") and not live:
-                reviews[pr] = key or os.path.basename(b)
+                need("failed", last, pr)
+        cur = [d for d in all_ if d not in archived]
+        for d in cur:
+            for n, text, options in open_lines(d):
+                need("line", d, text, options, ":%d" % n)
+        held = [d for d in cur if os.path.exists(os.path.join(d, "merge"))]
+        if cur and not live:  # the merge pass writes `merge` in the newest job with the PR (repo_merge in bin/vibe)
+            m = (held or cur)[-1]
+            blocks = [k for k in merge(m, jobs_kv[m])["blocks"] if k != "line"] if held else []
+            prn = "PR #" + first(m, "pr").rstrip("/").rsplit("/", 1)[-1]
+            if "conflict" in blocks or (status(cur[-1]) == "done" and "the repair is used" in first(cur[-1], "note")):
+                need("conflict", m, prn + ": its conflict repair failed; merge it by hand")
+            elif blocks:
+                need("merge", m, "%s waits: %s" % (prn, ", ".join(blocks)))
         if kind == "chain":
             done = sum(j["state"] in ("done", "merged") for j in jobs if j["group"] == key)
             boxes = []
@@ -246,9 +267,8 @@ def main():
                 boxes = re.findall(r"^- \[([ x])\]", read(f), re.M) if wt and os.path.isfile(f) else []
                 if boxes:
                     break
-            cur = [d for d in all_ if d not in archived]
             states = {status(d) for d in cur}
-            you = (states & YOU) or any(status(d) == "done" and checks_text(d) for d in cur)
+            you = {e["id"].split(":")[0] for e in needs} & {os.path.basename(d) for d in cur}
             prs = [first(d, "pr") for d in with_pr]
             groups[key] = {
                 "group": key, "kind": kind, "repo": repo, "branch": br,
@@ -259,9 +279,6 @@ def main():
                 "pr": prs[-1] if prs else None,
                 "jobs": [os.path.basename(b) for b in bases],
             }
-    for url, key in reviews.items():
-        needs.append({"kind": "review", "id": key, "text": "PR #%s to review" % url.rstrip("/").rsplit("/", 1)[-1]})
-
     lim = first(ROOT, "limit")
     doc = {
         "paused": os.path.exists(os.path.join(ROOT, "paused")),

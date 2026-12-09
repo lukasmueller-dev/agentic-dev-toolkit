@@ -76,7 +76,7 @@ EOF
   echo after= >"$XDG_CONFIG_HOME/vibe/queue.conf"
   printf -- '---\nschedule: weekly\noutput: pr\n---\n\nCheck the code.\nMODE=ok\n' >"$VIBE_JOBS_CATALOGUE/health.md"
   printf -- '---\nschedule: daily\n---\n\nMODE=crash\n' >"$VIBE_JOBS_CATALOGUE/crashy.md"
-  printf -- '---\nschedule: weekly\noutput: pr\nkind: gpu\n---\n\nMODE=eval\n' >"$VIBE_JOBS_CATALOGUE/evalreg.md"
+  printf -- '---\nschedule: weekly\noutput: pr\n---\n\nMODE=eval\n' >"$VIBE_JOBS_CATALOGUE/evalreg.md"
   TODAY="$(LC_ALL=C date +%a | tr '[:upper:]' '[:lower:]')"
   Q="$XDG_STATE_HOME/vibe/queue"
 }
@@ -174,9 +174,11 @@ rec() {
   d="$(qjobs jobs-health)"
   run cat "$d/job"
   [[ "$output" == *"repo=$r"*"branch=jobs/health"*"model=sonnet"*"recurring=health"*"output=pr"* ]] || false
+  grep -qx 'context=Recurring weekly job health.' "$d/job"
   run cat "$d/prompt.md"
   [[ "$output" == *"# Recurring job: health"*"\`\$VIBE_JOB_DIR\`"*"Check the code."*"MODE=ok"* ]] || false
-  [[ "$output" == *"**Context:** <context>"*"**Changed:** <changed>"*"**Context:** <context>"*"**Needs you:** <needs-you>"* ]] || false
+  [[ "$output" == *"**Changed:** <changed>"*"**Done:** <changed>"* ]] || false
+  [[ "$output" != *"Context:"* && "$output" != *"Needs you:"* && "$output" != *"Kind:"* ]] || false
   [[ "$output" != *"Skip legacy/."* && "$output" != *"<instructions>"* ]] || false
 }
 
@@ -253,13 +255,12 @@ eval_run() {
   wait "$pid"
 }
 
-@test "job kind gpu: the follow-up gets the last run; a drop opens a roadmap item, the report shows both numbers" {
+@test "job with a GPU run: the follow-up gets the last run; a drop opens a roadmap item, the report shows both numbers" {
   local r d
   r="$(make_repo proj)"
   optin "$r" evalreg
   eval_run "$r" 0.86
   d="$(qjobs jobs-evalreg-gpu)"
-  grep -q -- '- \*\*Kind:\*\* gpu' "$d/prompt.md"
   grep -q -- '- \*\*Last run:\*\* none' "$d/prompt.md"
   [ "$(cat "$d/status")" = "done" ]
   [ "$(cat "$XDG_STATE_HOME/vibe/jobs/proj/evalreg/last-result")" = "done: success 0.86 (last none)" ]

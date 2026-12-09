@@ -6,7 +6,7 @@
 #   vibe server-remove <name>       stop and disable claude-rc@<name>, delete its unit symlink; a .service.d/ drop-in stays
 #   vibe queue status               the queue: running, queued, PRs to review, jobs with no PR; two lines per job by repo
 #   vibe queue add [--now] <dir>... queue prepared job dirs (job, prompt.md); --now starts them first
-#   vibe queue new [--now] [--model M] [--kind code|gpu] <repo> <branch> <done-when> <task>...
+#   vibe queue new [--now] [--model M] <repo> <branch> <done-when> <task>...
 #                                   queue a job rendered from dev-queue-stage's job-prompt.md
 #   vibe queue report               the report of the jobs to review, on stdout
 #   vibe queue archive <id>...      move reviewed jobs out of the queue
@@ -16,11 +16,13 @@
 #   vibe queue unlimit              forget the usage limit: jobs start again
 #   vibe queue set <id> now=1|after=
 #                                   a queued job: start it next, or with no review
-#   vibe queue retry <id> [<note>]  a blocked, failed or skipped job again as a new job; the old one archived;
+#   vibe queue retry <id> [<note>]  a blocked, failed, skipped or PR-less done job again as a new job; the old one archived;
 #                                   a note: in HANDOFF.md when blocked (it needs one), else at the task's end
 #   vibe queue cancel <id>          a queued job ends skipped, note cancelled
 #   vibe queue stop <id>            the runner stops a running job: failed, note stopped, no requeue
 #   vibe queue fix <pr-url> <text>  a follow-up job on the PR's branch: fix <text>
+#   vibe queue choose <id> <n> [<option>]
+#                                   answer needs-you line n: fix on the branch's PR, else retry; no option clears it
 #   vibe queue run --<agent> [--drain]
 #                                   the runner (vibe-queue.service); --drain: until nothing can start
 #   vibe ext list                   the extensions vibe finds: name, path (docs/vibe-extensions.md);
@@ -523,6 +525,7 @@ job_checks() {
       echo
       echo "Repair the cause in a new commit. Do not change result or pr.md. Do not push."
     } >"$d/repair.md"
+    echo "$RED" >"$d/check-repair"
     job_agent "$d" "$d/repair.md" "$(jstate "$d" session)" || true
     if stopped "$d" || hung "$d"; then return 1; fi
     checks_red "$d"
@@ -631,11 +634,55 @@ gate_md() {
   done
 }
 
+# trust_line JOB — the Trust line of the PR body: the gate and check= results and a repair · the review rounds ·
+# `merge auto`, or the blocks the PR has now (review_blocks, manual).
+trust_line() {
+  local d="$1" c="" f b t
+  for f in gate check; do
+    if [[ -f "$d/$f" ]]; then
+      if [[ "$(jstate "$d" "$f")" == 0 ]]; then c+="${c:+, }$f pass"; else c+="${c:+, }$f exit $(jstate "$d" "$f")"; fi
+    fi
+  done
+  if [[ -n "$c" && -f "$d/check-repair" ]]; then c+=" after a repair"; fi
+  b="$(review_blocks "$d")"
+  if [[ "$(jget "$d/job" merge)" == manual ]]; then b+=" manual"; fi
+  t="$(cat "$d/rounds" 2>/dev/null || true)"
+  printf '%s%s%s' "${c:+$c · }" "${t:+$t · }" "$(if [[ -n "$b" ]]; then echo "blocks:$b"; else echo "merge auto"; fi)"
+}
+
+# pr_body JOB — JOB/pr-body.md: pr.md without its title; the Why (context=) and Trust lines after its Changed line,
+# else first; the gate and check= logs and the job line at the end of its fold, else last.
+pr_body() {
+  local d="$1" stats ctx
+  stats="$(job_stats "$d")" ctx="$(jget "$d/job" context)"
+  {
+    gate_md "$d"
+    printf '\n_agent job %s: %s%s_\n\n' "$(basename "$d")" "$(jstate "$d" result)" "${stats:+ · $stats}"
+  } >"$d/pr-tail.md"
+  { if [[ -f "$d/pr.md" ]]; then tail -n +2 "$d/pr.md"; fi; } |
+    WHY="${ctx:+**Why:** $ctx}" TRUST="**Trust:** $(trust_line "$d")" awk -v tail="$d/pr-tail.md" '
+      function head() { if (ENVIRON["WHY"] != "") print ENVIRON["WHY"]; print ENVIRON["TRUST"] }
+      function cat(f,  l) { while ((getline l < f) > 0) print l; close(f) }
+      { line[NR] = $0 }
+      /^\*\*Changed:\*\*/ && !ch { ch = NR }
+      /^<\/details>/ { last = NR }
+      END {
+        if (!ch) head()
+        for (i = 1; i <= NR; i++) {
+          if (i == last) cat(tail)
+          print line[i]
+          if (i == ch) head()
+        }
+        if (!last) cat(tail)
+      }' >"$d/pr-body.md"
+  rm -f "$d/pr-tail.md"
+}
+
 # job_publish JOB — push the job's commits; open a draft PR from JOB/pr.md,
 # or replace the body of the PR already open on the branch. Label: agent.
 # `gh pr edit` fails on gh 2.45 (it asks for the removed projectCards); gh api does not.
 job_publish() {
-  local d="$1" wt base branch ahead title="" url stats
+  local d="$1" wt base branch ahead title="" url
   wt="$(jstate "$d" worktree)" base="$(jstate "$d" base)" branch="$(jget "$d/job" branch)"
   ahead="$(agent_git -C "$wt" rev-list --count "origin/$base..HEAD" 2>/dev/null || echo 0)"
   ((ahead > 0)) || return 0
@@ -647,10 +694,7 @@ job_publish() {
   # publish=push (an extension's job): pushed, no PR.
   if [[ "$(jget "$d/job" publish)" == push ]]; then return 0; fi
   command -v gh >/dev/null 2>&1 || return 0
-  if [[ -f "$d/pr.md" ]]; then tail -n +2 "$d/pr.md" >"$d/pr-body.md"; else : >"$d/pr-body.md"; fi
-  gate_md "$d" >>"$d/pr-body.md"
-  stats="$(job_stats "$d")"
-  printf '\n---\n_agent job %s: %s%s_\n' "$(basename "$d")" "$(jstate "$d" result)" "${stats:+ · $stats}" >>"$d/pr-body.md"
+  pr_body "$d"
   url="$( (cd "$wt" && gh pr list --head "$branch" --state open --json url -q '.[0].url') 2>/dev/null || true)"
   if [[ -n "$url" ]]; then
     (cd "$wt" && gh api --method PATCH "repos/{owner}/{repo}/pulls/${url##*/}" -F "body=@$d/pr-body.md") >/dev/null 2>&1 || true
@@ -959,9 +1003,8 @@ review_tally() {
   echo "$out"
 }
 
-# review_pr_md JOB — JOB/pr.md with the review: the rounds on one line above
-# <details>, the findings and verdicts at the end of it. Makes a missing pr.md
-# (fallback title) or <details> block.
+# review_pr_md JOB — JOB/pr.md with the findings and verdicts of the review at the end of <details>; the rounds go
+# in the Trust line (trust_line). Makes a missing pr.md (fallback title) or <details> block.
 review_pr_md() {
   local d="$1"
   {
@@ -970,14 +1013,12 @@ review_pr_md() {
       printf '\n<details>\n<summary>Details</summary>\n\n</details>\n'
     fi
   } >"$d/pr.base"
-  awk -v rounds="**Review:** $(cat "$d/rounds")" -v det="$d/round-details.md" '
+  awk -v det="$d/round-details.md" '
     function cat(f,  l) { while ((getline l < f) > 0) print l; close(f) }
     { line[NR] = $0 }
-    /^<details>/ && !first { first = NR }
     /^<\/details>/ { last = NR }
     END {
       for (i = 1; i <= NR; i++) {
-        if (i == first) { print rounds; print "" }
         if (i == last) { if (line[i - 1] != "") print ""; cat(det) }
         print line[i]
       }
@@ -1472,20 +1513,29 @@ merge_pass() {
   done < <(sort -u <<<"$repos")
 }
 
+# open_lines JOB — `<n>. <line>` per non-blank line n of JOB/needs-you that JOB/answered (`<n><tab><option>`) lacks.
+open_lines() {
+  [[ -s "$1/needs-you" ]] || return 0
+  awk -F'\t' 'FILENAME == ARGV[1] { a[$1]; next } /[^[:space:]]/ && !(FNR in a) { print FNR ". " $0 }' \
+    <(cat "$1/answered" 2>/dev/null || true) "$1/needs-you"
+}
+
 # review_blocks JOB — " line" and/or " findings" over every job on JOB's branch: the PR's job, its review rounds,
-# verify step and fixes. line: a non-empty needs-you. findings: the last review round left one open or failed.
+# verify step and fixes. line: an open needs-you line (open_lines). findings: the last review round left one open or
+# failed, or the verify step failed (V: fail, dirty, verify failed).
 review_blocks() {
-  local j rd="" line="" last
+  local j rd="" line="" last v
   while IFS= read -r j; do
     [[ -n "$j" ]] || continue
-    if [[ -s "$j/needs-you" ]]; then line=" line"; fi
+    if [[ -n "$(open_lines "$j")" ]]; then line=" line"; fi
     # Each follow-up copies rounds on, and job dirs sort oldest first: the last one with rounds holds them all.
     if [[ -f "$j/rounds" ]]; then rd="$j"; fi
   done < <(branch_jobs "$(jget "$1/job" repo)" "$(jget "$1/job" branch)")
   printf '%s' "$line"
   [[ -n "$rd" ]] || return 0
   last="$(awk -F ' · ' '{ for (i = 1; i <= NF; i++) if ($i ~ /^R[0-9]+:/) r = $i } END { print r }' "$rd/rounds")"
-  case "$last" in *open | *"review failed") printf ' findings' ;; esac
+  v="$(awk -F ' · ' '{ for (i = 1; i <= NF; i++) if ($i ~ /^V: /) r = $i } END { print r }' "$rd/rounds")"
+  case "$last|$v" in *open\|* | *"review failed|"* | *"|V: fail"* | *"|V: dirty"* | *"|V: verify failed"*) printf ' findings' ;; esac
 }
 
 # repo_merge REPO — REPO's ready agent PRs whose newest job ended done and whose branch has no live job, oldest job
@@ -1669,7 +1719,7 @@ cmd_queue_set() {
   echo "${d##*/}: $kv"
 }
 
-# vibe queue retry ID [NOTE...] — a blocked, failed or skipped job again as a new job (job,
+# vibe queue retry ID [NOTE...] — a blocked, failed or skipped job, or a done job with no PR, again as a new job (job,
 # prompt.md, its own worktree); the old one is archived. A blocked job needs NOTE. NOTE goes to the answer event first;
 # a blocked job with a HANDOFF.md gets it in place of Next action and Blockers (commit, push), else it ends the task.
 cmd_queue_retry() {
@@ -1681,7 +1731,8 @@ cmd_queue_retry() {
   case "$st" in
     failed | skipped) ;;
     blocked) (($#)) || die "${d##*/} is blocked — give it a note: vibe queue retry <id> <note>" ;;
-    *) die "${d##*/} is ${st:-queued} — retry takes blocked, failed or skipped" ;;
+    "done") [[ "$(jstate "$d" pr)" != http* ]] || die "${d##*/} is done with a PR — fix it: vibe queue fix <pr-url> <text>" ;;
+    *) die "${d##*/} is ${st:-queued} — retry takes blocked, failed, skipped or done with no PR" ;;
   esac
   if (($#)) && [[ "$st" != skipped ]] && answer_ext "$d" "$*"; then return 0; fi
   [[ -f "$d/prompt.md" ]] || die "no prompt.md in ${d##*/}"
@@ -1819,6 +1870,39 @@ cmd_queue_fix() {
   echo "queued ${n##*/}"
 }
 
+# vibe queue choose ID N [OPTION] — answer the open needs-you line N of ID (open_lines). OPTION, one of the line's
+# [options]: a done ID with a PR on its branch gets `vibe queue fix` of `<line> → <option>`; else `vibe queue retry ID <option>`.
+# No option clears the line. ID/answered records it first; a failed fix or retry takes the record back.
+cmd_queue_choose() {
+  local d n="${2:-}" opt="${3:-}" line text j url="" old="" rc=0
+  (($# == 2 || $# == 3)) || die "usage: vibe queue choose <id> <line-number> [<option>]"
+  d="$(queue_job "$1")"
+  line="$(open_lines "$d" | awk -v n="$n" 'index($0, n ". ") == 1 { print substr($0, length(n) + 3); exit }' || true)"
+  [[ "$n" =~ ^[1-9][0-9]*$ && -n "$line" ]] || die "${d##*/} has no open needs-you line $n"
+  text="$(sed -E 's/([[:space:]]*\[[^]]*\])+[[:space:]]*$//' <<<"$line")"
+  if [[ -n "$opt" ]] && ! { grep -oE '\[[^]]*\]' <<<"${line:${#text}}" || true; } | grep -qxF -- "[$opt]"; then
+    die "line $n of ${d##*/} has no option [$opt]"
+  fi
+  while IFS= read -r j; do
+    if [[ -n "$j" && "$(jstate "$j" pr)" == http* ]]; then url="$(jstate "$j" pr)"; fi
+  done < <(branch_jobs "$(jget "$d/job" repo)" "$(jget "$d/job" branch)")
+  old="$(cat "$d/answered" 2>/dev/null || true)"
+  printf '%s\t%s\n' "$n" "$opt" >>"$d/answered"
+  if [[ -z "$opt" ]]; then
+    echo "cleared line $n of ${d##*/}"
+    return 0
+  fi
+  if [[ -n "$url" && "$(jstate "$d" status)" == "done" ]]; then
+    "$SELF_ROOT/bin/vibe" queue fix "$url" "$text → $opt" || rc=$?
+  else
+    "$SELF_ROOT/bin/vibe" queue retry "${d##*/}" "$opt" || rc=$?
+  fi
+  if ((rc)); then
+    if [[ -n "$old" ]]; then printf '%s\n' "$old" >"$d/answered"; else rm -f "$d/answered"; fi
+    exit 1
+  fi
+}
+
 # fix_queue JOB URL TEXT [KEY=value...] — queue a follow-up job of JOB: fix TEXT on the PR at URL; each KEY=value
 # replaces JOB's key. Echoes its dir.
 fix_queue() {
@@ -1855,21 +1939,20 @@ pr_check() {
   if grep -qxE 'PENDING|QUEUED|IN_PROGRESS|EXPECTED|WAITING|REQUESTED' <<<"$c"; then echo pending; fi
 }
 
-# vibe queue new [--now] [--model M] [--kind code|gpu] REPO BRANCH DONE-WHEN TASK... — a job
+# vibe queue new [--now] [--model M] REPO BRANCH DONE-WHEN TASK... — a job
 # from skills/dev-queue-stage/references/job-prompt.md. Refuses no done-when and a branch with a queued or running job.
 cmd_queue_new() {
-  local first=0 model=sonnet kind=code repo branch dw task source=new title tmp n
-  local use="usage: vibe queue new [--now] [--model M] [--kind code|gpu] <repo> <branch> <done-when> <task>..."
+  local first=0 model=sonnet repo branch dw task title tmp n
+  local use="usage: vibe queue new [--now] [--model M] <repo> <branch> <done-when> <task>..."
   while [[ "${1:-}" == --* ]]; do
     case "$1" in
       --now) first=1 ;;
       --model) model="${2:-}" && shift ;;
-      --kind) kind="${2:-}" && shift ;;
       *) die "$use" ;;
     esac
     shift
   done
-  [[ "$model" =~ ^[a-z][a-z0-9.-]*$ && "$kind" =~ ^(code|gpu)$ ]] || die "bad --model or --kind"
+  [[ "$model" =~ ^[a-z][a-z0-9.-]*$ ]] || die "bad --model"
   (($# >= 4)) || die "$use"
   repo="$1" branch="$2" dw="$3"
   shift 3
@@ -1887,12 +1970,12 @@ cmd_queue_new() {
     rm -rf "$tmp"
     exit 1
   }
-  job_prompt "$title" "$task" "$dw" "$source" "$kind" "$repo" "$branch" >"$tmp/prompt.md"
+  job_prompt "$title" "$task" "$dw" "$repo" "$branch" >"$tmp/prompt.md"
   n="$(queue_add "$tmp" "$first")"
   echo "queued ${n##*/}"
 }
 
-# job_prompt TITLE TASK DONE-WHEN SOURCE KIND REPO BRANCH — dev-queue-stage's job-prompt.md, filled; TITLE is the Context too.
+# job_prompt TITLE TASK DONE-WHEN REPO BRANCH — dev-queue-stage's job-prompt.md, filled; TITLE is the Context too.
 job_prompt() {
   # shellcheck disable=SC2016  # a literal template slot
   render_template "$SELF_ROOT/skills/dev-queue-stage/references/job-prompt.md" \
@@ -1900,12 +1983,9 @@ job_prompt() {
     '<task, verbatim from its source>' "$2" \
     '<context>' "$1" \
     '<done-when>' "$3" \
-    '<one of: `HANDOFF.md` next action · new>' "$4" \
-    '<code | gpu>' "$5" \
-    '<repo>' "$6" \
-    '<branch>' "$7" \
-    '<the pr template, verbatim>' "$(cat "$SELF_ROOT/templates/job-pr.md")" \
-    '<the report template, verbatim>' "$(cat "$SELF_ROOT/templates/job-report.md")"
+    '<repo>' "$4" \
+    '<branch>' "$5" \
+    '<the pr template, verbatim>' "$(cat "$SELF_ROOT/templates/job-pr.md")"
 }
 
 cmd_queue_page() {
@@ -2490,6 +2570,14 @@ job_task() {
     "$(if (($(wc -l <<<"$t") > 3 || ${#t} > 240)); then echo '<details><summary>Show the full task</summary></details>'; fi)"
 }
 
+# job_needs JOB — the Needs-you part: the open needs-you lines (open_lines) as text, no option buttons.
+job_needs() {
+  local t
+  t="$(open_lines "$1")"
+  [[ -n "$t" ]] || return 0
+  printf '<div class="task"><h3>Needs you</h3><p>%s</p></div>' "$(esc "$t" | awk '{ printf "%s%s", (NR > 1 ? "&#10;" : ""), $0 }')"
+}
+
 # st_label STATE [NOTE] — a job or GPU run state as the page names it; NOTE: a skipped job's reason.
 st_label() {
   case "$1" in
@@ -2617,7 +2705,7 @@ status_card() {
   if [[ "$1" == job && -n "$dir" ]]; then
     t="$(job_stats "$dir")"
     if [[ -n "$t" ]]; then extra+="<p class=\"stats\">$(esc "$t")</p>"; fi
-    extra+="$(job_buttons "$dir")$(job_task "$dir")$(job_files "$dir")"
+    extra+="$(job_buttons "$dir")$(job_needs "$dir")$(job_task "$dir")$(job_files "$dir")"
   fi
   if [[ -n "$all" ]]; then
     while IFS= read -r j; do list+="$(job_card status_card "$j" "${j##*/}")"; done <<<"$all"
@@ -3164,8 +3252,8 @@ cmd_queue() {
   local sub="${1:-}"
   shift || true
   case "$sub" in
-    add | stage | start | run | status | state | report | archive | pause | resume | page | gpu | follow | conf | unlimit | set | retry | cancel | stop | fix | new) "cmd_queue_$sub" "$@" ;;
-    *) die "usage: vibe queue add|stage|start|new|run|status|state|report|archive|pause|resume|page|conf|unlimit|set|retry|cancel|stop|fix" ;;
+    add | stage | start | run | status | state | report | archive | pause | resume | page | gpu | follow | conf | unlimit | set | retry | cancel | stop | fix | choose | new) "cmd_queue_$sub" "$@" ;;
+    *) die "usage: vibe queue add|stage|start|new|run|status|state|report|archive|pause|resume|page|conf|unlimit|set|retry|cancel|stop|fix|choose" ;;
   esac
 }
 
@@ -3340,16 +3428,16 @@ recurring_rows() {
 job_write() {
   local d="$1" repo="$2" job="$3" f last
   f="$(job_src "$repo" "$job")" last="$(job_state "$repo" "$job" last-result)"
-  printf 'repo=%s\nbranch=jobs/%s\nmodel=%s\nrecurring=%s\noutput=%s\n' \
+  # context=: the Why line of the PR body (pr_body) and the context of the state and the report.
+  printf 'repo=%s\nbranch=jobs/%s\nmodel=%s\nrecurring=%s\noutput=%s\ncontext=Recurring %s job %s.\n' \
     "$repo" "$job" "$(job_key "$repo" "$job" model sonnet)" \
-    "$job" "$(job_key "$repo" "$job" output pr)" >"$d/job"
+    "$job" "$(job_key "$repo" "$job" output pr)" "$(job_key "$repo" "$job" schedule "")" "$job" >"$d/job"
   if fm_has "$f" after; then echo "after=$(fm_get "$f" after)" >>"$d/job"; fi
   render_template "$SELF_ROOT/jobs/job-prompt.md" \
     '<job>' "$job" \
     '<repo>' "$repo" \
     '<branch>' "jobs/$job" \
     '<output>' "$(job_key "$repo" "$job" output pr)" \
-    '<kind>' "$(job_key "$repo" "$job" kind code)" \
     '<last-result>' "${last:-none}" \
     '<instructions>' "$(fm_body "$f")" \
     '<pr-template>' "$(cat "$SELF_ROOT/templates/job-pr.md")" \

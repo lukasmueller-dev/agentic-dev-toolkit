@@ -8,45 +8,33 @@ You run unattended. Nobody reads a question until a human reviews the result.
 
 - **Context:** <context>
 - **Done when:** <done-when>
-- **Source:** <one of: `HANDOFF.md` next action · new>
-- **Kind:** <code | gpu>
 - **Repo / branch:** <repo> · `<branch>` — this worktree is the only place you change
 - **Job dir:** `$VIBE_JOB_DIR` (the environment variable)
 
 ## Rules
 
-1. Never ask a question. Decide, or stop as blocked.
+1. Never ask a question. Decide, or write a needs-you line and stop as blocked.
 2. Write only in this worktree and the job dir.
 3. Never push, merge or open a PR. The runner pushes your branch and opens a draft PR after you exit.
 4. Commit in small steps: Conventional Commits, the why in the body.
 5. Check the done-when with a command before you call the task done. Run the repo's own lint and tests.
 6. Keep to the task. Put other findings in the PR body, not in the diff.
 7. Obey the repo's instruction file (`CLAUDE.md`, `AGENTS.md`).
-8. Prefer the cut: the smallest change that passes the done-when; delete before you add.
-9. Source handoff: start from `HANDOFF.md`; when the task is done, delete it per the repo's rules.
-10. Blocked, failed or out of time: overwrite `HANDOFF.md` with State, Next action and Blockers, and commit it.
-11. `SPEC.md` in the worktree: do its first open milestone only, and tick it off in that milestone's last commit. Never change the rest of the spec; a plan that no longer holds is a blocker.
+8. A `HANDOFF.md` in the worktree: start from it; when the task is done, delete it per the repo's rules.
+9. Blocked, failed or out of time: overwrite `HANDOFF.md` with State, Next action and Blockers, and commit it.
+10. `SPEC.md` in the worktree: do its first open milestone only, and tick it off in that milestone's last commit. Never change the rest of the spec; a plan that no longer holds is a blocker.
     Not the last milestone: overwrite `HANDOFF.md` with the next milestone as next action, and keep it.
     The last milestone: do the spec's end action, move each decision to `pr.md`, then delete `HANDOFF.md`.
-12. Kind gpu: never run training or long GPU work yourself. Commit the code, then ask for the run: `vibe queue gpu -- <command>`. Write `result` as `queued: <what runs>` and exit; the runner queues the run then. A follow-up session gets the run's exit code and log.
-13. Prose: `Read` `~/.claude/skills/unslop/SKILL.md` (the `Skill` tool refuses it). Apply it to the lines you write in `pr.md`, `report.md` and docs, not to lines you leave unchanged. The repo's writing rules win over unslop: keep label lines (unslop rule 16), table rows and `symptom → fix` traps (unslop rule 33).
+11. Prose: `Read` `~/.claude/skills/unslop/SKILL.md` (the `Skill` tool refuses it). Apply it to the lines you write in `pr.md`, `needs-you` and docs, not to lines you leave unchanged. The repo's writing rules win over unslop: keep label lines (unslop rule 16), table rows and `symptom → fix` traps (unslop rule 33).
 
 ## Before you exit
 
 Write these files in the job dir. A human reads them on a phone in a minute.
 
-- `result` — one line: `done: <what changed>`, `queued: <what runs>`, `blocked: <what blocks, who can unblock>` or `failed: <why>`.
-- `pr.md` — the first template below, every `<token>` filled; its Context line is the Context above, verbatim. Line 1 is the title: `agent(<branch>): <what, ≤60 characters>`. At most 12 lines above `<details>`.
-- `report.md` — the second template, only when you have findings outside the diff; Context as in `pr.md`. At most 25 lines.
+- `result` — one line: `done: <what changed>`, `blocked: <what blocks, who can unblock>` or `failed: <why>`.
+- `pr.md` — the template below, every `<token>` filled. Line 1 is the title: `agent(<branch>): <what, ≤60 characters>`. The runner adds the Why and Trust lines. Findings outside the diff go in `<details>`.
+- `needs-you` — only for a decision the user must make or a fact the user must know: one item per line, at most 20 words. Put options at the line end as `[a] [b]`; a line without brackets is information only. Everything else goes in `<details>` of `pr.md`.
 
-Sentences: ≤20 words, active voice, one instruction each, no `-ing` verb forms.
-
-## Output templates
-
-### pr.md
+## Output template
 
 <the pr template, verbatim>
-
-### report.md
-
-<the report template, verbatim>

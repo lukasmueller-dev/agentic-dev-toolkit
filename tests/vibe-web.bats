@@ -370,9 +370,10 @@ ID=20261104-080000-proj-task
   n="$(find "$Q/queue" -mindepth 1 -maxdepth 1)"
   [ "$(cat "$n/prompt.md")" = "$(printf 'task\n\nNote: Use plan B.')" ]
   echo "done" >"$n/status"
+  echo "$URL" >"$n/pr"
   run "$REPO_ROOT/bin/vibe" queue retry "${n##*/}" x
   [ "$status" -eq 1 ]
-  [[ "$output" == *"is done — retry takes blocked, failed or skipped"* ]] || false
+  [[ "$output" == *"is done with a PR — fix it"* ]] || false
 }
 
 @test "route retry with a note and a HANDOFF.md: a failed job keeps its plan, the note ends the task; a blocked job gets the answer" {
@@ -537,6 +538,78 @@ newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID"; }
   [ "$output" = 0 ]
 }
 
+@test "page: the job panel shows the open needs-you lines as text, no option button" {
+  qjob "$ID" blocked
+  printf 'Pick <a> plan [a] [b]\n\nThe docs moved.\n' >"$Q/queue/$ID/needs-you"
+  printf '3\t\n' >"$Q/queue/$ID/answered"
+  run "$REPO_ROOT/bin/vibe" queue page
+  grep -qF '<h3>Needs you</h3><p>1. Pick &lt;a&gt; plan [a] [b]</p>' "$Q/web/index.html"
+  page_lacks 'docs moved|data-act="choose"'
+}
+
+@test "route choose: a job with no PR is retried with the option; the line is recorded in the archived dir" {
+  local n
+  qjob "$ID" blocked
+  printf 'Pick a plan [a] [b]\n' >"$Q/queue/$ID/needs-you"
+  run act choose "{\"id\": \"$ID\", \"line\": \"1\", \"option\": \"b\"}"
+  [ "${lines[1]}" = 200 ]
+  [[ "${lines[0]}" == *'"code": 0'* ]] || false
+  grep -q $'\tvibe queue choose '"$ID"$' 1 b\t0$' "$Q/actions.log"
+  n="$(newjob)"
+  [ "$(cat "$n/prompt.md")" = "$(printf 'task\n\nNote: b')" ]
+  [ "$(cat "$Q/archive/$(date +%Y-%m)/$ID/answered")" = "$(printf '1\tb')" ]
+  run act choose "{\"id\": \"$ID\", \"line\": \"0\"}"
+  [ "${lines[1]}" = 400 ]
+}
+
+@test "vibe queue choose: a blocked job with a PR and a done job with none are retried with the option" {
+  local n
+  qjob "$ID" blocked
+  echo "$URL" >"$Q/queue/$ID/pr"
+  printf 'Pick a plan [a] [b]\n' >"$Q/queue/$ID/needs-you"
+  run "$REPO_ROOT/bin/vibe" queue choose "$ID" 1 a
+  [ "$status" -eq 0 ]
+  n="$(newjob)"
+  [ "$(cat "$n/prompt.md")" = "$(printf 'task\n\nNote: a')" ]
+  [ -d "$Q/archive/$(date +%Y-%m)/$ID" ]
+  rm -rf "${n:?}"
+  qjob "$ID-r" "done"
+  echo "output=report" >>"$Q/queue/$ID-r/job"
+  printf 'Pick a plan [a] [b]\n' >"$Q/queue/$ID-r/needs-you"
+  run "$REPO_ROOT/bin/vibe" queue choose "$ID-r" 1 b
+  [ "$status" -eq 0 ]
+  [ "$(cat "$(find "$Q/queue" -mindepth 1 -maxdepth 1)/prompt.md")" = "$(printf 'task\n\nNote: b')" ]
+}
+
+@test "vibe queue choose: a job with a PR gets a fix job; an information line only clears; a bad line, option or a busy branch records nothing" {
+  local n
+  qjob "$ID" "done"
+  echo "$URL" >"$Q/queue/$ID/pr"
+  printf 'Pick a plan [a] [b]\n\nThe docs moved.\n' >"$Q/queue/$ID/needs-you"
+  run "$REPO_ROOT/bin/vibe" queue choose "$ID" 1 c
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has no option [c]"* ]] || false
+  run "$REPO_ROOT/bin/vibe" queue choose "$ID" 2 a
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has no open needs-you line 2"* ]] || false
+  [ ! -e "$Q/queue/$ID/answered" ]
+  run "$REPO_ROOT/bin/vibe" queue choose "$ID" 3
+  [ "$status" -eq 0 ]
+  [ -z "$(newjob)" ]
+  run "$REPO_ROOT/bin/vibe" queue choose "$ID" 3
+  [ "$status" -eq 1 ]
+  run "$REPO_ROOT/bin/vibe" queue choose "$ID" 1 b
+  [ "$status" -eq 0 ]
+  n="$(newjob)"
+  grep -qF "Fix on $URL (the task above is done; do only this): Pick a plan → b" "$n/prompt.md"
+  [ "$(cat "$Q/queue/$ID/answered")" = "$(printf '3\t\n1\tb')" ]
+  printf 'Pick again [x]\n' >>"$Q/queue/$ID/needs-you"
+  run "$REPO_ROOT/bin/vibe" queue choose "$ID" 4 x
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is queued — wait until it ends"* ]] || false
+  [ "$(cat "$Q/queue/$ID/answered")" = "$(printf '3\t\n1\tb')" ]
+}
+
 # --- M4: new work and recurring jobs -------------------------------------------
 
 # qnew — the one queue dir there is.
@@ -558,8 +631,9 @@ qnew() { find "$Q/queue" -mindepth 1 -maxdepth 1; }
   grep -qx 'context=Add the x feature.' "$n/job"
   grep -qx 'Add the x feature.' "$n/prompt.md"
   grep -qxF -- '- **Done when:** bats tests/x.bats passes' "$n/prompt.md"
-  grep -qxF -- '- **Source:** new' "$n/prompt.md"
-  grep -qxF '**Decisions/risks:** <risks>' "$n/prompt.md"
+  grep -qxF '**Changed:** <changed>' "$n/prompt.md"
+  run grep -cE 'Source:|Kind:|Decisions/risks|report.md' "$n/prompt.md"
+  [ "$output" = 0 ]
   run "$REPO_ROOT/bin/vibe" queue new "$r" feat-x 'it works' Again.
   [ "$status" -ne 0 ]
   [[ "$output" == *"feat-x is queued"* ]] || false
@@ -837,7 +911,7 @@ get() {
 l = importlib.machinery.SourceFileLoader("vw", sys.argv[1]); m = importlib.util.module_from_spec(importlib.util.spec_from_loader("vw", l)); l.exec_module(m)
 print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
   [ "$status" -eq 0 ]
-  [ "$output" = 'archive cancel conf gpu-cancel noreview now pause restart resume retry run server-remove server-restart start stop unlimit update-toolkit' ]
+  [ "$output" = 'archive cancel choose conf gpu-cancel noreview now pause restart resume retry run server-remove server-restart start stop unlimit update-toolkit' ]
   for r in fix ready merge-order new roadmap roadmap-new opt-in triage servers worktrees worktree-remove sync answer steer hold feature-ready feature-archive reset skip skip-undo; do
     run act "$r" '{"id": "20261104-080000-proj-task", "repo": "/x", "pr": "https://github.com/o/p/pull/1", "text": "x"}'
     [ "${lines[1]}" = 404 ]

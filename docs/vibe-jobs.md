@@ -52,12 +52,12 @@ New entry: copy `jobs/_template.md`.
 
 | Where | Holds |
 | --- | --- |
-| `jobs/<job>.md` | catalogue: frontmatter `schedule` `day` `output` `model` `after` `kind`, then the task |
+| `jobs/<job>.md` | catalogue: frontmatter `schedule` `day` `output` `model` `after`, then the task |
 | `jobs/job-prompt.md` | the prompt every recurring job gets, the task filled in |
 | `<repo>/.vibe-jobs/<job>.md` | opt-in: a catalogue name, or a full job with the same keys |
 | `~/.local/state/vibe/jobs/<repo>/<job>/last-run`, `last-result` | epoch the job was last queued; the last `done:` result line, the prompt's **Last run** |
 | `~/.local/state/vibe/queue/<id>/` | the queued job (`docs/vibe-queue.md`) |
-| `job` | `repo=` `branch=jobs/<job>` `model=` `recurring=<job>` `output=pr\|report` `after=` (only when set) |
+| `job` | `repo=` `branch=jobs/<job>` `model=` `recurring=<job>` `output=pr\|report` `context=Recurring <schedule> job <job>.` `after=` (only when set) |
 
 Rules the dispatcher keeps:
 
@@ -66,7 +66,7 @@ Rules the dispatcher keeps:
 - A job with an unfinished copy in the queue (`queued`, `running`, `gpu`) is not queued again; its state is `queued`.
 - One branch per job, `jobs/<job>`, reused while its PR is open; the runner replaces the PR body.
 - `after`: `review` (the default) queues a review before the PR opens (`docs/vibe-queue.md`). `after:` empty skips it; `sota-digest` does, a digest has no correctness to review.
-- `kind: gpu`: the job queues its run with `vibe queue gpu`; the follow-up `<id>-gpu` finishes it (`docs/vibe-queue.md`). `last-result` changes when the follow-up ends, not when the queuing session does.
+- The job prompt names no GPU run: GPU work moves to research. A run queued with `vibe queue gpu` still gets its follow-up `<id>-gpu`; `last-result` changes when the follow-up ends.
 - A job whose PR merged or closed: the runner archives it ([archive](vibe-queue.md)).
 
 ## What breaks it

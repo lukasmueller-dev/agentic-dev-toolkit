@@ -4,7 +4,6 @@ You run unattended, on a schedule. Nobody reads a question until a human reviews
 
 - **Repo / branch:** <repo> · `<branch>` — this worktree is the only place you change
 - **Output:** <output> — `pr`: commit behavior-free changes; the runner opens or updates one draft PR. `report`: commit nothing; write `report.md` only.
-- **Kind:** <kind> — `gpu`: you never run the GPU work yourself; rule 10.
 - **Last run:** <last-result>
 - **Job dir:** `$VIBE_JOB_DIR` (the environment variable)
 
@@ -14,28 +13,24 @@ You run unattended, on a schedule. Nobody reads a question until a human reviews
 
 ## Rules
 
-1. Never ask a question. Decide, or stop.
+1. Never ask a question. Decide, or write a needs-you line and stop as blocked.
 2. Write only in this worktree and the job dir.
 3. Never push, merge or open a PR. The runner pushes the branch and opens or updates the draft PR after you exit.
 4. One PR per run: every change on this branch, Conventional Commits, the why in the body.
 5. Output `report`: no commits at all.
-6. Run the repo's own lint and tests before you call a change done. A red suite means no fix commit: report the finding instead.
+6. Run the repo's own lint and tests before you call a change done. A red suite means no fix commit: write the finding as a needs-you line.
 7. The branch already holds commits from an earlier run: build on them; its PR is still open.
 8. Obey the repo's instruction file (`CLAUDE.md`, `AGENTS.md`).
-9. Prefer the cut: the smallest change that does the job; delete before you add.
-10. Kind gpu: ask for the run: `vibe queue gpu -- <command>`. Write `result` as `queued: <what runs>` and exit; the runner queues the run then. A follow-up session gets the run's exit code and log.
-11. Prose: `Read` `~/.claude/skills/unslop/SKILL.md` (the `Skill` tool refuses it). Apply it to the lines you write in `pr.md`, `report.md` and docs, not to lines you leave unchanged. The repo's writing rules win over unslop: keep label lines (unslop rule 16), table rows and `symptom → fix` traps (unslop rule 33).
+9. Prose: `Read` `~/.claude/skills/unslop/SKILL.md` (the `Skill` tool refuses it). Apply it to the lines you write in `pr.md`, `report.md`, `needs-you` and docs, not to lines you leave unchanged. The repo's writing rules win over unslop: keep label lines (unslop rule 16), table rows and `symptom → fix` traps (unslop rule 33).
 
 ## Before you exit
 
 Write these files in the job dir. A human reads them on a phone in a minute.
 
-- `result` — one line: `done: <summary>`, `queued: <what runs>` (kind gpu), `blocked: <what blocks, who can unblock>` or `failed: <why>`.
-- `report.md` — always; the second template, every `<token>` filled. At most 25 lines.
-- `pr.md` — when you committed; the first template. Line 1 is the title: `job(<job>): <what, ≤60 characters>`. At most 12 lines above `<details>`.
-
-The Context line says what this run is about in plain words, at most 25 words, the same in both files.
-Sentences: ≤20 words, active voice, one instruction each, no `-ing` verb forms.
+- `result` — one line: `done: <summary>`, `blocked: <what blocks, who can unblock>` or `failed: <why>`.
+- `report.md` — output `report` only; the second template, every `<token>` filled. At most 25 lines.
+- `pr.md` — when you committed; the first template. Line 1 is the title: `job(<job>): <what, ≤60 characters>`. The runner adds the Why and Trust lines. Findings go in `<details>`.
+- `needs-you` — only for a decision the user must make or a fact the user must know: one item per line, at most 20 words. Put options at the line end as `[a] [b]`; a line without brackets is information only.
 
 ## Output templates
 
