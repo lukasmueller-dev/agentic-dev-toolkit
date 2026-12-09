@@ -1,3 +1,7 @@
 # shfmt honours `ignore`: vendor/ is upstream code, graded by bin/plug, not by CI lint.
 [vendor/**]
 ignore = true
+
+# shfmt -f finds scripts in npm packages.
+[web/node_modules/**]
+ignore = true

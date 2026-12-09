@@ -1027,3 +1027,32 @@ plugin update vastai@vast-ai" ]
   run "$INSTALL" claude
   [ "$(cat "$HOME/.claude/settings.json")" = 'not json {{{' ]
 }
+
+@test "install: a server gets web/dist in the page folder; a failed build leaves a page that says how; no server, no build" {
+  local copy="$BATS_TEST_TMPDIR/repo" out="$BATS_TEST_TMPDIR/state/vibe/web"
+  export XDG_STATE_HOME="$BATS_TEST_TMPDIR/state"
+  mkdir -p "$copy" && git -C "$REPO_ROOT" ls-files | tar -C "$REPO_ROOT" -cf - -T - | tar -C "$copy" -xf - # no web/node_modules
+  # shellcheck disable=SC2016 # the stub's own $* and $1
+  printf '#!/bin/sh\necho "$*" >>"$HOME/npm.log"\n[ ! -f "$HOME/npm-fails" ] || exit 1\n[ "$1" != run ] || { mkdir -p dist/assets && echo built >dist/index.html; }\n' >"$BATS_TEST_TMPDIR/stub/npm"
+  chmod +x "$BATS_TEST_TMPDIR/stub/npm"
+  run "$copy/install.sh" bin
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/npm.log" ]
+  [ ! -e "$out" ]
+  mkdir -p "$HOME/.config/vibe" && echo server >"$HOME/.config/vibe/role"
+  touch "$HOME/npm-fails"
+  run "$copy/install.sh" bin
+  [ "$status" -eq 0 ]
+  grep -q 'Run ./install.sh to build the page.' "$out/index.html"
+  rm "$HOME/npm-fails"
+  mkdir -p "$out/fonts" && touch "$out/page.js"
+  run "$copy/install.sh" bin
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/npm.log")" = $'ci --no-audit --no-fund --loglevel=error\nci --no-audit --no-fund --loglevel=error\nrun build' ]
+  [ "$(cat "$out/index.html")" = built ]
+  [ -d "$out/assets" ]
+  [ ! -e "$out/page.js" ]
+  touch "$HOME/npm-fails"
+  run "$copy/install.sh" bin
+  [ "$(cat "$out/index.html")" = built ] # a failed build keeps the last page
+}

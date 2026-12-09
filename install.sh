@@ -12,7 +12,7 @@
 #   ./install.sh doctor             check what is installed and report drift
 #
 # Targets:
-#   bin      bin/* -> ~/bin/
+#   bin      bin/* -> ~/bin/; on a vibe server also web/ built into the queue page folder
 #   skills   skills/<name>/ and vendor/skills/<name>/ -> ~/.claude/skills/<name>
 #   claude   claude/CLAUDE.md + hooks/ + agents/ -> ~/.claude/ (symlinks),
 #            memory/GLOBAL.md -> ~/.claude/global-memory.md, and merges
@@ -767,6 +767,27 @@ run_doctor() {
 
 # ---------------------------------------------------------------------------
 # Main
+# install_web — on a server (~/.config/vibe/role): web/ built into the folder tailscale serves at /queue.
+# No npm or a failed build with no page in place: a page that says how to build it.
+install_web() {
+  local out="${XDG_STATE_HOME:-$HOME/.local/state}/vibe/web"
+  grep -qx server "$HOME/.config/vibe/role" 2>/dev/null || return 0
+  hdr "queue page"
+  if ! command -v npm >/dev/null 2>&1; then
+    warn "  npm not found: the queue page is not built"
+  elif (cd "$REPO/web" && npm ci --no-audit --no-fund --loglevel=error && npm run build) >/dev/null; then
+    rm -rf "$out.new" && mkdir -p "${out%/*}" && cp -R "$REPO/web/dist" "$out.new" && rm -rf "$out" && mv "$out.new" "$out"
+    ok "  built $out"
+    return 0
+  else
+    warn "  the queue page build failed: cd $REPO/web && npm ci && npm run build"
+  fi
+  if [[ ! -d "$out/assets" ]]; then
+    mkdir -p "$out"
+    printf '<!doctype html>\n<title>vibe queue</title>\n<p>Run ./install.sh to build the page.</p>\n' >"$out/index.html"
+  fi
+}
+
 # ---------------------------------------------------------------------------
 if ((DOCTOR)); then
   run_doctor
@@ -831,6 +852,7 @@ if want claude; then
   install_claude_settings
   install_claude_plugins
 fi
+if want bin && ((DRY == 0)); then install_web; fi
 
 # --- PATH check -------------------------------------------------------------
 if ((DRY == 0)); then
