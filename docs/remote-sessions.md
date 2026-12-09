@@ -19,7 +19,7 @@ cd ~/github/<repo> && claude    # accept the trust prompt, then /exit
 
 ## 2. Install the unit
 
-Servers machine only — on every other machine the unit skips itself.
+Server machine only — on every other machine the unit skips itself.
 
 ```bash
 mkdir -p ~/.config/vibe && echo server > ~/.config/vibe/role
@@ -52,14 +52,14 @@ The app's new-session picker offers the repo on this machine.
 | Hand to an agent | `/dev-queue-add` adds a job and starts it on approval; `/dev-queue-review` starts a held one (`vibe queue start <id>`) |
 | Finish | commit, push, open a PR, merge; a clean worktree is removed when its session ends |
 | Leftovers | `/dev-worktree-cleanup` — removes merged worktrees and their branches after you approve |
-| Update the toolkit | a session runs `vibe update-toolkit`: pull (ff-only, clean `main` only), `install.sh`, `doctor`; reloads systemd if a unit in `claude/systemd/` changed; on a server restarts `vibe-queue.service` if `bin/vibe` or `skills/_lib/lib.sh` changed (running jobs keep going) |
+| Update the toolkit | a session runs `vibe update-toolkit`: pull (ff-only, clean `main` only), `install.sh`, `doctor`; reloads systemd if a unit in `claude/systemd/` changed; on a server restarts `vibe-queue.service` if `bin/vibe` or `skills/_lib/lib.sh` changed (running jobs keep going), and `vibe-web.service` if `bin/vibe-web` changed |
 
 Settings → Toolkit shows the installed commit and whether the checkout is behind `origin/main`, off `main`, or dirty (fetch at most every 5 min). Fix: a session runs `vibe update-toolkit`.
 
 ## Remove a server
 
 ```bash
-vibe server-remove <repo>    # or Settings → Session servers → Remove (two taps)
+vibe server-remove <repo>
 ```
 
 Runs `systemctl --user disable --now claude-rc@<repo>`, then deletes the unit file when it is a symlink.

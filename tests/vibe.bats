@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
-# bin/vibe — update-toolkit, the client role and the unknown command, in throwaway repos with a bare origin.
-# Stubs for `systemctl` and `ssh` record their calls under $STUBS.
+# bin/vibe — update-toolkit, queue settings and the unknown command, in throwaway repos with a bare origin.
+# A stub `systemctl` records its calls under $STUBS.
 
 load helper
 

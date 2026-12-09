@@ -5,7 +5,7 @@
 > snapshot, not a log — git history is the log, so finished work is removed
 > rather than archived here.
 
-_Last updated: 2026-12-08 · gemini-job-runner_
+_Last updated: 2026-12-09 · codebase-health_
 
 ## Goal
 
@@ -39,7 +39,7 @@ contract and the installer's auto-discovery rules.
   under its own sandbox, same call as the Claude runner; a queue job cannot
   commit there yet. Fence: the script header; traps: `gemini/README.md`; decisions: PR #233.
 - 2026-12-07: **`vibe` is an engine with two clients**: agent sessions through
-  6 skills and the UI. A session adds a job and starts it on approval.
+  skills and the UI. A session adds a job and starts it on approval.
   `vibe queue state` prints one JSON document (`docs/queue-state.schema.json`);
   `after=` is the ordered step list. Decisions: PR for `engine-two-clients`.
 - 2026-12-09: **research runs outside the queue**: `agentic-research-toolkit` runs
@@ -52,7 +52,7 @@ contract and the installer's auto-discovery rules.
 - 2026-12-09: **the queue page is a read-only monitor**: no button, no write;
   a `Running`/`Open`/`Finished` filter, `Running` on load. Sessions do every
   queue action (`dev-queue-add`, `dev-queue-review`). The React build of `web/`
-  replaced the bash render (2026-11-18). Decisions: PR for `page-read-only`.
+  replaced the bash render (2026-12-09). Decisions: PR for `page-read-only`.
 - 2026-12-09: **`dev-queue-add` replaces the stage skill; approval starts the job**:
   "approve" runs `vibe queue stage --start`, "approve, hold" only stages. Decisions: PR for `queue-add`.
 - 2026-11-07: **no repo hook runs with your credentials**: every unsandboxed
@@ -69,15 +69,15 @@ contract and the installer's auto-discovery rules.
   the agent and the last review round, one repair session, then `failed`; a
   1 h hang guard replaces the timeout; triage is gone; the runner archives a
   job whose PR merged or closed. Design: PR for `trust-checks`.
-- 2026-10-29: **the queue has a read-only phone page**: the runner writes
-  `web/index.html` each pass, `tailscale serve` delivers it. `bin/vibe-web`
+- 2026-10-29: **the queue has a read-only phone page**: `tailscale serve`
+  delivers it; the React build of `web/` replaced the bash render (2026-12-09). `bin/vibe-web`
   (`/queue/api`, your `web_login` only) answers GET only since 2026-12-09.
   Design: PR body.
 - 2026-10-28: **the queue runs only on the server**: each unit runs only with
   `role` = `server`. Design: PR body.
 - 2026-10-28: **vibe queue replaces the shifts**: one always-on queue
   (`vibe-queue.service`), at most 8 jobs at once, no day/night window (2026-10-29);
-  `dev-queue-review` runs any time; a fresh report per review, no report timers. Design: PR body.
+  `dev-queue-review` runs any time. Design: PR body.
 - 2026-10-27: **recurring jobs**: a job is a catalogue prompt plus a schedule;
   `vibe job due` (01:00 timer) adds due jobs to the vibe queue, one PR per
   run on `jobs/<job>`. 2026-12-09: minimal: no skip, stop, cap or merge of a

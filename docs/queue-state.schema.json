@@ -96,7 +96,7 @@
           "ended_at": { "type": ["integer", "null"], "description": "epoch s its last step ended" },
           "merged_at": { "type": ["integer", "null"], "description": "epoch s its PR merged" },
           "archived": { "type": "boolean", "description": "its last dir is in archive/: the job is finished" },
-          "link": { "type": ["string", "null"], "description": "link= of the job file: a page of the job (research sets its page URL)" },
+          "link": { "type": ["string", "null"], "description": "link= of the job file: a page of the job" },
           "wait": { "type": ["string", "null"], "description": "wait= of the job file: the id of the job whose PR merge this job waits for; null: it waits for a free slot" },
           "merge": {
             "type": "object",
