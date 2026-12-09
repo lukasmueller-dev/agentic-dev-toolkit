@@ -22,13 +22,11 @@ Turn the queue's state into decisions and carry them out. Queue layout:
 ## Phase 1 — Read
 
 1. Run `vibe queue state` outside the sandbox. It prints one JSON document.
-   On a client it stops with "the queue runs on the server": tell the user to run the review on the server.
 2. Show one header line: `paused`, `limit` (a reset time), `machines[]` busy.
 3. The rows:
    - each entry of `needs_you[]` (`kind`, `id`, `text`, `options`);
    - each job of `jobs[]` with state `staged`;
-   - each job with state `done`, `pr` null, no dir in `needs_you[]` and no running, `gpu` or queued group: a report to read.
-     Skip it when its `job` file has `card=<ext>` and `vibe ext list` names `<ext>`: that extension's card holds the job;
+   - each job with state `done`, `pr` null, no dir in `needs_you[]` and no running or queued group: a report to read.
 4. Commands take job dirs only. A `line` `id` is `<dir>:<line number>`.
    The dirs of a job are the distinct `dir` values of its `steps[]`, in order: steps share a dir, and `vibe queue archive` stops at a repeated one.
 5. For each row, read the last dir of the job (the last of step 4) under `~/.local/state/vibe/queue/` (under `$XDG_STATE_HOME` when set):
@@ -57,7 +55,7 @@ One action per row:
 - `restage`: the runner could not push or open the PR. `dev-queue-stage` one job on the same branch; its runner pushes and opens the PR.
   `V: dirty` with an uncommitted change: `dev-queue-stage` refuses the worktree, and this skill changes no code.
   Show the worktree (the `worktree` file of the job dir) and `git -C <worktree> status`. The user commits or discards the change; then `restage`.
-- A chain (`groups[]`) is one decision. A job of it queued, running or `gpu`: no action; show its `progress`.
+- A chain (`groups[]`) is one decision. A job of it queued or running: no action; show its `progress`.
 
 Show the whole action table grouped by repo: one `### <repo>` heading per repo,
 then `# · id · kind · title · context · Changed · action · why`. Do not ask for approval yet.
