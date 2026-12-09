@@ -114,7 +114,7 @@ function StepTable({ steps }: { steps: Step[] }) {
         <span className="hidden sm:block">Result</span>
       </div>
       {steps.map((s, i) => (
-        <StepRow key={i} step={s} />
+        <StepRow key={`${s.name}:${s.dir ?? i}`} step={s} />
       ))}
     </div>
   );

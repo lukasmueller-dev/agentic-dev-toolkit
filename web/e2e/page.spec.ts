@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { State, Step } from "../src/api";
 import { PR_BODY, STATE } from "../src/lib/fixture";
 
 /** The page with the fixture state; each request that is not a GET lands in writes. */
@@ -110,6 +111,26 @@ test("Steps: a row per step with its cmd and result; a row with a dir opens on i
   await expect(steps.locator("summary", { hasText: "gate" }).getByText("exit 1")).toHaveClass(/text-danger/);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: "test-results/steps-390.png", fullPage: true });
+});
+
+/** The fixture with the running job's steps replaced. */
+const withSteps = (steps: Step[]): State => ({
+  ...STATE,
+  jobs: STATE.jobs.map((j) => (j.id.endsWith("-docs") ? { ...j, steps } : j)),
+});
+const DOCS = "20261209-140000-toolkit-docs";
+const at = (name: string, state: Step["state"], dir: string | null): Step => ({ name, state, text: "", dir, cmd: "make" });
+
+test("Steps: an open row follows its step when the list changes", async ({ page }) => {
+  await page.route("**/queue/api/job/*/gate.log", (r) => r.fulfill({ body: "$ make\nnot ok 3 the gate\n", contentType: "text/plain" }));
+  await open(page, withSteps([at("agent", "done", DOCS), at("code", "done", `${DOCS}-review1`), at("gate", "done", `${DOCS}-review1`), at("pr", "todo", null)]));
+  const steps = page.getByRole("complementary", { name: "Job" }).getByRole("region", { name: "Steps" });
+  await steps.locator("summary", { hasText: "gate" }).click();
+  await expect(steps.getByText("not ok 3 the gate")).toBeVisible();
+  const next = withSteps([at("agent", "done", DOCS), at("code", "done", `${DOCS}-review1`), at("code", "running", `${DOCS}-review2`), at("gate", "todo", null), at("pr", "todo", null)]);
+  await page.route("**/queue/api/state", (r) => r.fulfill({ json: next }));
+  await expect(steps.locator("summary", { hasText: "code" })).toHaveCount(2, { timeout: 8000 });
+  await expect(steps.locator("details[open]")).toHaveCount(0);
 });
 
 test("header: the babysit session link with a green dot; with none, a link to start one", async ({ page }) => {
