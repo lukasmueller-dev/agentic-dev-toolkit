@@ -417,7 +417,7 @@ pr_title_fallback() {
 
 # job_gate JOB — run origin's `.vibe-jobs/gate` (default branch, a fresh
 # fetch: never the worktree or a ref the job could move) in the job's worktree,
-# unsandboxed, under the hang guard. Exit code: JOB/gate; output: JOB/gate.log.
+# unsandboxed, under the hang guard. Exit code: JOB/gate; output: JOB/gate.log (`$ <command>`, or `$ .vibe-jobs/gate` and the script, then the output).
 job_gate() {
   local d="$1" wt cmd
   wt="$(jstate "$d" worktree)"
@@ -425,7 +425,8 @@ job_gate() {
   agent_git -C "$wt" fetch -q origin "refs/heads/$(jstate "$d" base)" 2>/dev/null || return 0
   cmd="$(agent_git -C "$wt" show FETCH_HEAD:.vibe-jobs/gate 2>/dev/null || true)"
   [[ -n "$cmd" ]] || return 0
-  printf '$ %s\n' "$cmd" >"$d/gate.log"
+  # Line 1 of the log is the gate's command for the queue page: a multi-line script has no one command, so its name goes there.
+  if [[ "$cmd" == *$'\n'* ]]; then printf '$ .vibe-jobs/gate\n%s\n' "$cmd" >"$d/gate.log"; else printf '$ %s\n' "$cmd" >"$d/gate.log"; fi
   guarded "$d" "$wt" "$cmd" "$d/gate.log" "$d/gate"
 }
 

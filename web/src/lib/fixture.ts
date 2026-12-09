@@ -3,7 +3,8 @@ import type { Job, State } from "@/api";
 // A queue state for the tests: times around NOW (2026-12-09 15:00 local).
 export const NOW = new Date(2026, 11, 9, 15, 0, 0).getTime() / 1000;
 
-const step = (name: string, state: Job["steps"][0]["state"], dir: string | null, text = "") => ({ name, state, text, dir });
+const CMD: Record<string, string> = { agent: "opus · high", code: "/code-review high (sonnet)", gate: "bats tests/ && shfmt -d -i 2 -ci . && cd web && npm ci && npm test && npm run build", pr: "gh pr create --draft" };
+const step = (name: string, state: Job["steps"][0]["state"], dir: string | null, text = "") => ({ name, state, text, dir, cmd: CMD[name] ?? "" });
 const job = (j: Partial<Job> & Pick<Job, "id" | "state" | "title">): Job => ({
   repo: "/home/me/github/toolkit",
   branch: j.id.replace(/^\d{8}-\d{6}-toolkit-/, ""),
@@ -40,7 +41,7 @@ export const STATE: State = {
       pr: "https://github.com/me/toolkit/pull/250",
       started_at: NOW - 4 * 3600,
       ended_at: NOW - 3600,
-      steps: [step("agent", "done", "20261209-100000-toolkit-queue-ui"), step("code", "done", "20261209-100000-toolkit-queue-ui-review1"), step("gate", "done", "20261209-100000-toolkit-queue-ui-review1"), step("pr", "done", "20261209-100000-toolkit-queue-ui-review1", "https://github.com/me/toolkit/pull/250")],
+      steps: [step("agent", "done", "20261209-100000-toolkit-queue-ui"), step("code", "done", "20261209-100000-toolkit-queue-ui-review1", "2 findings → 2 fixed"), step("gate", "done", "20261209-100000-toolkit-queue-ui-review1"), step("pr", "done", "20261209-100000-toolkit-queue-ui-review1", "https://github.com/me/toolkit/pull/250")],
       merge: { mode: "auto", blocks: ["line"], order: 1, conflicts: [] },
     }),
     job({

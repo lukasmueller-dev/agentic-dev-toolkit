@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { State, Step } from "../src/api";
 import { PR_BODY, STATE } from "../src/lib/fixture";
 
 /** The page with the fixture state; each request that is not a GET lands in writes. */
@@ -88,6 +89,62 @@ test("a phone shows one column", async ({ page }) => {
   const panel = await page.getByRole("complementary", { name: "Job" }).boundingBox();
   expect(panel!.y).toBeGreaterThan(list!.y + list!.height);
   await page.screenshot({ path: "test-results/home-390.png", fullPage: true });
+});
+
+test("Steps: a row per step with its cmd and result; a row with a dir opens on its evidence", async ({ page }) => {
+  await page.route("**/queue/api/job/*-review1/round-details.md", (r) =>
+    r.fulfill({ body: "**R1** — 2 findings → 2 fixed\n\nweb/a.ts:3 a bug → fixed\n\n**R2** — 0 findings\n", contentType: "text/plain" }),
+  );
+  await page.route("**/queue/api/job/*/gate.log", (r) => r.fulfill({ body: "$ bats tests/\nnot ok 3 the gate\n", contentType: "text/plain" }));
+  await open(page);
+  await filter(page, "Open").click();
+  await page.getByRole("button", { name: /React queue page/ }).click();
+  const steps = page.getByRole("complementary", { name: "Job" }).getByRole("region", { name: "Steps" });
+  await expect(steps).toContainText("/code-review high (sonnet)");
+  await steps.getByText("2 findings → 2 fixed").click();
+  await expect(steps).toContainText("web/a.ts:3 a bug → fixed");
+  await expect(steps).not.toContainText("R2");
+  await page.screenshot({ path: "test-results/steps-1440.png", fullPage: true });
+  await page.getByRole("button", { name: /shellcheck the hooks/ }).click();
+  await steps.locator("summary", { hasText: "gate" }).click();
+  await expect(steps.getByText("not ok 3 the gate")).toBeVisible();
+  await expect(steps.locator("summary", { hasText: "gate" }).getByText("exit 1")).toHaveClass(/text-danger/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "test-results/steps-390.png", fullPage: true });
+});
+
+/** The fixture with the running job's steps replaced. */
+const withSteps = (steps: Step[]): State => ({
+  ...STATE,
+  jobs: STATE.jobs.map((j) => (j.id.endsWith("-docs") ? { ...j, steps } : j)),
+});
+const DOCS = "20261209-140000-toolkit-docs";
+const at = (name: string, state: Step["state"], dir: string | null): Step => ({ name, state, text: "", dir, cmd: "make" });
+
+test("Steps: an open row follows its step when the list changes", async ({ page }) => {
+  await page.route("**/queue/api/job/*/gate.log", (r) => r.fulfill({ body: "$ make\nnot ok 3 the gate\n", contentType: "text/plain" }));
+  await open(page, withSteps([at("agent", "done", DOCS), at("code", "done", `${DOCS}-review1`), at("gate", "done", `${DOCS}-review1`), at("pr", "todo", null)]));
+  const steps = page.getByRole("complementary", { name: "Job" }).getByRole("region", { name: "Steps" });
+  await steps.locator("summary", { hasText: "gate" }).click();
+  await expect(steps.getByText("not ok 3 the gate")).toBeVisible();
+  const next = withSteps([at("agent", "done", DOCS), at("code", "done", `${DOCS}-review1`), at("code", "running", `${DOCS}-review2`), at("gate", "todo", null), at("pr", "todo", null)]);
+  await page.route("**/queue/api/state", (r) => r.fulfill({ json: next }));
+  await expect(steps.locator("summary", { hasText: "code" })).toHaveCount(2, { timeout: 8000 });
+  await expect(steps.locator("details[open]")).toHaveCount(0);
+});
+
+test("Steps: a running step's log refreshes while its row is open, and once more when the step ends", async ({ page }) => {
+  let log = "$ make\nline 1\n";
+  await page.route("**/queue/api/job/*/gate.log", (r) => r.fulfill({ body: log, contentType: "text/plain" }));
+  await open(page, withSteps([at("agent", "done", DOCS), at("gate", "running", DOCS), at("pr", "todo", null)]));
+  const steps = page.getByRole("complementary", { name: "Job" }).getByRole("region", { name: "Steps" });
+  await steps.locator("summary", { hasText: "gate" }).click();
+  await expect(steps).toContainText("line 1");
+  log += "line 2\n";
+  await expect(steps).toContainText("line 2", { timeout: 8000 });
+  log += "not ok 3 the end\n";
+  await page.route("**/queue/api/state", (r) => r.fulfill({ json: withSteps([at("agent", "done", DOCS), at("gate", "failed", DOCS), at("pr", "todo", null)]) }));
+  await expect(steps).toContainText("not ok 3 the end", { timeout: 8000 });
 });
 
 test("header: the babysit session link with a green dot; with none, a link to start one", async ({ page }) => {
