@@ -36,12 +36,21 @@ function Row({ row, onOpen }: { row: PhoneRow; onOpen: (id: string) => void }) {
 function Sheet({ job, state, onClose }: { job: Job; state: State; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const pushed = useRef(false); // StrictMode runs the effect twice
+  const live = useRef(false);
   useEffect(() => {
+    live.current = true;
     if (!ref.current!.open) ref.current!.showModal();
-    if (!pushed.current) history.pushState({ sheet: job.id }, ""); // back closes the sheet, not the page
+    if (!pushed.current && history.state?.sheet !== job.id) history.pushState({ sheet: job.id }, ""); // back closes the sheet, not the page
     pushed.current = true;
     addEventListener("popstate", onClose);
-    return () => removeEventListener("popstate", onClose);
+    return () => {
+      live.current = false;
+      removeEventListener("popstate", onClose);
+      // Gone without a back (the job left the state, the page got wide): drop its entry, or the next back does nothing.
+      setTimeout(() => {
+        if (!live.current && history.state?.sheet === job.id) history.back();
+      });
+    };
   }, [job.id, onClose]);
   return (
     <dialog
@@ -65,7 +74,7 @@ function Sheet({ job, state, onClose }: { job: Job; state: State; onClose: () =>
 
 /** The phone Home: the summary line, the open jobs by state, then a row that shows the finished jobs. */
 function PhoneHome({ state }: { state: State }) {
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(() => history.state?.sheet ?? null); // a reload keeps the sheet
   const [showFinished, setShowFinished] = useState(false);
   const close = useCallback(() => setOpen(null), []);
   const { groups, finished } = stateGroups(state);
