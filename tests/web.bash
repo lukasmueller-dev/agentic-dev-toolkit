@@ -11,17 +11,14 @@ web_env() {
   STUBS="$BATS_TEST_TMPDIR/stubs"
   mkdir -p "$STUBS"
   printf '#!/bin/sh\necho "$*" >>"%s/systemctl.log"\n[ ! -f "%s/hang" ] || exec sleep 30\n' "$STUBS" "$STUBS" >"$STUBS/systemctl"
-  # gh: logs its args; per PR number N (the URL tail) prints STUBS/state-N, checks-N, files-N, else state, checks, files.
+  # gh: logs its args; per PR number N (the URL tail) prints STUBS/state-N, else STUBS/state.
   cat >"$STUBS/gh" <<EOF
 #!/bin/sh
 echo "\$*" >>"$STUBS/gh.log"
 n="\${3##*/}"
 f() { cat "$STUBS/\$1-\$n" 2>/dev/null || cat "$STUBS/\$1" 2>/dev/null || true; }
 case "\$1 \$2 \$*" in
-  "pr view "*statusCheckRollup*) f checks ;;
   "pr view "*state*) f state ;;
-  "pr diff "*) f files ;;
-  "pr list "*) cat "$STUBS/prs" ;;
 esac
 EOF
   # git: origin's URL from STUBS/origin (none: exit 2), every other call to the real git; a clone's own origin never shows.

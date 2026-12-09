@@ -21,8 +21,6 @@
 #   vibe queue cancel <id>          a queued job ends skipped, note cancelled
 #   vibe queue stop <id>            the runner stops a running job: failed, note stopped, no requeue
 #   vibe queue fix <pr-url> <text>  a follow-up job on the PR's branch: fix <text>
-#   vibe queue ready <pr-url>...    no failing check, no SPEC.md, HANDOFF.md or extension wip file: mark each PR ready
-#   vibe queue merge-order <repo>   the repo's ready PRs, smallest first, with the PRs each can conflict with
 #   vibe queue run --<agent> [--drain]
 #                                   the runner (vibe-queue.service); --drain: until nothing can start
 #   vibe ext list                   the extensions vibe finds: name, path (docs/vibe-extensions.md);
@@ -669,6 +667,58 @@ job_publish() {
   echo "${url:-PR not created}" >"$d/pr"
 }
 
+# job_ready JOB — mark the job's PR ready: called once it is done with its gate and check= green. An open SPEC.md
+# milestone keeps the draft.
+job_ready() {
+  local wt url
+  wt="$(jstate "$1" worktree)" url="$(jstate "$1" pr)"
+  if [[ "$url" != http* || "$(milestones_open "$wt")" =~ [1-9] ]]; then return 0; fi
+  (cd "$wt" && gh pr ready "$url") >/dev/null 2>&1 || warn "gh pr ready $url failed"
+}
+
+# merge_in JOB — merge origin/<base> into the job's branch before its final gate and check=. False on a conflict:
+# the merge aborted, the branch as it was.
+merge_in() {
+  local wt base
+  wt="$(jstate "$1" worktree)" base="$(jstate "$1" base)"
+  agent_git -C "$wt" fetch -q origin "refs/heads/$base" 2>/dev/null || return 0
+  if agent_git -C "$wt" merge -q --no-edit -m "Merge origin/$base" FETCH_HEAD; then return 0; fi
+  agent_git -C "$wt" merge --abort 2>/dev/null || true
+  return 1
+}
+
+# merge_conflict JOB — after a failed merge_in: publish the branch as it is, queue the PR's one conflict repair
+# (repair_queue), end the job done.
+merge_conflict() {
+  local d="$1" url n note
+  note="origin/$(jstate "$d" base) conflicts"
+  job_publish "$d" || true
+  url="$(jstate "$d" pr)"
+  if [[ "$url" != http* ]]; then
+    :
+  elif repaired "$d"; then
+    note+="; the repair is used — merge it by hand"
+  elif n="$(repair_queue "$d" "$url" "$(jstate "$d" base)")"; then
+    note+=" → repair ${n##*/}"
+  fi
+  job_end "$d" "done" "$note"
+}
+
+# repair_queue JOB URL BASE — the conflict repair of the PR at URL: a fix job on model=sonnet, marked repair=conflict.
+# Echoes its dir.
+repair_queue() {
+  fix_queue "$1" "$2" "merge origin/$3, keep the intent of both sides" model=sonnet repair=conflict
+}
+
+# repaired JOB — true when a job on JOB's repo and branch is a conflict repair: a PR gets one.
+repaired() {
+  local j
+  while IFS= read -r j; do
+    if [[ -n "$j" && "$(jget "$j/job" repair)" == conflict ]]; then return 0; fi
+  done < <(branch_jobs "$(jget "$1/job" repo)" "$(jget "$1/job" branch)")
+  return 1
+}
+
 # job_chain JOB — a SPEC.md job that ticked a milestone and left one open
 # queues the next one, with the same prompt.
 job_chain() {
@@ -723,7 +773,7 @@ agent_exec() {
   wait "$!" || rc=$?
   rm -f "$d/agent-pid"
   # A link would read host files, a FIFO blocks a read.
-  for x in result pr.md report.md verdicts gpu-cmd paste.md; do
+  for x in result pr.md report.md verdicts gpu-cmd paste.md needs-you; do
     if [[ -f "$d/agent/$x" && ! -L "$d/agent/$x" ]]; then cp "$d/agent/$x" "$d/$x"; fi
   done
   return "$rc"
@@ -1000,11 +1050,17 @@ job_review() {
   job_end "$d" "done" "$line"
 }
 
-# review_publish JOB — the rounds into pr.md, the gate and check= (job_checks), the PR. False when the job ended.
+# review_publish JOB — the rounds into pr.md, origin/<base> merged in, the gate and check= (job_checks), the PR, ready.
+# False when the job ended.
 review_publish() {
   review_pr_md "$1"
+  if ! merge_in "$1"; then
+    merge_conflict "$1"
+    return 1
+  fi
   job_checks "$1" || return 1
   job_publish "$1" || true
+  job_ready "$1"
 }
 
 # job_verify JOB — after the last review round: a fresh agent drives the app (the repo's verify skill)
@@ -1175,6 +1231,12 @@ job_run() {
   if stopped "$d"; then return 0; fi
   # Repair only what the job committed: a report job or one with no commits keeps a red gate as a note.
   if [[ "$st" == "done" ]] && job_code "$d"; then
+    # The final gate (no review round follows): origin/<base> merged in first.
+    if ! review_due "$d" && ! merge_in "$d"; then
+      merge_conflict "$d"
+      job_chain "$d"
+      return 0
+    fi
     job_checks "$d" || return 0
   else
     job_gate "$d" || true
@@ -1185,6 +1247,7 @@ job_run() {
     :
   else
     job_publish "$d" || true
+    if [[ "$st" == "done" ]] && job_code "$d"; then job_ready "$d"; fi
   fi
   job_end "$d" "$st" "${result:-$note}"
   if [[ "$st" == "done" ]]; then job_chain "$d"; fi
@@ -1273,6 +1336,7 @@ cmd_queue_run() {
     if ((SECONDS >= next_arch)); then
       next_arch=$((SECONDS + ARCHIVE_EVERY))
       pr_archive || warn "the archive pass failed"
+      merge_pass || warn "the merge pass failed"
     fi
     queue_web || warn "queue page not written: $QROOT/web/index.html"
     # Before the scan: a follow-up an extension makes this pass is in it.
@@ -1390,6 +1454,108 @@ archive_chain() {
     if [[ ! -d "$x" ]] || ! job_settled "$x"; then continue; fi
     echo "$3" >"$x/$2"
     if mkdir -p "$a" && mv "$x" "$a/"; then info "archived ${x##*/}: PR $2"; else warn "${x##*/} not archived"; fi
+  done
+}
+
+# merge_pass — repo_merge of each repo with a settled job that has a PR.
+merge_pass() {
+  local d repos="" repo
+  command -v gh >/dev/null 2>&1 || return 0
+  for d in "$QDIR"/*/; do
+    d="${d%/}"
+    if [[ "$(jstate "$d" pr)" == http* ]] && job_settled "$d"; then repos+="$(jget "$d/job" repo)"$'\n'; fi
+  done
+  while IFS= read -r repo; do
+    if [[ -d "$repo" ]]; then repo_merge "$repo" || warn "the merge pass failed in $repo"; fi
+  done < <(sort -u <<<"$repos")
+}
+
+# repo_merge REPO — REPO's ready agent PRs whose newest job is settled and whose branch has no live job, oldest job
+# first: their trial-merge order (order 1 merges clean onto origin/<default>, order 2 onto that plus 1, …), a `merge`
+# file in each job (mode, blocks, order, conflicts), one conflict repair per PR, then a merge of the first unblocked PR
+# in order. Blocks: line (a needs-you file), findings (open after the last review round), protect (the diff touches a
+# pathspec of origin's .vibe-jobs/protect), manual (merge=manual), checks (pr_check), conflict (the repair is used).
+repo_merge() {
+  local repo="$1" base url d i j k=0 n=0 t c b ck cur more spec
+  local D=() U=() H=() O=() B=() P=() specs=()
+  base="$(default_branch "$repo")"
+  url="$( (cd "$repo" && bounded 60 gh pr list --state open --label agent --limit 200 --json url,isDraft \
+    -q '.[] | select(.isDraft | not) | .url') 2>/dev/null)" || return 0
+  while IFS= read -r d; do
+    [[ -n "$d" ]] || continue
+    d="${d%/pr}"
+    if job_settled "$d" && [[ -z "$(branch_live "$d")" ]]; then D+=("$d"); fi
+  done < <(while IFS= read -r u; do
+    if [[ -n "$u" ]]; then grep -lxF -- "$u" "$QDIR"/*/pr 2>/dev/null | sort | tail -n 1 || true; fi
+  done <<<"$url" | sort)
+  ((${#D[@]})) || return 0
+  for d in "${D[@]}"; do
+    U+=("$(jstate "$d" pr)") b="$(jget "$d/job" branch)"
+    agent_git -C "$repo" fetch -q origin "+refs/heads/$b:refs/remotes/origin/$b" 2>/dev/null || return 1
+    H+=("$(agent_git -C "$repo" rev-parse "refs/remotes/origin/$b")") O+=("") B+=("") P+=("")
+  done
+  agent_git -C "$repo" fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" 2>/dev/null || return 1
+  cur="$(agent_git -C "$repo" rev-parse "refs/remotes/origin/$base")"
+  # The trial order: each turn, the oldest PR left that merges clean onto the merges so far.
+  more=1
+  while ((more)); do
+    more=0
+    for i in "${!D[@]}"; do
+      [[ -z "${O[$i]}" ]] || continue
+      t="$(agent_git -C "$repo" merge-tree --write-tree "$cur" "${H[$i]}" 2>/dev/null)" || continue
+      cur="$(agent_git -C "$repo" commit-tree -p "$cur" -p "${H[$i]}" -m "vibe trial merge" "$t")" || return 1
+      k=$((k + 1)) O[i]="$k" more=1
+      break
+    done
+  done
+  while IFS= read -r spec; do
+    if [[ -n "$spec" && "$spec" != \#* ]]; then specs+=("$spec"); fi
+  done < <(agent_git -C "$repo" show "refs/remotes/origin/$base:.vibe-jobs/protect" 2>/dev/null || true)
+  for i in "${!D[@]}"; do
+    d="${D[$i]}" c="" b=""
+    if [[ -z "${O[$i]}" ]]; then
+      if ! agent_git -C "$repo" merge-tree --write-tree "refs/remotes/origin/$base" "${H[$i]}" >/dev/null 2>&1; then
+        c=main
+      else
+        for j in "${!D[@]}"; do
+          if [[ -n "${O[$j]}" ]] && ! agent_git -C "$repo" merge-tree --write-tree "${H[$j]}" "${H[$i]}" >/dev/null 2>&1; then
+            c+="${c:+ }${D[$j]##*/}"
+          fi
+        done
+      fi
+    fi
+    if [[ -s "$d/needs-you" ]]; then b+=" line"; fi
+    if [[ -f "$d/findings" ]] && [[ "$(review_tally "$d" "$(grep -c '' "$d/findings" || true)")" == *open ]]; then b+=" findings"; fi
+    if ((${#specs[@]})) && ! agent_git -C "$repo" diff --quiet "refs/remotes/origin/$base...${H[$i]}" -- "${specs[@]}"; then b+=" protect"; fi
+    if [[ "$(jget "$d/job" merge)" == manual ]]; then b+=" manual"; fi
+    ck="$(pr_check "${U[$i]}")"
+    if [[ "$ck" == checks ]]; then b+=" checks"; fi
+    P[i]="$ck"
+    if [[ "$c" == main ]]; then
+      if repaired "$d"; then
+        b+=" conflict"
+      elif n="$(repair_queue "$d" "${U[$i]}" "$base")"; then
+        info "${d##*/}: conflicts with origin/$base → repair ${n##*/}"
+      fi
+    fi
+    B[i]="${b# }"
+    printf 'mode=%s\nblocks=%s\norder=%s\nconflicts=%s\n' "$(jget "$d/job" merge | grep -x manual || echo auto)" \
+      "${B[$i]}" "${O[$i]}" "$c" >"$d/merge"
+  done
+  # One merge per repo per pass: the next pass orders the rest onto the new origin/<base>.
+  for ((j = 1; j <= k; j++)); do
+    for i in "${!D[@]}"; do
+      [[ "${O[$i]}" == "$j" ]] || continue
+      if [[ -n "${B[$i]}" || -n "${P[$i]}" ]]; then continue; fi
+      # -R: gh then skips the local branch delete, which fails on a branch a worktree holds.
+      if bounded 120 gh pr merge "${U[$i]##*/}" -R "${U[$i]%/pull/*}" --merge --delete-branch >/dev/null; then
+        info "merged ${U[$i]}"
+        archive_chain "${D[$i]}" merged "$(date +%s)"
+      else
+        warn "gh pr merge ${U[$i]} failed"
+      fi
+      return 0
+    done
   done
 }
 
@@ -1543,13 +1709,25 @@ cmd_queue_stop() {
 # slot_gpu JOB — true for a job that holds the one GPU slot: its slot file says gpu (an extension writes it).
 slot_gpu() { [[ "$(jstate "$1" slot)" == gpu ]]; }
 
-# branch_idle JOB — dies while a job on JOB's repo and branch is queued or running; a staged one waits for you, not for it.
-branch_idle() {
+# branch_live JOB — `<id> on <branch> is <status>` of the first queued or running job on JOB's repo and branch; empty
+# when none. A staged one waits for you, not for it.
+branch_live() {
   local j s
   while IFS= read -r j; do
     s="$(jstate "$j" status)"
-    case "$s" in "" | queued | running | gpu) die "${j##*/} on $(jget "$1/job" branch) is ${s:-queued} — wait until it ends" ;; esac
+    case "$s" in "" | queued | running | gpu)
+      echo "${j##*/} on $(jget "$1/job" branch) is ${s:-queued}"
+      return 0
+      ;;
+    esac
   done < <(branch_jobs "$(jget "$1/job" repo)" "$(jget "$1/job" branch)")
+}
+
+# branch_idle JOB — dies while a job on JOB's repo and branch is queued or running (branch_live).
+branch_idle() {
+  local l
+  l="$(branch_live "$1")"
+  [[ -z "$l" ]] || die "$l — wait until it ends"
 }
 
 # follow_dir JOB KIND — a fresh dir with JOB's job (no now=, wait=, follow=, review=), prompt.md and in/; echoes it.
@@ -1605,67 +1783,51 @@ task_append() {
 # vibe queue fix URL TEXT... — a follow-up job on the branch of the PR at URL (its newest job,
 # queued or archived) with TEXT as the task; refuses while a job on that branch is queued or running.
 cmd_queue_fix() {
-  local url="${1:-}" d tmp n
+  local url="${1:-}" d n
   (($# >= 2)) || die "usage: vibe queue fix <pr-url> <what to fix>"
   shift
   d="$(grep -lxF -- "$url" "$QDIR"/*/pr "$QROOT"/archive/*/*/pr 2>/dev/null | awk -F/ '{ print $(NF - 1) "\t" $0 }' | sort | awk -F'\t' 'END { print $2 }' || true)"
   [[ -n "$d" ]] || die "no job has PR $url"
   d="${d%/pr}"
   branch_idle "$d"
-  tmp="$(follow_dir "$d" fix)"
-  task_append "$tmp/prompt.md" "Fix on $url (the task above is done; do only this): $*"
-  n="$(queue_add "$tmp")"
+  n="$(fix_queue "$d" "$url" "$*")"
   echo "queued ${n##*/}"
 }
 
-# pr_check URL — dies when the PR at URL has a failing check or SPEC.md, HANDOFF.md or an extension's `wip` file in its diff.
+# fix_queue JOB URL TEXT [KEY=value...] — queue a follow-up job of JOB: fix TEXT on the PR at URL; each KEY=value
+# replaces JOB's key. Echoes its dir.
+fix_queue() {
+  local tmp kv
+  tmp="$(follow_dir "$1" fix)"
+  for kv in "${@:4}"; do
+    { grep -v "^${kv%%=*}=" "$tmp/job" || true; } >"$tmp/job.new"
+    echo "$kv" >>"$tmp/job.new"
+    mv -f "$tmp/job.new" "$tmp/job"
+  done
+  task_append "$tmp/prompt.md" "Fix on $2 (the task above is done; do only this): $3"
+  queue_add "$tmp"
+}
+
+# pr_check URL — `checks` when the PR at URL has a failing check or SPEC.md, HANDOFF.md or an extension's `wip` file
+# in its diff; `pending` while a check runs or gh fails; empty when green.
 pr_check() {
   local c f w
-  c="$(gh pr view "$1" --json statusCheckRollup -q '.statusCheckRollup[] | if (.conclusion // "") != "" then .conclusion else (.state // .status // "") end')" || die "gh pr view $1 failed"
-  if grep -qxE 'FAILURE|ERROR|CANCELLED|TIMED_OUT|ACTION_REQUIRED|STARTUP_FAILURE' <<<"$c"; then die "$1 has a failing check"; fi
-  f="$(gh pr diff "$1" --name-only)" || die "gh pr diff $1 failed"
-  while IFS= read -r w; do
-    if [[ -n "$w" ]] && grep -qxF -- "$w" <<<"$f"; then die "$1 still holds $w"; fi
-  done <<<"$(printf '%s\n' SPEC.md HANDOFF.md)"$'\n'"$(ext_lines wip)"
-}
-
-# vibe queue ready URL... — check every PR first, then mark each ready.
-cmd_queue_ready() {
-  local u
-  (($#)) || die "usage: vibe queue ready <pr-url>..."
-  for u in "$@"; do pr_check "$u"; done
-  for u in "$@"; do
-    gh pr ready "$u" >/dev/null || die "gh pr ready $u failed"
-    echo "ready $u"
-  done
-}
-
-# vibe queue merge-order REPO — REPO's open non-draft PRs, smallest diff first; each names the later PRs
-# that touch one of its files (they can conflict after it merges).
-cmd_queue_merge_order() {
-  local prs n files=""
-  if [[ $# != 1 ]] || ! git -C "$1" rev-parse --git-dir >/dev/null 2>&1; then die "usage: vibe queue merge-order <repo>"; fi
-  prs="$(cd "$1" && gh pr list --state open --limit 1000 --json number,isDraft,additions,deletions \
-    -q '.[] | select(.isDraft | not) | "\(.additions + .deletions)\t\(.number)"')" || die "gh pr list failed in $1"
-  if [[ -z "$prs" ]]; then
-    echo "no ready PR in ${1##*/}"
+  if ! c="$(bounded 60 gh pr view "$1" --json statusCheckRollup -q '.statusCheckRollup[] | if (.conclusion // "") != "" then .conclusion else (.state // .status // "") end')" ||
+    ! f="$(bounded 60 gh pr diff "$1" --name-only)"; then
+    echo pending
     return 0
   fi
-  prs="$(sort -n -k1,1 -k2,2 <<<"$prs")"
-  while IFS=$'\t' read -r _ n; do
-    files+="$(cd "$1" && gh pr diff "$n" --name-only | awk -v n="$n" '{ print n "\t" $0 }')"$'\n' || die "gh pr diff $n failed in $1"
-  done <<<"$prs"
-  printf '%s\n\n%s' "$prs" "$files" | awk -F'\t' '
-    !NF { f = 1; next }
-    !f { o[++k] = $2; sz[$2] = $1; next }
-    { has[$1, $2] = 1; fl[$1] = fl[$1] SUBSEP $2 }
-    END {
-      for (i = 1; i <= k; i++) {
-        c = ""; m = split(substr(fl[o[i]], 2), x, SUBSEP)
-        for (j = i + 1; j <= k; j++) for (y = 1; y <= m; y++) if (has[o[j], x[y]]) { c = c (c ? ", " : "") "#" o[j]; break }
-        printf "%d. #%s — %s lines%s\n", i, o[i], sz[o[i]], (c ? " — can conflict: " c : "")
-      }
-    }'
+  if grep -qxE 'FAILURE|ERROR|CANCELLED|TIMED_OUT|ACTION_REQUIRED|STARTUP_FAILURE' <<<"$c"; then
+    echo checks
+    return 0
+  fi
+  while IFS= read -r w; do
+    if [[ -n "$w" ]] && grep -qxF -- "$w" <<<"$f"; then
+      echo checks
+      return 0
+    fi
+  done <<<"$(printf '%s\n' SPEC.md HANDOFF.md)"$'\n'"$(ext_lines wip)"
+  if grep -qxE 'PENDING|QUEUED|IN_PROGRESS|EXPECTED|WAITING|REQUESTED' <<<"$c"; then echo pending; fi
 }
 
 # vibe queue new [--now] [--model M] [--kind code|gpu] REPO BRANCH DONE-WHEN TASK... — a job
@@ -2977,9 +3139,8 @@ cmd_queue() {
   local sub="${1:-}"
   shift || true
   case "$sub" in
-    add | stage | start | run | status | state | report | archive | pause | resume | page | gpu | follow | conf | unlimit | set | retry | cancel | stop | fix | ready | new) "cmd_queue_$sub" "$@" ;;
-    merge-order) cmd_queue_merge_order "$@" ;;
-    *) die "usage: vibe queue add|stage|start|new|run|status|state|report|archive|pause|resume|page|conf|unlimit|set|retry|cancel|stop|fix|ready|merge-order" ;;
+    add | stage | start | run | status | state | report | archive | pause | resume | page | gpu | follow | conf | unlimit | set | retry | cancel | stop | fix | new) "cmd_queue_$sub" "$@" ;;
+    *) die "usage: vibe queue add|stage|start|new|run|status|state|report|archive|pause|resume|page|conf|unlimit|set|retry|cancel|stop|fix" ;;
   esac
 }
 

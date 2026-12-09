@@ -522,44 +522,6 @@ newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID"; }
   [[ "$output" == *"no job has PR"* ]] || false
 }
 
-@test "vibe queue ready: refuses a failing check and SPEC.md or HANDOFF.md in the diff; then marks no PR ready" {
-  printf 'SUCCESS\nFAILURE\n' >"$STUBS/checks"
-  run "$REPO_ROOT/bin/vibe" queue ready "$URL"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"has a failing check"* ]] || false
-  echo SUCCESS >"$STUBS/checks"
-  printf 'a.txt\nSPEC.md\n' >"$STUBS/files"
-  run "$REPO_ROOT/bin/vibe" queue ready "$URL"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"still holds SPEC.md"* ]] || false
-  printf 'HANDOFF.md\n' >"$STUBS/files-8"
-  printf 'templates/HANDOFF.md\n' >"$STUBS/files"
-  run "$REPO_ROOT/bin/vibe" queue ready "$URL" https://github.com/o/proj/pull/8
-  [ "$status" -eq 1 ]
-  run grep -c 'pr ready' "$STUBS/gh.log"
-  [ "$output" = 0 ]
-  printf 'PENDING\nSKIPPED\n' >"$STUBS/checks"
-  run "$REPO_ROOT/bin/vibe" queue ready "$URL"
-  [ "$status" -eq 0 ]
-  grep -qx "pr ready $URL" "$STUBS/gh.log"
-}
-
-@test "vibe queue merge-order: smallest first; each PR names the later ones that share a file" {
-  local r
-  r="$(make_repo proj)"
-  printf '30\t12\n5\t14\n100\t15\n' >"$STUBS/prs"
-  printf 'a.txt\nb.txt\n' >"$STUBS/files-12"
-  printf 'a.txt\n' >"$STUBS/files-14"
-  printf 'c.txt\n' >"$STUBS/files-15"
-  run "$REPO_ROOT/bin/vibe" queue merge-order "$r"
-  [ "$status" -eq 0 ]
-  [ "$output" = "$(printf '1. #14 — 5 lines — can conflict: #12\n2. #12 — 30 lines\n3. #15 — 100 lines')" ]
-  grep -q -- '^pr list --state open --limit 1000 ' "$STUBS/gh.log"
-  : >"$STUBS/prs"
-  run "$REPO_ROOT/bin/vibe" queue merge-order "$r"
-  [ "$output" = "no ready PR in proj" ]
-}
-
 @test "vibe queue fix: from a review round, an agent job, no review=" {
   local n
   qjob "$ID" "done"
@@ -874,7 +836,7 @@ l = importlib.machinery.SourceFileLoader("vw", sys.argv[1]); m = importlib.util.
 print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
   [ "$status" -eq 0 ]
   [ "$output" = 'archive cancel conf gpu-cancel noreview now pause restart resume retry run server-remove server-restart start stop unlimit update-toolkit' ]
-  for r in fix merge-order new roadmap roadmap-new opt-in triage servers worktrees worktree-remove sync answer steer hold feature-ready feature-archive reset skip skip-undo; do
+  for r in fix ready merge-order new roadmap roadmap-new opt-in triage servers worktrees worktree-remove sync answer steer hold feature-ready feature-archive reset skip skip-undo; do
     run act "$r" '{"id": "20261104-080000-proj-task", "repo": "/x", "pr": "https://github.com/o/p/pull/1", "text": "x"}'
     [ "${lines[1]}" = 404 ]
   done

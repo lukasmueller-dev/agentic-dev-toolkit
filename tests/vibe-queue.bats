@@ -2702,3 +2702,154 @@ st() { echo "$(cat "$Q/$1/status") $(cat "$Q/$1/note")"; }
   [ "$(st 05-e)" = "failed failed: no GPU run asked for (vibe queue gpu), or the session started past deadline=" ]
   [ "$(grep -c '^end ' "$STUBS/x/log")" -eq 5 ]
 }
+
+# prjob ID REPO BRANCH N FILE TEXT [JOB-LINE...] — a done job whose pushed BRANCH writes TEXT to FILE; its PR #N is ready.
+prjob() {
+  local id="$1" r="$2" b="$3" n="$4"
+  mkjob "$id" "$r" "$b" ok "${@:7}"
+  git -C "$r" checkout -q -b "$b" origin/main
+  mkdir -p "$(dirname "$r/$5")" && echo "$6" >"$r/$5"
+  git -C "$r" add "$5"
+  git -C "$r" commit -q -m "feat: $5"
+  git -C "$r" push -q origin "$b"
+  git -C "$r" checkout -q main
+  echo "done" >"$Q/$id/status"
+  date '+%F %T' >"$Q/$id/ended"
+  echo "https://github.com/o/proj/pull/$n" | tee "$Q/$id/pr" >>"$STUBS/ready-prs"
+}
+
+# jget FILE KEY — the value of KEY=value in FILE (jget in bin/vibe).
+jget() { awk -v k="$2" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$1"; }
+
+# merges — the `pr merge` lines of the gh log.
+merges() { grep '^pr merge' "$STUBS/gh.log" || true; }
+
+@test "merge-in: a job's end merges origin/main in, then marks its PR ready; a conflict queues one sonnet repair" {
+  local r n
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<'EOF'
+case "$prompt" in *"keep the intent of both sides"*) mode=resolve ;; esac
+case "$mode" in
+  moved | clash)
+    git checkout -q -b side origin/main
+    if [ "$mode" = clash ]; then f=work.txt; else f=main.txt; fi
+    echo main >"$f" && git add "$f" && git commit -q -m "feat: main moves" && git push -q origin HEAD:main
+    git checkout -q - && git branch -q -D side
+    echo work >work.txt && git add work.txt && git commit -q -m "feat: work"
+    echo "done: work" >"$VIBE_JOB_DIR/result"
+    ;;
+  resolve)
+    git fetch -q origin main && git merge -q -X ours --no-edit FETCH_HEAD
+    echo "done: merged" >"$VIBE_JOB_DIR/result"
+    ;;
+esac
+EOF
+  mkjob 01-a "$r" task-a moved
+  drain
+  [ "$status" -eq 0 ]
+  git -C "$BATS_TEST_TMPDIR/proj.git" cat-file -e task-a:main.txt
+  grep -qx 'pr ready https://example.com/pull/1' "$STUBS/gh.log"
+  # A conflict: the branch as it was, no ready; the repair job merges and marks the PR ready.
+  : >"$STUBS/gh.log"
+  mkjob 02-b "$r" task-b clash
+  drain
+  [ "$status" -eq 0 ]
+  n="$(ls -d "$Q"/2*-proj-task-b)"
+  [ "$(echo "$n" | wc -l)" -eq 1 ]
+  [ "$(cat "$Q/02-b/note")" = "origin/main conflicts → repair ${n##*/}" ]
+  [ "$(jget "$n/job" model)" = sonnet ]
+  [ "$(jget "$n/job" repair)" = conflict ]
+  grep -qF 'Fix on https://example.com/pull/1 (the task above is done; do only this): merge origin/main, keep the intent of both sides' "$n/prompt.md"
+  [ "$(cat "$n/status")" = "done" ]
+  [ "$(grep -c '^pr ready' "$STUBS/gh.log")" = 1 ]
+  [ "$(git -C "$BATS_TEST_TMPDIR/proj.git" show task-b:work.txt)" = work ]
+}
+
+@test "merge pass: a green PR with no block merges and is archived; one merge per pass" {
+  local r a
+  r="$(make_repo proj)"
+  a="$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)"
+  prjob 01-a "$r" task-a 1 a.txt a
+  prjob 02-b "$r" task-b 2 b.txt b
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(merges)" = "pr merge 1 -R https://github.com/o/proj --merge --delete-branch" ]
+  grep -q -- '^pr list --state open --label agent --limit 200 --json url,isDraft' "$STUBS/gh.log"
+  [ -s "$a/01-a/merged" ]
+  [ "$(cat "$Q/02-b/merge")" = "$(printf 'mode=auto\nblocks=\norder=2\nconflicts=')" ]
+}
+
+@test "merge pass: each block keeps its PR open; a pending check waits" {
+  local r k
+  r="$(make_repo proj)"
+  git -C "$r" checkout -q main
+  mkdir -p "$r/.vibe-jobs" && printf 'claude/hooks/\n# a comment\n' >"$r/.vibe-jobs/protect"
+  git -C "$r" add .vibe-jobs && git -C "$r" commit -q -m "chore: protect" && git -C "$r" push -q origin main
+  for k in line findings protect manual checks handoff pending; do
+    rm -rf "${Q:?}"/* "$STUBS/ready-prs" "$STUBS/pr-state" "$STUBS/pr-files" "$STUBS/gh.log"
+    case "$k" in
+      protect) prjob 01-a "$r" "b-$k" 1 claude/hooks/x.sh x ;;
+      manual) prjob 01-a "$r" "b-$k" 1 a.txt a merge=manual ;;
+      *) prjob 01-a "$r" "b-$k" 1 a.txt a ;;
+    esac
+    case "$k" in
+      line) echo "a question" >"$Q/01-a/needs-you" ;;
+      findings) printf '1. a.txt:1 — x\n2. a.txt:2 — y\n' >"$Q/01-a/findings" && echo 1=fixed abc >"$Q/01-a/verdicts" ;;
+      checks) printf 'SUCCESS\nFAILURE\n' >"$STUBS/pr-state" ;;
+      handoff) printf 'a.txt\nHANDOFF.md\n' >"$STUBS/pr-files" ;;
+      pending) printf 'SUCCESS\nIN_PROGRESS\n' >"$STUBS/pr-state" ;;
+    esac
+    drain
+    [ "$status" -eq 0 ]
+    [ -z "$(merges)" ]
+    case "$k" in
+      handoff) [ "$(jget "$Q/01-a/merge" blocks)" = checks ] ;;
+      pending) [ "$(jget "$Q/01-a/merge" blocks)" = "" ] ;;
+      *) [ "$(jget "$Q/01-a/merge" blocks)" = "$k" ] ;;
+    esac
+    [ "$(jget "$Q/01-a/merge" order)" = 1 ]
+  done
+  [ "$(jget "$Q/01-a/merge" mode)" = auto ]
+}
+
+@test "merge pass: a conflicting PR orders after the clean one; the first unblocked PR in order merges" {
+  local r a
+  r="$(make_repo proj)"
+  a="$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)"
+  prjob 01-a "$r" task-a 1 a.txt one merge=manual
+  prjob 02-b "$r" task-b 2 b.txt b
+  prjob 03-c "$r" task-c 3 a.txt three
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/01-a/merge")" = "$(printf 'mode=manual\nblocks=manual\norder=1\nconflicts=')" ]
+  [ "$(jget "$a/02-b/merge" order)" = 2 ]
+  [ "$(jget "$Q/03-c/merge" order)" = "" ]
+  [ "$(jget "$Q/03-c/merge" conflicts)" = 01-a ]
+  [ "$(merges)" = "pr merge 2 -R https://github.com/o/proj --merge --delete-branch" ]
+  # No repair: 03-c merges clean onto main alone.
+  [ "$(find "$Q" -mindepth 1 -maxdepth 1 | wc -l)" -eq 2 ]
+}
+
+@test "merge pass: a PR that conflicts with main queues exactly one repair job; after it, the conflict blocks" {
+  local r n
+  r="$(make_repo proj)"
+  prjob 01-a "$r" task-a 1 a.txt one
+  echo main >"$r/a.txt" && git -C "$r" add a.txt && git -C "$r" commit -q -m "feat: main" && git -C "$r" push -q origin main
+  "$VIBE" queue pause
+  drain
+  [ "$status" -eq 0 ]
+  n="$(ls -d "$Q"/2*-proj-task-a)"
+  [ "$(echo "$n" | wc -l)" -eq 1 ]
+  [ "$(jget "$n/job" model)" = sonnet ]
+  [ "$(jget "$n/job" repair)" = conflict ]
+  grep -qF 'Fix on https://github.com/o/proj/pull/1 (the task above is done; do only this): merge origin/main, keep the intent of both sides' "$n/prompt.md"
+  [ "$(cat "$Q/01-a/merge")" = "$(printf 'mode=auto\nblocks=\norder=\nconflicts=main')" ]
+  # The repair queued or running: the pass leaves the PR alone.
+  drain
+  [ "$(find "$Q" -mindepth 1 -maxdepth 1 | wc -l)" -eq 2 ]
+  echo "done" >"$n/status"
+  drain
+  [ "$(find "$Q" -mindepth 1 -maxdepth 1 | wc -l)" -eq 2 ]
+  [ "$(jget "$Q/01-a/merge" blocks)" = conflict ]
+  [ -z "$(merges)" ]
+}

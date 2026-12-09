@@ -151,9 +151,11 @@ echo "\$*" >>"$STUBS/gh.log"
 case "\$1 \$2" in
   "pr create") echo "https://example.com/pull/1" ;;
   "pr view") cat "$STUBS/pr-state" 2>/dev/null || true ;;
+  "pr diff") cat "$STUBS/pr-files" 2>/dev/null || true ;;
+  "pr merge") [ ! -f "$STUBS/merge-fails" ] || exit 1 ;;
   "pr list")
     case "\$*" in
-      *headRefName*) cat "$STUBS/prs" 2>/dev/null ;;
+      *isDraft*) cat "$STUBS/ready-prs" 2>/dev/null || true ;;
       *mergedAt*) cat "$STUBS/pr-states" 2>/dev/null ;;
       *) [ ! -f "$STUBS/pr-exists" ] || echo "https://example.com/pull/9" ;;
     esac
