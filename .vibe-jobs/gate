@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Merge gate for agent PRs: lint the changed shell files, run the bats files that name a changed path.
+# The runner runs it with `bash -c` in the job worktree (docs/vibe-queue.md, Gate).
+set -euo pipefail
+
+fail() {
+  echo "gate: FAILED: $*"
+  exit 1
+}
+
+# each CMD... — run CMD with the names on stdin (one per line) as its arguments.
+each() { tr '\n' '\0' | xargs -0 "$@"; }
+
+# names [DIFF-OPTION...] — the changed paths, one per line; a rename is a delete and an add.
+# shortcut: a name with a quote, backslash, tab or newline stays quoted and fails the shfmt -f step, use -z if one appears.
+names() { git -c core.quotepath=off diff --no-renames --name-only "$@" origin/main...HEAD; }
+
+changed="$(names)" || fail "git diff origin/main...HEAD"
+if [ -z "$changed" ]; then
+  echo "gate: no changed files"
+  exit 0
+fi
+existing="$(names --diff-filter=d)" || fail "git diff --diff-filter=d origin/main...HEAD"
+
+# A clean copy of HEAD: the .claude/ placeholders of a sandboxed worktree fail install.bats and `shfmt -f .`.
+copy="$(mktemp -d "${TMPDIR:-/tmp}/gate.XXXXXX")"
+trap 'rm -rf "$copy"' EXIT
+git clone -q . "$copy/repo" || fail "git clone of HEAD"
+cd "$copy/repo"
+
+# shfmt -f keeps the shell files (by shebang, minus vendor/); `shfmt -d` alone does not skip vendor/.
+shell=""
+if [ -n "$existing" ]; then
+  shell="$(each shfmt -f <<<"$existing")" || fail "shfmt -f"
+fi
+if [ -n "$shell" ]; then
+  echo "gate: shellcheck"
+  each shellcheck <<<"$shell" || fail "shellcheck"
+  echo "gate: shfmt -d -i 2 -ci"
+  each shfmt -d -i 2 -ci <<<"$shell" || fail "shfmt -d -i 2 -ci"
+fi
+
+# Suites: each existing changed .bats file, and each .bats file that names a path the change reaches.
+# A changed path reaches: itself (deleted ones too); each directory above it that has a parent, as tests name skills/dev-x;
+# each script that sources it, so skills/_lib/lib.sh reaches bin/vibe; `tests/*.bats` for a changed test file,
+# which tests/suite.bats scans by glob; `load X` for a changed tests/X.bash helper.
+reach="$changed"
+while IFS= read -r f; do
+  [[ "$f" == */* ]] || continue
+  d="${f%/*}"
+  reach+=$'\n'"$(git grep -F -e "${d##*/}/${f##*/}" -- . ':!tests' | grep -E '^[^:]+:[[:space:]]*(\.|source)[[:space:]]' | cut -d: -f1 || true)"
+  while [[ "$d" == */* ]]; do
+    reach+=$'\n'"$d"
+    d="${d%/*}"
+  done
+done <<<"$changed"
+# A reached path matches between non-path characters, so bin/vibe does not select a suite that names only bin/vibe-web.
+patterns="$({
+  printf '%s\n' "$reach"
+  sed -nE -e 's#^tests/([^/]+)\.bash$#load \1#p' -e 's#^tests/[^/]+\.(bats|bash)$#tests/*.bats#p' <<<"$changed"
+} | sed -E '/^$/d; s/[][\.*^$+?(){}|]/\\&/g; s/^/(^|[^A-Za-z0-9._-])/; s/$/($|[^A-Za-z0-9._-])/')"
+suites="$({
+  grep -lE -f /dev/stdin tests/*.bats <<<"$patterns" || true
+  grep -E '^tests/[^/]+\.bats$' <<<"$existing" || true
+} | sort -u)"
+# One suite at a time, never -j: vibe-queue.bats fails under load. Split on newlines only and never glob, so a name with a space stays whole.
+set -f
+IFS=$'\n'
+for t in $suites; do
+  echo "gate: bats $t"
+  bats "$t" || fail "bats $t"
+done
+
+echo "gate: ok"
