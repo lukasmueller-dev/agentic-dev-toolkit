@@ -5,6 +5,7 @@ Listens on 127.0.0.1:<web_port> (queue.conf, default 7341); tailscale serve
 mounts it at /queue/api. Every GET needs the web_login header. Setup: docs/vibe-queue.md step 3.
 """
 import datetime
+import glob
 import json
 import os
 import re
@@ -67,8 +68,13 @@ STREAM_MAX = 3600  # s a log stream stays open; EventSource then connects again
 
 
 def job_dir_fd(qid):
-    """A read fd of the queue dir QID; OSError when absent."""
-    return os.open(os.path.join(QROOT, "queue", qid), os.O_RDONLY | os.O_DIRECTORY)
+    """A read fd of the job dir QID in queue/, else in archive/<month>/; OSError when absent."""
+    for d in [os.path.join(QROOT, "queue", qid)] + glob.glob(os.path.join(QROOT, "archive", "*", qid)):  # JOB_ID has no glob character
+        try:
+            return os.open(d, os.O_RDONLY | os.O_DIRECTORY)
+        except OSError:
+            pass
+    raise FileNotFoundError(qid)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -187,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def job_file(self, parts):
-        """GET job/<id>/<file>: one of FILES of a queued job as text."""
+        """GET job/<id>/<file>: one of FILES of a queued or archived job as text."""
         if len(parts) != 3 or not JOB_ID.fullmatch(parts[1]) or parts[2] not in FILES:
             return self.reply(404, {"error": "no file"})
         fd = None

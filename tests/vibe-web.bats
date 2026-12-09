@@ -469,6 +469,17 @@ optin() {
   [ "${lines[1]}" = 403 ]
 }
 
+@test "GET job/<id>/<file> and log/stream: an archived job is read from archive/<month>/" {
+  local d="$Q/archive/2026-11/$ID"
+  qjob "$ID" "done"
+  mkdir -p "${d%/*}" && mv "$Q/queue/$ID" "$d"
+  echo "# the report" >"$d/report.md"
+  echo 'plain line' >"$d/log"
+  [ "$(get "/queue/api/job/$ID/report.md" | sed -n 1p)" = "# the report" ]
+  run curl -s --max-time 10 -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/queue/api/job/$ID/log/stream"
+  [ "$(grep '^data: "' <<<"$output")" = 'data: "plain line"' ]
+}
+
 @test "GET job/<id>/gate.log: from its start; a nested path is 404" {
   local d="$Q/queue/$ID"
   qjob "$ID" running
