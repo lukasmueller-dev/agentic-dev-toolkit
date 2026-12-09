@@ -11,6 +11,7 @@
 #   vibe queue report               the report of the jobs to review, on stdout
 #   vibe queue archive <id>...      move reviewed jobs out of the queue
 #   vibe queue pause | resume       stop or allow new starts; running jobs finish
+#   vibe queue settings             the Settings tab's facts as lines: commit, toolkit, server, conf
 #   vibe queue conf <key>=<value>   set one queue.conf key: after, review_*, memory_max
 #   vibe queue unlimit              forget the usage limit: jobs start again
 #   vibe queue set <id> now=1|after=
@@ -2638,13 +2639,31 @@ cmd_queue_state() {
   VIBE_RECURRING="$(recurring_rows)" exec "$SELF_ROOT/bin/vibe-state"
 }
 
+# vibe queue settings — `commit<TAB>SHA`, `toolkit<TAB>LINE` per toolkit_state line, `server<TAB>NAME` per rc_servers line,
+# `conf<TAB>DIR` ($QCONF, $HOME as ~).
+cmd_queue_settings() {
+  local l
+  [[ $# -eq 0 ]] || die "usage: vibe queue settings"
+  printf 'commit\t%s\n' "$(git -C "$TOOLKIT" rev-parse -q --short HEAD 2>/dev/null || true)"
+  while IFS= read -r l; do
+    if [[ -n "$l" ]]; then printf 'toolkit\t%s\n' "$l"; fi
+  done < <(toolkit_state)
+  while IFS= read -r l; do
+    if [[ -n "$l" ]]; then printf 'server\t%s\n' "$l"; fi
+  done < <(rc_servers)
+  l="$QCONF"
+  # shellcheck disable=SC2088  # a literal ~ for display
+  case "$l" in "$HOME"/*) l="~/${l#"$HOME"/}" ;; esac
+  printf 'conf\t%s\n' "$l"
+}
+
 cmd_queue() {
   role_gate queue "$@"
   local sub="${1:-}"
   shift || true
   case "$sub" in
-    add | stage | start | run | status | state | report | archive | pause | resume | gpu | follow | conf | unlimit | set | retry | cancel | stop | fix | choose | new) "cmd_queue_$sub" "$@" ;;
-    *) die "usage: vibe queue add|stage|start|new|run|status|state|report|archive|pause|resume|conf|unlimit|set|retry|cancel|stop|fix|choose" ;;
+    add | stage | start | run | status | state | report | archive | pause | resume | settings | gpu | follow | conf | unlimit | set | retry | cancel | stop | fix | choose | new) "cmd_queue_$sub" "$@" ;;
+    *) die "usage: vibe queue add|stage|start|new|run|status|state|report|archive|pause|resume|settings|conf|unlimit|set|retry|cancel|stop|fix|choose" ;;
   esac
 }
 
