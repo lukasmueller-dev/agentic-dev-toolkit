@@ -3,7 +3,7 @@
   "title": "vibe queue state",
   "description": "The output of `vibe queue state` (bin/vibe-state). Every object lists all its keys; tests/vibe-state.bats fails when the document and this file differ.",
   "type": "object",
-  "required": ["paused", "limit", "slots", "machines", "needs_you", "groups", "jobs"],
+  "required": ["paused", "limit", "slots", "machines", "needs_you", "groups", "jobs", "recurring"],
   "additionalProperties": false,
   "properties": {
     "paused": { "type": "boolean", "description": "vibe queue pause: no new start" },
@@ -92,6 +92,25 @@
           },
           "group": { "type": ["string", "null"], "description": "a groups[] key" },
           "kind": { "enum": ["chain", null] }
+        }
+      }
+    },
+    "recurring": {
+      "type": "array",
+      "description": "one per <repo>/.vibe-jobs/<job>.md of a repo under the vibe root (recurring_rows in bin/vibe)",
+      "items": {
+        "type": "object",
+        "required": ["repo", "job", "schedule", "day", "output", "last_run", "next_run", "state"],
+        "additionalProperties": false,
+        "properties": {
+          "repo": { "type": "string" },
+          "job": { "type": "string" },
+          "schedule": { "type": ["string", "null"], "description": "daily, weekly or monthly; else state invalid" },
+          "day": { "type": ["string", "null"], "description": "mon..sun; null: any day" },
+          "output": { "type": "string", "description": "pr or report" },
+          "last_run": { "type": ["string", "null"], "description": "YYYY-MM-DD the job was last queued; null: never" },
+          "next_run": { "type": ["string", "null"], "description": "YYYY-MM-DD the 01:00 timer queues it; null when invalid" },
+          "state": { "enum": ["due", "not due", "queued", "invalid"], "description": "queued: an unfinished copy is in the queue" }
         }
       }
     }

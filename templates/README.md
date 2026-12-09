@@ -9,10 +9,8 @@ copy.
 | `HANDOFF.md`         | worktree root   | Short — one per worktree/branch, cleared when the task ends |
 | `SPEC.md`            | worktree root   | Short — one per big work item; its last milestone deletes or rewrites it |
 | `PROJECT_STATUS.md`  | repo root       | Long  — one per repo            |
-| `PROJECT_ROADMAP.md` | repo root       | Long  — one per repo; finished items removed, not archived |
 | `job-pr.md`          | a job's `pr.md` (PR title + body) | Short — one per unattended job run |
 | `job-report.md`      | a job's `report.md` | Short — one per unattended job run; the morning report reads it |
-| `VIBE_JOB.md`       | `<repo>/.vibe-jobs/<job>.md` | Long — one per repo × recurring job; opts the repo in |
 | `queue-page.html`   | `~/.local/state/vibe/web/index.html` | Short — rewritten each queue runner pass |
 | `queue-page.js`     | `~/.local/state/vibe/web/page.js` | Short — copied each queue runner pass; the page's only script (CSP) |
 | `fonts/`           | `~/.local/state/vibe/web/fonts/` | Geist and Geist Mono (OFL, `fonts/LICENSE.txt`); copied when newer; the CSP blocks Google Fonts |
@@ -37,7 +35,7 @@ render still produces a readable file.
 | `<date>`      | Render date — `YYYY-MM-DD` |
 | `<machine>`   | Hostname of the machine that rendered it |
 | `<commit>`    | The revision the document describes, short SHA, suffixed `-dirty` when the tree had uncommitted changes (the research repo's seed scripts) |
-| `<job>`       | Recurring job name (`VIBE_JOB.md`, `job-report.md`) |
+| `<job>`       | Recurring job name (`job-report.md`) |
 | `<context>` | What the work is about in plain words — the problem, the idea — before any detail (`job-pr.md`, `job-report.md`; the report's Context column) |
 | `<title>`, `<changed>`, `<verify>`, `<risks>`, `<more>` | PR title; the three TL;DR lines under Context; the folded detail (`job-pr.md` only, filled by the job itself) |
 | `<needs-you>`, `<findings>`, `<not-done>` | What needs a human; one line per finding; what the job left undone (`job-report.md` only, filled by the job itself) |
@@ -57,17 +55,16 @@ tokens in.
   `skills/_lib/lib.sh` implements.
 - **Consumers never overwrite.** Every renderer below skips a file that
   already exists; updating is an edit, not a regeneration.
-- `HANDOFF.md`, `PROJECT_STATUS.md` and `PROJECT_ROADMAP.md` are rules in
+- `HANDOFF.md` and `PROJECT_STATUS.md` are rules in
   `memory/GLOBAL.md`: an agent copies the template by hand.
 
 ## Consumers
 
-- `skills/dev-add-roadmap-item` — renders `PROJECT_ROADMAP.md` when the repo lacks one, before adding an item to it
 - `skills/dev-queue-stage/SKILL.md` — writes `SPEC.md` and `HANDOFF.md` for a big item
 - `skills/dev-queue-stage/SKILL.md` — also appends `job-pr.md` and `job-report.md`
   to every job prompt; the job fills them in its job dir
-- `bin/vibe job` — renders `VIBE_JOB.md` into a repo (`add`), and appends
-  `job-pr.md` and `job-report.md` to every recurring job's prompt (`due`, `run`)
+- `bin/vibe job` — appends `job-pr.md` and `job-report.md` to every recurring
+  job's prompt (`due`, `run`)
 
 Each resolves this directory from its own location on disk, following
 symlinks, so the templates are found whether the script is run from the repo

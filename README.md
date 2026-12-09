@@ -32,9 +32,7 @@ cd ~/github/agentic-dev-toolkit && ./install.sh
 | --- | --- |
 | [`dev-queue-stage`](skills/dev-queue-stage/) | Stages the work just discussed on the vibe queue: one item, or items that run in order; you start it |
 | [`dev-queue-review`](skills/dev-queue-review/) | Reviews the queue from `vibe queue state`: start, ready, retry, fix, drop, archive; you merge |
-| [`dev-recurring-jobs`](skills/dev-recurring-jobs/) | Lists, installs and checks the jobs the 01:00 timer adds to the vibe queue |
 | [`dev-codebase-health`](skills/dev-codebase-health/) | Finds drifted docs, then fixes only what you approve; weekly as a recurring job |
-| [`dev-add-roadmap-item`](skills/dev-add-roadmap-item/) | Turns a discussed idea into one roadmap item: task + done-when |
 | [`dev-worktree-cleanup`](skills/dev-worktree-cleanup/) | Removes worktrees (and their branches) whose work has landed, after you approve the list |
 
 Vendored skills: [`plugins.conf`](plugins.conf). New skill: copy

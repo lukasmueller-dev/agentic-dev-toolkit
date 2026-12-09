@@ -47,7 +47,6 @@ One action per row:
 | `review` | `ready`, `fix`, `drop` | `vibe queue ready <pr-url>...`; `vibe queue fix <pr-url> <what>` |
 | `blocked` | `retry` with the answer, `drop` | `vibe queue retry <id> <answer>`: it sends the answer to a `HANDOFF.md` |
 | `failed`, `timeout`, `skipped` | `retry` with the cause, `drop` | `vibe queue retry <id> [<note>]` |
-| `skipped`, note `stopped after 2 failures` | `reset`, `drop` | the `vibe job reset <repo> <job>` of the note |
 | `checks` | `fix`, `drop` | `vibe queue fix <pr-url> <the failed check>` |
 | `checks`, job `pr` null (`V: dirty`: nothing pushed) | `restage`, `drop` | `restage` below; first the verifier's uncommitted change |
 | `no_pr` | `restage`, `drop` | `dev-queue-stage` |
@@ -73,7 +72,7 @@ For each repo in table order:
 2. For a `blocked` row, ask the question the job is blocked on.
 3. **Stop and wait for approval of these rows.** Apply every change the user asks for, then show the rows again.
 4. Carry out the approved rows top to bottom. Report each as one line. A failed command stops that row only: report the error and go on.
-5. `vibe queue archive` with every dir of each job (Phase 1 step 4) of each `ready`, `drop`, `ack`, `fix`, `restage`, `reset` and `cancel` row carried out.
+5. `vibe queue archive` with every dir of each job (Phase 1 step 4) of each `ready`, `drop`, `ack`, `fix`, `restage` and `cancel` row carried out.
    For a group: each done job of it. `retry` archives the dir it names; archive the other dirs of its job after it; `start` and `skip` archive nothing.
 6. After `ready`: `vibe queue merge-order <repo>` gives the order. Show it, one line per PR, and name the PRs that can conflict.
 7. **Stop and wait before the next repo.** Ask only: "Next: `<repo>` (`<n>` rows)?"

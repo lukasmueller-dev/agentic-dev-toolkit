@@ -611,44 +611,13 @@ optin() {
   git -C "$1" add .vibe-jobs && git -C "$1" commit -q -m "opt in $2"
 }
 
-@test "vibe job reset and route reset: the fails file goes; the page shows Reset only for a stopped job" {
-  local r f="$Q/jobs/proj/codebase-health/fails"
+@test "the Recurring tab: a row per job from recurring_rows with Run only" {
+  local r
   r="$(make_repo proj)"
   optin "$r" codebase-health
   "$REPO_ROOT/bin/vibe" queue page
-  grep -qF "<div class=\"jacts\" data-repo=\"$r\" data-job=\"codebase-health\"><button data-act=\"run\">Run</button><button data-act=\"skip\">Skip</button></div>" "$Q/web/index.html"
-  mkdir -p "${f%/*}" && echo 2 >"$f"
-  "$REPO_ROOT/bin/vibe" queue page
-  grep -qF "<td>stopped</td><td><div class=\"jacts\" data-repo=\"$r\" data-job=\"codebase-health\"><button data-act=\"run\">Run</button><button data-act=\"reset\">Reset</button></div>" "$Q/web/index.html"
-  run "$REPO_ROOT/bin/vibe" job list "$r"
-  [[ "$output" == *"vibe job reset proj codebase-health"* ]] || false
-  run "$REPO_ROOT/bin/vibe" job reset proj codebase-health
-  [ "$status" -eq 0 ]
-  [ ! -e "$f" ]
-  echo 2 >"$f"
-  run act reset "{\"repo\": \"$r\", \"job\": \"codebase-health\"}"
-  [[ "${lines[0]}" == *'"code": 0'* ]] || false
-  [ ! -e "$f" ]
-  run act reset "{\"repo\": \"$r\", \"job\": \"../x\"}"
-  [ "${lines[1]}" = 400 ]
-}
-
-@test "routes skip and skip-undo: the state file, and the page shows Skip, then Undo; a bad job is 400" {
-  local r f="$Q/jobs/proj/codebase-health"
-  r="$(make_repo proj)"
-  optin "$r" codebase-health
-  "$REPO_ROOT/bin/vibe" queue page
-  grep -qF "<td><div class=\"jacts\" data-repo=\"$r\" data-job=\"codebase-health\"><button data-act=\"run\">Run</button><button data-act=\"skip\">Skip</button></div>" "$Q/web/index.html"
-  run act skip "{\"repo\": \"$r\", \"job\": \"codebase-health\"}"
-  [[ "${lines[0]}" == *'"code": 0'* ]] || false
-  [ -s "$f/skip" ]
-  eventually grep -qF "<td>skips next run</td><td><div class=\"jacts\" data-repo=\"$r\" data-job=\"codebase-health\"><button data-act=\"run\">Run</button><button data-act=\"skip-undo\">Undo</button></div>" "$Q/web/index.html"
-  run act skip-undo "{\"repo\": \"$r\", \"job\": \"codebase-health\"}"
-  [[ "${lines[0]}" == *'"code": 0'* ]] || false
-  [ ! -e "$f/skip" ]
-  eventually grep -qF "<td><div class=\"jacts\" data-repo=\"$r\" data-job=\"codebase-health\"><button data-act=\"run\">Run</button><button data-act=\"skip\">Skip</button></div>" "$Q/web/index.html"
-  run act skip "{\"repo\": \"$r\", \"job\": \"../x\"}"
-  [ "${lines[1]}" = 400 ]
+  grep -qF "<tr><td>codebase-health</td><td>weekly · sat</td><td>never</td><td>" "$Q/web/index.html"
+  grep -qF "<div class=\"jacts\" data-repo=\"$r\" data-job=\"codebase-health\"><button data-act=\"run\">Run</button></div>" "$Q/web/index.html"
 }
 
 @test "route run: one recurring job queued now" {
@@ -659,25 +628,6 @@ optin() {
   [[ "${lines[0]}" == *'"code": 0'* ]] || false
   grep -qx branch=jobs/codebase-health "$(qnew)/job"
   grep -qx recurring=codebase-health "$(qnew)/job"
-}
-
-# shellcheck disable=SC2016  # a literal $PWD in the prompt
-@test "vibe queue new --opt-in: a new job on opt-in-<job> that runs vibe job add; refuses an unknown or opted-in job" {
-  local r n
-  r="$(make_repo proj)"
-  run "$REPO_ROOT/bin/vibe" queue new --opt-in sota-digest "$r"
-  [ "$status" -eq 0 ]
-  n="$(qnew)"
-  grep -qx branch=opt-in-sota-digest "$n/job"
-  grep -qF 'vibe job add "$PWD" sota-digest' "$n/prompt.md"
-  no_slot "$n/prompt.md"
-  run "$REPO_ROOT/bin/vibe" queue new --opt-in nosuch "$r"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"no recurring job 'nosuch'"* ]] || false
-  optin "$r" codebase-health
-  run "$REPO_ROOT/bin/vibe" queue new --opt-in codebase-health "$r"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *'already has'* ]] || false
 }
 
 # shellcheck disable=SC2016  # the stub's own $i and $(seq)
@@ -929,8 +879,8 @@ get() {
 l = importlib.machinery.SourceFileLoader("vw", sys.argv[1]); m = importlib.util.module_from_spec(importlib.util.spec_from_loader("vw", l)); l.exec_module(m)
 print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
   [ "$status" -eq 0 ]
-  [ "$output" = 'archive cancel conf gpu-cancel noreview now pause reset restart resume retry run server-remove server-restart skip skip-undo start stop unlimit update-toolkit' ]
-  for r in fix merge-order new roadmap roadmap-new opt-in triage servers worktrees worktree-remove sync answer steer hold feature-ready feature-archive; do
+  [ "$output" = 'archive cancel conf gpu-cancel noreview now pause restart resume retry run server-remove server-restart start stop unlimit update-toolkit' ]
+  for r in fix merge-order new roadmap roadmap-new opt-in triage servers worktrees worktree-remove sync answer steer hold feature-ready feature-archive reset skip skip-undo; do
     run act "$r" '{"id": "20261104-080000-proj-task", "repo": "/x", "pr": "https://github.com/o/p/pull/1", "text": "x"}'
     [ "${lines[1]}" = 404 ]
   done

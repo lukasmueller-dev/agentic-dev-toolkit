@@ -8,8 +8,6 @@
 #   vibe queue add [--now] <dir>... queue prepared job dirs (job, prompt.md); --now starts them first
 #   vibe queue new [--now] [--model M] [--timeout T] [--kind code|gpu] <repo> <branch> <done-when> <task>...
 #                                   queue a job rendered from dev-queue-stage's job-prompt.md
-#   vibe queue new --opt-in <job> <repo>
-#                                   a job that opts <repo> into a recurring job and commits it
 #   vibe queue report               the report of the jobs to review, on stdout
 #   vibe queue archive <id>...      move reviewed jobs out of the queue
 #   vibe queue pause | resume       stop or allow new starts; running jobs finish
@@ -30,15 +28,8 @@
 #   vibe ext list                   the extensions vibe finds: name, path (docs/vibe-extensions.md);
 #                                   a command an extension describes runs that extension
 #   vibe ext lines <kind>           the text of each `<kind> <text>` describe line of every extension
-#   vibe job list [--all] [<repo>...]
-#                                   recurring jobs of every repo with .vibe-jobs/;
-#                                   --all adds the jobs not opted into
-#   vibe job due [--dry] [--max N]  queue every due recurring job (the 01:00 timer)
+#   vibe job due [--dry]            queue every due recurring job (the 01:00 timer); `vibe queue state` lists them
 #   vibe job run <repo> <job>       queue one recurring job now
-#   vibe job add <repo> <job>       opt <repo> in: write <repo>/.vibe-jobs/<job>.md
-#   vibe job reset <repo> <job>     forget the failures of a stopped job
-#   vibe job skip <repo> <job> [--undo]
-#                                   queue nothing at the job's next due tick; --undo takes it back
 #   vibe job triage [<repo>...]     agent PRs: merge the base into conflicted ones; your /fix starts a fix job; triage lines; archive merged
 #
 # Docs: docs/remote-sessions.md, docs/vibe-queue.md, docs/vibe-jobs.md, docs/vibe-extensions.md.
@@ -208,7 +199,7 @@ role_gate() {
   [[ "$role" != server ]] || return 0
   [[ -n "$host" ]] || die "no server configured: echo 'client <host>' > ~/.config/vibe/role"
   case "$1 ${2:-}" in
-    "queue status" | "queue state" | "queue report" | "job list") ;;
+    "queue status" | "queue state" | "queue report") ;;
     *) [[ -n "${EXT_RO:-}" ]] || die "the queue runs on the server — ssh $host" ;;
   esac
   printf -v cmd ' %q' "$@"
@@ -240,7 +231,7 @@ job_timeout() {
 }
 
 # job_end JOB STATUS NOTE — final status of a job; a recurring job also
-# updates its last-run / fails state (docs/vibe-jobs.md). `gpu` never replaces
+# keeps its last result (docs/vibe-jobs.md). `gpu` never replaces
 # a final status: a fast GPU run's `queue follow` has ended the job first.
 job_end() {
   if [[ "$2" != gpu ]] || ! job_final "$1"; then
@@ -1579,43 +1570,31 @@ cmd_queue_merge_order() {
     }'
 }
 
-# vibe queue new [--now] [--model M] [--timeout T] [--kind code|gpu] REPO BRANCH DONE-WHEN TASK...
-#   | --opt-in JOB REPO — a job from skills/dev-queue-stage/references/job-prompt.md:
-# a task, or a job that opts REPO into recurring JOB.
-# Refuses no done-when and a branch with a queued or running job.
+# vibe queue new [--now] [--model M] [--timeout T] [--kind code|gpu] REPO BRANCH DONE-WHEN TASK... — a job
+# from skills/dev-queue-stage/references/job-prompt.md. Refuses no done-when and a branch with a queued or running job.
 cmd_queue_new() {
-  local first=0 model=sonnet timeout=2h kind=code optin="" repo branch dw task source=new title tmp n
-  local use="usage: vibe queue new [--now] [--model M] [--timeout T] [--kind code|gpu] <repo> <branch> <done-when> <task>... | --opt-in <job> <repo>"
+  local first=0 model=sonnet timeout=2h kind=code repo branch dw task source=new title tmp n
+  local use="usage: vibe queue new [--now] [--model M] [--timeout T] [--kind code|gpu] <repo> <branch> <done-when> <task>..."
   while [[ "${1:-}" == --* ]]; do
     case "$1" in
       --now) first=1 ;;
       --model) model="${2:-}" && shift ;;
       --timeout) timeout="${2:-}" && shift ;;
       --kind) kind="${2:-}" && shift ;;
-      --opt-in) optin="${2:-}" && shift ;;
       *) die "$use" ;;
     esac
     shift
   done
   [[ "$model" =~ ^[a-z][a-z0-9.-]*$ && "$timeout" =~ ^[1-9][0-9]*[smhd]?$ && "$kind" =~ ^(code|gpu)$ ]] || die "bad --model, --timeout or --kind"
-  if [[ -n "$optin" ]]; then
-    (($# == 1)) || die "$use"
-    [[ -f "$JOBS_CATALOGUE/$optin.md" && "$optin" != _* ]] || die "no recurring job '$optin' in the catalogue"
-    repo="$1" branch="opt-in-$optin"
-    task="Opt this repo into the recurring job \`$optin\`: run \`vibe job add \"\$PWD\" $optin\` in the worktree root, keep or change each key for this repo, write its instructions, commit. Catalogue entry: \`$JOBS_CATALOGUE/$optin.md\`."
-    dw="\`git show HEAD:.vibe-jobs/$optin.md\` succeeds and \`vibe job list \"\$PWD\"\` shows \`$optin\`, not invalid"
-  else
-    (($# >= 4)) || die "$use"
-    repo="$1" branch="$2" dw="$3"
-    shift 3
-    task="$*"
-  fi
+  (($# >= 4)) || die "$use"
+  repo="$1" branch="$2" dw="$3"
+  shift 3
+  task="$*"
   [[ -n "$dw" ]] || die "no done-when: a job needs one"
   repo="$(job_repo_path "$repo")"
   git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || die "no git repo at $repo"
   repo="$(cd "$repo" && pwd)"
   branch_ok "$branch" || die "bad branch '$branch': a slug"
-  if [[ -n "$optin" && -e "$repo/.vibe-jobs/$optin.md" ]]; then die "${repo##*/} already has .vibe-jobs/$optin.md"; fi
   title="$(sed -nE 's/^\*\*([^*]+)\*\*.*/\1/p' <<<"$task")"
   if [[ -z "$title" ]]; then title="${task:0:80}"; fi
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/vibe-job.XXXXXX")"
@@ -1637,7 +1616,7 @@ job_prompt() {
     '<task, verbatim from its source>' "$2" \
     '<context>' "$1" \
     '<done-when>' "$3" \
-    '<one of: `PROJECT_ROADMAP.md:<line>` · `HANDOFF.md` next action · new>' "$4" \
+    '<one of: `HANDOFF.md` next action · new>' "$4" \
     '<code | gpu>' "$5" \
     '<repo>' "$6" \
     '<branch>' "$7" \
@@ -2502,25 +2481,22 @@ settings_page() {
   printf '<section class="sec"><h2>Session servers</h2><div class="card">%s</div></section>\n' "${srv:-<p class=\"none\">No claude-rc@ unit file.</p>}"
 }
 
-# recurring_page — the Recurring tab: per opted-in repo a table of its recurring jobs: schedule, last run, state, Run,
-# and Reset when stopped, Skip when due or not due, Undo when it skips its next run. Routes run, reset, skip, skip-undo.
+# recurring_page — the Recurring tab: per opted-in repo a table of its recurring jobs (recurring_rows, the data of
+# `vibe queue state`): schedule, last run, next run, state, Run (route run).
 recurring_page() {
-  local r e j sc dy last st x rows rec=""
-  while IFS= read -r r; do
-    e="$(esc "$r")" rows=""
-    while IFS=$'\t' read -r _ j sc dy last st; do
-      case "$st" in
-        stopped) x='<button data-act="reset">Reset</button>' ;;
-        due | "not due") x='<button data-act="skip">Skip</button>' ;;
-        "skips next run") x='<button data-act="skip-undo">Undo</button>' ;;
-        *) x="" ;;
-      esac
-      if [[ "$dy" != - ]]; then sc+=" · $dy"; fi
-      rows+="<tr><td>$(esc "$j")</td><td>$(esc "$sc")</td><td>$(esc "$last")</td><td>$(esc "$st")</td><td><div class=\"jacts\" data-repo=\"$e\" data-job=\"$(esc "$j")\"><button data-act=\"run\">Run</button>$x</div></td></tr>"
-    done < <(job_rows "$r")
-    rec+="<section class=\"sec\"><h2>$(esc "${r##*/}")</h2><div class=\"card\"><table><tr><th>Job</th><th>Schedule</th><th>Last run</th><th>State</th><th></th></tr>$rows</table></div></section>"$'\n'
-  done < <(job_repos)
-  printf '<h1>Recurring jobs</h1><p class="note">Run queues a job now. Skip drops its next run. A session adds or changes one.</p>\n%s\n' "${rec:-<p class=\"none\">No repo has a .vibe-jobs/ file.</p>}"
+  local r j sc dy last next st rows="" prev="" rec=""
+  while IFS=$'\037' read -r r j sc dy _ last next st; do
+    if [[ "$r" != "$prev" && -n "$prev" ]]; then rec+="$(recurring_sec "$prev" "$rows")"$'\n' rows=""; fi
+    prev="$r"
+    if [[ -n "$dy" ]]; then sc+=" · $dy"; fi
+    rows+="<tr><td>$(esc "$j")</td><td>$(esc "${sc:--}")</td><td>$(esc "${last:-never}")</td><td>$(esc "${next:--}")</td><td>$(esc "$st")</td><td><div class=\"jacts\" data-repo=\"$(esc "$r")\" data-job=\"$(esc "$j")\"><button data-act=\"run\">Run</button></div></td></tr>"
+  done < <(recurring_rows)
+  if [[ -n "$prev" ]]; then rec+="$(recurring_sec "$prev" "$rows")"$'\n'; fi
+  printf '<h1>Recurring jobs</h1><p class="note">Run queues a job now. A session adds or changes one.</p>\n%s\n' "${rec:-<p class=\"none\">No repo has a .vibe-jobs/ file.</p>}"
+}
+# recurring_sec REPO ROWS — one repo's section of the Recurring tab.
+recurring_sec() {
+  printf '<section class="sec"><h2>%s</h2><div class="card"><table><tr><th>Job</th><th>Schedule</th><th>Last run</th><th>Next run</th><th>State</th><th></th></tr>%s</table></div></section>' "$(esc "${1##*/}")" "$2"
 }
 
 # item_split LINE — I_NAME, I_STATE and I_NOTE of a lane item line `NAME  STATUS  NOTE` (2+ spaces apart).
@@ -2927,10 +2903,10 @@ cmd_queue_report() {
   queue_report_md
 }
 
-# vibe queue state — the queue as one JSON document (docs/queue-state.schema.json).
+# vibe queue state — the queue as one JSON document (docs/queue-state.schema.json); the recurring jobs from recurring_rows.
 cmd_queue_state() {
   [[ $# -eq 0 ]] || die "usage: vibe queue state"
-  exec "$SELF_ROOT/bin/vibe-state"
+  VIBE_RECURRING="$(recurring_rows)" exec "$SELF_ROOT/bin/vibe-state"
 }
 
 cmd_queue() {
@@ -2958,7 +2934,7 @@ in_card() {
 
 JOBS_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/vibe/jobs"
 JOBS_ROOT="${VIBE_ROOT:-$(dirname "$SELF_ROOT")}"
-JOBS_CATALOGUE="${VIBE_JOBS_CATALOGUE:-$SELF_ROOT/skills/dev-recurring-jobs/references/jobs}"
+JOBS_CATALOGUE="${VIBE_JOBS_CATALOGUE:-$SELF_ROOT/jobs}"
 
 # fm_get FILE KEY — `KEY: value` from FILE's frontmatter; empty when absent.
 fm_get() {
@@ -2980,14 +2956,9 @@ fm_body() {
   awk 'NR == 1 && $0 != "---" { all = 1 } all { print; next } NR > 1 && !on && $0 == "---" { on = 1; next } on { print }' "$1" 2>/dev/null || true
 }
 
-# job_repos [REPO...] — absolute repo paths: the arguments, else every repo
-# under the root with a .vibe-jobs/ opt-in.
+# job_repos — absolute paths of the repos under the root with a .vibe-jobs/ opt-in.
 job_repos() {
   local r
-  if (($#)); then
-    for r in "$@"; do job_repo_path "$r"; done
-    return 0
-  fi
   for r in "$JOBS_ROOT"/*/.vibe-jobs/; do
     r="${r%/.vibe-jobs/}"
     if [[ -n "$(job_names "$r")" ]]; then echo "$r"; fi
@@ -3008,67 +2979,59 @@ job_names() {
   done
 }
 
-# job_key REPO JOB KEY DEFAULT — the repo file's value, else the catalogue's, else DEFAULT.
+# job_src REPO JOB — the job's one file: the catalogue entry of that name (the repo file's content is ignored), else the repo file.
+job_src() {
+  if [[ -f "$JOBS_CATALOGUE/$2.md" ]]; then echo "$JOBS_CATALOGUE/$2.md"; else echo "$1/.vibe-jobs/$2.md"; fi
+}
+
+# job_key REPO JOB KEY DEFAULT — the value in the job's file, else DEFAULT.
 job_key() {
   local v
-  v="$(fm_get "$1/.vibe-jobs/$2.md" "$3")"
-  [[ -n "$v" ]] || v="$(fm_get "$JOBS_CATALOGUE/$2.md" "$3")"
+  v="$(fm_get "$(job_src "$1" "$2")" "$3")"
   echo "${v:-$4}"
 }
 
 # job_check REPO JOB — "ok", or why the job cannot run.
 job_check() {
-  local repo="$1" job="$2" sched f e
-  [[ "$(slug "$job")" == "$job" ]] || {
-    echo "bad name '$job'"
+  local f e
+  [[ "$(slug "$2")" == "$2" ]] || {
+    echo "bad name '$2'"
     return 0
   }
-  sched="$(job_key "$repo" "$job" schedule "")"
-  case "$sched" in
+  f="$(job_src "$1" "$2")"
+  case "$(fm_get "$f" schedule)" in
     daily | weekly | monthly) ;;
     "") echo "no schedule — not in the catalogue, and the repo file sets none" && return 0 ;;
-    *) echo "bad schedule '$sched'" && return 0 ;;
+    *) echo "bad schedule '$(fm_get "$f" schedule)'" && return 0 ;;
   esac
-  if [[ ! -f "$JOBS_CATALOGUE/$job.md" && -z "$(fm_body "$repo/.vibe-jobs/$job.md" | grep -v '^[[:space:]]*$' || true)" ]]; then
-    echo "not in the catalogue, and the repo file has no instructions"
+  case "$(fm_get "$f" day)" in
+    "" | mon | tue | wed | thu | fri | sat | sun) ;;
+    *) echo "bad day '$(fm_get "$f" day)'" && return 0 ;;
+  esac
+  if [[ -z "$(fm_body "$f" | grep -v '^[[:space:]]*$' || true)" ]]; then
+    echo "no instructions — the repo file has no body"
     return 0
   fi
-  for f in "$repo/.vibe-jobs/$job.md" "$JOBS_CATALOGUE/$job.md"; do
-    if fm_has "$f" after; then
-      e="$(steps_bad "$(fm_get "$f" after)")"
-      if [[ -n "$e" ]]; then
-        echo "bad after: $e"
-        return 0
-      fi
-      break
-    fi
-  done
+  if fm_has "$f" after; then
+    e="$(steps_bad "$(fm_get "$f" after)")"
+    if [[ -n "$e" ]]; then echo "bad after: $e" && return 0; fi
+  fi
   echo ok
 }
 
-# job_state REPO JOB FILE — a state file's first line (last-run epoch, fails).
+# job_state REPO JOB FILE — a state file's first line (last-run epoch, last-result).
 job_state() { head -n 1 "$JOBS_STATE/$(basename "$1")/$2/$3" 2>/dev/null || true; }
 
-# job_state_update JOB-DIR STATUS — done: stamp last-run, forget failures,
-# keep a `done:` result as last-result; failed/timeout: one more failure.
-# Two in a row stop the job (job_due). A job that queued a GPU run (`gpu-job`)
-# is not done until its follow-up is: its own done changes nothing.
+# job_state_update JOB-DIR STATUS — done with a `done:` result: keep it as last-result. A job that queued a
+# GPU run (`gpu-job`) is not done until its follow-up is.
 job_state_update() {
-  local d="$1" st="$2" dir n
-  dir="$JOBS_STATE/$(basename "$(jget "$d/job" repo)")/$(jget "$d/job" recurring)"
-  mkdir -p "$dir"
-  case "$st" in
-    "done")
-      if [[ -f "$d/gpu-job" ]]; then return 0; fi
-      date +%s >"$dir/last-run"
-      rm -f "$dir/fails"
-      case "$(jstate "$d" result)" in "done:"*) jstate "$d" result >"$dir/last-result" ;; esac
-      ;;
-    failed | timeout)
-      # A stop is your tap, not a failure: it must not count toward the two that disable the job.
-      if [[ -e "$d/stop" ]]; then return 0; fi
-      n="$(head -n 1 "$dir/fails" 2>/dev/null || echo 0)"
-      echo $((n + 1)) >"$dir/fails"
+  local dir
+  if [[ "$2" != "done" || -f "$1/gpu-job" ]]; then return 0; fi
+  case "$(jstate "$1" result)" in
+    "done:"*)
+      dir="$JOBS_STATE/$(basename "$(jget "$1/job" repo)")/$(jget "$1/job" recurring)"
+      mkdir -p "$dir"
+      jstate "$1" result >"$dir/last-result"
       ;;
   esac
 }
@@ -3084,140 +3047,70 @@ job_live() {
   return 1
 }
 
-# job_sched REPO JOB — "due" or "not due" by the schedule: the period since the last run or the last skipped tick, and the day.
-job_sched() {
-  local repo="$1" job="$2" sched day last skipped now period today
-  sched="$(job_key "$repo" "$job" schedule "")" day="$(job_key "$repo" "$job" day "")"
-  case "$sched" in
-    daily) period=72000 ;;
-    weekly) period=518400 ;;
-    monthly) period=2332800 ;;
-  esac
-  last="$(job_state "$repo" "$job" last-run)" skipped="$(job_state "$repo" "$job" skipped)"
-  if ((${skipped:-0} > ${last:-0})); then last="$skipped"; fi
-  now="$(date +%s)"
-  today="$(LC_ALL=C date +%a | tr '[:upper:]' '[:lower:]')"
-  if ((now - ${last:-0} < period)) || [[ -n "$day" && "$day" != "$today" ]]; then
-    echo "not due"
-  else
-    echo due
-  fi
+# job_next REPO JOB — the date the timer queues the job next: N days (daily 1, weekly 7, monthly 28)
+# after the date of its last run, on its day, today at the earliest. Noon epochs: a DST hour keeps the date.
+job_next() {
+  local n t today day
+  case "$(job_key "$1" "$2" schedule "")" in daily) n=1 ;; weekly) n=7 ;; *) n=28 ;; esac
+  day="$(job_key "$1" "$2" day "")"
+  today="$(epoch_of "$(date +%F) 12:00:00")" t="$(job_state "$1" "$2" last-run)"
+  if [[ -n "$t" ]]; then t=$(($(epoch_of "$(at_time "$t" %F) 12:00:00") + n * 86400)); fi
+  if ((${t:-0} < today)); then t="$today"; fi
+  while [[ -n "$day" && "$(at_time "$t" %a | tr '[:upper:]' '[:lower:]')" != "$day" ]]; do t=$((t + 86400)); done
+  at_time "$t" %F
 }
 
-# job_due REPO JOB — "due", "stopped" (two failures), "queued" (a copy is in
-# the queue), "skips next run" (vibe job skip), "not due", "invalid".
-job_due() {
-  local repo="$1" job="$2" fails
-  [[ "$(job_check "$repo" "$job")" == ok ]] || {
-    echo invalid
-    return 0
-  }
-  fails="$(job_state "$repo" "$job" fails)"
-  if ((${fails:-0} >= 2)); then
-    echo stopped
-    return 0
-  fi
-  if job_live "$repo" "$job"; then
-    echo queued
-    return 0
-  fi
-  if [[ -n "$(job_state "$repo" "$job" skip)" ]]; then
-    echo "skips next run"
-    return 0
-  fi
-  job_sched "$repo" "$job"
-}
-
-# vibe job list [--all] [REPO...] — one row per repo × job; --all adds the
-# catalogue jobs REPO has not opted into, as `available`.
-# job_rows REPO — per job REPO opted into: repo, job, schedule, day, last run, job_due state; tab-separated, `-` or never when unset.
+# job_rows REPO — per job REPO opted into, split by \037 (a tab IFS collapses an empty field): repo, job, schedule, day, output, last run, next run
+# (YYYY-MM-DD; empty when unset), state: invalid, queued (a copy is in the queue), due or not due.
 job_rows() {
-  local job last
+  local job last next st
   while IFS= read -r job; do
     [[ -n "$job" ]] || continue
-    last="$(job_state "$1" "$job" last-run)"
+    last="$(job_state "$1" "$job" last-run)" next="" st=invalid
     if [[ -n "$last" ]]; then last="$(at_time "$last" %F)"; fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$job" "$(job_key "$1" "$job" schedule -)" "$(job_key "$1" "$job" day -)" "${last:-never}" "$(job_due "$1" "$job")"
+    if [[ "$(job_check "$1" "$job")" == ok ]]; then
+      next="$(job_next "$1" "$job")" st="not due"
+      if job_live "$1" "$job"; then
+        st=queued
+      elif [[ "$next" == "$(date +%F)" ]]; then
+        st=due
+      fi
+    fi
+    printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n' "$1" "$job" "$(job_key "$1" "$job" schedule "")" "$(job_key "$1" "$job" day "")" \
+      "$(job_key "$1" "$job" output pr)" "$last" "$next" "$st"
   done < <(job_names "$1")
 }
 
-cmd_job_list() {
-  local repo job sched day last why all=0 repos=() f
-  for f in "$@"; do
-    case "$f" in
-      --all) all=1 ;;
-      -*) die "usage: vibe job list [--all] [<repo>...]" ;;
-      *) repos+=("$f") ;;
-    esac
-  done
-  printf '%-21s %-20s %-8s %-4s %-11s %s\n' REPO JOB SCHEDULE DAY LAST-RUN STATE
-  while IFS= read -r repo; do
-    [[ -d "$repo" ]] || {
-      printf '%-21s %s\n' "$(basename "$repo")" "no directory $repo"
-      continue
-    }
-    while IFS=$'\t' read -r _ job sched day last why; do
-      case "$why" in
-        invalid) why="invalid: $(job_check "$repo" "$job")" ;;
-        stopped) why="stopped: $(job_state "$repo" "$job" fails) failures — vibe job reset $(basename "$repo") $job" ;;
-      esac
-      printf '%-21s %-20s %-8s %-4s %-11s %s\n' "$(basename "$repo")" "$job" "$sched" "$day" "$last" "$why"
-    done < <(job_rows "$repo")
-    ((all)) || continue
-    for f in "$JOBS_CATALOGUE"/*.md; do
-      job="${f##*/}" && job="${job%.md}"
-      [[ "$job" != _* && ! -f "$repo/.vibe-jobs/$job.md" ]] || continue
-      printf '%-21s %-20s %-8s %-4s %-11s %s\n' "$(basename "$repo")" "$job" \
-        "$(fm_get "$f" schedule)" "$(fm_get "$f" day)" - "available — vibe job add $(basename "$repo") $job"
-    done
-  done < <(job_repos "${repos[@]+"${repos[@]}"}")
-}
-
-# job_open_prs REPO — "branch" per open PR a runner opened; empty without gh.
-job_open_prs() {
-  command -v gh >/dev/null 2>&1 || return 0
-  (cd "$1" && gh pr list --label agent --state open --json headRefName -q '.[].headRefName' 2>/dev/null) || true
+# recurring_rows — job_rows of every repo with an opt-in.
+recurring_rows() {
+  local r
+  while IFS= read -r r; do job_rows "$r"; done < <(job_repos)
 }
 
 # job_write DIR REPO JOB — the job dir: `job` and the rendered prompt.
-# Output drops to `report` when the repo already has 2 open job PRs and this
-# job's branch is not one of them.
 job_write() {
-  local d="$1" repo="$2" job="$3" branch output prs n tpl f last
-  branch="jobs/$job" last="$(job_state "$repo" "$job" last-result)"
-  output="$(job_key "$repo" "$job" output pr)"
-  if [[ "$output" == pr ]]; then
-    prs="$(job_open_prs "$repo")"
-    n="$(printf '%s\n' "$prs" | grep -c '^jobs/' || true)"
-    if ((n >= 2)) && ! printf '%s\n' "$prs" | grep -qx "$branch"; then output=report; fi
-  fi
-  printf 'repo=%s\nbranch=%s\nmodel=%s\ntimeout=%s\nrecurring=%s\noutput=%s\n' \
-    "$repo" "$branch" "$(job_key "$repo" "$job" model sonnet)" "$(job_key "$repo" "$job" timeout 1h)" \
-    "$job" "$output" >"$d/job"
-  for f in "$repo/.vibe-jobs/$job.md" "$JOBS_CATALOGUE/$job.md"; do
-    if fm_has "$f" after; then
-      echo "after=$(fm_get "$f" after)" >>"$d/job"
-      break
-    fi
-  done
-  tpl="$SELF_ROOT/skills/dev-recurring-jobs/references/job-prompt.md"
-  render_template "$tpl" \
+  local d="$1" repo="$2" job="$3" f last
+  f="$(job_src "$repo" "$job")" last="$(job_state "$repo" "$job" last-result)"
+  printf 'repo=%s\nbranch=jobs/%s\nmodel=%s\ntimeout=%s\nrecurring=%s\noutput=%s\n' \
+    "$repo" "$job" "$(job_key "$repo" "$job" model sonnet)" "$(job_key "$repo" "$job" timeout 1h)" \
+    "$job" "$(job_key "$repo" "$job" output pr)" >"$d/job"
+  if fm_has "$f" after; then echo "after=$(fm_get "$f" after)" >>"$d/job"; fi
+  render_template "$SELF_ROOT/jobs/job-prompt.md" \
     '<job>' "$job" \
     '<repo>' "$repo" \
-    '<branch>' "$branch" \
-    '<output>' "$output" \
+    '<branch>' "jobs/$job" \
+    '<output>' "$(job_key "$repo" "$job" output pr)" \
     '<kind>' "$(job_key "$repo" "$job" kind code)" \
     '<last-result>' "${last:-none}" \
     '<timeout>' "$(job_key "$repo" "$job" timeout 1h)" \
-    '<catalogue-instructions>' "$(fm_body "$JOBS_CATALOGUE/$job.md")" \
-    '<repo-instructions>' "$(fm_body "$repo/.vibe-jobs/$job.md")" \
+    '<instructions>' "$(fm_body "$f")" \
     '<pr-template>' "$(cat "$SELF_ROOT/templates/job-pr.md")" \
     '<report-template>' "$(cat "$SELF_ROOT/templates/job-report.md")" >"$d/prompt.md"
 }
 
-# job_queue DRY "REPO JOB"... — add the jobs to the queue.
+# job_queue DRY "REPO JOB"... — add the jobs to the queue; each one's last-run is the time it is queued.
 job_queue() {
-  local dry="$1" item tmp d
+  local dry="$1" item tmp d dir
   shift
   if (($# == 0)); then
     echo "nothing to queue"
@@ -3231,90 +3124,35 @@ job_queue() {
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/vibe-job.XXXXXX")"
     job_write "$tmp" "${item% *}" "${item##* }"
     d="$(queue_add "$tmp")"
+    dir="$JOBS_STATE/$(basename "${item% *}")/${item##* }"
+    mkdir -p "$dir" && date +%s >"$dir/last-run"
     echo "queued ${d##*/} ($(jget "$d/job" output))"
   done
 }
 
-# job_args USE ARGS... — parse --dry, --max N; the rest into REST. -h, --help stop with USE.
-job_args() {
-  local use="$1"
-  shift
-  DRY=0 MAX=8 REST=()
-  while (($#)); do
-    case "$1" in
-      --dry) DRY=1 ;;
-      --max) MAX="${2:?--max needs a number}" && shift ;;
-      -h | --help) die "$use" ;;
-      -*) die "unknown option '$1'" ;;
-      *) REST+=("$1") ;;
-    esac
-    shift
-  done
-  [[ "$MAX" =~ ^[1-9][0-9]*$ ]] || die "--max wants a positive number, got '$MAX'"
-}
-
-# job_stopped REPO JOB — add a `skipped` entry for a stopped job, unless the
-# queue already holds one, so the report shows it under "Needs you".
-job_stopped() {
-  local repo="$1" job="$2" d tmp
-  for d in "$QDIR"/*/; do
-    d="${d%/}"
-    [[ "$(jget "$d/job" repo)" == "$repo" && "$(jget "$d/job" branch)" == "jobs/$job" &&
-    "$(jstate "$d" status)" == skipped ]] && return 0
-  done
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/vibe-job.XXXXXX")"
-  printf 'repo=%s\nbranch=jobs/%s\nmodel=sonnet\n' "$repo" "$job" >"$tmp/job"
-  job_end "$tmp" skipped "stopped after 2 failures — vibe job reset $(basename "$repo") $job"
-  queue_add "$tmp" >/dev/null
-}
-
-# vibe job due [--dry] [--max N] [REPO...] — add every due job to the queue,
-# oldest last-run first, at most N. A stopped job lands as `skipped`; a job set to skip
-# its next run queues nothing at its due tick, and its next period counts from that tick.
+# vibe job due [--dry] — add every due job to the queue.
 cmd_job_due() {
-  local repo job why last lines="" picked=() stopped=()
-  job_args "usage: vibe job due [--dry] [--max N]" "$@"
-  while IFS= read -r repo; do
-    [[ -d "$repo" ]] || continue
-    while IFS= read -r job; do
-      [[ -n "$job" ]] || continue
-      why="$(job_due "$repo" "$job")"
-      case "$why" in
-        due)
-          last="$(job_state "$repo" "$job" last-run)"
-          lines+="${last:-0} $repo $job"$'\n'
-          ;;
-        stopped) stopped+=("$repo $job") ;;
-        "skips next run")
-          [[ "$(job_sched "$repo" "$job")" == due ]] || continue
-          if ((!DRY)); then job_skip_use "$repo" "$job"; fi
-          echo "skipped: $repo $job (vibe job skip)"
-          ;;
-      esac
-    done < <(job_names "$repo")
-  done < <(job_repos "${REST[@]+"${REST[@]}"}")
-  while IFS= read -r repo; do
-    [[ -n "$repo" ]] || continue
-    ((${#picked[@]} < MAX)) || break
-    picked+=("${repo#* }")
-  done < <(printf '%s' "$lines" | sort -n -k1,1)
-  job_queue "$DRY" "${picked[@]+"${picked[@]}"}"
-  for job in "${stopped[@]+"${stopped[@]}"}"; do
-    if ((!DRY)); then job_stopped "${job% *}" "${job##* }"; fi
-    echo "stopped: $job (2 failures)"
-  done
+  local repo job st dry=0 picked=()
+  case "${1:-}" in
+    "") ;;
+    --dry) dry=1 ;;
+    *) die "usage: vibe job due [--dry]" ;;
+  esac
+  while IFS=$'\037' read -r repo job _ _ _ _ _ st; do
+    if [[ "$st" == due ]]; then picked+=("$repo $job"); fi
+  done < <(recurring_rows)
+  job_queue "$dry" "${picked[@]+"${picked[@]}"}"
 }
 
 # vibe job run REPO JOB — add one job to the queue now, due or not.
 cmd_job_run() {
-  local repo why use="usage: vibe job run <repo> <job>"
-  job_args "$use" "$@"
-  ((${#REST[@]} == 2)) || die "$use"
-  repo="$(job_repo_path "${REST[0]}")"
+  local repo why
+  (($# == 2)) || die "usage: vibe job run <repo> <job>"
+  repo="$(job_repo_path "$1")"
   [[ -d "$repo" ]] || die "no directory $repo"
-  why="$(job_check "$repo" "${REST[1]}")"
-  [[ "$why" == ok ]] || die "${REST[1]} in $(basename "$repo"): $why"
-  job_queue "$DRY" "$repo ${REST[1]}"
+  why="$(job_check "$repo" "$2")"
+  [[ "$why" == ok ]] || die "$2 in $(basename "$repo"): $why"
+  job_queue 0 "$repo $2"
 }
 
 # TRIAGE_JQ — one line per PR: number url head base mergeable red-checks new-comments.
@@ -3474,69 +3312,13 @@ cmd_job_triage() {
   printf '%s' "$lines"
 }
 
-# vibe job add REPO JOB — render templates/VIBE_JOB.md to <repo>/.vibe-jobs/<job>.md.
-cmd_job_add() {
-  local repo="${1:?usage: vibe job add <repo> <job>}" job="${2:?usage: vibe job add <repo> <job>}" f
-  repo="$(job_repo_path "$repo")"
-  [[ -d "$repo" ]] || die "no directory $repo"
-  [[ "$(slug "$job")" == "$job" ]] || die "bad job name '$job'"
-  [[ -f "$JOBS_CATALOGUE/$job.md" ]] || info "'$job' is not in the catalogue — the file needs its own schedule and instructions"
-  f="$repo/.vibe-jobs/$job.md"
-  [[ ! -e "$f" ]] || die "$f exists — edit it"
-  mkdir -p "$repo/.vibe-jobs"
-  render_template "$SELF_ROOT/templates/VIBE_JOB.md" '<job>' "$job" '<repo>' "$(basename "$repo")" >"$f"
-  echo "wrote $f — edit, then commit it"
-}
-
-# vibe job reset REPO JOB — forget JOB's failures: a stopped job is due again by its schedule.
-cmd_job_reset() {
-  local repo
-  (($# == 2)) || die "usage: vibe job reset <repo> <job>"
-  [[ "$(slug "$2")" == "$2" ]] || die "bad job name '$2'"
-  repo="$(job_repo_path "$1")"
-  rm -f "$JOBS_STATE/$(basename "$repo")/$2/fails"
-  echo "reset $2 in $(basename "$repo")"
-}
-
-# job_skip_use REPO JOB — the skip is used up at its due tick: drop it, and the next period counts from now.
-job_skip_use() {
-  date +%s >"$JOBS_STATE/$(basename "$1")/$2/skipped"
-  rm -f "$JOBS_STATE/$(basename "$1")/$2/skip"
-}
-
-# vibe job skip REPO JOB [--undo] — JOB queues nothing at its next due tick (state `skips next run`); --undo takes it back.
-cmd_job_skip() {
-  local repo dir why undo=0 args=() a
-  for a in "$@"; do
-    case "$a" in
-      --undo) undo=1 ;;
-      *) args+=("$a") ;;
-    esac
-  done
-  ((${#args[@]} == 2)) || die "usage: vibe job skip <repo> <job> [--undo]"
-  [[ "$(slug "${args[1]}")" == "${args[1]}" ]] || die "bad job name '${args[1]}'"
-  repo="$(job_repo_path "${args[0]}")"
-  dir="$JOBS_STATE/$(basename "$repo")/${args[1]}"
-  if ((undo)); then
-    rm -f "$dir/skip"
-    echo "${args[1]} in $(basename "$repo") no longer skips its next run"
-    return 0
-  fi
-  why="$(job_check "$repo" "${args[1]}")"
-  [[ "$why" == ok ]] || die "${args[1]} in $(basename "$repo"): $why"
-  [[ -f "$repo/.vibe-jobs/${args[1]}.md" ]] || die "${args[1]} is not opted in for $(basename "$repo")"
-  mkdir -p "$dir"
-  date +%s >"$dir/skip"
-  echo "${args[1]} in $(basename "$repo") skips its next run"
-}
-
 cmd_job() {
   role_gate job "$@"
   local sub="${1:-}"
   shift || true
   case "$sub" in
-    list | due | run | add | triage | reset | skip) "cmd_job_$sub" "$@" ;;
-    *) die "usage: vibe job list|due|run|add|triage|reset|skip" ;;
+    due | run | triage) "cmd_job_$sub" "$@" ;;
+    *) die "usage: vibe job due|run|triage" ;;
   esac
 }
 

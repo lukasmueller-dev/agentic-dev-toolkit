@@ -3,7 +3,7 @@
 A job is a prompt plus a schedule. At 01:00 `vibe job due` adds every due job
 to the vibe queue (`docs/vibe-queue.md`); `/dev-queue-review` shows the result. Each
 hour `vibe job triage` checks the open agent PRs and archives the jobs whose PR
-is merged or closed. Skill: [`skills/dev-recurring-jobs/`](../skills/dev-recurring-jobs/SKILL.md).
+is merged or closed. Catalogue and prompt: [`jobs/`](../jobs/).
 
 ## Requirements
 
@@ -12,12 +12,10 @@ is merged or closed. Skill: [`skills/dev-recurring-jobs/`](../skills/dev-recurri
 
 ## 1. Opt a repo in
 
-```bash
-vibe job add <repo> codebase-health      # writes <repo>/.vibe-jobs/codebase-health.md
-```
+Commit one file per job in `<repo>/.vibe-jobs/`:
 
-Edit the file (keys override the catalogue; the body is repo-specific
-instruction), commit it. `/dev-recurring-jobs add <job>` does the same in a session.
+- `<catalogue job>.md` (e.g. `codebase-health.md`): runs that catalogue entry as it is; the file's content is ignored.
+- `<other name>.md`: a full job. Frontmatter `schedule` (`daily`, `weekly`, `monthly`), `day` (`mon`…`sun`, optional), `output` (`pr`, `report`), then the task as the body. Shape: `jobs/_template.md`.
 
 ## 2. Install the timers
 
@@ -34,51 +32,44 @@ Each `vibe update-toolkit` links and enables `vibe-triage.timer` on a server wit
 ## 3. Verify
 
 ```bash
-vibe job list                            # repo × job: schedule, last run, due / queued / skips next run / stopped / invalid
-vibe job list --all                      # also the catalogue jobs each repo has not opted into
+vibe queue state | jq .recurring         # repo × job: schedule, day, output, last_run, next_run, state (due, not due, queued, invalid)
 vibe job due --dry                       # what the next 01:00 run queues
-vibe job run <repo> <job>                # one job now; then: vibe queue state
-vibe job reset <repo> <job>              # a stopped job: forget its failures
-vibe job skip <repo> <job> [--undo]      # the next due tick queues nothing; --undo takes it back
+vibe job run <repo> <job>                # one job now
 vibe job triage [<repo>...]              # agent PRs now; lines also in ~/.local/state/vibe/triage.md
 systemctl --user list-timers vibe-jobs.timer vibe-triage.timer
 ```
+
+The page's Recurring tab shows the same rows, with Run.
 
 ## Catalogue
 
 | Job | Schedule | Output | Does |
 | --- | --- | --- | --- |
 | `codebase-health` | weekly, sat | pr, 2h | `dev-codebase-health` unattended: docs-drift fixes as commits |
-| `roadmap-cleanup` | weekly, sun | pr, 1h | deletes the roadmap items the repo proves done or dead, one proof line each; the PR changes only `PROJECT_ROADMAP.md` |
 | `toolkit-check` | weekly, sat | report, 30m | toolkit repo: `install.sh doctor`, `plug verify`, upstream vendor commits, lint, tests |
 | `sota-digest` | weekly, sat | pr, 2h | toolkit repo: the week's `docs/sota/<week>.md` by the repo-local `sota-digest` skill |
-| `thermo-quality` | weekly, sat | report, 1h | the week's merged diff by `thermo-nuclear-code-quality-review`: maintainability only |
-| `correct` | monthly | pr, 2h | `correct` with past review findings from the queue as evidence: one check per repeated mistake |
-| `verify-maintain` | monthly | pr, 2h | repo with a `verify-*` skill: `maintain-verification-skill`; a fix in `.claude/skills/` comes as a patch |
 
-New entry: copy `skills/dev-recurring-jobs/references/jobs/_template.md`.
+New entry: copy `jobs/_template.md`.
 
 ## Layout
 
 | Where | Holds |
 | --- | --- |
-| `skills/dev-recurring-jobs/references/jobs/<job>.md` | catalogue: frontmatter `schedule` `day` `output` `model` `timeout` `after` `kind`, then the task |
-| `<repo>/.vibe-jobs/<job>.md` | opt-in; frontmatter overrides the same keys; body = repo instructions. No catalogue entry: needs `schedule` and a body |
-| `~/.local/state/vibe/jobs/<repo>/<job>/last-run`, `fails`, `last-result`, `skip`, `skipped` | epoch of the last `done`; failures in a row; the last `done:` result line, the prompt's **Last run**; epoch `vibe job skip` set, gone once its tick passes; epoch of the tick that used the skip |
+| `jobs/<job>.md` | catalogue: frontmatter `schedule` `day` `output` `model` `timeout` `after` `kind`, then the task |
+| `jobs/job-prompt.md` | the prompt every recurring job gets, the task filled in |
+| `<repo>/.vibe-jobs/<job>.md` | opt-in: a catalogue name, or a full job with the same keys |
+| `~/.local/state/vibe/jobs/<repo>/<job>/last-run`, `last-result` | epoch the job was last queued; the last `done:` result line, the prompt's **Last run** |
 | `~/.local/state/vibe/queue/<id>/` | the queued job (`docs/vibe-queue.md`) |
 | `job` | `repo=` `branch=jobs/<job>` `model=` `timeout=` `recurring=<job>` `output=pr\|report` `after=` (only when set) |
 
 Rules the dispatcher keeps:
 
-- Due: `daily` ≥20 h, `weekly` ≥6 d, `monthly` ≥27 d since `last-run` or the last skipped tick; `day` (`sun`…`sat`) must match today.
-- At most `--max` 8 jobs a run, oldest `last-run` first.
-- `vibe job skip`: the job shows `skips next run`; at its due tick nothing is queued. The next period counts from that tick (state files `skip`, then `skipped`); `last-run` stays.
-- A job with an unfinished copy in the queue (`queued`, `running`, `gpu`) is not queued again; `vibe job list` shows `queued`.
-- `last-run` is written on `done` only. Two `failed`/`timeout` in a row stop the job: it shows as `stopped`, and lands in the queue once as `skipped` under "Needs you".
-- Output `pr` drops to `report` when the repo has 2 open PRs with the `agent` label on `jobs/*` branches and this job's branch is not one of them.
+- Due: 1 (`daily`), 7 (`weekly`) or 28 (`monthly`) days after the date of `last-run`, on `day` when set.
+- `last-run` is written when the job is queued, by the timer or `vibe job run`: a weekly job stays on its day.
+- A job with an unfinished copy in the queue (`queued`, `running`, `gpu`) is not queued again; its state is `queued`.
 - One branch per job, `jobs/<job>`, reused while its PR is open; the runner replaces the PR body.
 - `after`: `review` (the default) queues a review before the PR opens (`docs/vibe-queue.md`). `after:` empty skips it; `sota-digest` does, a digest has no correctness to review.
-- `kind: gpu`: the job queues its run with `vibe queue gpu`; the follow-up `<id>-gpu` finishes it (`docs/vibe-queue.md`). `last-run` and `fails` change when the follow-up ends, not when the queuing session does.
+- `kind: gpu`: the job queues its run with `vibe queue gpu`; the follow-up `<id>-gpu` finishes it (`docs/vibe-queue.md`). `last-result` changes when the follow-up ends, not when the queuing session does.
 
 Rules triage keeps (every repo under `VIBE_ROOT`, open PRs labelled `agent`):
 
@@ -95,14 +86,10 @@ Rules triage keeps (every repo under `VIBE_ROOT`, open PRs labelled `agent`):
 
 ## What breaks it
 
-- `vibe job list` says `invalid: no schedule` → the job is not in the catalogue and the repo file sets no `schedule`.
-- `stopped: 2 failures` → read the last job's `log`, then `vibe job reset <repo> <job>`.
-- Every job drops to `report` → two job PRs are open in that repo; merge or close one.
+- State `invalid` → `vibe job run <repo> <job>` prints why: no catalogue entry and no `schedule`, a bad `schedule` or `day`, no body, a bad `after`.
 - The timer fired, nothing ran → `~/.config/vibe/role` is not `server`, or `vibe job due --dry` lists nothing, or `vibe-queue.service` is not running.
 - A conflicted PR has no triage line → GitHub reports `mergeable` `UNKNOWN` until it computes it; the next hour catches it.
 - `needs a hand merge` → a real text conflict; merge by hand, or requeue the task.
 - The triage header shows `01:00` only, `/fix` starts nothing → `vibe-triage.timer` is not linked: Update toolkit on the page (`vibe update-toolkit`), or step 2.
 - `/fix` starts nothing → triage runs each hour; the comment must start with `/fix`; a commit after it answers it, so write it again.
 - "Request changes" is off → GitHub refuses it on your own PR, and the runner's `gh` login opens the PRs. Use `/fix <text>`, or run `gh` as a second account with `pr_login=<you>`.
-- `verify-maintain` leaves `verify-skill.patch` under "Needs you" → the job sandbox denies `.claude/skills/`; `git apply` the patch in a worktree.
-- `gh` fails inside the dispatcher → the sandbox hides the token; the cap check then counts 0 open PRs.

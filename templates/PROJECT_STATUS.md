@@ -19,10 +19,6 @@ _One line each, dated, with a pointer (commit or PR)._
 
 - <date>: (initial scaffold)
 
-## Roadmap
-
-Planned work lives in `PROJECT_ROADMAP.md`; this file keeps only the pointer.
-
 ## Open questions
 
 _Unresolved things that block or shape the work._

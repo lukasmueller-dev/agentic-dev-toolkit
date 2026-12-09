@@ -56,7 +56,7 @@ systemctl --user enable --now vibe-queue.service gpu-queue.service
 ```
 
 Every other machine: `echo 'client <host>' > ~/.config/vibe/role` (`<host>` takes `ssh <host>`).
-There `vibe queue status|state|report`, `vibe job list` and an extension's `readonly` commands run on the server; other `queue`, `job` and extension commands stop.
+There `vibe queue status|state|report` and an extension's `readonly` commands run on the server; other `queue`, `job` and extension commands stop.
 
 ## 3. Page
 
@@ -78,7 +78,7 @@ The page is a monitor with one-click decisions. Its labels: [Page words](#page-w
 | Jobs | Needs you and Running open; Queued, On hold (a held or parked GPU run), PR problems (`triage.md`) and Done folded in one card, each only with a row |
 | Row | lamp, title, progress, one line (the reason, or the repo and the running step), run time, one primary button |
 | Job panel | the block of the row the URL names (`#job-<key>`): state, title, repo · branch · run time; steps; one result line; buttons; task (3 lines, then a fold); files; activity |
-| Recurring | per repo: job, schedule, last run, state, Run; Skip for a due or not-due job, Undo while it skips its next run, Reset only when stopped |
+| Recurring | per repo: job, schedule, last run, next run, state, Run (the `recurring` rows of `vibe queue state`) |
 | Settings | Slots, Claude usage limit (Clear usage limit while reached), any other `key=value`; Restart queue runner; a Restart and a Remove (two taps) per `claude-rc@` unit file |
 
 - Needs you: a job blocked, failed, timed out or skipped; a done job with a failed gate or verify, `push failed`, `PR not created` or a PR to review; a branch of jobs with such a job.
@@ -139,7 +139,6 @@ A `done` job is covered by a URL on its branch, and waits while a job there is q
 - `vibe queue stop <id>`: a running job gets a `stop` file; the runner's next pass sends TERM to the agent, and the job ends `failed`, note `stopped`. No requeue, no gate, no push, no WIP commit. A recurring job does not count it as a fail.
 - `vibe queue unlimit` removes `limit`: jobs start again.
 - `vibe queue new <repo> <branch> <done-when> <task>`: a job from [`job-prompt.md`](../skills/dev-queue-stage/references/job-prompt.md), source `new`. No done-when, or a job on the branch queued or running: refused.
-- `--opt-in <job> <repo>`: branch `opt-in-<job>`; the agent runs `vibe job add` in its worktree and commits. The main checkout stays on the default branch.
 - Usage limit (a `rejected` `rate_limit_event` in the log): the job goes back to `queued` in its own worktree, nothing pushed; no job starts until the reset. The retry resumes the saved session.
 - Gate: after the agent (after the last review round and the verify step when due), before the PR, `bash -c` of `.vibe-jobs/gate` from a fresh fetch of `origin/<default>` — never from the job's branch — in the job's worktree, bounded by the job's `timeout`. Exit code and last 20 lines go to the PR body; a non-zero exit puts a `done` job under "Needs you". No gate file: no step.
 - A job pushes nothing itself; the runner pushes and opens a draft PR (label `agent`) when it committed, or replaces the body of the PR open on the branch.
@@ -217,9 +216,6 @@ A tap posts to `/queue/api/<route>`; `bin/vibe-web` runs the route's one fixed a
 | Settings, session server: Restart ✓ | `server-restart` | `systemctl --user restart claude-rc@<server>`; one per unit file |
 | Settings, session server: Remove ✓ | `server-remove` | `vibe server-remove <server>`: `systemctl --user disable --now`, then the unit symlink goes; a `.service.d/` drop-in stays |
 | Recurring: Run | `run` | `vibe job run <repo> <job>` |
-| Recurring, stopped job: Reset | `reset` | `vibe job reset <repo> <job>` |
-| Recurring, due or not-due job: Skip | `skip` | `vibe job skip <repo> <job>` |
-| Recurring, job that skips: Undo | `skip-undo` | `vibe job skip <repo> <job> --undo` |
 | Staged job: Start | `start` | `vibe queue start <id>` |
 | Queued job: Start next | `now` | `vibe queue set <id> now=1` |
 | Queued job with a review: Skip review | `noreview` | `vibe queue set <id> after=` |

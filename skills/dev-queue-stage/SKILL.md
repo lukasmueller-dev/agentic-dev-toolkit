@@ -29,7 +29,7 @@ rejected options with the reason, the files that matter, the constraints and
 the first step. If the discussion settled no item, say so and stop.
 
 - Repo: the main checkout, as an absolute path. In a worktree, use the parent of `git rev-parse --git-common-dir`.
-- Source: `PROJECT_ROADMAP.md:<line>` when the item is on the roadmap; else `new`.
+- Source: `HANDOFF.md` next action when the item continues a handoff; else `new`.
 - Task name: `$ARGUMENTS`, else a short slug. It becomes the branch.
 
 ## Phase 2 — Route

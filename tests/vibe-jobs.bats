@@ -57,7 +57,7 @@ case "\$1 \$2 \$3" in
     if [ -f "$STUBS/prs.json" ]; then
       while [ \$# -gt 1 ]; do [ "\$1" != -q ] || q="\$2"; shift; done
       jq -r "\$q" "$STUBS/prs.json"
-    elif [ -f "$STUBS/cap" ]; then cat "$STUBS/cap"; fi
+    fi
     ;;
   "api user -q") cat "$STUBS/login" 2>/dev/null ;;
   "pr view "*) cat "$STUBS/state-\${3##*/}" 2>/dev/null ;;
@@ -97,175 +97,115 @@ qjobs() { for d in "$Q"/*-"$1"; do [ ! -d "$d" ] || echo "$d"; done; }
 # drain — run the queue until nothing can start.
 drain() { "$VIBE" queue run --claude --drain >/dev/null 2>&1; }
 
-@test "job list: catalogue + repo file, repo-only jobs, invalid files; every repo with an opt-in" {
+# rec JOB FIELD... — FIELDs of JOB's object in the recurring array of `vibe queue state`, space-separated.
+rec() {
+  local j="$1" f
+  shift
+  f="$(printf '\\(.%s) ' "$@")"
+  "$VIBE" queue state | jq -r --arg j "$j" ".recurring[] | select(.job == \$j) | \"${f% }\""
+}
+
+@test "recurring: a catalogue name runs the entry as it is, another name is a full job; invalid files; every repo with an opt-in" {
   local r
   r="$(make_repo proj)"
   make_repo bystander >/dev/null
-  optin "$r" health "day: $TODAY\n"
-  optin "$r" custom "schedule: monthly\n" "Do the custom thing."
+  optin "$r" health "schedule: daily\nday: nosuchday\n" "Ignored."
+  optin "$r" custom "schedule: monthly\noutput: report\n" "Do the custom thing."
   optin "$r" nosched "" "Body without a schedule."
   optin "$r" nobody "schedule: daily\n"
+  optin "$r" badday "schedule: daily\nday: someday\n" "Body."
   optin "$r" badafter "schedule: daily\nafter: code, app\n" "Body."
   state "$r" custom last-run "$(date +%s)"
-  run "$VIBE" job list
-  echo "$output"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"REPO"*"JOB"*"SCHEDULE"* ]] || false
-  [[ "$output" == *"proj"*"health"*"weekly"*"$TODAY"*"never"*"due"* ]] || false
-  [[ "$output" == *"custom"*"monthly"*"-"*"$(date +%F)"*"not due"* ]] || false
-  [[ "$output" == *"nosched"*"invalid: no schedule"* ]] || false
-  [[ "$output" == *"nobody"*"invalid: not in the catalogue, and the repo file has no instructions"* ]] || false
-  [[ "$output" == *"badafter"*"invalid: bad after:  app: not code, app, blast-radius or a skill"* ]] || false
-  [[ "$output" != *bystander* && "$output" != *available* ]] || false
-  run "$VIBE" job list --all
-  [[ "$output" == *"proj"*"crashy"*"daily"*"available — vibe job add proj crashy"* ]] || false
-  [[ "$output" != *bystander* ]] || false
-  [ "$(printf '%s\n' "$output" | grep -c 'health.*available')" = 0 ]
-  run "$VIBE" job list "$BATS_TEST_TMPDIR/nowhere"
+  [ "$(rec health repo schedule day output last_run state)" = "$r weekly null pr null due" ]
+  [ "$(rec custom schedule output last_run state)" = "monthly report $(date +%F) not due" ]
+  [ "$("$VIBE" queue state | jq -r '[.recurring[].repo] | unique | join(" ")')" = "$r" ]
+  for j in nosched nobody badday badafter; do [ "$(rec "$j" next_run state)" = "null invalid" ]; done
+  run "$VIBE" job run "$r" nosched
+  [[ "$output" == *"no schedule"* ]] || false
+  run "$VIBE" job run "$r" nobody
+  [[ "$output" == *"no instructions"* ]] || false
+  run "$VIBE" job run "$r" badday
+  [[ "$output" == *"bad day 'someday'"* ]] || false
+  run "$VIBE" job run "$r" badafter
+  [[ "$output" == *"bad after:  app: not code, app, blast-radius or a skill"* ]] || false
+  run "$VIBE" job run "$BATS_TEST_TMPDIR/nowhere" health
   [[ "$output" == *"no directory"* ]] || false
 }
 
-@test "job due --dry: the due rule — period, day, two failures stop a job" {
+@test "job due --dry: the due rule — days since the date of the last run, the day" {
   local r
   r="$(make_repo proj)"
   optin "$r" health
   optin "$r" crashy
-  run "$VIBE" job due --dry "$r"
+  run "$VIBE" job due --dry
   [ "$status" -eq 0 ]
   [[ "$output" == *"would queue: $r health"* ]] || false
   [[ "$output" == *"would queue: $r crashy"* ]] || false
-  state "$r" health last-run "$(($(date +%s) - 5 * 86400))"
-  state "$r" crashy fails 2
-  run "$VIBE" job due --dry "$r"
-  [[ "$output" == *"nothing to queue"*"stopped: $r crashy (2 failures)"* ]] || false
-  [[ "$output" != *"would queue"* ]] || false
+  state "$r" health last-run "$(($(date +%s) - 6 * 86400))"
+  state "$r" crashy last-run "$(date +%s)"
+  run "$VIBE" job due --dry
+  [ "$output" = "nothing to queue" ]
+  [ "$(rec crashy next_run)" = "$(date -d tomorrow +%F 2>/dev/null || date -v+1d +%F)" ]
   state "$r" health last-run "$(($(date +%s) - 7 * 86400))"
-  optin "$r" health "day: $TODAY\n"
-  run "$VIBE" job due --dry "$r"
+  printf -- '---\nschedule: weekly\nday: %s\n---\n\nMODE=ok\n' "$TODAY" >"$VIBE_JOBS_CATALOGUE/health.md"
+  run "$VIBE" job due --dry
   [[ "$output" == *"would queue: $r health"* ]] || false
-  optin "$r" health "day: nosuchday\n"
-  run "$VIBE" job due --dry "$r"
-  [[ "$output" == *"nothing to queue"* ]] || false
+  printf -- '---\nschedule: weekly\nday: %s\n---\n\nMODE=ok\n' "$(LC_ALL=C date -d tomorrow +%a 2>/dev/null || LC_ALL=C date -v+1d +%a)" | tr '[:upper:]' '[:lower:]' >"$VIBE_JOBS_CATALOGUE/health.md"
+  run "$VIBE" job due --dry
+  [ "$output" = "nothing to queue" ]
+  [ "$(rec health state)" = "not due" ]
+  run "$VIBE" job due --max 1
+  [[ "$output" == *"usage: vibe job due [--dry]"* ]] || false
   [ ! -d "$Q" ]
 }
 
-@test "job due: adds due jobs to the queue, oldest last-run first, at most --max" {
+@test "job due: adds due jobs to the queue with last-run the queue time; the repo file of a catalogue job is ignored" {
   local r d
   r="$(make_repo proj)"
-  optin "$r" health "" "Skip legacy/."
+  optin "$r" health "schedule: daily\n" "Skip legacy/."
   optin "$r" crashy
-  state "$r" health last-run 100
-  state "$r" crashy last-run 50
-  run "$VIBE" job due --max 1
+  run "$VIBE" job due
   echo "$output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"queued "*"-proj-jobs-crashy (pr)"* ]] || false
-  [ -z "$(qjobs jobs-health)" ]
+  [[ "$output" == *"queued "*"-proj-jobs-health (pr)"* ]] || false
+  [ "$(cat "$XDG_STATE_HOME/vibe/jobs/proj/health/last-run")" -ge "$(($(date +%s) - 60))" ]
   run "$VIBE" job due
-  [[ "$output" == *"-proj-jobs-health"* && "$output" != *"-proj-jobs-crashy"* ]] || false
-  [ "$(qjobs jobs-crashy | wc -l)" -eq 1 ]
+  [ "$output" = "nothing to queue" ]
   d="$(qjobs jobs-health)"
   run cat "$d/job"
   [[ "$output" == *"repo=$r"*"branch=jobs/health"*"model=sonnet"*"timeout=2h"*"recurring=health"*"output=pr"* ]] || false
   run cat "$d/prompt.md"
-  [[ "$output" == *"# Recurring job: health"*"\`\$VIBE_JOB_DIR\`"*"Check the code."*"MODE=ok"*"## In this repo"*"Skip legacy/."* ]] || false
+  [[ "$output" == *"# Recurring job: health"*"\`\$VIBE_JOB_DIR\`"*"Check the code."*"MODE=ok"* ]] || false
   [[ "$output" == *"**Context:** <context>"*"**Changed:** <changed>"*"**Context:** <context>"*"**Needs you:** <needs-you>"* ]] || false
-  [[ "$output" != *"<catalogue-instructions>"* ]] || false
+  [[ "$output" != *"Skip legacy/."* && "$output" != *"<instructions>"* ]] || false
 }
 
 @test "job due: a job with a queued, running or gpu copy in the queue is not queued again" {
   local r d st
   r="$(make_repo proj)"
   optin "$r" health
-  "$VIBE" job due "$r" >/dev/null
+  "$VIBE" job due >/dev/null
   d="$(qjobs jobs-health)"
   for st in queued running gpu; do
     echo "$st" >"$d/status"
-    run "$VIBE" job due "$r"
+    state "$r" health last-run 100
+    run "$VIBE" job due
     [[ "$output" == "nothing to queue" ]] || false
-    [[ "$("$VIBE" job list "$r")" == *"health"*"queued"* ]] || false
+    [ "$(rec health state)" = queued ]
   done
   echo "done" >"$d/status"
-  "$VIBE" job due "$r" >/dev/null
+  "$VIBE" job due >/dev/null
   [ "$(qjobs jobs-health | wc -l)" -eq 2 ]
 }
 
-@test "job due: a stopped job lands once as skipped under Needs you" {
-  local r d
-  r="$(make_repo proj)"
-  optin "$r" crashy
-  state "$r" crashy fails 2
-  run "$VIBE" job due "$r"
-  [ "$status" -eq 0 ]
-  "$VIBE" job due "$r" >/dev/null
-  [ "$(qjobs jobs-crashy | wc -l)" -eq 1 ]
-  d="$(qjobs jobs-crashy)"
-  [ "$(cat "$d/status")" = skipped ]
-  [ "$(cat "$d/note")" = "stopped after 2 failures — vibe job reset proj crashy" ]
-  run "$VIBE" queue report
-  [[ "$output" == *"### Needs you"*"| ${d##*/} | skipped |  | stopped after 2 failures"* ]] || false
-}
-
-@test "job skip: the next due tick queues nothing, the period counts from that tick, last-run stays; --undo takes it back" {
-  local r s="$XDG_STATE_HOME/vibe/jobs/proj/health" last week=$((7 * 86400))
-  r="$(make_repo proj)"
-  optin "$r" health
-  last=$(($(date +%s) - 2 * week))
-  state "$r" health last-run "$last"
-  run "$VIBE" job skip proj health
-  [ "$status" -eq 0 ]
-  [[ "$("$VIBE" job list "$r")" == *"health"*"skips next run"* ]] || false
-  run "$VIBE" job due --dry "$r"
-  [[ "$output" == *"skipped: $r health"*"nothing to queue"* ]] || false
-  [ -f "$s/skip" ]
-  run "$VIBE" job skip proj health --undo
-  [ "$status" -eq 0 ]
-  [ ! -e "$s/skip" ]
-  run "$VIBE" job due --dry "$r"
-  [[ "$output" == *"would queue: $r health"* ]] || false
-  # The due tick: nothing queued, the skip is used up, last-run is the old one, the week starts at the tick.
-  "$VIBE" job skip proj health
-  run "$VIBE" job due "$r"
-  [[ "$output" == *"skipped: $r health"*"nothing to queue"* ]] || false
-  [ -z "$(qjobs jobs-health)" ]
-  [ ! -e "$s/skip" ]
-  [ "$(cat "$s/last-run")" = "$last" ]
-  [[ "$("$VIBE" job list "$r")" == *"health"*"$(date -d "@$last" +%F 2>/dev/null || date -r "$last" +%F)"*"not due"* ]] || false
-  state "$r" health skipped "$(($(date +%s) - week - 3600))"
-  run "$VIBE" job due --dry "$r"
-  [[ "$output" == *"would queue: $r health"* ]] || false
-  # A job that is not due keeps the skip until its tick.
-  rm "$s/skipped"
-  state "$r" health last-run "$(date +%s)"
-  "$VIBE" job skip proj health
-  "$VIBE" job due "$r" >/dev/null
-  [ -f "$s/skip" ]
-  [ ! -e "$s/skipped" ]
-  [[ "$("$VIBE" job list "$r")" == *"health"*"skips next run"* ]] || false
-  # A bad job name or an unknown job is refused; --undo needs no job file.
-  run "$VIBE" job skip proj ../x
-  [ "$status" -ne 0 ]
-  run "$VIBE" job skip proj nosuch
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"nosuch in proj: no schedule"* ]] || false
-  [ ! -d "$XDG_STATE_HOME/vibe/jobs/proj/nosuch" ]
-  # A job the repo has no file for, or a repo that is not there, never ticks: refused, no state written.
-  run "$VIBE" job skip proj crashy
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"crashy is not opted in for proj"* ]] || false
-  [ ! -d "$XDG_STATE_HOME/vibe/jobs/proj/crashy" ]
-  run "$VIBE" job skip "$BATS_TEST_TMPDIR/nowhere" health
-  [ "$status" -ne 0 ]
-  [ ! -d "$XDG_STATE_HOME/vibe/jobs/nowhere" ]
-}
-
-@test "job run + queue run: branch jobs/<job>, label, last-run on done; failures count and stop the job" {
+@test "job run + queue run: branch jobs/<job>, label, last-run at the queue time, last-result on done" {
   local r
   r="$(make_repo proj)"
   optin "$r" health
-  optin "$r" crashy
   run "$VIBE" job run "$r" health
   [ "$status" -eq 0 ]
+  [ -f "$XDG_STATE_HOME/vibe/jobs/proj/health/last-run" ]
   drain
   [ "$(cat "$(qjobs jobs-health)/status")" = "done" ]
   git -C "$BATS_TEST_TMPDIR/proj.git" rev-parse -q --verify refs/heads/jobs/health
@@ -273,36 +213,29 @@ drain() { "$VIBE" queue run --claude --drain >/dev/null 2>&1; }
   grep -q -- '--head jobs/health --title job(health): tidy' "$STUBS/gh.log"
   grep -qF -- 'api --method POST repos/{owner}/{repo}/issues/1/labels -f labels[]=agent' "$STUBS/gh.log"
   grep -q -- '--name proj-jobs-health' "$STUBS/claude.log"
-  [ -f "$XDG_STATE_HOME/vibe/jobs/proj/health/last-run" ]
-  run "$VIBE" job list "$r"
-  [[ "$output" == *"health"*"$(date +%F)"*"not due"* ]] || false
-  "$VIBE" job run "$r" crashy >/dev/null
-  drain
-  [ "$(cat "$XDG_STATE_HOME/vibe/jobs/proj/crashy/fails")" = 1 ]
-  "$VIBE" job run "$r" crashy >/dev/null
-  drain
-  [ "$(cat "$XDG_STATE_HOME/vibe/jobs/proj/crashy/fails")" = 2 ]
-  run "$VIBE" job list "$r"
-  [[ "$output" == *"crashy"*"stopped: 2 failures — vibe job reset proj crashy"* ]] || false
+  [ "$(cat "$XDG_STATE_HOME/vibe/jobs/proj/health/last-result")" = "done: work.txt added" ]
+  [ "$(rec health last_run state)" = "$(date +%F) not due" ]
   run "$VIBE" job run "$r" nosuch
   [ "$status" -ne 0 ]
   [[ "$output" == *"no schedule"* ]] || false
+  run "$VIBE" job run "$r" health --dry
+  [[ "$output" == *"usage: vibe job run <repo> <job>"* ]] || false
 }
 
-@test "job run: the key after reaches the job file (repo file over catalogue); sota-digest turns the review off" {
+@test "job run: the key after reaches the job file from the job's one file; sota-digest turns the review off" {
   local r
   r="$(make_repo proj)"
   printf -- '---\nschedule: weekly\nafter:\n---\n\nMODE=ok\n' >"$VIBE_JOBS_CATALOGUE/digest.md"
   optin "$r" health
-  optin "$r" digest
+  optin "$r" digest "after: review\n"
+  optin "$r" mine "schedule: weekly\nafter: review\n" "MODE=ok"
   "$VIBE" job run "$r" health >/dev/null
   "$VIBE" job run "$r" digest >/dev/null
+  "$VIBE" job run "$r" mine >/dev/null
   [ "$(grep -c '^after=' "$(qjobs jobs-health)/job" || true)" = 0 ]
   grep -qx 'after=' "$(qjobs jobs-digest)/job"
-  optin "$r" digest "after: review\n"
-  "$VIBE" job run "$r" digest >/dev/null
-  grep -qx 'after=review' "$(qjobs jobs-digest | tail -n 1)/job"
-  grep -qx 'after:' "$REPO_ROOT/skills/dev-recurring-jobs/references/jobs/sota-digest.md"
+  grep -qx 'after=review' "$(qjobs jobs-mine)/job"
+  grep -qx 'after:' "$REPO_ROOT/jobs/sota-digest.md"
 }
 
 # eval_run REPO METRIC — one evalreg run: the job queues the eval, the GPU
@@ -344,20 +277,6 @@ eval_run() {
   [[ "$output" == *"### PR ready"*"| jobs/evalreg | 2/2 |"*"success 0.79 (last 0.86), roadmap item."*"[PR]("* ]] || false
 }
 
-@test "job kind gpu: two failed follow-ups in a row stop the job; the queuing session's done does not clear the count" {
-  local r
-  r="$(make_repo proj)"
-  optin "$r" evalreg
-  eval_run "$r" crash
-  [ "$(cat "$XDG_STATE_HOME/vibe/jobs/proj/evalreg/fails")" = 1 ]
-  [ ! -f "$XDG_STATE_HOME/vibe/jobs/proj/evalreg/last-run" ]
-  "$VIBE" queue archive "$Q"/*/ >/dev/null
-  eval_run "$r" crash
-  [ "$(cat "$XDG_STATE_HOME/vibe/jobs/proj/evalreg/fails")" = 2 ]
-  run "$VIBE" job list "$r"
-  [[ "$output" == *"evalreg"*"stopped: 2 failures"* ]] || false
-}
-
 @test "job run: the job's own timeout stops it" {
   { command -v timeout || command -v gtimeout; } >/dev/null 2>&1 || skip "no timeout(1)"
   local r d
@@ -368,37 +287,6 @@ eval_run() {
   d="$(qjobs jobs-slow)"
   [ "$(cat "$d/status")" = timeout ]
   [ "$(cat "$d/note")" = "stopped after 2s" ]
-  [ "$(cat "$XDG_STATE_HOME/vibe/jobs/proj/slow/fails")" = 1 ]
-}
-
-@test "job due: output drops to report at 2 open job PRs, unless this job's branch is one" {
-  local r
-  r="$(make_repo proj)"
-  optin "$r" health
-  printf 'jobs/a\njobs/b\nfeat/x\n' >"$STUBS/cap"
-  "$VIBE" job run "$r" health >/dev/null
-  grep -q '^output=report$' "$(qjobs jobs-health)/job"
-  grep -q -- '- \*\*Output:\*\* report' "$(qjobs jobs-health)/prompt.md"
-  printf 'jobs/a\njobs/health\n' >"$STUBS/cap"
-  "$VIBE" job run "$r" health >/dev/null
-  grep -q '^output=pr$' "$(qjobs jobs-health | tail -n 1)/job"
-}
-
-@test "job add: renders the opt-in file once; refuses a bad name" {
-  local r
-  r="$(make_repo proj)"
-  run "$VIBE" job add "$r" health
-  [ "$status" -eq 0 ]
-  run cat "$r/.vibe-jobs/health.md"
-  [[ "$output" == "---"*"# health in proj."*"_One line per instruction"* ]] || false
-  [[ "$output" != *"<job>"* ]] || false
-  run "$VIBE" job add "$r" health
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"exists"* ]] || false
-  run "$VIBE" job add "$r" "Bad Name"
-  [ "$status" -ne 0 ]
-  run "$VIBE" job add "$r" custom
-  [[ "$output" == *"not in the catalogue"* ]] || false
 }
 
 # pr NUMBER HEAD MERGEABLE [CHECKS] [COMMENTS] [COMMITS] [REVIEWS] — one PR object for prs.json.
@@ -710,8 +598,8 @@ ended() {
 
 @test "unit: every catalogue entry has a schedule, a day when weekly, and a task body" {
   local f sched body
-  for f in "$REPO_ROOT"/skills/dev-recurring-jobs/references/jobs/*.md; do
-    case "${f##*/}" in _*) continue ;; esac
+  for f in "$REPO_ROOT"/jobs/*.md; do
+    case "${f##*/}" in _* | job-prompt.md) continue ;; esac
     sched="$(awk 'NR > 1 && $0 == "---" { exit } index($0, "schedule:") == 1 { print $2 }' "$f")"
     [[ "$sched" == daily || "$sched" == weekly || "$sched" == monthly ]] || false
     body="$(awk 'NR > 1 && on { print } NR > 1 && $0 == "---" { on = 1 }' "$f" | grep -c . || true)"

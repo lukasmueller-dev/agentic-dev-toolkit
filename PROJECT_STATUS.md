@@ -20,6 +20,8 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-09: **the queue is the only backlog**: no repo keeps a roadmap; the
+  roadmap skill, template and file are gone. PR for `recurring-cuts`.
 - 2026-12-09: **no human CLI**: the user never runs `vibe` by hand; `start`, `sync`,
   `status` and `--help` are gone. The server makes the worktrees; Settings shows the toolkit state.
   Decisions: PR for `drop-human-cli`.
@@ -84,14 +86,15 @@ contract and the installer's auto-discovery rules.
   buttons post to the write endpoint `bin/vibe-web` (`/queue/api`, your
   `web_login` only; one route, one fixed argv). Design: PR body.
 - 2026-10-28: **the queue runs only on the server**: a client's `role` is
-  `client <host>`; `vibe queue status|report` and `vibe job list` run there
+  `client <host>`; `vibe queue status|state|report` run there
   over ssh, every other `queue`/`job` command stops. Design: PR body.
 - 2026-10-28: **vibe queue replaces the shifts**: one always-on queue
   (`vibe-queue.service`), 4 slots, no day/night window (2026-10-29);
   `dev-queue-review` runs any time; a fresh report per review, no report timers. Design: PR body.
 - 2026-10-27: **recurring jobs**: a job is a catalogue prompt plus a schedule;
   `vibe job due` (01:00 timer) adds due jobs to the vibe queue, one PR per
-  run on `jobs/<job>`, cap 2 open job PRs per repo, two failures stop a job.
+  run on `jobs/<job>`. 2026-12-09: minimal: no skip, stop, cap or merge of a
+  repo file over the catalogue (`jobs/`); `last-run` is the queue time.
   Output contract for every job: `memory/GLOBAL.md`, `templates/job-*.md`.
   Design: PRs #99 and the `feat/recurring-jobs` PR.
 - 2026-10-26: **unattended jobs**: headless Sonnet jobs under a fail-closed
@@ -120,7 +123,7 @@ contract and the installer's auto-discovery rules.
   `harness-agent-features`.
 - 2026-10-24: A research skill whose writes stay in the target repo is
   model-invocable. See the research repo's `docs/research-skills.md` §1.
-- 2026-10-24: `HANDOFF.md`, `PROJECT_STATUS.md` and `PROJECT_ROADMAP.md` are
+- 2026-10-24: `HANDOFF.md` and `PROJECT_STATUS.md` are
   the core: they carry context session to session.
 - 2026-10-24: `sota-digest` runs weekly (Sunday) as a recurring vibe job that
   commits the digest to a draft PR, and on demand. See `docs/sota-watch.md`.
@@ -137,13 +140,8 @@ contract and the installer's auto-discovery rules.
   `docs/plugin.md`.
 - 2026-07-26: MCP servers are never installed; `~/.claude.json` is untouched.
   See `CLAUDE.md`.
-- 2026-07-22: Planned work lives in `PROJECT_ROADMAP.md`. PR for `feat-roadmap`.
 - 2026-07-21: Global memory is one portable file, `memory/GLOBAL.md`, reached
   from `claude/CLAUDE.md` by an `@` import. See `memory/README.md`.
-
-## Roadmap
-
-Planned work lives in `PROJECT_ROADMAP.md`.
 
 ## Open questions
 

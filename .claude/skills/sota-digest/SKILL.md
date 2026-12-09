@@ -1,6 +1,6 @@
 ---
 name: sota-digest
-description: "Writes the weekly state-of-the-art digest for this repo — surveys agentic-development sources by web search, diffs what it finds against PROJECT_ROADMAP.md and PROJECT_STATUS.md, and emits docs/sota/<YYYY-Www>.md with 1-3 recommendations formatted as ready-to-add roadmap items. Use when the user asks for a SOTA digest, a state-of-the-art sweep, or 'what changed in agentic dev this week'. Repo-local: it only ever runs against this toolkit."
+description: "Writes the weekly state-of-the-art digest for this repo — surveys agentic-development sources by web search, diffs what it finds against the vibe queue and PROJECT_STATUS.md, and emits docs/sota/<YYYY-Www>.md with 1-3 recommendations, each a task + done-when for a queue job. Use when the user asks for a SOTA digest, a state-of-the-art sweep, or 'what changed in agentic dev this week'. Repo-local: it only ever runs against this toolkit."
 disable-model-invocation: true
 ---
 
@@ -18,10 +18,10 @@ write the file; the user reviews it and decides whether to commit.
 
 - **Never commit, push, or open a PR unasked.** Writing the digest file is the
   entire deliverable; the user commits it after review.
-- **Never edit `PROJECT_ROADMAP.md` or `PROJECT_STATUS.md`.** Recommendations
-  are *proposals*; they are promoted by `dev-add-roadmap-item` once the user
-  accepts one. Writing them straight into the roadmap removes
-  the review gate this whole mechanism exists to provide.
+- **Never edit `PROJECT_STATUS.md` and never stage a job.** Recommendations
+  are *proposals*; the user stages one with `dev-queue-stage` once they
+  accept it. Staging them directly removes the review gate this whole
+  mechanism exists to provide.
 - **Never touch anything else in the repo.** No refactors, no fixes, no
   "while I was in here". A digest run that changes code is unreviewable.
 - **Never invent a source.** Every claim carries a URL you actually fetched.
@@ -53,7 +53,7 @@ inapplicable" is noise; drop it.
 
 Before writing a single recommendation, read:
 
-- `PROJECT_ROADMAP.md` — every open item, including tracks
+- `vibe queue state` — every staged, queued and running job of this repo
 - `PROJECT_STATUS.md` — the decisions section, which records what was
   *rejected* and why
 - `CLAUDE.md` — the conventions a proposal would have to live within
@@ -77,8 +77,8 @@ Structure, in order:
    One bullet per item: what it is, why it matters *here*, and a link. Skip
    any category with nothing in it rather than writing "nothing to report".
 4. **Recommendations** — **one to three**, never more. Zero is allowed and
-   is the right answer on a quiet week. Each one formatted as a ready-to-add
-   roadmap item, so promoting it is a copy-paste:
+   is the right answer on a quiet week. Each one formatted as a queue job, so
+   staging it is a copy-paste:
    - a name and a one-line goal — what exists when it is done
    - design bullets: approach, constraints, touchpoints in this repo
    - **Done when:** an observable condition
