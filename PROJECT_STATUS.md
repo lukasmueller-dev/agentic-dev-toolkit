@@ -50,7 +50,7 @@ contract and the installer's auto-discovery rules.
 - 2026-12-09: **the queue page is a read-only monitor**: no button, no write;
   a `Running`/`Open`/`Finished` filter, `Running` on load. Sessions do every
   queue action (`dev-queue-add`, `dev-queue-review`). The React build of `web/`
-  replaced the bash render (2026-11-18). Decisions: PR for `page-read-only`.
+  replaced the bash render (2026-12-09). Decisions: PR for `page-read-only`.
 - 2026-12-09: **`dev-queue-add` replaces the stage skill; approval starts the job**:
   "approve" runs `vibe queue stage --start`, "approve, hold" only stages. Decisions: PR for `queue-add`.
 - 2026-11-07: **no repo hook runs with your credentials**: every unsandboxed
@@ -68,7 +68,7 @@ contract and the installer's auto-discovery rules.
   1 h hang guard replaces the timeout; triage is gone; the runner archives a
   job whose PR merged or closed. Design: PR for `trust-checks`.
 - 2026-10-29: **the queue has a read-only phone page**: `tailscale serve`
-  delivers it; the React build of `web/` replaced the bash render (2026-11-18). `bin/vibe-web`
+  delivers it; the React build of `web/` replaced the bash render (2026-12-09). `bin/vibe-web`
   (`/queue/api`, your `web_login` only) answers GET only since 2026-12-09.
   Design: PR body.
 - 2026-10-28: **the queue runs only on the server**: each unit runs only with
