@@ -29,13 +29,12 @@ rejected options with the reason, the files that matter, the constraints and
 the first step. If the discussion settled no item, say so and stop.
 
 - Repo: the main checkout, as an absolute path. In a worktree, use the parent of `git rev-parse --git-common-dir`.
-- Source: `HANDOFF.md` next action when the item continues a handoff; else `new`.
 - Task name: `$ARGUMENTS`, else a short slug. It becomes the branch.
 
 ## Phase 2 — Route
 
 - **Small:** one done-when. Route: prompt only.
-- **Big:** several milestones, or a GPU run. Route: `SPEC.md`.
+- **Big:** several milestones. Route: `SPEC.md`.
 - **Route file:** `vibe ext lines routes` prints one route file per line. Read each. An item that fits its first paragraph takes that route.
   Two route files fit: show both and ask the user. A route file that fits wins over Small and Big.
 
@@ -63,7 +62,7 @@ Run `vibe queue state`. An item passes only when all are true:
 1. Its done-when names a check a command can make: a test, a metric, a file.
 2. It names no person, no physical hardware, no `Blocked` marker, no "with <name>".
 3. It changes only its own repo.
-4. It needs no login and no secret. A GPU run has a command or config that runs as written.
+4. It needs no login and no secret.
 5. No open PR already carries it, unless it is that PR's handoff.
 6. Its worktree has no uncommitted change, and no job on its branch is `staged`, `queued`, `running` or `gpu` in `vibe queue state`.
 
@@ -72,10 +71,10 @@ Run `vibe queue state`. An item passes only when all are true:
 Per job:
 
 - Task, verbatim for the job. Context: the problem and the idea, at most 25 words, no detail.
-- Done-when: a check a command can make. Kind: `code` or `gpu`; a `gpu` job prepares the code and queues the run.
+- Done-when: a check a command can make.
 - Check: the done-when as one shell line that exits 0 when it holds; the runner runs it after the agent and after the last review round.
 - Branch slug, model, steps. `effort=` only when the user names one.
-  - Model: `sonnet`. Propose `opus` only for a job that needs design judgment; say why.
+  - Model: pick it yourself. `opus` for design judgment or a large cut; else `sonnet`.
   - Steps: the ordered `after=` list, comma-separated. Default `code` (`/code-review`).
     `app` (the repo's `.claude/skills/verify-*` skill drives the app) and `blast-radius` check and give a verdict; only on the user's request, last in the list.
     `-` (no step) only on the user's request.
@@ -87,8 +86,13 @@ Per job:
 
 ## Phase 5 — Approve
 
-Show the draft as one piece: the route, and one row per job:
-`# · task · context · kind · model · branch · steps · done-when · check`.
+Show the draft as one piece: the route, then 4 lines per job, no table:
+
+1. The task.
+2. The done-when.
+3. The branch, its steps and its `wait=`.
+4. Only the non-defaults: `opus`, `merge=manual`.
+
 Add the whole `SPEC.md` for a big item, and what `## Approve` names for a route file.
 **Stop and wait for explicit approval.** Apply each change the user asks for, then show the draft again.
 
@@ -107,7 +111,7 @@ Per approved job, in the order of the draft, write a fresh dir (`mktemp -d`):
   `effort=<level>` only when the user named one; `after=<steps>` always, `after=` for `-`;
   `merge=manual` only when the user says so at approval: the runner then never merges the PR.
 - `prompt.md`: `references/job-prompt.md` with every `<…>` filled.
-  The two template slots take `templates/job-pr.md` and `templates/job-report.md` from the toolkit, verbatim.
+  The template slot takes `templates/job-pr.md` from the toolkit, verbatim.
 - Route file: add what its `## Add` section names.
 
 Then, outside the sandbox: `vibe queue stage <dir>...`. The human said to start: `vibe queue stage --start <dir>...`.

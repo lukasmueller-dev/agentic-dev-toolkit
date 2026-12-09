@@ -176,7 +176,8 @@ rec() {
   [[ "$output" == *"repo=$r"*"branch=jobs/health"*"model=sonnet"*"recurring=health"*"output=pr"* ]] || false
   run cat "$d/prompt.md"
   [[ "$output" == *"# Recurring job: health"*"\`\$VIBE_JOB_DIR\`"*"Check the code."*"MODE=ok"* ]] || false
-  [[ "$output" == *"**Context:** <context>"*"**Changed:** <changed>"*"**Context:** <context>"*"**Needs you:** <needs-you>"* ]] || false
+  [[ "$output" == *"**Changed:** <changed>"*"**Done:** <changed>"* ]] || false
+  [[ "$output" != *"Context:"* && "$output" != *"Needs you:"* && "$output" != *"Kind:"* ]] || false
   [[ "$output" != *"Skip legacy/."* && "$output" != *"<instructions>"* ]] || false
 }
 
@@ -259,7 +260,6 @@ eval_run() {
   optin "$r" evalreg
   eval_run "$r" 0.86
   d="$(qjobs jobs-evalreg-gpu)"
-  grep -q -- '- \*\*Kind:\*\* gpu' "$d/prompt.md"
   grep -q -- '- \*\*Last run:\*\* none' "$d/prompt.md"
   [ "$(cat "$d/status")" = "done" ]
   [ "$(cat "$XDG_STATE_HOME/vibe/jobs/proj/evalreg/last-result")" = "done: success 0.86 (last none)" ]
