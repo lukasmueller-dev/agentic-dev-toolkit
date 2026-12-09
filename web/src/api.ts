@@ -74,7 +74,7 @@ async function get<T>(url: string): Promise<T> {
 
 // Relative URLs: the page is /queue/, the API /queue/api/.
 export function useQueueState() {
-  return useQuery({ queryKey: ["state"], queryFn: () => get<State>("api/state"), refetchInterval: 3000, refetchIntervalInBackground: true });
+  return useQuery({ queryKey: ["state"], queryFn: () => get<State>("api/state"), refetchInterval: 3000 });
 }
 
 export function useSettings() {
