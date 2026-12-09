@@ -110,7 +110,9 @@ def base_of(d, job):
 def mark(d):
     s = status(d)
     if s == "running":
-        return "done" if any(os.path.exists(os.path.join(d, f)) for f in ("gate.log", "check.log")) else "running"  # a repo with no gate writes no gate.log (job_gate in bin/vibe)
+        # A check log: the agent is done, unless it repairs a red check (`repairing`). A repo with no gate writes no gate.log.
+        gate_log, check_log, repairing = (os.path.exists(os.path.join(d, f)) for f in ("gate.log", "check.log", "repairing"))
+        return "done" if (gate_log or check_log) and not repairing else "running"
     return "done" if s == "done" else "failed" if s in YOU else "todo"
 
 

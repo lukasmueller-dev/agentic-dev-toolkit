@@ -467,7 +467,9 @@ job_checks() {
       echo "Repair the cause in a new commit. Do not change result or pr.md. Do not push."
     } >"$d/repair.md"
     echo "$RED" >"$d/check-repair"
+    : >"$d/repairing" # the queue page: the agent runs again
     job_agent "$d" "$d/repair.md" "$(jstate "$d" session)" || true
+    rm -f "$d/repairing"
     if stopped "$d" || hung "$d"; then return 1; fi
     checks_red "$d"
     if stopped "$d" || hung "$d"; then return 1; fi
@@ -1268,7 +1270,7 @@ cmd_queue_run() {
             # Died once (oomd, reboot): run again in its own worktree, one time.
             date '+%F %T' >"$d/requeued"
             # Else the queue page shows the dead run's checks while the job waits and runs again.
-            rm -f "$d/gate" "$d/gate.log" "$d/check" "$d/check.log"
+            rm -f "$d/gate" "$d/gate.log" "$d/check" "$d/check.log" "$d/repairing"
             echo queued >"$d/status"
             echo "job process died — re-queued once" >"$d/note"
             rm -f "$d/pid"
