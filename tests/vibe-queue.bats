@@ -1132,7 +1132,7 @@ two_findings() {
   mkjob 02-b "$r" task-b ok
   drain
   [ "$(cat "$Q/01-a/status")" = failed ]
-  [ "$(cat "$Q/01-a/note")" = "bad after=old-skill: old-skill: not code, app or blast-radius" ]
+  [ "$(cat "$Q/01-a/note")" = "bad after=old-skill: old-skill: not code, unslop, app or blast-radius" ]
   [ "$(cat "$Q/02-b/status")" = failed ]
   grep -q '^bad after=code,old-skill: ' "$Q/02-b/note"
   [ ! -e "$STUBS/claude.log" ]
@@ -1142,8 +1142,25 @@ two_findings() {
   VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$REPO_ROOT/claude/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main
   [ "$status" -eq 0 ]
   grep -qx 'Run /code-review high origin/main\.\.\.HEAD\. Then return its findings through the structured output\.' "$STUBS/claude.log"
-  run grep -c '^Apply the ' "$STUBS/claude.log"
+  run grep -c -e '^Apply the ' -e 'SKILL.md' "$STUBS/claude.log"
   [ "$output" = 0 ]
+}
+
+@test "review: vibe-review.sh unslop reads the unslop SKILL.md, scoped to the added prose, with no --add-dir on it" {
+  local skill="$HOME/.claude/skills/unslop/SKILL.md"
+  VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$REPO_ROOT/claude/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review2 sonnet high main unslop
+  [ "$status" -eq 0 ]
+  grep -qF "Read $skill first; the Skill tool refuses it." "$STUBS/claude.log"
+  grep -qF "only the prose lines that origin/main...HEAD adds" "$STUBS/claude.log"
+  grep -qF "$BATS_TEST_TMPDIR/pr.md" "$STUBS/claude.log"
+  grep -q -- '--disallowedTools Edit,Write,NotebookEdit' "$STUBS/claude.log"
+  [ "$(grep -o -- '--add-dir [^ ]*' "$STUBS/claude.log")" = "--add-dir $BATS_TEST_TMPDIR" ]
+  run grep -c '/code-review' "$STUBS/claude.log"
+  [ "$output" = 0 ]
+  rm "$skill"
+  VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$REPO_ROOT/claude/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review2 sonnet high main unslop
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no $skill"* ]] || false
 }
 
 @test "review: findings → the job's session fixes them, a second round, one PR body with both rounds" {
@@ -1487,7 +1504,7 @@ verify_skill() {
   printf 'repo=%s\nbranch=y\nafter=cod\n' "$r" >"$b/job"
   run "$VIBE" queue add "$a" "$b"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"after=cod — cod: not code, app or blast-radius"* ]] || false
+  [[ "$output" == *"after=cod — cod: not code, unslop, app or blast-radius"* ]] || false
   [ -z "$(ls "$Q")" ]
   printf 'repo=%s\nbranch=y\nafter=_template\n' "$r" >"$b/job"
   run "$VIBE" queue add "$b"
@@ -1506,8 +1523,8 @@ verify_skill() {
   [ "$status" -eq 0 ]
   printf 'repo=%s\nbranch=y\nafter=code,dev-queue-review\n' "$r" >"$b/job"
   run "$VIBE" queue add "$b"
-  [[ "$output" == *"dev-queue-review: not code, app or blast-radius"* ]] || false
-  for v in app blast-radius,app code,app; do
+  [[ "$output" == *"dev-queue-review: not code, unslop, app or blast-radius"* ]] || false
+  for v in app blast-radius,app code,app unslop code,unslop,app; do
     printf 'repo=%s\nbranch=y\nafter=%s\n' "$r" "$v" >"$b/job"
     run "$VIBE" queue add "$b"
     [ "$status" -eq 0 ]

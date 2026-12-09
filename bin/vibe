@@ -256,8 +256,8 @@ queue_add() {
   echo "$d"
 }
 
-# steps_bad AFTER — why the after= list AFTER is bad; empty when good. An entry: code, review, app or
-# blast-radius, each once; the check steps (app, blast-radius) last.
+# steps_bad AFTER — why the after= list AFTER is bad; empty when good. An entry: code, review, unslop, app
+# or blast-radius, each once; the check steps (app, blast-radius) last.
 steps_bad() {
   local s a=() seen="," chk=0
   IFS=, read -ra a <<<"$1"
@@ -270,9 +270,9 @@ steps_bad() {
     seen+="$s,"
     case "$s" in
       app | blast-radius) chk=1 ;;
-      code) ;;
+      code | unslop) ;;
       *)
-        echo "$s: not code, app or blast-radius"
+        echo "$s: not code, unslop, app or blast-radius"
         return 0
         ;;
     esac

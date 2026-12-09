@@ -147,6 +147,7 @@ case "\$1 \$2" in
 esac
 EOF
   printf '#!/bin/sh\n' >"$STUBS/code"
+  mkdir -p "$HOME/.claude/skills/unslop" && echo '# Unslop' >"$HOME/.claude/skills/unslop/SKILL.md"
   chmod +x "$STUBS/claude" "$STUBS/gh" "$STUBS/code"
   stub_systemd_run "$STUBS"
   PATH="$STUBS:$PATH"
