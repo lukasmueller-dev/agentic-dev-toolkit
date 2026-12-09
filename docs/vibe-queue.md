@@ -175,6 +175,7 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 | `web/` | the queue page: the React build of the repo's `web/` (`install.sh`) |
 | `paused` | `vibe queue pause` |
 | `limit` | reset epoch of the last usage limit; no starts before it |
+| `wait-seen` | the news lines of the last `vibe queue wait` read: the next `wait` starts from them |
 | `babysit` | the babysit session's URL (`vibe queue babysit`); `vibe queue state` adds its `busy`/`idle`/`gone`/`unknown` from the agent's `sessions/*.json` |
 
 The job finds its dir in `$VIBE_JOB_DIR` (`queue/<id>/agent/`). Job settings:
@@ -191,7 +192,8 @@ One chat session watches the whole queue and takes the reviews. Sessions that ad
 
 - Start prompt: `Babysit the vibe queue: use the dev-queue-review skill.` (the page's "New babysit session" link).
 - It runs `vibe queue babysit <its URL>`, then keeps `vibe queue wait` running in the background.
-- News: a job ends `done`, `failed`, `blocked` or `skipped`; its PR is `merged` or `closed`; a new `needs_you[]` entry. `wait` reads the state every 30 s (`VIBE_WAIT_EVERY`) and prints only lines that were not there at its start.
+- News: a job ends `done`, `failed`, `blocked` or `skipped`; its PR is `merged` or `closed`; a new `needs_you[]` entry. `wait` reads the state every 30 s (`VIBE_WAIT_EVERY`) and prints the lines not in `wait-seen`, the lines of its last read. A failed read exits 1.
+- One `wait` at a time: two share `wait-seen` and split the news.
 - Per batch of news: one short message and one push notification. No news: it says nothing.
 - Alone it only reads. It merges, retries, answers, starts or cancels on your word only.
 

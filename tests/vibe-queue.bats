@@ -1720,19 +1720,29 @@ EOF
   [ -z "$(merges)" ]
 }
 
-@test "queue wait: silent while nothing changes; a job that ends done prints done <id> -" {
-  local out="$BATS_TEST_TMPDIR/wait.out"
+@test "queue wait: silent while nothing changes; news between two waits, a line that comes back, a failed read" {
   rjob "$Q" 01-a running /x/proj task-a
   rjob "$Q" 02-b "done" /x/proj task-b
   VIBE_WAIT_EVERY=0.2 run timeout 2 "$VIBE" queue wait
   [ "$status" -eq 124 ]
   [ -z "$output" ]
-  VIBE_WAIT_EVERY=0.2 timeout 10 "$VIBE" queue wait >"$out" 3>&- &
-  local pid=$!
-  sleep 2
   echo "done" >"$Q/01-a/status"
-  wait "$pid"
-  [ "$(cat "$out")" = "done 01-a -" ]
+  VIBE_WAIT_EVERY=0.2 run timeout 10 "$VIBE" queue wait
+  [ "$status" -eq 0 ]
+  [ "$output" = "done 01-a -" ]
+  echo running >"$Q/02-b/status"
+  VIBE_WAIT_EVERY=0.2 run timeout 2 "$VIBE" queue wait
+  [ "$status" -eq 124 ]
+  echo "done" >"$Q/02-b/status"
+  VIBE_WAIT_EVERY=0.2 run timeout 10 "$VIBE" queue wait
+  [ "$output" = "done 02-b -" ]
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\nexit 1\n' >"$BATS_TEST_TMPDIR/bin/jq"
+  chmod +x "$BATS_TEST_TMPDIR/bin/jq"
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" VIBE_WAIT_EVERY=0.2 run timeout 10 "$VIBE" queue wait
+  [ "$status" -ne 0 ]
+  [ "$status" -ne 124 ]
+  [[ "$output" == *"vibe queue state failed"* ]] || false
 }
 
 @test "queue babysit: refuses an http:// URL; writes an https:// one over the last" {

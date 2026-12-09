@@ -1909,19 +1909,25 @@ wait_news() {
     (.needs_you[] | "needs-you \(.id) \(.text | gsub("\n"; " "))")'
 }
 
-# vibe queue wait — block until a news line appears that was not there at the start; print the new lines.
+# vibe queue wait — block until a news line is not in $QROOT/wait-seen; print the new lines.
+# wait-seen holds the lines of the last read: a gap between two waits loses nothing, a line that left and came back is news.
 cmd_queue_wait() {
-  local start now new
+  local f="$QROOT/wait-seen" now new
   [[ $# -eq 0 ]] || die "usage: vibe queue wait"
-  start="$(wait_news)" || die "vibe queue state failed"
+  mkdir -p "$QROOT"
+  if [[ ! -f "$f" ]]; then
+    wait_news >"$f.tmp" || die "vibe queue state failed"
+    mv "$f.tmp" "$f"
+  fi
   while :; do
-    sleep "${VIBE_WAIT_EVERY:-30}"
-    now="$(wait_news)" || continue
-    new="$(printf '%s\n' "$now" | awk 'NR == FNR { seen[$0] = 1; next } $0 != "" && !seen[$0]' <(printf '%s\n' "$start") -)"
+    now="$(wait_news)" || die "vibe queue state failed"
+    new="$(printf '%s\n' "$now" | awk 'FILENAME == ARGV[1] { seen[$0] = 1; next } $0 != "" && !seen[$0]' "$f" -)"
+    printf '%s\n' "$now" >"$f.tmp" && mv "$f.tmp" "$f"
     if [[ -n "$new" ]]; then
       printf '%s\n' "$new"
       return 0
     fi
+    sleep "${VIBE_WAIT_EVERY:-30}"
   done
 }
 

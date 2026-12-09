@@ -103,6 +103,7 @@ Start prompt: `Babysit the vibe queue: use the dev-queue-review skill.`
    - Send one push notification with the first line of the message.
    - Run `wait` again.
 3. `wait` ends with no lines (its timeout): run it again and say nothing.
+4. `wait` exits non-zero: tell the user its error. Do not run it again until the user answers.
 
 ### What it does alone
 
