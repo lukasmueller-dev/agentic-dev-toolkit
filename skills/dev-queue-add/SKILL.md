@@ -80,8 +80,10 @@ Show the draft as one piece: the route, then 4 lines per job, no table:
 Add the whole `SPEC.md` for a big item.
 **Stop and wait for explicit approval.** Two answers are approval: **start** and **hold**.
 
-- The agent has a tool for a multiple-choice question: ask one, with the options "Approve (start)" and "Approve, hold".
-  A free-text answer is a change request: apply it, show the draft again, ask again.
+- The agent has a tool for a multiple-choice question: ask one, with the options "Approve (start)", then "Approve, hold".
+  Keep both labels exact and mark neither "(Recommended)".
+  Only a chosen option is approval. Any other result is not: free text (even "approve"), an empty answer, a cancel, an error.
+  Start and stage nothing. Apply a change the user asked for, show the draft again, ask again.
 - No such tool: end the draft with: "approve" starts it, "approve, hold" only stages it.
   Only the exact reply "approve" or "approve, hold" is approval.
   Any other reply is not: "yes", "ok", "go", and "approve, but use opus" start and stage nothing.
