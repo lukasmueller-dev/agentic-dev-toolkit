@@ -268,11 +268,13 @@ must degrade to bare bash, do it in-process instead: `frontmatter_closed` in
 Scripts invoked through a symlink (`bin/*`, skill scripts, hooks) must resolve
 their own location by walking the symlink chain — `$0` and `$PWD` both point
 somewhere useless. Copy the `script_dir()` helper from
-`skills/worktree-cleanup/cleanup.sh`.
+`skills/dev-worktree-cleanup/cleanup.sh`.
 
 ## Authoring a skill
 
-Start from `skills/_template/SKILL.md`. The quality bar every skill is held to —
+Start from `skills/_template/SKILL.md`. A dir in `skills/` is named `dev-<name>`:
+the prefix names this toolkit as the owner (`research-` is the research toolkit's);
+vendored skills keep their upstream names. The quality bar every skill is held to —
 each rule with a stable ID and its rationale — lives in `docs/skill-quality.md`;
 that is the one file to edit when a criterion changes. `bin/skill-lint` enforces
 the mechanical rules (run it, or let CI's `--strict` pass catch you); the
