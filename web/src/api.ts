@@ -127,6 +127,7 @@ export function useLogStream(id: string | null) {
     setLines([]);
     if (!id) return;
     const source = new EventSource(`api/job/${id}/log/stream`);
+    source.onopen = () => setLines([]); // a reconnect replays the last 30 lines
     source.onmessage = (e) => setLines((old) => [...old, JSON.parse(e.data) as string].slice(-200));
     source.addEventListener("end", () => source.close());
     return () => source.close();
