@@ -19,7 +19,7 @@ recommendations, each a task + done-when. Repo-local: the skill lives in
 
 ## Accept or reject a recommendation
 
-- Accept: stage it as a queue job (`dev-queue-stage`).
+- Accept: add it as a queue job (`dev-queue-add`).
 - Reject: record why in the commit or PR; the next run reads recent digests and
   `PROJECT_STATUS.md` decisions, so a recorded rejection stays rejected.
 

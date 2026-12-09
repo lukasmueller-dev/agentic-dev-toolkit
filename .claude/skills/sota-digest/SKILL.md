@@ -18,9 +18,9 @@ write the file; the user reviews it and decides whether to commit.
 
 - **Never commit, push, or open a PR unasked.** Writing the digest file is the
   entire deliverable; the user commits it after review.
-- **Never edit `PROJECT_STATUS.md` and never stage a job.** Recommendations
-  are *proposals*; the user stages one with `dev-queue-stage` once they
-  accept it. Staging them directly removes the review gate this whole
+- **Never edit `PROJECT_STATUS.md` and never add a job.** Recommendations
+  are *proposals*; a session adds one with `dev-queue-add` once the user
+  accepts it. Staging them directly removes the review gate this whole
   mechanism exists to provide.
 - **Never touch anything else in the repo.** No refactors, no fixes, no
   "while I was in here". A digest run that changes code is unreviewable.

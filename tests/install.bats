@@ -253,13 +253,13 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
 @test "prune: the links of the pre-dev- skill names go, the dev- names link" {
   local n
   "$INSTALL" >/dev/null
-  for n in codebase-health queue-review queue-stage worktree-cleanup; do
+  for n in codebase-health queue-review queue-add worktree-cleanup; do
     ln -s "$REPO_ROOT/skills/$n" "$HOME/.claude/skills/$n"
   done
 
   run "$INSTALL" skills
   [ "$status" -eq 0 ]
-  for n in codebase-health queue-review queue-stage worktree-cleanup; do
+  for n in codebase-health queue-review queue-add worktree-cleanup; do
     [ ! -L "$HOME/.claude/skills/$n" ]
     [ -L "$HOME/.claude/skills/dev-$n" ]
   done

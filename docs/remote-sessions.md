@@ -49,7 +49,7 @@ The app's new-session picker offers the repo on this machine.
 | Step | How |
 | --- | --- |
 | Start | New session in the app → own worktree `<repo>/.claude/worktrees/<name>`, branch `worktree-<name>` |
-| Hand to an agent | `/dev-queue-stage` stages a job; a session starts it with `/dev-queue-review` (`vibe queue start <id>`) |
+| Hand to an agent | `/dev-queue-add` adds a job and starts it on approval; `/dev-queue-review` starts a held one (`vibe queue start <id>`) |
 | Finish | commit, push, open a PR, merge; a clean worktree is removed when its session ends |
 | Leftovers | `/dev-worktree-cleanup` — removes merged worktrees and their branches after you approve |
 | Update the toolkit | a session runs `vibe update-toolkit`: pull (ff-only, clean `main` only), `install.sh`, `doctor`; reloads systemd if a unit in `claude/systemd/` changed; on a server restarts `vibe-queue.service` if `bin/vibe` or `skills/_lib/lib.sh` changed (running jobs keep going) |

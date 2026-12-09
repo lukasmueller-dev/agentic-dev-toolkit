@@ -55,8 +55,8 @@ tokens in.
 
 ## Consumers
 
-- `skills/dev-queue-stage/SKILL.md` — writes `SPEC.md` and `HANDOFF.md` for a big item
-- `skills/dev-queue-stage/SKILL.md` — also appends `job-pr.md` to every job
+- `skills/dev-queue-add/SKILL.md` — writes `SPEC.md` and `HANDOFF.md` for a big item
+- `skills/dev-queue-add/SKILL.md` — also appends `job-pr.md` to every job
   prompt; the job fills it in its job dir
 - `bin/vibe job` — appends `job-pr.md` and `job-report.md` to every recurring
   job's prompt (`due`, `run`)
