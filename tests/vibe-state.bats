@@ -328,6 +328,17 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.needs_you | length')" = 0 ]
 }
 
+@test "needs-you: round 10 is newer than round 9, so its used repair is conflict" {
+  local d="$Q/20261207-100000-proj-a"
+  rjob "$Q" "${d##*/}" "done" /x/proj a
+  rjob "$Q" "${d##*/}-review9" "done" /x/proj a review=9
+  rjob "$Q" "${d##*/}-review10" "done" /x/proj a review=10
+  echo "done: x; origin/main conflicts; the repair is used — merge it by hand" >"$d-review10/note"
+  echo https://github.com/o/proj/pull/7 >"$d-review10/pr"
+  state
+  [ "$(q '.needs_you[] | "\(.kind) \(.id)"')" = "conflict ${d##*/}-review10" ]
+}
+
 @test "the schema check fails on a key the schema lacks, a key the document lacks and a wrong state" {
   local s="$REPO_ROOT/docs/queue-state.schema.json" c="$REPO_ROOT/tests/schema_check.py"
   rjob "$Q" 20261207-100000-proj-a queued /x/proj a

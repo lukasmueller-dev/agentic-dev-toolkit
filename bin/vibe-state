@@ -262,8 +262,8 @@ def main():
     now = time.time()
     archived = {p[:-4] for p in glob.glob(os.path.join(ROOT, "archive", "*", "*", "job")) if now - (epoch(p[:-4], "ended") or 0) < KEEP}
     jobs_kv = {d: keys(d + "/job") for d in dirs + sorted(archived)}
-    branch = {}  # (repo, branch) -> every dir on it, id order (by basename: queue and archive mixed)
-    for d in sorted(jobs_kv, key=os.path.basename):
+    branch = {}  # (repo, branch) -> every dir on it, id order (by basename: queue and archive mixed), -review9 before -review10
+    for d in sorted(jobs_kv, key=lambda d: re.sub(r"-review(\d)$", r"-review0\1", os.path.basename(d))):
         branch.setdefault((jobs_kv[d].get("repo", "").rstrip("/"), jobs_kv[d].get("branch", "")), []).append(d)
 
     needs = []

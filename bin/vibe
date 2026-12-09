@@ -500,14 +500,19 @@ guarded() {
   echo "$rc" >"$5"
 }
 
-# branch_jobs REPO BRANCH — the job dirs in the queue on REPO's BRANCH, in id order.
+# branch_jobs REPO BRANCH — the job dirs in the queue on REPO's BRANCH, in id order, -review9 before -review10.
 branch_jobs() {
   awk -v r="repo=$1" -v b="branch=$2" '
-    function flush() { if (nr && nb) print dir }
+    function flush(   key) {
+      if (!nr || !nb) return
+      key = dir
+      if (key ~ /-review[0-9]$/) key = substr(key, 1, length(key) - 1) "0" substr(key, length(key))
+      print key "\t" dir
+    }
     FNR == 1 { flush(); nr = nb = 0; dir = FILENAME; sub(/\/job$/, "", dir) }
     $0 == r { nr = 1 }
     $0 == b { nb = 1 }
-    END { flush() }' "$QDIR"/*/job 2>/dev/null || true
+    END { flush() }' "$QDIR"/*/job 2>/dev/null | LC_ALL=C sort | cut -f2 || true
 }
 
 # epoch_of 'YYYY-MM-DD HH:MM:SS' — the epoch seconds of a local time, GNU or BSD date; empty when malformed.

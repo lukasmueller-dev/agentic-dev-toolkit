@@ -1814,6 +1814,21 @@ EOF
   [ -n "$(merges)" ]
 }
 
+@test "merge pass: round 10 is newer than round 9, so its open finding blocks the merge" {
+  local r n
+  r="$(make_repo proj)"
+  prjob 01-a "$r" task-a 1 a.txt a
+  for n in 9 10; do
+    mkdir "$Q/01-a-review$n" && cp "$Q/01-a/job" "$Q/01-a/status" "$Q/01-a/ended" "$Q/01-a-review$n/"
+  done
+  echo "R9 unslop: 1 finding → 1 fixed" >"$Q/01-a-review9/rounds"
+  echo "R9 unslop: 1 finding → 1 fixed · R10 unslop: 1 finding → 1 open" >"$Q/01-a-review10/rounds"
+  drain
+  [ "$status" -eq 0 ]
+  [ -z "$(merges)" ]
+  [ "$(jget "$Q/01-a/merge" blocks)" = findings ]
+}
+
 @test "merge pass: a conflicting PR orders after the clean one; the first unblocked PR in order merges" {
   local r a
   r="$(make_repo proj)"
