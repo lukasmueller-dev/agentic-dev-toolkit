@@ -935,7 +935,8 @@ review_pr_md() {
         print line[i]
       }
     }' "$d/pr.base" >"$d/pr.md"
-  rm -f "$d/pr.base"
+  # An unslop round's agent/pr.md goes too: a repair session would copy it back over this pr.md.
+  rm -f "$d/pr.base" "$d/agent/pr.md"
 }
 
 # job_review JOB — round N of fix step STEP: a fresh reviewer on base...HEAD, then the

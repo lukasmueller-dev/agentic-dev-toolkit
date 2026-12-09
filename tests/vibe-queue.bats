@@ -1331,6 +1331,22 @@ two_findings() {
   grep -q '^\*\*Trust:\*\* R1: 0 findings · R2 unslop: 2 findings → 1 fixed, 1 open · blocks: findings$' "$Q/02-b-review2/pr-body.md"
 }
 
+@test "review: a check repair after an unslop round keeps the rounds in the PR body" {
+  local r b
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=unslop 'check=test ! -f fix.txt || test -f fixed.txt'
+  two_findings
+  printf '%s' '{"type":"result","structured_output":{"findings":[]}}' >"$STUBS/review-2.json"
+  printf '1=fixed @SHA@\n2=fixed @SHA@\n' >"$STUBS/verdicts"
+  touch "$STUBS/fix-big" "$STUBS/repair-fix"
+  drain
+  [ "$status" -eq 0 ]
+  b="$Q/01-a-review2/pr-body.md"
+  grep -q '^\*\*Trust:\*\* check pass after a repair · R1 unslop: 2 findings → 2 fixed · R2 unslop: 0 findings · ' "$b"
+  grep -q '^\*\*R1\*\* — 2 findings → 2 fixed$' "$b"
+  grep -q '^\*\*R2\*\* — 0 findings$' "$b"
+}
+
 @test "review: on by default, code then unslop; no structured_output → the PR opens with both rounds failed" {
   local r b
   r="$(make_repo proj)"
