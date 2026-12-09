@@ -150,7 +150,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 | ----- | ----- | ------ |
 | Every tab | `GET state`, `GET settings` | `vibe queue state`; `vibe queue settings` as `{commit, toolkit, servers, conf}` |
 | Job panel: Log | `GET job/<id>/log/stream` | SSE: one `data: "<text>"` per agent text or tool call of `log`, the last 30 first; `event: end` once the job stops. A stopped job: the last 30, then `end` |
-| Job panel: PR, Steps | `GET job/<id>/<file>` | `report.md`, `pr.md`, `pr-body.md`, `gate.log`, `check.log`, `round-details.md`, `result`, `note` as text; a log: its last 64 KiB from a line start |
+| Job panel: PR, Steps | `GET job/<id>/<file>` | `report.md`, `pr.md`, `pr-body.md`, `gate.log`, `check.log`, `round-details.md`, `result`, `note` as text; a log: its last 64 KiB from a line start; a job in `archive/` too |
 
 Not on the page: every write. A session runs it: `vibe queue start|retry|choose|archive` through `dev-queue-review`, `vibe queue conf`, `vibe update-toolkit`.
 

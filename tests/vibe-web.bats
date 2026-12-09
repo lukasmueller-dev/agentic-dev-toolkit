@@ -473,6 +473,17 @@ optin() {
   [ "${lines[1]}" = 403 ]
 }
 
+@test "GET job/<id>/<file>: an archived job's file is served too" {
+  local d="$Q/archive/2026-11/$ID"
+  mkdir -p "$d"
+  echo "**R1** — 0 findings" >"$d/round-details.md"
+  run get "/queue/api/job/$ID/round-details.md"
+  [ "${lines[0]}" = "**R1** — 0 findings" ]
+  [ "${lines[1]}" = 200 ]
+  run get "/queue/api/job/$ID/gate.log"
+  [[ "$output" == *$'\n404' ]] || false
+}
+
 @test "GET job/<id>/gate.log and check.log: a small log whole; a big one its last 64 KiB from a line start; a nested path is 404" {
   local d="$Q/queue/$ID"
   qjob "$ID" running
