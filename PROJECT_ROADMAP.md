@@ -9,7 +9,7 @@ _Last updated: 2026-12-07 · engine-two-clients_
 
 ## Items
 
-One item per PR — sized so `queue-stage` can stage one job straight from it. Order matters within a track; tracks are independent.
+One item per PR — sized so `dev-queue-stage` can stage one job straight from it. Order matters within a track; tracks are independent.
 
 ### Vibe queue follow-ups (design: PR for `job-review`)
 

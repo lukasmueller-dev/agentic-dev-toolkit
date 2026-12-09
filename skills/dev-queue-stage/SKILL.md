@@ -1,5 +1,5 @@
 ---
-name: queue-stage
+name: dev-queue-stage
 description: "Stages the work this session just settled on the vibe queue as headless jobs that each end in a draft PR: one item, a lane (2 or more items on one branch, one PR) or a feature (branches that merge together, most often in several repos). The human starts the staged jobs. Use when the user says 'stage this', 'queue this', 'put this on the queue', 'let an agent do this', or a discussion has scoped work that an unattended agent should do instead of this session. A big item becomes a SPEC.md on its own branch; an item that fits a route file of a vibe extension takes that route."
 disable-model-invocation: true
 argument-hint: "[<task name>]"
@@ -8,7 +8,7 @@ argument-hint: "[<task name>]"
 # Queue stage
 
 Stage the work the conversation settled. The human starts it: the Start
-button of the queue page, or the `queue-review` skill. Runner and layout:
+button of the queue page, or the `dev-queue-review` skill. Runner and layout:
 `docs/vibe-queue.md` in the toolkit.
 
 ## Hard boundaries — never do these
@@ -123,4 +123,4 @@ Then, outside the sandbox: `vibe queue stage <dir>...`. The human said to start:
 ## Done
 
 Done when `vibe queue stage` printed one `staged` (or `queued`) line per job. Report in 2 lines:
-the job ids and the route; how the human starts them (the Start button, or `vibe queue start <id>...` through `queue-review`).
+the job ids and the route; how the human starts them (the Start button, or `vibe queue start <id>...` through `dev-queue-review`).

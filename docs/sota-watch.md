@@ -19,7 +19,7 @@ recommendations formatted as roadmap items. Repo-local: the skill lives in
 
 ## Accept or reject a recommendation
 
-- Accept: `add-roadmap-item` promotes it into `PROJECT_ROADMAP.md`.
+- Accept: `dev-add-roadmap-item` promotes it into `PROJECT_ROADMAP.md`.
 - Reject: record why in the commit or PR; the next run reads recent digests and
   `PROJECT_STATUS.md` decisions, so a recorded rejection stays rejected.
 

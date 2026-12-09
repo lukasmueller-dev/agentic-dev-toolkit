@@ -19,7 +19,7 @@ write the file; the user reviews it and decides whether to commit.
 - **Never commit, push, or open a PR unasked.** Writing the digest file is the
   entire deliverable; the user commits it after review.
 - **Never edit `PROJECT_ROADMAP.md` or `PROJECT_STATUS.md`.** Recommendations
-  are *proposals*; they are promoted by `add-roadmap-item` once the user
+  are *proposals*; they are promoted by `dev-add-roadmap-item` once the user
   accepts one. Writing them straight into the roadmap removes
   the review gate this whole mechanism exists to provide.
 - **Never touch anything else in the repo.** No refactors, no fixes, no

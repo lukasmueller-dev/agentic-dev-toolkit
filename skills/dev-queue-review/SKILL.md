@@ -1,5 +1,5 @@
 ---
-name: queue-review
+name: dev-queue-review
 description: "Reviews the vibe queue from its state document (`vibe queue state`): proposes one action per row that needs the human, has a PR to review or waits staged — start, ready, answer, retry, fix, hold, drop, archive — one decision for a lane, a SPEC.md chain or a feature, walks the features and then the repos one at a time, carries out only the approved actions with `vibe` commands and gives the merge order; the user merges. Use when the user says 'review the jobs', 'review the queue', 'check in', 'what did the agents do', 'start the staged jobs', 'merge the agent PRs', or wants the queue's results triaged."
 disable-model-invocation: true
 ---
@@ -54,7 +54,7 @@ One action per row:
 | `skipped`, note `stopped after 2 failures` | `reset`, `drop` | the `vibe job reset <repo> <job>` of the note |
 | `checks` | `fix`, `hold`, `drop` | `vibe queue fix <pr-url> <the failed check>` |
 | `checks`, job `pr` null (`V: dirty`: nothing pushed) | `restage`, `hold`, `drop` | `restage` below; first the verifier's uncommitted change |
-| `no_pr` | `restage`, `hold`, `drop` | `queue-stage` |
+| `no_pr` | `restage`, `hold`, `drop` | `dev-queue-stage` |
 | `held` (a feature member) | any action of its member's job | as above |
 | `test` | ask "Did your human test pass?" (the feature file's `Human test:` line): yes → `ready`, no → `skip`, or `fix` with what failed | `vibe queue ready --feature <slug>`; `vibe queue fix <pr-url> <what failed>` |
 | `merge` | `archive` when each member PR is merged | `vibe feature archive <slug>` |
@@ -66,12 +66,12 @@ One action per row:
 - `ack`: a report to read, or nothing left to do; the row is archived.
 - `skip`: nothing. A triage line comes back while the problem stays; a `test` row comes back at the next review.
   Never `hold` a `test` row: no command removes a hold, and a held member blocks `vibe queue ready --feature`.
-- `restage`: the runner could not push or open the PR. `queue-stage` one job on the same branch; its runner pushes and opens the PR.
-  A feature member with no job: `queue-stage` a job for its first milestone.
-  `V: dirty` with an uncommitted change: `queue-stage` refuses the worktree, and this skill changes no code.
+- `restage`: the runner could not push or open the PR. `dev-queue-stage` one job on the same branch; its runner pushes and opens the PR.
+  A feature member with no job: `dev-queue-stage` a job for its first milestone.
+  `V: dirty` with an uncommitted change: `dev-queue-stage` refuses the worktree, and this skill changes no code.
   Show the worktree (the `worktree` file of the job dir) and `git -C <worktree> status`. The user commits or discards the change; then `restage`.
 - `contract`: show the proposal. Write the user's answer into the contract table of the feature file, outside the sandbox.
-  Then `vibe queue answer <id> <the new row>`, and `queue-stage` one job per other member whose repo holds a copy: make the copy match the new row.
+  Then `vibe queue answer <id> <the new row>`, and `dev-queue-stage` one job per other member whose repo holds a copy: make the copy match the new row.
 - A lane or chain (`groups[]`) is one decision. A job of it queued, running or `gpu`: no action; show its `progress`.
 
 Show the features first, then the whole action table grouped by repo: one `### <repo>` heading per repo,
@@ -96,4 +96,4 @@ For each feature, then each repo in table order:
 
 Done when every feature and repo the user said yes to is walked and its approved rows are carried out.
 Report in at most 6 lines: started, marked ready, answered or retried, held, archived, and `Decisions/risks:`.
-Leftover worktrees: suggest the `worktree-cleanup` skill.
+Leftover worktrees: suggest the `dev-worktree-cleanup` skill.

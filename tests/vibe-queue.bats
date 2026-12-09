@@ -2590,14 +2590,14 @@ two_findings() {
   local link="$BATS_TEST_TMPDIR/link"
   mkdir -p "$link"
   ln -s "$REPO_ROOT/claude/vibe-review.sh" "$link/vibe-review.sh"
-  VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$link/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main queue-review
+  VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$link/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main dev-queue-review
   [ "$status" -eq 0 ]
-  grep -q '^Apply the queue-review skill from your system prompt to origin/main\.\.\.HEAD\. ' "$STUBS/claude.log"
+  grep -q '^Apply the dev-queue-review skill from your system prompt to origin/main\.\.\.HEAD\. ' "$STUBS/claude.log"
   grep -q '^# Queue review$' "$STUBS/claude.log"
   grep -qF -- "--settings $REPO_ROOT/claude/vibe-job-settings.json " "$STUBS/claude.log"
-  run grep -cF -- "--add-dir $(cd -P "$REPO_ROOT/skills/queue-review" && pwd)" "$STUBS/claude.log"
+  run grep -cF -- "--add-dir $(cd -P "$REPO_ROOT/skills/dev-queue-review" && pwd)" "$STUBS/claude.log"
   [ "$output" = 0 ]
-  grep -qF "Its directory is $(cd -P "$REPO_ROOT/skills/queue-review" && pwd): read a file" "$STUBS/claude.log"
+  grep -qF "Its directory is $(cd -P "$REPO_ROOT/skills/dev-queue-review" && pwd): read a file" "$STUBS/claude.log"
   run grep -c '^Run /code-review' "$STUBS/claude.log"
   [ "$output" = 0 ]
   VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$link/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main unslop
@@ -2616,7 +2616,7 @@ two_findings() {
 @test "review: after=code,<skill> runs a round per step in order; the skill round names its step" {
   local r
   r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok after=code,queue-review
+  mkjob 01-a "$r" task-a ok after=code,dev-queue-review
   echo "# the report" >"$Q/01-a/report.md"
   two_findings
   printf '1=fixed @SHA@\n2=open\n' >"$STUBS/verdicts"
@@ -2624,14 +2624,14 @@ two_findings() {
   touch "$STUBS/fix-md"
   drain
   grep -q '^step=code$' "$Q/01-a-review1/job"
-  grep -q '^step=queue-review$' "$Q/01-a-review2/job"
+  grep -q '^step=dev-queue-review$' "$Q/01-a-review2/job"
   [ "$(cat "$Q/01-a-review2/report.md")" = "# the report" ]
   [ "$(grep -c '^Run /code-review high origin/main\.\.\.HEAD\. Then return its findings ' "$STUBS/claude.log")" = 1 ]
-  [ "$(grep -c '^Apply the queue-review skill ' "$STUBS/claude.log")" = 1 ]
-  [ "$(cat "$Q/01-a-review2/note")" = "R2 queue-review: 0 findings" ]
+  [ "$(grep -c '^Apply the dev-queue-review skill ' "$STUBS/claude.log")" = 1 ]
+  [ "$(cat "$Q/01-a-review2/note")" = "R2 dev-queue-review: 0 findings" ]
   [ ! -e "$Q/01-a-review1/pr" ]
-  grep -q '^\*\*Review:\*\* R1: 2 findings → 1 fixed, 1 open · R2 queue-review: 0 findings$' "$Q/01-a-review2/pr-body.md"
-  grep -q '^\*\*R2 queue-review\*\* — 0 findings$' "$Q/01-a-review2/pr-body.md"
+  grep -q '^\*\*Review:\*\* R1: 2 findings → 1 fixed, 1 open · R2 dev-queue-review: 0 findings$' "$Q/01-a-review2/pr-body.md"
+  grep -q '^\*\*R2 dev-queue-review\*\* — 0 findings$' "$Q/01-a-review2/pr-body.md"
   run "$VIBE" queue status
   grep -qF '✓ Agent · ✓ R1 1 fixed, 1 open · ✓ R2 0 findings · ✓ PR' <<<"$output"
 }
@@ -2639,7 +2639,7 @@ two_findings() {
 @test "review: review_rounds caps the rounds per step: two code rounds leave the skill its own two" {
   local r d
   r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok after=code,queue-review
+  mkjob 01-a "$r" task-a ok after=code,dev-queue-review
   two_findings
   cp "$STUBS/review-1.json" "$STUBS/review-2.json"
   cp "$STUBS/review-1.json" "$STUBS/review-3.json"
@@ -2647,7 +2647,7 @@ two_findings() {
   printf '1=fixed @SHA@\n2=fixed @SHA@\n' >"$STUBS/verdicts"
   touch "$STUBS/fix-big"
   drain
-  [ "$(for d in 1 2 3 4; do sed -n 's/^step=//p' "$Q/01-a-review$d/job"; done | tr '\n' ,)" = "code,code,queue-review,queue-review," ]
+  [ "$(for d in 1 2 3 4; do sed -n 's/^step=//p' "$Q/01-a-review$d/job"; done | tr '\n' ,)" = "code,code,dev-queue-review,dev-queue-review," ]
   [ ! -e "$Q/01-a-review5" ]
   [ "$(cat "$Q/01-a-review4/pr")" = "https://example.com/pull/1" ]
 }
@@ -2656,7 +2656,7 @@ two_findings() {
   local copy="$BATS_TEST_TMPDIR/copy"
   mkdir -p "$copy/claude"
   cp "$REPO_ROOT/claude/vibe-review.sh" "$copy/claude/"
-  VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$copy/claude/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main queue-review
+  VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$copy/claude/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main dev-queue-review
   [ "$status" -ne 0 ]
   [ ! -e "$STUBS/claude.log" ]
 }
@@ -3022,7 +3022,7 @@ verify_skill() {
   [ -z "$(ls "$Q")" ]
   run "$VIBE" queue add "$a"
   [ "$status" -eq 0 ]
-  for v in app blast-radius,app code,queue-review,unslop,app; do
+  for v in app blast-radius,app code,dev-queue-review,unslop,app; do
     printf 'repo=%s\nbranch=y\nafter=%s\n' "$r" "$v" >"$b/job"
     run "$VIBE" queue add "$b"
     [ "$status" -eq 0 ]

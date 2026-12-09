@@ -1,6 +1,6 @@
 ---
 name: skill-template
-description: Starter skill. Copy this directory to skills/<your-skill-name>/ and rewrite every section. This description is the only thing the model sees when deciding whether to load a skill, so it must say what the skill does AND when to use it, in third person, with the words a user would actually say.
+description: Starter skill. Copy this directory to skills/dev-<your-skill-name>/ and rewrite every section. This description is the only thing the model sees when deciding whether to load a skill, so it must say what the skill does AND when to use it, in third person, with the words a user would actually say.
 disable-model-invocation: true
 ---
 
@@ -46,7 +46,7 @@ The body is the instruction set, loaded only once the skill is invoked. Write
 it as procedure, not prose.
 
 1. **State the boundaries first.** What this skill must never do is more
-   useful than what it does — see `worktree-cleanup`, which opens with
+   useful than what it does — see `dev-worktree-cleanup`, which opens with
    "Hard boundaries — never do these".
 2. **Number the phases.** Detect → plan → confirm → act → deliver. If a phase
    needs user approval before the next one starts, say so in bold.
@@ -75,7 +75,7 @@ rather than editing the workflow.
 **Scripts must resolve their own location**, never trust `$PWD`: a skill runs
 inside the *user's* repo, and is normally reached through a symlinked
 directory in `~/.claude/skills`. See
-`skills/worktree-cleanup/cleanup.sh` for the symlink-walking pattern,
+`skills/dev-worktree-cleanup/cleanup.sh` for the symlink-walking pattern,
 and use `templates/` for any document the skill emits rather than embedding a
 copy.
 
