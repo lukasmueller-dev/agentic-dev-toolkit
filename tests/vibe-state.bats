@@ -156,6 +156,19 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.groups[0] | "\(.state) \(.progress.done)/\(.progress.total)"')" = "queued 1/3" ]
 }
 
+@test "a chain whose first milestone merged and left for the archive counts it done" {
+  local a="$XDG_STATE_HOME/vibe/archive/2026-12"
+  rjob "$a" 20261207-100000-proj-c "done" /x/proj c
+  date '+%F %T' >"$a/20261207-100000-proj-c/ended"
+  echo 1797000000 >"$a/20261207-100000-proj-c/merged"
+  rjob "$Q" 20261207-110000-proj-c running /x/proj c
+  echo 2 >"$a/20261207-100000-proj-c/milestones"
+  echo 2 >"$Q/20261207-110000-proj-c/milestones"
+  state
+  [ "$(q '.jobs | map(.state) | sort | join(",")')" = "merged,running" ]
+  [ "$(q '.groups[0] | "\(.state) \(.progress.done)/\(.progress.total)"')" = "running 1/2" ]
+}
+
 @test "a review round whose base job left the queue is a job of its own and needs you" {
   rjob "$Q" 20261207-100000-proj-a-review1 failed /x/proj a review=1
   echo "R1: fix failed" >"$Q/20261207-100000-proj-a-review1/note"

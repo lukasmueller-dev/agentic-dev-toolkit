@@ -229,7 +229,7 @@ def main():
             elif state == "done" and pr.startswith("http") and not live:
                 reviews[pr] = key or os.path.basename(b)
         if kind == "chain":
-            done = sum(j["state"] == "done" for j in jobs if j["group"] == key)
+            done = sum(j["state"] in ("done", "merged") for j in jobs if j["group"] == key)
             boxes = []
             for d in reversed(bases):  # a queued next milestone has no worktree yet
                 wt = first(d, "worktree")
