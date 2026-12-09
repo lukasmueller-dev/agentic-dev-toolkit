@@ -34,7 +34,7 @@ wording of the **lint** rows; `skills/_template/SKILL.md` and the repo
 
 | ID   | Tag      | Criterion | Why |
 | ---- | -------- | --------- | --- |
-| SQ10 | judgment | The body opens with the skill's boundaries — what it must never do. | A skill that states its limits first is one the model can trust to stop; see `worktree-cleanup`. |
+| SQ10 | judgment | The body opens with the skill's boundaries — what it must never do. | A skill that states its limits first is one the model can trust to stop; see `dev-worktree-cleanup`. |
 | SQ11 | judgment | Phases are numbered, and any phase needing approval before the next says so in bold. | A procedure the model can follow step by step beats prose it has to re-derive; unmarked gates get skipped. |
 | SQ12 | judgment | The body says what "done" means and where to stop. | Without a stop condition a skill either quits early or runs past the task. |
 | SQ19 | judgment | A skill that writes repo prose (docs, status files, comments, templates) follows the "Write for scanning, not reading" section of `memory/GLOBAL.md`. | What a skill writes lands in the user's repo; a paragraph there is the toolkit's fault. |
@@ -43,14 +43,14 @@ wording of the **lint** rows; `skills/_template/SKILL.md` and the repo
 
 | ID   | Tag      | Criterion | Why |
 | ---- | -------- | --------- | --- |
-| SQ13 | judgment | A skill with side effects sets `disable-model-invocation: true`. Recorded exceptions: (a) a skill whose every side effect sits behind an explicit in-skill approval gate may stay model-invocable (`codebase-health` — findings are reported first, fixes need the user's go-ahead); (b) a skill whose only side effect is idempotent, never-destructive scaffolding of files it owns and that is meant to run proactively (`add-roadmap-item` — appends one item to the roadmap file it owns, never edits existing items, and must load when the user says "add this to the roadmap"). | Deploys, commits and sends should be timed by the human, not auto-triggered by a description match. When the human's approval is built into the flow itself, or the side effect cannot destroy anything and is wanted proactively, the gate is unnecessary. |
+| SQ13 | judgment | A skill with side effects sets `disable-model-invocation: true`. Recorded exceptions: (a) a skill whose every side effect sits behind an explicit in-skill approval gate may stay model-invocable (`dev-codebase-health` — findings are reported first, fixes need the user's go-ahead); (b) a skill whose only side effect is idempotent, never-destructive scaffolding of files it owns and that is meant to run proactively (`dev-add-roadmap-item` — appends one item to the roadmap file it owns, never edits existing items, and must load when the user says "add this to the roadmap"). | Deploys, commits and sends should be timed by the human, not auto-triggered by a description match. When the human's approval is built into the flow itself, or the side effect cannot destroy anything and is wanted proactively, the gate is unnecessary. |
 
 ## Bundled files and portability
 
 | ID   | Tag      | Criterion | Why |
 | ---- | -------- | --------- | --- |
 | SQ14 | lint     | Bundled `scripts/*` pass `shellcheck` and `shfmt -i 2 -ci`. | A skill script runs in the user's repo; a broken one fails there, far from here. |
-| SQ15 | judgment | Scripts resolve their own location and never trust `$PWD`. | A skill is reached through a symlink in `~/.claude/skills`, so `$PWD` is the user's repo, not the skill's; see `worktree-cleanup/cleanup.sh`. |
+| SQ15 | judgment | Scripts resolve their own location and never trust `$PWD`. | A skill is reached through a symlink in `~/.claude/skills`, so `$PWD` is the user's repo, not the skill's; see `dev-worktree-cleanup/cleanup.sh`. |
 | SQ16 | judgment | Emitted documents are rendered from `templates/`, never embedded in a heredoc or pasted into `SKILL.md`. | One copy cannot drift; three copies of `HANDOFF.md` already did. |
 | SQ17 | judgment | The shared workflow stays in `SKILL.md`; everything ecosystem-specific lives in `references/<language>.md`, and sibling references keep parity. | Adding a language should be adding a file, not editing the workflow; a skill covering one language where its sibling covers two has a gap. |
 | SQ18 | judgment | No reference to a specific machine, hostname, or personal workflow. | That context belongs in `memory/GLOBAL.md`; a skill naming it will not port to another setup. |

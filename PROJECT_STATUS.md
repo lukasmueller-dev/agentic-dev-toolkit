@@ -20,7 +20,7 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
-- 2026-12-08: **`codebase-health` checks docs drift only**: dedup, complexity
+- 2026-12-08: **`dev-codebase-health` checks docs drift only**: dedup, complexity
   and structure go to `thermo-nuclear-code-quality-review`. Comparison: PR for
   `lean-codebase-health`.
 - 2026-12-08: **research jobs and academic-writing skills live only in
@@ -44,7 +44,7 @@ contract and the installer's auto-discovery rules.
 - 2026-11-17: **a research is a coordinator job and parallel workers**: only the
   coordinator writes `RESEARCH.md`; it starts up to `workers=` workers, one run
   each on turing, RunPod, vast or slurm. `usd=` and `deadline=` gate a start and
-  never cut a run. A route of `/queue-stage`, no new skill. Contract: the research
+  never cut a run. A route of `/dev-queue-stage`, no new skill. Contract: the research
   repo; decisions: PR for `research-run`.
 - 2026-11-18: **the queue page is a monitor with one-click decisions**: a
   centered top bar with five tabs, plain labels (`docs/vibe-queue.md` § Page
@@ -85,7 +85,7 @@ contract and the installer's auto-discovery rules.
   over ssh, every other `queue`/`job` command stops. Design: PR body.
 - 2026-10-28: **vibe queue replaces the shifts**: one always-on queue
   (`vibe-queue.service`), 4 slots, no day/night window (2026-10-29);
-  `queue-review` runs any time; a fresh report per review, no report timers. Design: PR body.
+  `dev-queue-review` runs any time; a fresh report per review, no report timers. Design: PR body.
 - 2026-10-27: **recurring jobs**: a job is a catalogue prompt plus a schedule;
   `vibe job due` (01:00 timer) adds due jobs to the vibe queue, one PR per
   run on `jobs/<job>`, cap 2 open job PRs per repo, two failures stop a job.

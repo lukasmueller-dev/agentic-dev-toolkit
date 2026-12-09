@@ -33,8 +33,8 @@ That is not a coincidence worth over-reading — `skills/` at the top level is
 the portability rule from `CLAUDE.md`, and `bin/` is where CLIs go — but it
 does mean the manifest stays small.
 
-Skills arrive namespaced: `/agentic-dev-toolkit:queue-stage`, not
-`/queue-stage`. Namespacing is not optional for plugin skills; it is what
+Skills arrive namespaced: `/agentic-dev-toolkit:dev-queue-stage`, not
+`/dev-queue-stage`. Namespacing is not optional for plugin skills; it is what
 stops two plugins colliding.
 
 ## The two things a plugin cannot do, and what replaces them

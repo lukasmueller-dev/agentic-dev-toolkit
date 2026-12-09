@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 #
-# skills/worktree-cleanup/cleanup.sh — rating linked worktrees and removing
+# skills/dev-worktree-cleanup/cleanup.sh — rating linked worktrees and removing
 # only the ones whose work has landed. Everything runs in throwaway repos
 # under $BATS_TEST_TMPDIR.
 
@@ -27,7 +27,7 @@ EOF2
   unset GH_OIDS GH_COMMITS GH_FAIL
 }
 
-CLEANUP="$REPO_ROOT/skills/worktree-cleanup/cleanup.sh"
+CLEANUP="$REPO_ROOT/skills/dev-worktree-cleanup/cleanup.sh"
 
 # add_wt REPO NAME — a worktree at REPO/.claude/worktrees/NAME on branch NAME.
 add_wt() {

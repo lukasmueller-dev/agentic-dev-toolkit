@@ -1,5 +1,5 @@
 ---
-name: worktree-cleanup
+name: dev-worktree-cleanup
 description: "Finds and removes the git worktrees of a repo whose work has already landed — branch merged into the default branch, or its upstream deleted after a merged PR — together with their local branches. Use when the user says 'clean up worktrees', 'remove merged worktrees', 'prune old worktrees', or 'git worktree list' shows leftovers from finished sessions. Scans first, shows every worktree with its state, and removes only the merged ones the user approves; dirty, unpushed, in-use and git-ignored-file worktrees are reported and left alone."
 disable-model-invocation: true
 argument-hint: "[<repo path>...]"

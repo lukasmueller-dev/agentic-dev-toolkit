@@ -2,7 +2,7 @@
 
 A feature is big work on 2 or more branches that merge together, most often in
 several repos: one member per branch, one PR each, one merge batch.
-`queue-stage` does these steps. Runner side: `docs/vibe-queue.md` § Features in the toolkit.
+`dev-queue-stage` does these steps. Runner side: `docs/vibe-queue.md` § Features in the toolkit.
 
 Work that can merge in parts is separate items, not a feature.
 

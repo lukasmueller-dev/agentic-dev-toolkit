@@ -53,9 +53,9 @@ The app's new-session picker offers the repo on this machine.
 | Start | New session in the app → own worktree `<repo>/.claude/worktrees/<name>`, branch `worktree-<name>` |
 | Start in VS Code | `vibe start <task>` → worktree `<repo>/.claude/worktrees/<task>`, branch `<task>`, opened in VS Code; prints the open PR; sessions there show as `<repo>-<task>-<two words>` |
 | Change machine | `vibe sync` before you leave (`--wip` commits dirty task branches), `vibe start <task>` on the other |
-| Hand to an agent | `/queue-stage` stages a job; you start it in the queue page |
+| Hand to an agent | `/dev-queue-stage` stages a job; you start it in the queue page |
 | Finish | commit, push, open a PR, merge; a clean worktree is removed when its session ends |
-| Leftovers | `/worktree-cleanup` — removes merged worktrees and their branches after you approve |
+| Leftovers | `/dev-worktree-cleanup` — removes merged worktrees and their branches after you approve |
 | Update the toolkit | Settings → Toolkit → Update toolkit (two taps), or `vibe update-toolkit` — pull (ff-only, clean `main` only), `install.sh`, `doctor`; reloads systemd if a unit in `claude/systemd/` changed; on a server restarts `vibe-queue.service` if `bin/vibe` or `skills/_lib/lib.sh` changed (running jobs keep going). `vibe sync` never pulls the toolkit |
 
 `vibe sync [--all]` runs git with hooks off (`agent_git`): a worktree's own hooks never run with your credentials.
@@ -64,7 +64,7 @@ Result per worktree:
 
 - `pushed`, `pulled`, `ok`: done.
 - `empty`: no commits, not pushed.
-- `gone`: upstream deleted, never pushed again. `/worktree-cleanup` checks for a merged PR.
+- `gone`: upstream deleted, never pushed again. `/dev-worktree-cleanup` checks for a merged PR.
 - `local`: app session branch `worktree-*`, never pushed.
 - `behind`, `diverged`, `detached`, `missing`: left alone.
 - `ahead`: the default branch (main checkout or not), never pushed.

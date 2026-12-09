@@ -163,7 +163,7 @@ setup() {
   git -C "$r" push -q origin --delete done-task
   run "$VIBE" sync
   [ "$status" -eq 0 ]
-  [[ "$output" == *"gone"*"proj/done-task"*"/worktree-cleanup"* ]] || false
+  [[ "$output" == *"gone"*"proj/done-task"*"/dev-worktree-cleanup"* ]] || false
   run grep -q '^merged ' <<<"$output"
   [ "$status" -ne 0 ]
   run git -C "$r" ls-remote --heads origin done-task

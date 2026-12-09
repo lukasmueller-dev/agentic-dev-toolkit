@@ -11,7 +11,7 @@
 #   vibe queue status               the queue: running, queued, PRs to review, jobs with no PR; two lines per job by repo
 #   vibe queue add [--now] <dir>... queue prepared job dirs (job, prompt.md); --now starts them first
 #   vibe queue new [--now] [--model M] [--timeout T] [--kind code|gpu] <repo> <branch> <done-when> <task>...
-#                                   queue a job rendered from queue-stage's job-prompt.md
+#                                   queue a job rendered from dev-queue-stage's job-prompt.md
 #   vibe queue new --opt-in <job> <repo>
 #                                   a job that opts <repo> into a recurring job and commits it
 #   vibe queue report               the report of the jobs to review, on stdout
@@ -238,7 +238,7 @@ sync_wt() {
   local main="$1" dir="$2" br="$3" locked="$4" def="$5" prs="$6" res="ok" note="" dirty="" counts ahead behind rc=0 name
   name="$(basename "$main")"
   [[ "$dir" == "$main" ]] || name="$name/${dir##*/}"
-  [[ ! -d "$dir" ]] && res="missing" && note="directory gone — /worktree-cleanup"
+  [[ ! -d "$dir" ]] && res="missing" && note="directory gone — /dev-worktree-cleanup"
   if [[ -d "$dir" && -z "$br" ]]; then
     res="detached"
   elif [[ -d "$dir" ]]; then
@@ -250,7 +250,7 @@ sync_wt() {
       if [[ "$dir" == "$main" || "$br" == "$def" ]]; then
         res="no-upstream"
       elif agent_git -C "$dir" config "branch.$br.merge" >/dev/null; then
-        res="gone" note="upstream deleted — /worktree-cleanup checks for a merged PR"
+        res="gone" note="upstream deleted — /dev-worktree-cleanup checks for a merged PR"
       elif [[ "$br" == worktree-* ]]; then
         res="local" note="app session branch, not pushed"
       elif [[ "$(agent_git -C "$dir" rev-list --count "origin/$def..HEAD" 2>/dev/null || echo 0)" == 0 ]]; then
@@ -1829,7 +1829,7 @@ task_append() {
     END { if (s) put(); else { print ""; print ENVIRON["ADD"] } }' "$f" | awk 'NF || !b { print } { b = !NF }' >"$t" && mv -f "$t" "$f"
 }
 
-# vibe queue answer ID TEXT... — queue-review's answer: the answer in place of Next action and Blockers of the job's HANDOFF.md (commit,
+# vibe queue answer ID TEXT... — dev-queue-review's answer: the answer in place of Next action and Blockers of the job's HANDOFF.md (commit,
 # push) or, for a lane side job, in a retry prompt; a follow-up job is queued, the original archived.
 # The answer event first: an extension that handles TEXT ends the command.
 cmd_queue_answer() {
@@ -1961,7 +1961,7 @@ cmd_queue_merge_order() {
 }
 
 # vibe queue new [--now] [--model M] [--timeout T] [--kind code|gpu] REPO BRANCH DONE-WHEN TASK...
-#   | --opt-in JOB REPO — a job from skills/queue-stage/references/job-prompt.md:
+#   | --opt-in JOB REPO — a job from skills/dev-queue-stage/references/job-prompt.md:
 # a task, or a job that opts REPO into recurring JOB.
 # Refuses no done-when and a branch with a queued or running job.
 cmd_queue_new() {
@@ -2010,10 +2010,10 @@ cmd_queue_new() {
   echo "queued ${n##*/}"
 }
 
-# job_prompt TITLE TASK DONE-WHEN SOURCE KIND REPO BRANCH TIMEOUT — queue-stage's job-prompt.md, filled; TITLE is the Context too.
+# job_prompt TITLE TASK DONE-WHEN SOURCE KIND REPO BRANCH TIMEOUT — dev-queue-stage's job-prompt.md, filled; TITLE is the Context too.
 job_prompt() {
   # shellcheck disable=SC2016  # a literal template slot
-  render_template "$SELF_ROOT/skills/queue-stage/references/job-prompt.md" \
+  render_template "$SELF_ROOT/skills/dev-queue-stage/references/job-prompt.md" \
     '<task title>' "$1" \
     '<task, verbatim from its source>' "$2" \
     '<context>' "$1" \
@@ -3684,7 +3684,7 @@ cmd_feature() {
 
 JOBS_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/vibe/jobs"
 JOBS_ROOT="${VIBE_ROOT:-$(dirname "$SELF_ROOT")}"
-JOBS_CATALOGUE="${VIBE_JOBS_CATALOGUE:-$SELF_ROOT/skills/recurring-jobs/references/jobs}"
+JOBS_CATALOGUE="${VIBE_JOBS_CATALOGUE:-$SELF_ROOT/skills/dev-recurring-jobs/references/jobs}"
 
 # fm_get FILE KEY — `KEY: value` from FILE's frontmatter; empty when absent.
 fm_get() {
@@ -3927,7 +3927,7 @@ job_write() {
       break
     fi
   done
-  tpl="$SELF_ROOT/skills/recurring-jobs/references/job-prompt.md"
+  tpl="$SELF_ROOT/skills/dev-recurring-jobs/references/job-prompt.md"
   render_template "$tpl" \
     '<job>' "$job" \
     '<repo>' "$repo" \

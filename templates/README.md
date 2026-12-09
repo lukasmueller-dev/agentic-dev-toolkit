@@ -65,9 +65,9 @@ tokens in.
 
 ## Consumers
 
-- `skills/add-roadmap-item` — renders `PROJECT_ROADMAP.md` when the repo lacks one, before adding an item to it
-- `skills/queue-stage/SKILL.md` — writes `SPEC.md` and `HANDOFF.md` for a big item
-- `skills/queue-stage/SKILL.md` — also appends `job-pr.md` and `job-report.md`
+- `skills/dev-add-roadmap-item` — renders `PROJECT_ROADMAP.md` when the repo lacks one, before adding an item to it
+- `skills/dev-queue-stage/SKILL.md` — writes `SPEC.md` and `HANDOFF.md` for a big item
+- `skills/dev-queue-stage/SKILL.md` — also appends `job-pr.md` and `job-report.md`
   to every job prompt; the job fills them in its job dir
 - `bin/vibe job` — renders `VIBE_JOB.md` into a repo (`add`), and appends
   `job-pr.md` and `job-report.md` to every recurring job's prompt (`due`, `run`)
