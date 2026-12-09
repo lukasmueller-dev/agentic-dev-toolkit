@@ -52,9 +52,9 @@ contract and the installer's auto-discovery rules.
   never cut a run. A route of `/dev-queue-stage`, no new skill. Contract: the research
   repo; decisions: PR for `research-run`.
 - 2026-11-18: **the queue page is a monitor with one-click decisions**: a
-  centered top bar with five tabs, plain labels (`docs/vibe-queue.md` § Page
-  words), a job panel open from 1200 px; specs, tasks and roadmap work stay in a
-  session. Still the bash render of `vibe queue page`. Decisions: PR for `queue-page-v2`.
+  centered top bar with five tabs, plain labels, a job panel open from 1200 px;
+  specs, tasks and roadmap work stay in a session. The React build of `web/`
+  replaced the bash render. Decisions: PR for `queue-page-v2`.
 - 2026-11-19: **a research card reads one state line**: state first, box end last;
   progress from an optional `PROGRESS {…}` log line; spend counts the coordinator
   chain. Contract: the research repo; decisions: PR for `research-card-status`.

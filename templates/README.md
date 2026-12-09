@@ -11,9 +11,6 @@ copy.
 | `PROJECT_STATUS.md`  | repo root       | Long  — one per repo            |
 | `job-pr.md`          | a job's `pr.md` (PR title + body) | Short — one per unattended job run |
 | `job-report.md`      | a job's `report.md` | Short — one per recurring job run with `output=report` |
-| `queue-page.html`   | `~/.local/state/vibe/web/index.html` | Short — rewritten each queue runner pass |
-| `queue-page.js`     | `~/.local/state/vibe/web/page.js` | Short — copied each queue runner pass; the page's only script (CSP) |
-| `fonts/`           | `~/.local/state/vibe/web/fonts/` | Geist and Geist Mono (OFL, `fonts/LICENSE.txt`); copied when newer; the CSP blocks Google Fonts |
 
 How the documents divide information between them — and why the handoff must
 end a task empty — is `docs/artifact-architecture.md`. The templates encode
@@ -38,7 +35,6 @@ render still produces a readable file.
 | `<job>`       | Recurring job name (`job-report.md`) |
 | `<title>`, `<changed>`, `<more>` | PR title; the Changed line (the runner adds Why and Trust under it); the folded detail (`job-pr.md`; `<changed>` is also the Done line of `job-report.md`; filled by the job itself) |
 | `<findings>`, `<not-done>` | One line per finding; what the job left undone (`job-report.md` only, filled by the job itself) |
-| `<tab>`, `<you>`, `<ext-link>`, `<help>`, `<status>`, `<actions>`, `<ext-style>`, `<jobs>`, `<recurring>`, `<ext-id>`, `<ext-tab>`, `<settings>`, `<blocks>` | Tab title; the Needs-you count; the extension tab's link (its card `title` line, a lamp with its `dot` line; empty with none); the Help ↗ link; the status line; Pause or Resume; the extension CSS (its card `style` lines); the Jobs sections; the Recurring tables; the extension tab's anchor id; the extension tab (its card `tab` lines); the Settings sections; a panel block per row (`queue-page.html` only) |
 
 An unrendered template is itself valid, readable Markdown. That is deliberate:
 an agent with no access to the scripts can copy one by hand and fill the

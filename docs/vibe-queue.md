@@ -57,7 +57,7 @@ There `vibe queue status|state|report` and an extension's `readonly` commands ru
 
 ## 3. Page
 
-The runner writes `~/.local/state/vibe/web/` each pass: `index.html`, `page.js` and `fonts/`, from `templates/queue-page.*`.
+The page is the React build in `~/.local/state/vibe/web/`; `install.sh` builds it from `web/`.
 `pandoc` renders the Markdown if present. Raw HTML in the text shows as code; a link or image with a scheme other than `http`, `https` or `mailto` shows as text.
 Serve it on the tailnet once:
 
@@ -65,32 +65,12 @@ Serve it on the tailnet once:
 sudo tailscale serve --bg --set-path /queue ~/.local/state/vibe/web   # root: a path, not a port
 ```
 
-The page is a monitor with one-click decisions. Its labels: [Page words](#page-words); its buttons: [Page actions](#page-actions).
+The page is a monitor with one-click decisions. Its buttons: [Page actions](#page-actions).
 
-| Part | Shows |
-| --- | --- |
-| Top bar | glider, `vibe queue`, the tabs, the status, Pause or Resume |
-| Tabs | Jobs with the Needs-you count, Recurring, an extension's tab (a lamp from its `dot` line), Settings, Help ↗ (Page words on GitHub, from the `origin` URL) |
-| Status | lamp, `3 of 4 jobs run`; wider than a phone also `paused`, the Claude usage or limit, `GPU busy: <holder>`; `Runner stopped` when the page is older than 2 min |
-| Jobs | Needs you and Running open; Queued, On hold (a held or parked GPU run) and Done folded in one card, each only with a row |
-| Row | lamp, title, progress, one line (the reason, or the repo and the running step), run time, one primary button |
-| Job panel | the block of the row the URL names (`#job-<key>`): state, title, repo · branch · run time; steps; one result line; buttons; task (3 lines, then a fold); files; activity |
-| Recurring | per repo: job, schedule, last run, next run, state, Run (the `recurring` rows of `vibe queue state`) |
-| Settings | Slots, Claude usage limit (Clear usage limit while reached), any other `key=value`; Restart queue runner; a Restart and a Remove (two taps) per `claude-rc@` unit file |
-
-- Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed. This page keeps its own Needs-you rows (a blocked, failed or skipped job, a failed gate or verify, `push failed`, `PR not created`, a PR to review) and shows the open lines as text in the job panel.
-- A branch with 2+ jobs and an outside GPU run are one row each. The block folds a card per job of the branch.
-- The primary button, first match: Answer, Run again, Open PR ↗, Test passed, Archive. Answer opens the block at its note field. The other buttons are in the panel.
+- Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
 - The phase line, in `vibe queue status`: `✓ Agent · ✓ R1 2 fixed · ▶ R2 · ○ Verify app · ○ Gate · ○ PR`.
   ✓ done, ▶ running, ○ to come, ✗ failed (red). R2 shows once queued, Verify only with a check step in `after=`; a report job shows `Agent · Report`.
   Gate and PR drop once the chain's last job ended without them. A branch of jobs shows its running job's chain, else the latest one.
-- The panel's steps are the phase line in page words: `✓ Work — ✓ Review 1 — ▶ Review 2 — ○ Verify — ○ Checks — ○ PR`. A step's tooltip says what it does, with its detail (`2 fixed`) and the review passes.
-- Activity: when a block shows, page.js fetches the last 5 agent texts and the last 5 tool calls of its `log` (`GET job/<id>/activity`).
-- The GPU holder, first match: a running `gpu` job, a running outside `gpu-queue` run, the first line of an extension's `holder` event; else `busy`.
-- Layout: centered, at most 1440 px. From 1200 px the job list (at most 600 px) has the panel as a right column, always open, with Close only under a button's output. Under 1200 px one column, the panel a modal over the list; on a phone a bottom sheet, the tabs on a line of their own.
-- `j`/`k` move the selection; no single key writes. In a field, `⌘↵` or `Ctrl↵` sends and `Esc` clears.
-- The page fetches itself every 10 s and swaps each part that changed; open folds stay. After a write it fetches every 2 s until the write's card changes, at most 60 s. A field in focus or with a changed value stays as it is, and so does its panel block; the rest of its part swaps. Without JS it needs a reload.
-- The tab title is `(N) vibe`, N the Needs-you count. The glider moves while a job runs, except with reduced motion. Light and dark follow the system; one indigo accent, red only for a failure.
 
 Buttons, server only: `bin/vibe-web` runs one fixed command per route; `web_login` in `queue.conf` first.
 
@@ -104,9 +84,7 @@ curl -s -H 'Tailscale-User-Login: <web_login>' http://127.0.0.1:7341/whoami   # 
 - The page shows buttons only after `GET /queue/api/whoami` returns your login. Server down: the page reads, no buttons.
 - A write needs `Tailscale-User-Login` = `web_login`, POST, `Content-Type: application/json` and `Origin` = the host; else 403.
 - Each write goes to `actions.log` (time, login, command, exit code). The answer comes right after the command.
-  Then `vibe queue page` writes the page in the background: one render for all the writes that arrive during a render.
 - Buttons, routes and commands: [Page actions](#page-actions).
-- A button's output and a file link open under the block in the panel.
 - A `.md` in the panel keeps raw tags: `style` elements go, and every attribute except `href`, `src`, `alt`, `title`, `type`, `checked`, `start`. Its buttons do nothing; CSP blocks scripts and frames.
 - Body args are checked against a fixed pattern (`ARGS` in `bin/vibe-web`); an absent or bad one → 400, nothing runs.
 
@@ -115,6 +93,7 @@ curl -s -H 'Tailscale-User-Login: <web_login>' http://127.0.0.1:7341/whoami   # 
 ```bash
 vibe queue status                                   # header, then per repo each job on two lines, then its phases; a branch with 2+ jobs is one row: done/total, running or next item, PR
 vibe queue state                                    # the queue as one JSON document: docs/queue-state.schema.json (bin/vibe-state)
+vibe queue settings                                 # the Settings tab's facts as lines: commit, toolkit, server, conf
 vibe queue report                                   # on stdout: header (ends with `limit 5h: …`), "Yours", per repo Needs you → PR ready → Done, next actions
 journalctl --user -u vibe-queue -f                 # the runner's log
 vibe queue run --claude --drain                     # by hand, without the service: until nothing can start
@@ -170,45 +149,12 @@ A `done` job is covered by a URL on its branch, and waits while a job there is q
 
 ## Extensions
 
-An extension adds commands, a page tab, cards and job keys: [contract](vibe-extensions.md).
+An extension adds commands, job keys and lines in the status and report: [contract](vibe-extensions.md).
 The `research` extension (research jobs, the research card, tool jobs, `vibe ws`) lives in the research repo. Without it, each of its commands prints one error line.
-
-## Page words
-
-The page's labels and the raw words that the CLI, the job files and `vibe queue status` keep.
-Each state and step has its one-sentence tooltip on the page: `st_tip` and `page_steps` in `bin/vibe`.
-
-| Page word | Raw |
-| --- | --- |
-| Staged · Queued · Running · On the GPU | `staged` · `queued` · `running` · `gpu` |
-| Waits for the GPU | `parked` (a `gpu-queue` run) |
-| On hold | `held` (a `gpu-queue` run) |
-| Has a question · Failed | `blocked` · `failed` |
-| Skipped: (reason) | `skipped` |
-| Done · PR #N to review | `done` · `done` with a PR |
-| Checks failed (exit N) | gate exit N |
-| Verify: (verdict) | `V: fail`, `dirty` |
-| push failed, PR not created | the `pr` file |
-| Needs you | `needs you` (a branch of jobs, an extension card) |
-| Finished · Failed, exit N · Cancelled | a GPU run's exit 0 · exit N · `cancelled` |
-| Work · Review N · Verify · Checks · PR · Report | the steps `Agent` · `RN` · `Verify` · `Gate` · `PR` · `Report` |
-| Milestone K of T | a branch of jobs with a `SPEC.md`: K the first open box |
-| N of M jobs | a branch of jobs without `SPEC.md` |
-| GPU run · `<name>` | an outside `gpu-queue` run `<YYYYMMDD-HHMMSS-n>-<name>` |
-| N running | running jobs |
-| Claude usage N%, resets HH:MM | `limit 5h: N%, resets HH:MM` |
-| Claude usage limit, resets HH:MM | the `limit` file: no job starts before it |
-| GPU busy: `<holder>` | the `gpu-queue` lock holder |
-| Runner stopped | the page is older than 2 min |
-| Report · PR text · Note · Result | `report.md` · `pr.md` · `note` · `result` |
-| Checks log · Tool log · Full log | `gate.log` · `tool.log` · `log` |
-| Tool report · Output files | `out/report.md` · `out/files/` |
-
-Buttons: [Page actions](#page-actions).
 
 ## Page actions
 
-A tap posts to `/queue/api/<route>`; `bin/vibe-web` runs the route's one fixed argv (`ROUTES`). `<arg>` comes from the `data-*` of the nearest `.jacts` or from a field. ✓: a second tap within 4 s.
+A write posts to `/queue/api/<route>`; `bin/vibe-web` runs the route's one fixed argv (`ROUTES`). ✓: a confirm button.
 
 | Where: button | Route | Command |
 | ------------- | ----- | ------- |
@@ -232,26 +178,11 @@ A tap posts to `/queue/api/<route>`; `bin/vibe-web` runs the route's one fixed a
 | Job panel, Files: a link | `GET job/<id>/<file>` | `report.md`, `pr.md`, `gate.log`, `result`, `note`, `out/report.md` as text; `log`, `tool.log`: the last 64 KB; `out/files`: its file list; a `.md` with `?html` rendered |
 | Any write: the output | `GET writes` | `{"writes": <n>, "render": <true or false>}`: the writes that hold or wait for the lock; a render runs or waits |
 
-The output of a write, under the block:
-
-- While it runs: the command as the page sends it (the route and its values), a seconds counter, and `1 write before yours` while another write holds or waits for the lock. The page reads the count again each second.
-- The answer: `Done in N s` or `Failed (exit N)`, then the command output. A refused write shows `refused: <error>`.
-- No answer, for example a dropped connection: `No answer. The command can still run.`
-- The button is off with a verb (`Starting…`, `Archiving…`) while the write runs.
-  After the write worked or got no answer, the button stays off until a fetched page shows a change in its card, at most 60 s. A failed or refused write turns it on again.
-
 Not on the page (the CLI has them): single-PR close, the `run-ci` label, prompt edits, new jobs, fix jobs, worktree cleanup, toolkit update.
 
-Add a route or a button:
+Add a route:
 
 - Route: one line in `ROUTES` (`bin/vibe-web`). A body arg is a `"{name}"` slot at an arg's end (`claude-rc@{server}`) plus a pattern in `ARGS`. A `"{name?}"` slot drops its arg when the body has no `name`. `TOOLS` maps `vibe` and `gpu-queue` to this checkout's `bin/`.
-- Button: `<button data-act="<route>" [data-confirm]>` in a `<div class="jacts" data-<arg>="…">` inside `main` or a panel block. A text arg is a field: `ask` in `bin/vibe`.
-- page.js sends each `data-*` of the nearest `.jacts`, then each named field of the button's `.ask`, its `data-pre` before the value.
-  An empty field stops the send, except one with `data-opt` when the button has no `data-need`.
-- Order in a group: read-only buttons, write buttons, then `<hr>` and the `data-confirm` buttons (`btn_rows` in `bin/vibe`). A group is a grid of equal cells.
-- The CSP runs only `page.js`: no inline `<script>` or `onclick`.
-- A `<details>` keeps its open state by its nearest `data-k` or `id` and its place among that node's folds.
-- A new page part that the poll swaps needs its path from `body` in `parts` (page.js).
 - vibe-web runs each command with `VIBE_WEB=1` and kills it after 120 s (`VIBE_WEB_TIMEOUT`).
 
 ## Layout
@@ -274,7 +205,7 @@ Add a route or a button:
 | `queue/<id>-verify/` | the verify step: `verify.json` (checker stream-json, then its result event), `verify` (the `V:` verdict), `agent/evidence/` (screenshots, logs) |
 | `queue/<id>/drain`, `cost`, `infra`, `slot` | the files the queue keeps for an extension ([extension files](vibe-extensions.md#job-keys-and-files)) |
 | `archive/<YYYY-MM>/<id>/` | reviewed jobs (`vibe queue archive`) |
-| `web/index.html`, `page.js`, `fonts/` | the queue page, rewritten each runner pass (`templates/queue-page.*`); its CSP runs only `page.js` |
+| `web/` | the queue page: the React build of the repo's `web/` (`install.sh`) |
 | `paused` | `vibe queue pause` |
 | `actions.log` | page writes: time, login, command, exit code (`bin/vibe-web`) |
 | `limit` | reset epoch of the last usage limit; no starts before it |
@@ -292,7 +223,6 @@ After the session ends `queued:`, the runner queues it in [`bin/gpu-queue`](../b
 After the run, job `<id>-gpu` continues on the same branch with the exit code and log.
 A `gpu-queue` run that no job's `gpu-job` names (a manual `submit`) shows in a `GPU` block of `vibe queue status`: elapsed time, dir, last log line, command, `then`, wandb link.
 The block adds the 3 latest `finished/` runs (exit code, end time) and the `held/` and `parked/` runs (`gpu-queue` does not write those dirs yet); only running and queued runs count in "on the GPU".
-On the page each such run is a row in Running, Queued or On hold, and the 3 latest finished runs are rows in Done.
 
 ```bash
 gpu-queue status                      # queued, running, finished (exit code)
@@ -322,7 +252,6 @@ The PR footer line and the report row end with the job's size, from the last `re
 - Your `pre-push` hook does not run on the runner's push → move a test into `.vibe-jobs/gate`. A push that adds or changes an LFS-tracked file: the runner refuses it (`git-lfs: push by hand`) → push the branch yourself.
 - `vibe queue run` started inside a sandboxed session → its jobs inherit that sandbox; use the service.
 - Another tool uses the GPU → wrap it: `gpu-queue lock -- <cmd>`.
-- The page shows `Runner stopped` → the runner stopped, or runs old code after an update: `systemctl --user restart vibe-queue` (jobs keep running).
 - `/queue` returns 404 → no serve path yet; step 3. `401 ... must be root` → run it with `sudo`.
 - No buttons on the page → `vibe-web.service` down, no `/queue/api` serve path, or `web_login` is not your login: `journalctl --user -u vibe-web`.
 - `no server configured` or `the queue runs on the server` → this machine is a client; step 2, or `ssh <host>`.
