@@ -94,7 +94,7 @@ Start prompt: `Babysit the vibe queue: use the dev-queue-review skill.`
    No id: this is a terminal session. Tell the user that the page shows no link to it.
 3. Name the session `Babysit: vibe queue` if the agent can rename it.
 4. Run `vibe queue state`. Write one short message: what needs the user now (`needs_you[]`), and the one step for the user.
-   The first `wait` records the current state as seen and reports only what changes after it.
+   `wait` reports each change since the last `wait` of any session. Its first lines can repeat this message.
 
 ### Loop
 
