@@ -1,21 +1,21 @@
 ---
-name: dev-queue-stage
-description: "Stages the work this session just settled on the vibe queue as headless jobs that each end in a draft PR. The human starts the staged jobs. Use when the user says 'stage this', 'queue this', 'put this on the queue', 'let an agent do this', or a discussion has scoped work that an unattended agent should do instead of this session. A big item becomes a SPEC.md on its own branch."
+name: dev-queue-add
+description: "Adds the work this session just settled to the vibe queue as headless jobs that each end in a draft PR, and starts them when the user approves the draft. Use when the user says 'queue this', 'put this on the queue', 'let an agent do this', 'stage this', or a discussion has scoped work that an unattended agent should do instead of this session. A big item becomes a SPEC.md on its own branch."
 disable-model-invocation: true
 argument-hint: "[<task name>]"
 ---
 
-# Queue stage
+# Queue add
 
-Stage the work the conversation settled. The human starts it through the
-`dev-queue-review` skill (`vibe queue start <id>`). Runner and layout:
-`docs/vibe-queue.md` in the toolkit.
+Add the work the conversation settled to the queue. Approval of the draft starts the job.
+"Approve, hold" only stages it; the user starts a held job later through
+`dev-queue-review` (`vibe queue start <id>`). Runner and layout: `docs/vibe-queue.md` in the toolkit.
 
 ## Hard boundaries — never do these
 
 - **Never stage a job without explicit approval of the full draft.**
 - **Never create, write or push anything before that approval.**
-- **Never start a job unless the human said to start it.** Only then use `--start`.
+- **Start a job only on approval of its full draft; a "hold" only stages it.**
 - **Never stage an item that fails the gate** (Phase 3). Show the failed rule and stop.
 - **Never stage on a branch that has a job staged, queued or running** in `vibe queue state`.
 - **Never write a `SPEC.md` section the user did not settle.** Grill the gap first.
@@ -76,6 +76,7 @@ Show the draft as one piece: the route, then 4 lines per job, no table:
 4. Only the non-defaults: `opus`, `merge=manual`.
 
 Add the whole `SPEC.md` for a big item.
+End the draft with: "approve" starts it, "approve, hold" only stages it.
 **Stop and wait for explicit approval.** Apply each change the user asks for, then show the draft again.
 
 ## Phase 6 — Prepare (big)
@@ -84,7 +85,7 @@ Add the whole `SPEC.md` for a big item.
   Write `SPEC.md` from the template and `HANDOFF.md` from `templates/HANDOFF.md` (toolkit);
   its next action is the first milestone with its done-when. Commit `docs(spec): <slug>`, push.
 
-## Phase 7 — Stage
+## Phase 7 — Add
 
 Per approved job, in the order of the draft, write a fresh dir (`mktemp -d`):
 
@@ -94,10 +95,14 @@ Per approved job, in the order of the draft, write a fresh dir (`mktemp -d`):
 - `prompt.md`: `references/job-prompt.md` with every `<…>` filled.
   The template slot takes `templates/job-pr.md` from the toolkit, verbatim.
 
-Then, outside the sandbox: `vibe queue stage <dir>...`. The human said to start: `vibe queue stage --start <dir>...`.
-Two approved jobs that must run in order: stage the first; then add `wait=<id>` from its `staged <id>` line to the second's `job`, and stage it.
+Then, outside the sandbox:
+
+- "approve": `vibe queue stage --start <dir>...`.
+- "approve, hold": `vibe queue stage <dir>...`.
+
+Two approved jobs that must run in order: add the first as above; then add `wait=<id>` from its `queued <id>` (or `staged <id>`) line to the second's `job`, and add it the same way.
 
 ## Done
 
-Done when `vibe queue stage` printed one `staged` (or `queued`) line per job. Report in 2 lines:
-the job ids and the route; how the human starts them (`vibe queue start <id>...` through `dev-queue-review`).
+Done when `vibe queue stage` printed one `queued` (or `staged`) line per job. Report in 2 lines:
+the job ids and the route; for a held job, how to start it (`vibe queue start <id>...` through `dev-queue-review`).
