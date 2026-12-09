@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """vibe-state — the queue state as one JSON document on stdout; `vibe queue state` runs it.
 
-Reads $XDG_STATE_HOME/vibe (queue/, features/, paused, limit) and ~/.config/vibe/queue.conf; writes nothing.
+Reads $XDG_STATE_HOME/vibe (queue/, features/, paused, limit), ~/.config/vibe/queue.conf and the
+recurring-job rows `vibe queue state` passes in $VIBE_RECURRING (recurring_rows in bin/vibe); writes nothing.
 Contract: docs/queue-state.schema.json. Standard library only: the symlink install has no venv.
 """
 import glob
@@ -210,6 +211,12 @@ def member_state(dirs, pr):
     return state, note, pr or None
 
 
+def recurring():
+    """One object per row of $VIBE_RECURRING, fields split by \\037; an empty field is null."""
+    names = ("repo", "job", "schedule", "day", "output", "last_run", "next_run", "state")
+    return [{k: v or None for k, v in zip(names, line.split("\x1f"))} for line in os.environ.get("VIBE_RECURRING", "").splitlines() if line]
+
+
 def main():
     dirs = sorted(p[:-4] for p in glob.glob(os.path.join(QDIR, "*", "job")))
     jobs_kv = {d: keys(d + "/job") for d in dirs}
@@ -303,6 +310,7 @@ def main():
         "groups": list(groups.values()),
         "features": doc_features,
         "jobs": jobs,
+        "recurring": recurring(),
     }
     json.dump(doc, sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")

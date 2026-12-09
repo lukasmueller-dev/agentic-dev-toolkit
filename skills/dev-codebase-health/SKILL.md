@@ -64,7 +64,7 @@ Push the branch and open one PR. The body follows the toolkit's `templates/job-p
 
 ## Unattended: as a recurring job
 
-The job prompt (`dev-recurring-jobs` catalogue entry `codebase-health`) is the approval. Run steps 1, 2, 3, 5 and 6; skip 4 and 7.
+The job prompt (catalogue entry `jobs/codebase-health.md`) is the approval. Run steps 1, 2, 3, 5 and 6; skip 4 and 7.
 
 - Step 3: the report goes to the job dir's `report.md` (template in the prompt), one line per finding, at most 25 lines.
 - Step 5: commit on the job's branch, not a `health/` branch.

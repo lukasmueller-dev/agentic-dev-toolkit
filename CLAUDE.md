@@ -17,6 +17,7 @@ global memory this repo installs into every agent) and
 | `bin/`        | CLIs any agent or human can run                     | No             |
 | `skills/`     | Agent Skills (`SKILL.md` is an open standard)       | No             |
 | `templates/`  | Documents the tools emit                            | No             |
+| `jobs/`       | The recurring-job catalogue and its `job-prompt.md`; read in place by `vibe job` ([`docs/vibe-jobs.md`](docs/vibe-jobs.md)) | No |
 | `extensions/` | One `vibe` extension per folder, `extensions/<name>/<name>`; found in place by `vibe`, not installed ([`docs/vibe-extensions.md`](docs/vibe-extensions.md)) | No |
 | `memory/`     | Global memory installed into every agent            | No             |
 | `claude/`     | Claude Code config: settings, hooks, response style, systemd unit | Yes |
@@ -54,8 +55,7 @@ came about. If a tool needs to emit a document, it reads `templates/`.
 
 Templates must not name a specific CLI, machine, or agent. `tests/install.bats`
 fails if `templates/HANDOFF.md`, `templates/PROJECT_STATUS.md`,
-`templates/PROJECT_ROADMAP.md`, `templates/VIBE_JOB.md`, `templates/SPEC.md`, `templates/FEATURE.md`
-or `templates/job-*.md` mentions one.
+`templates/SPEC.md`, `templates/FEATURE.md` or `templates/job-*.md` mentions one.
 
 **A rule in a `job-prompt.md` must not name a slot token like `<branch>`**:
 `render_template` fills it everywhere in the file. A catalogue job body is a
@@ -296,7 +296,7 @@ things about permission rules that are easy to get wrong:
   - `cmd* -X*` also matches a sibling command (`ssh-keygen -F host`). For a short flag of `ssh`, write `ssh -X*` and `ssh * -X*`.
   - Git and `sort` accept any unique prefix of a long flag: test the shortest that runs.
   - A glob misses a short flag in a cluster (`rsync -ave`, `git clone -qvu`, `ssh -vF`),
-    a quoted flag, a flag behind `$VAR`, and a keyword in other case (`ssh -o proxycommand=`). No hook covers these yet; the roadmap queues one.
+    a quoted flag, a flag behind `$VAR`, and a keyword in other case (`ssh -o proxycommand=`). No hook covers these yet.
   - A remote command that holds the flag (`ssh h 'grep -F x'`) is denied. Spell the long flag.
 - **A leading `/` in a path rule anchors to the settings file's own
   directory**, not the project. In user settings, `Read(/secrets/**)` protects

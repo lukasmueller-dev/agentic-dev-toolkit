@@ -253,13 +253,13 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
 @test "prune: the links of the pre-dev- skill names go, the dev- names link" {
   local n
   "$INSTALL" >/dev/null
-  for n in add-roadmap-item codebase-health queue-review queue-stage recurring-jobs worktree-cleanup; do
+  for n in codebase-health queue-review queue-stage worktree-cleanup; do
     ln -s "$REPO_ROOT/skills/$n" "$HOME/.claude/skills/$n"
   done
 
   run "$INSTALL" skills
   [ "$status" -eq 0 ]
-  for n in add-roadmap-item codebase-health queue-review queue-stage recurring-jobs worktree-cleanup; do
+  for n in codebase-health queue-review queue-stage worktree-cleanup; do
     [ ! -L "$HOME/.claude/skills/$n" ]
     [ -L "$HOME/.claude/skills/dev-$n" ]
   done
@@ -618,16 +618,14 @@ fake_repo() {
   # to one workflow.
   local f
   for f in templates/HANDOFF.md templates/PROJECT_STATUS.md \
-    templates/PROJECT_ROADMAP.md templates/job-pr.md templates/job-report.md \
-    templates/VIBE_JOB.md templates/SPEC.md templates/FEATURE.md; do
+    templates/job-pr.md templates/job-report.md templates/SPEC.md templates/FEATURE.md; do
     # existence first: grep exits 2 on a missing file, which '-ne 0' accepts as
     # readily as "no match", so a rename would retire the check silently.
     [ -f "$REPO_ROOT/$f" ]
   done
   run grep -rniE 'claude|codex|gemini|copilot|cursor|\bmac(os|book)?\b|\bVPS\b' \
     "$REPO_ROOT"/templates/HANDOFF.md "$REPO_ROOT"/templates/PROJECT_STATUS.md \
-    "$REPO_ROOT"/templates/PROJECT_ROADMAP.md "$REPO_ROOT"/templates/job-pr.md \
-    "$REPO_ROOT"/templates/job-report.md "$REPO_ROOT"/templates/VIBE_JOB.md \
+    "$REPO_ROOT"/templates/job-pr.md "$REPO_ROOT"/templates/job-report.md \
     "$REPO_ROOT"/templates/SPEC.md "$REPO_ROOT"/templates/FEATURE.md
   [ "$status" -ne 0 ] || {
     echo "a template names a specific tool or machine: $output" >&2

@@ -9,7 +9,7 @@ VIBE="$REPO_ROOT/bin/vibe"
 
 setup() {
   export XDG_STATE_HOME="$BATS_TEST_TMPDIR/state" XDG_CONFIG_HOME="$HOME/.config"
-  export VIBE_TOOLKIT="$BATS_TEST_TMPDIR/no-toolkit"
+  export VIBE_TOOLKIT="$BATS_TEST_TMPDIR/no-toolkit" VIBE_ROOT="$BATS_TEST_TMPDIR"
   mkdir -p "$HOME/.config/vibe"
   echo server >"$HOME/.config/vibe/role"
   Q="$XDG_STATE_HOME/vibe/queue"
@@ -30,6 +30,7 @@ q() { jq -r "$1" "$DOC"; }
 @test "an empty queue: no jobs, the slots of queue.conf, paused and the usage limit" {
   state
   [ "$(q '.jobs | length')" = 0 ]
+  [ "$(q '.recurring | length')" = 0 ]
   [ "$(q '.slots')" = 4 ]
   [ "$(q '.paused')" = false ]
   [ "$(q '.limit')" = null ]
@@ -268,6 +269,22 @@ q() { jq -r "$1" "$DOC"; }
   run python3 "$c" "$s" < <(jq '.jobs[0].state = "nosuch"' "$DOC")
   [ "$status" -eq 1 ]
   [[ "$output" == *"nosuch"* ]] || false
+}
+
+@test "recurring: one object per opted-in job; a catalogue name runs the catalogue entry, last and next run, invalid" {
+  local r="$BATS_TEST_TMPDIR/proj" today
+  today="$(date +%F)"
+  mkdir -p "$r/.vibe-jobs" "$XDG_STATE_HOME/vibe/jobs/proj/toolkit-check"
+  echo "ignored" >"$r/.vibe-jobs/toolkit-check.md"
+  printf -- '---\nschedule: daily\noutput: report\n---\n\nCheck it.\n' >"$r/.vibe-jobs/mine.md"
+  printf -- '---\nschedule: hourly\n---\n\nCheck it.\n' >"$r/.vibe-jobs/bad.md"
+  date +%s >"$XDG_STATE_HOME/vibe/jobs/proj/toolkit-check/last-run"
+  state
+  [ "$(q '.recurring | length')" = 3 ]
+  [ "$(q '.recurring[] | select(.job == "mine") | "\(.repo) \(.schedule) \(.day) \(.output) \(.last_run) \(.next_run) \(.state)"')" = "$r daily null report null $today due" ]
+  [ "$(q '.recurring[] | select(.job == "toolkit-check") | "\(.schedule) \(.day) \(.output) \(.last_run) \(.state)"')" = "weekly sat report $today not due" ]
+  [ "$(q '.recurring[] | select(.job == "toolkit-check") | .next_run')" \> "$today" ]
+  [ "$(q '.recurring[] | select(.job == "bad") | "\(.next_run) \(.state)"')" = "null invalid" ]
 }
 
 @test "vibe queue state takes no argument" {

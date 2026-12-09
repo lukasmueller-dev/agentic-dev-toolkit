@@ -1424,17 +1424,6 @@ died_job() {
   [ "$status" -ne 0 ]
 }
 
-@test "stop: a stopped recurring job does not count as a fail" {
-  local r
-  r="$(make_repo proj)"
-  died_job 01-a "$r" task-a
-  echo recurring=health >>"$Q/01-a/job"
-  touch "$Q/01-a/stop"
-  drain
-  [ "$(cat "$Q/01-a/note")" = stopped ]
-  [ ! -e "$XDG_STATE_HOME/vibe/jobs/proj/health/fails" ]
-}
-
 @test "stop: a stopped job whose process died is not queued again" {
   local r
   r="$(make_repo proj)"
@@ -1989,9 +1978,8 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
 @test "page: each button group is fields first, then write, an empty row and the data-confirm buttons; the file links after it" {
   local r f="$XDG_STATE_HOME/vibe/web/index.html" top card
   r="$(make_repo proj)"
-  mkdir -p "$r/.vibe-jobs" "$XDG_STATE_HOME/vibe/jobs/proj/codebase-health"
+  mkdir -p "$r/.vibe-jobs"
   printf -- '---\n---\n\nCheck it.\n' >"$r/.vibe-jobs/codebase-health.md"
-  echo 2 >"$XDG_STATE_HOME/vibe/jobs/proj/codebase-health/fails"
   mkjob 01-a "$r" task-a ok
   mkjob 02-b "$r" task-b ok
   echo failed >"$Q/02-b/status"
@@ -2007,7 +1995,7 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
   [ "$(acts_of "${card#*<div class=\"jacts\" data-id=\"02-b\"}")" = 'retry hold archive files' ]
   grep -qF '<button data-act="archive" data-confirm>Archive</button></div><div class="files" data-id="02-b"><h3>Files</h3><p><a href="/queue/api/job/02-b/report.md">Report</a><a href="/queue/api/job/02-b/log">Full log</a></p></div>' "$f"
   # A recurring job's row has its own .jacts: page.js sends data-repo and data-job from the nearest one.
-  grep -qF "<td><div class=\"jacts\" data-repo=\"$r\" data-job=\"codebase-health\"><button data-act=\"run\">Run</button><button data-act=\"reset\">Reset</button></div></td></tr></table></div></section>" "$f"
+  grep -qF "<td><div class=\"jacts\" data-repo=\"$r\" data-job=\"codebase-health\"><button data-act=\"run\">Run</button></div></td></tr></table></div></section>" "$f"
 }
 
 @test "page: each row links to a hidden block of its own in the panel, one per line; rows hold no fold" {
@@ -2057,14 +2045,15 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
   grep -qF "is on 'side', not main" "$f"
 }
 
-@test "page: Settings holds Slots, the usage limit, any key=value and the restarts; Recurring per repo its jobs with Run, Skip or Undo, and Reset when stopped; no page actions" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html" i
+@test "page: Settings holds Slots, the usage limit, any key=value and the restarts; Recurring per repo its jobs with Run; no page actions" {
+  local r f="$XDG_STATE_HOME/vibe/web/index.html" i today
   r="$(make_repo proj)"
+  today="$(LC_ALL=C date +%a | tr '[:upper:]' '[:lower:]')"
   pandoc_stub FAIL
   mkdir -p "$r/.vibe-jobs" "$XDG_STATE_HOME/vibe/jobs/proj/health"
-  printf -- '---\nschedule: weekly\nday: sun\noutput: pr\n---\n\nCheck.\n' >"$r/.vibe-jobs/health.md"
+  printf -- '---\nschedule: weekly\nday: %s\noutput: pr\n---\n\nCheck.\n' "$today" >"$r/.vibe-jobs/health.md"
   printf -- '---\nschedule: monthly\noutput: report\n---\n\nAudit <it>.\n' >"$r/.vibe-jobs/audit.md"
-  echo 2 >"$XDG_STATE_HOME/vibe/jobs/proj/health/fails"
+  date +%s >"$XDG_STATE_HOME/vibe/jobs/proj/health/last-run"
   echo proj >"${CONF%/*}/repos"
   VIBE_ROOT="$BATS_TEST_TMPDIR" "$VIBE" queue page >/dev/null
   [ "$(grep -oE '^<section class="sec"><h2>[A-Za-z ]+</h2>' "$f" | sed 's/.*<h2>//; s#</h2>##' | paste -sd, -)" = 'proj,Queue,Toolkit,Rescue,Session servers' ]
@@ -2074,8 +2063,8 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
   grep -qF '<input name="set" placeholder="key=value" aria-label="Setting"><button data-act="conf">Set</button>' "$f"
   grep -qF '<button data-act="restart" data-confirm>Restart queue runner</button>' "$f"
   grep -qF '<button data-act="update-toolkit" data-confirm>Update toolkit</button>' "$f"
-  # Per repo a table: job, schedule, last run, state, Run; Skip for a due job, Reset for the stopped job.
-  grep -qF "<section class=\"sec\"><h2>proj</h2><div class=\"card\"><table><tr><th>Job</th><th>Schedule</th><th>Last run</th><th>State</th><th></th></tr><tr><td>audit</td><td>monthly</td><td>never</td><td>due</td><td><div class=\"jacts\" data-repo=\"$r\" data-job=\"audit\"><button data-act=\"run\">Run</button><button data-act=\"skip\">Skip</button></div></td></tr><tr><td>health</td><td>weekly · sun</td><td>never</td><td>stopped</td><td><div class=\"jacts\" data-repo=\"$r\" data-job=\"health\"><button data-act=\"run\">Run</button><button data-act=\"reset\">Reset</button></div></td></tr></table></div></section>" "$f"
+  # Per repo a table: job, schedule, last run, next run, state, Run.
+  grep -qF "<section class=\"sec\"><h2>proj</h2><div class=\"card\"><table><tr><th>Job</th><th>Schedule</th><th>Last run</th><th>Next run</th><th>State</th><th></th></tr><tr><td>audit</td><td>monthly</td><td>never</td><td>$(date +%F)</td><td>due</td><td><div class=\"jacts\" data-repo=\"$r\" data-job=\"audit\"><button data-act=\"run\">Run</button></div></td></tr><tr><td>health</td><td>weekly · $today</td><td>$(date +%F)</td><td>$(date -d '+7 days' +%F 2>/dev/null || date -v+7d +%F)</td><td>not due</td><td><div class=\"jacts\" data-repo=\"$r\" data-job=\"health\"><button data-act=\"run\">Run</button></div></td></tr></table></div></section>" "$f"
   for i in $(seq -w 1 25); do printf '2026-11-16 10:00:%s\tme\tvibe queue pause\t0\n' "$i" >>"$XDG_STATE_HOME/vibe/actions.log"; done
   VIBE_ROOT="$BATS_TEST_TMPDIR" "$VIBE" queue page >/dev/null
   run grep -c 'Page actions\|2026-11-16 10:00' "$f"
