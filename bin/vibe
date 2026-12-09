@@ -943,7 +943,7 @@ review_pr_md() {
 # job's session fixes what it found. A fix that is not trivial earns another round of STEP;
 # then the next step (review_next); the last one publishes the PR with the rounds in its body.
 job_review() {
-  local d="$1" n step rc=0 count=0 before wt line f v i=0 s=s next=0 prev ev e nx tag
+  local d="$1" n step rc=0 count=0 before wt line f v i=0 s=s next=0 prev ev e nx tag own="$1/agent/"
   n="$(jget "$d/job" review)" wt="$(jstate "$d" worktree)" step="$(jget "$d/job" step)"
   step="${step:-code}" tag="R$n"
   if [[ "$step" != code ]]; then tag+=" $step"; fi
@@ -989,7 +989,8 @@ job_review() {
     if [[ -f "$d/findings" ]]; then
       while IFS= read -r f; do
         i=$((i + 1)) v="$(jget "$d/verdicts" "$i")"
-        echo "$f → ${v:-open}"
+        f+=" → ${v:-open}"
+        echo "${f//"$own"/}" # the unslop reviewer names pr.md by its local path; the PR body leaves the machine
       done <"$d/findings"
       echo
     fi

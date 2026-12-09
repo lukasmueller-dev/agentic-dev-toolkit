@@ -1347,6 +1347,20 @@ two_findings() {
   grep -q '^\*\*R2\*\* — 0 findings$' "$b"
 }
 
+@test "review: the job dir's path, in a finding or a verdict, stays out of the PR body" {
+  local r p
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=unslop
+  p="$Q/01-a-review1/agent/pr.md"
+  printf '{"type":"result","structured_output":{"findings":[{"file":"%s","line":3,"summary":"slop in %s","failure_scenario":"reads badly"}]}}' "$p" "$p" >"$STUBS/review-1.json"
+  printf '1=rejected %s is fine\n' "$p" >"$STUBS/verdicts"
+  drain
+  [ "$status" -eq 0 ]
+  grep -qF '1. `pr.md:3` — slop in pr.md Failure: reads badly → rejected pr.md is fine' "$Q/01-a-review1/pr-body.md"
+  run grep -cF "$Q" "$Q/01-a-review1/pr-body.md"
+  [ "$output" = 0 ]
+}
+
 @test "review: on by default, code then unslop; no structured_output → the PR opens with both rounds failed" {
   local r b
   r="$(make_repo proj)"
