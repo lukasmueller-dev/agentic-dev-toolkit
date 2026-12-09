@@ -1369,6 +1369,7 @@ two_findings() {
   printf '1=rejected %s is fine\n' "$p" >"$STUBS/verdicts"
   drain
   [ "$status" -eq 0 ]
+  # shellcheck disable=SC2016 # the backticks are literal
   grep -qF '1. `pr.md:3` — slop in pr.md Failure: reads badly → rejected pr.md is fine' "$Q/01-a-review1/pr-body.md"
   run grep -cF "$Q" "$Q/01-a-review1/pr-body.md"
   [ "$output" = 0 ]
