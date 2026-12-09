@@ -83,12 +83,12 @@ function PrText({ job }: { job: Job }) {
 export function JobPanel({ job, state, login }: { job: Job; state: State; login: string | null }) {
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
   const status = statusSentence(job, needs);
-  const log = useLogStream(job.state === "running" ? job.id : null);
   const merge = mergeLines(job);
   const drop = dropVerb(job.state);
   const pr = job.pr?.startsWith("http") ? job.pr : null;
   const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])]; // archive moves one dir
-  const lastDir = dirs[dirs.length - 1];
+  const lastDir = dirs[dirs.length - 1]; // the job's state is this dir's: a review round or verify runs here
+  const log = useLogStream(job.state === "running" ? lastDir : null);
   return (
     <article aria-label={job.title} className="flex flex-col gap-6 rounded-sm border border-line bg-white p-6">
       <header className="flex flex-col gap-2">
@@ -168,7 +168,7 @@ export function JobPanel({ job, state, login }: { job: Job; state: State; login:
           )}
           {["done", "blocked", "failed", "skipped"].includes(job.state) && <Retry id={lastDir} />}
           {drop && (
-            <Action verb={drop} variant="danger" body={drop === "archive" ? dirs.map((id) => ({ id })) : { id: job.id }} confirm={`Drop ${shortId(job)} (${repoName(job.repo)})?`}>
+            <Action verb={drop} variant="danger" body={drop === "archive" ? dirs.map((id) => ({ id })) : { id: lastDir }} confirm={`Drop ${shortId(job)} (${repoName(job.repo)})?`}>
               Drop
             </Action>
           )}
