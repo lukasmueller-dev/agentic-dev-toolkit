@@ -3,12 +3,11 @@
   "title": "vibe queue state",
   "description": "The output of `vibe queue state` (bin/vibe-state). Every object lists all its keys; tests/vibe-state.bats fails when the document and this file differ.",
   "type": "object",
-  "required": ["paused", "limit", "last_visit", "machines", "needs_you", "groups", "jobs", "recurring"],
+  "required": ["paused", "limit", "machines", "needs_you", "groups", "jobs", "recurring"],
   "additionalProperties": false,
   "properties": {
     "paused": { "type": "boolean", "description": "vibe queue pause: no new start" },
     "limit": { "type": ["integer", "null"], "description": "epoch of the usage-limit reset while it holds; no start before it" },
-    "last_visit": { "type": ["integer", "null"], "description": "epoch s of the page's last POST api/seen (the last-visit file); null: none" },
     "machines": {
       "type": "array",
       "items": {
@@ -63,7 +62,7 @@
       "description": "one per job in the queue, or archived with an end in the last 7 days; review rounds and the verify step are its steps",
       "items": {
         "type": "object",
-        "required": ["id", "repo", "branch", "state", "title", "context", "pr", "steps", "group", "kind", "started_at", "ended_at", "merged_at", "merge", "link"],
+        "required": ["id", "repo", "branch", "state", "title", "context", "pr", "steps", "group", "kind", "started_at", "ended_at", "merged_at", "archived", "merge", "link"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string" },
@@ -95,6 +94,7 @@
           "started_at": { "type": ["integer", "null"], "description": "epoch s the job's first step started" },
           "ended_at": { "type": ["integer", "null"], "description": "epoch s its last step ended" },
           "merged_at": { "type": ["integer", "null"], "description": "epoch s its PR merged" },
+          "archived": { "type": "boolean", "description": "its last dir is in archive/: the job is finished" },
           "link": { "type": ["string", "null"], "description": "link= of the job file: a page of the job (research sets its page URL)" },
           "merge": {
             "type": "object",

@@ -771,9 +771,9 @@ install_web() {
   local out="${XDG_STATE_HOME:-$HOME/.local/state}/vibe/web"
   grep -qx server "$HOME/.config/vibe/role" 2>/dev/null || return 0
   hdr "queue page"
-  local unit_path="$HOME/.local/bin:$HOME/bin:/usr/local/bin:/usr/bin:/bin" # PATH= of the vibe-queue and vibe-web units
+  local unit_path="$HOME/.local/bin:$HOME/bin:/usr/local/bin:/usr/bin:/bin" # PATH= of the vibe-queue unit
   if command -v npm >/dev/null 2>&1 && ! PATH="$unit_path" command -v npm >/dev/null 2>&1; then
-    warn "  npm is not on the PATH of vibe-queue and vibe-web: a check= with npm and Update toolkit fail"
+    warn "  npm is not on the PATH of vibe-queue: a check= with npm fails"
     warn "    ln -s $(dirname "$(command -v npm)")/{node,npm,npx} ~/.local/bin/"
   fi
   local tree="" stamp="${out%/*}/web.tree" # the web/ tree the page in $out was built from

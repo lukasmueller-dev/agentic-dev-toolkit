@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# vibe — the engine: the job queue and recurring jobs, driven by agent sessions and the queue page.
+# vibe — the engine: the job queue and recurring jobs, driven by agent sessions; the queue page shows it.
 #
 #   vibe update-toolkit             pull the toolkit checkout, install, doctor
 #   vibe server-remove <name>       stop and disable claude-rc@<name>, delete its unit symlink; a .service.d/ drop-in stays
@@ -171,8 +171,7 @@ cmd_update_toolkit() {
     echo "runner restarted: vibe-queue.service"
   fi
   # A changed bin/vibe-web restarts the page endpoint.
-  # From the page (VIBE_WEB) a restart kills the request: vibe-web re-execs itself after its reply.
-  if [[ "$wbefore" != "$wafter" && -z "${VIBE_WEB:-}" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then
+  if [[ "$wbefore" != "$wafter" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then
     if systemctl --user try-restart vibe-web.service; then
       echo "page endpoint restarted if it was running: vibe-web.service"
     else

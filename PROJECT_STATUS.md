@@ -45,10 +45,10 @@ contract and the installer's auto-discovery rules.
   RunPod and Vast.ai pinned upstream, W&B MCP from `claude/marketplace/`; keys in
   `~/.config/vibe/secrets.env` (+ `secrets/<repo>.env`); `ask` guard on GPU CLIs.
   Recipe: `docs/claude-plugins.md`; decisions: PR #220.
-- 2026-11-18: **the queue page is a monitor with one-click decisions**: a
-  centered top bar with five tabs, plain labels, a job panel open from 1200 px;
-  specs, tasks and roadmap work stay in a session. The React build of `web/`
-  replaced the bash render. Decisions: PR for `queue-page-v2`.
+- 2026-12-09: **the queue page is a read-only monitor**: no button, no write;
+  a `Running`/`Open`/`Finished` filter, `Running` on load. Sessions do every
+  queue action (`dev-queue-stage`, `dev-queue-review`). The React build of `web/`
+  replaced the bash render (2026-11-18). Decisions: PR for `page-read-only`.
 - 2026-11-07: **no repo hook runs with your credentials**: every unsandboxed
   git call on an agent-written tree goes through `agent_git`/`agent_push`
   (`core.hooksPath=/dev/null`). Details: `docs/vibe-queue.md`; calls: PR body.
@@ -64,9 +64,9 @@ contract and the installer's auto-discovery rules.
   1 h hang guard replaces the timeout; triage is gone; the runner archives a
   job whose PR merged or closed. Design: PR for `trust-checks`.
 - 2026-10-29: **the queue has a read-only phone page**: the runner writes
-  `web/index.html` each pass, `tailscale serve` delivers it. 2026-11-04: its
-  buttons post to the write endpoint `bin/vibe-web` (`/queue/api`, your
-  `web_login` only; one route, one fixed argv). Design: PR body.
+  `web/index.html` each pass, `tailscale serve` delivers it. `bin/vibe-web`
+  (`/queue/api`, your `web_login` only) answers GET only since 2026-12-09.
+  Design: PR body.
 - 2026-10-28: **the queue runs only on the server**: each unit runs only with
   `role` = `server`. Design: PR body.
 - 2026-10-28: **vibe queue replaces the shifts**: one always-on queue

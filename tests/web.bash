@@ -10,7 +10,7 @@ web_env() {
   printf 'web_port=%s\nweb_login=me@example.com\n' "$PORT" >"$XDG_CONFIG_HOME/vibe/queue.conf"
   STUBS="$BATS_TEST_TMPDIR/stubs"
   mkdir -p "$STUBS"
-  printf '#!/bin/sh\necho "$*" >>"%s/systemctl.log"\n[ ! -f "%s/hang" ] || exec sleep 30\n' "$STUBS" "$STUBS" >"$STUBS/systemctl"
+  printf '#!/bin/sh\necho "$*" >>"%s/systemctl.log"\n' "$STUBS" >"$STUBS/systemctl"
   # gh: logs its args; per PR number N (the URL tail) prints STUBS/state-N, else STUBS/state.
   cat >"$STUBS/gh" <<EOF
 #!/bin/sh
@@ -56,20 +56,11 @@ req() {
   curl -s -w '\n%{http_code}' -X "$m" "$@" "http://127.0.0.1:$PORT$p"
 }
 
-# post PATH [CURL ARG...] — a write as the page sends it, by the right login.
-post() {
+# get PATH [CURL ARG...] — a read by the right login: the body, then the HTTP code.
+get() {
   local p="$1"
   shift
-  req POST "$p" -H 'Tailscale-User-Login: me@example.com' -H "Origin: https://127.0.0.1:$PORT" \
-    -H 'Content-Type: application/json' -d '{}' "$@"
-}
-
-# act ROUTE BODY [CURL ARG...] — a write by the right login with a JSON BODY.
-act() {
-  local r="$1" b="$2"
-  shift 2
-  req POST "/queue/api/$r" -H 'Tailscale-User-Login: me@example.com' -H "Origin: https://127.0.0.1:$PORT" \
-    -H 'Content-Type: application/json' -d "$b" "$@"
+  req GET "$p" -H 'Tailscale-User-Login: me@example.com' "$@"
 }
 
 # qjob ID STATUS — a job dir in the queue; STATUS empty: queued.

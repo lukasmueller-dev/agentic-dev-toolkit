@@ -1,59 +1,25 @@
 #!/usr/bin/env python3
-"""vibe-web — the queue page's API: GET state, settings, a job file or its live log; a write route runs one fixed argv.
+"""vibe-web — the read-only queue page's API: GET state, settings, a job file or its live log; no write route.
 
 Listens on 127.0.0.1:<web_port> (queue.conf, default 7341); tailscale serve
-mounts it at /queue/api. Setup: docs/vibe-queue.md step 3; routes: Page actions.
+mounts it at /queue/api. Every GET needs the web_login header. Setup: docs/vibe-queue.md step 3.
 """
 import datetime
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
-import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-TOOLS = {  # argv[0] of a route -> how to run it from this checkout
-    "vibe": [os.path.join(ROOT, "bin", "vibe")],
-}
-VIBE = TOOLS["vibe"][0]
+VIBE = os.path.join(ROOT, "bin", "vibe")
 QROOT = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "vibe")
 QCONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "vibe", "queue.conf")
 PREFIX = "/queue/api"
-# route -> argv; never a shell string. "{x}" at an arg's end: body arg x, checked against ARGS[x]; "{x?}": the arg goes when x is absent.
-ROUTES = {
-    "pause": ["vibe", "queue", "pause"],
-    "resume": ["vibe", "queue", "resume"],
-    "conf": ["vibe", "queue", "conf", "{set}"],
-    "unlimit": ["vibe", "queue", "unlimit"],
-    "restart": ["systemctl", "--user", "restart", "vibe-queue"],
-    "update-toolkit": ["vibe", "update-toolkit"],  # write() re-execs vibe-web after its reply
-    "start": ["vibe", "queue", "start", "{id}"],
-    "merge": ["gh", "pr", "merge", "{pr}", "--merge", "--delete-branch"],
-    "retry": ["vibe", "queue", "retry", "{id}", "{note?}"],
-    "choose": ["vibe", "queue", "choose", "{id}", "{line}", "{option?}"],
-    "cancel": ["vibe", "queue", "cancel", "{id}"],
-    "stop": ["vibe", "queue", "stop", "{id}"],
-    "archive": ["vibe", "queue", "archive", "{id}"],
-    "run": ["vibe", "job", "run", "{repo}", "{job}"],
-    "server-restart": ["systemctl", "--user", "restart", "claude-rc@{server}"],
-    "server-remove": ["vibe", "server-remove", "{server}"],
-}
-ARGS = {
-    "id": re.compile(r"[0-9]{8}-[0-9]{6}-[A-Za-z0-9._-]{1,200}"),
-    "set": re.compile(r"[a-z_]{1,40}=[A-Za-z0-9.%_-]{0,40}"),
-    "note": re.compile(r"[^\x00-\x1f\x7f]{1,2000}"),
-    "line": re.compile(r"[1-9][0-9]{0,4}"),
-    "option": re.compile(r"[^\x00-\x1f\x7f]{1,200}"),
-    "repo": re.compile(r"(/[A-Za-z0-9_][A-Za-z0-9._-]{0,100}){1,20}"),  # absolute, no .. or option
-    "pr": re.compile(r"https://github\.com/[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}/pull/[0-9]{1,10}"),
-    "server": re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}"),
-    "job": re.compile(r"[a-z0-9][a-z0-9._-]{0,100}"),
-}
+JOB_ID = re.compile(r"[0-9]{8}-[0-9]{6}-[A-Za-z0-9._-]{1,200}")
 
 
 def log_line(line):
@@ -82,24 +48,6 @@ def log_line(line):
     return at + text[:300] + ("…" if len(text) > 300 else "") if text else None
 
 
-def argv_of(route, body):
-    """The argv of ROUTE with BODY's args filled in; None when an arg is absent or bad."""
-    argv = []
-    for a in ROUTES[route]:
-        if a.endswith("}"):
-            a, k = a[:-1].split("{")
-            if k.endswith("?"):
-                k = k[:-1]
-                if k not in body:
-                    continue
-            v = body.get(k)
-            if not isinstance(v, str) or not ARGS[k].fullmatch(v):
-                return None
-            a += v
-        argv.append(a)
-    return argv
-
-
 def qconf(key, default=""):
     """KEY=value from queue.conf without a trailing ` # comment`, else DEFAULT (same rule as vibe's qconf)."""
     try:
@@ -114,24 +62,13 @@ def qconf(key, default=""):
 
 # GET job/<id>/<file>: one of FILES; a log: its tail.
 FILES = ("report.md", "gate.log", "pr.md", "pr-body.md", "result", "note", "log")
-TIMEOUT = int(os.environ.get("VIBE_WEB_TIMEOUT") or 120)  # s per command: a hung one must not hold WRITE for ever
-WRITE = threading.Lock()  # one write at a time; reads never wait on it
+TIMEOUT = int(os.environ.get("VIBE_WEB_TIMEOUT") or 120)  # s per `vibe queue` read
 STREAM_MAX = 3600  # s a log stream stays open; EventSource then connects again
 
 
 def job_dir_fd(qid):
     """A read fd of the queue dir QID; OSError when absent."""
     return os.open(os.path.join(QROOT, "queue", qid), os.O_RDONLY | os.O_DIRECTORY)
-
-
-def mergeable(pr):
-    """True when a done job of `vibe queue state` has PR and no merge.blocks: gh pr merge is not undone."""
-    try:
-        r = subprocess.run([VIBE, "queue", "state"], stdin=subprocess.DEVNULL, capture_output=True, check=False, timeout=TIMEOUT)
-        jobs = json.loads(r.stdout).get("jobs", [])
-    except (subprocess.TimeoutExpired, OSError, ValueError, AttributeError):
-        return False
-    return any(j.get("pr") == pr and j.get("state") == "done" and not (j.get("merge") or {}).get("blocks") for j in jobs)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -165,11 +102,8 @@ class Handler(BaseHTTPRequestHandler):
         return got if want and got == want else None
 
     def do_GET(self):
-        who = self.login()
-        if who is None:
+        if self.login() is None:
             return self.reply(403, {"error": "login"})
-        if self.route() == "whoami":
-            return self.reply(200, {"login": who})
         if self.route() in ("state", "settings"):
             return self.read(self.route())
         if self.route().startswith("job/") and self.route().endswith("/log/stream"):
@@ -199,7 +133,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_stream(self, qid):
         """GET job/<id>/log/stream: SSE, one `data: "<text>"` event per log_line of the job's log, the last 30 first; ends after the job stops running."""
-        if not ARGS["id"].fullmatch(qid):
+        if not JOB_ID.fullmatch(qid):
             return self.reply(404, {"error": "no file"})
         try:
             fd = job_dir_fd(qid)
@@ -254,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def job_file(self, parts):
         """GET job/<id>/<file>: one of FILES of a queued job as text; a log's last 64 KB."""
-        if len(parts) != 3 or not ARGS["id"].fullmatch(parts[1]) or parts[2] not in FILES:
+        if len(parts) != 3 or not JOB_ID.fullmatch(parts[1]) or parts[2] not in FILES:
             return self.reply(404, {"error": "no file"})
         fd = None
         try:  # O_NOFOLLOW: an agent can write the job dir; no symlink out of it
@@ -269,64 +203,6 @@ class Handler(BaseHTTPRequestHandler):
             if fd is not None:
                 os.close(fd)
         return self.reply(200, data, "text/plain; charset=utf-8")
-
-    def do_POST(self):
-        who = self.login()
-        if who is None:
-            return self.reply(403, {"error": "login"})
-        # A cross-site form post from another tab carries the device's tailnet identity.
-        origin = urlsplit(self.one("Origin")).netloc
-        if not origin or origin != self.one("Host"):
-            return self.reply(403, {"error": "origin"})
-        if self.one("Content-Type").split(";")[0].strip() != "application/json":
-            return self.reply(403, {"error": "content type"})
-        try:
-            n = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(n) or b"null") if 0 <= n <= 65536 else None
-        except (ValueError, UnicodeDecodeError, OSError):
-            body = None
-        if not isinstance(body, dict):
-            return self.reply(403, {"error": "body is not a JSON object"})
-        if self.route() == "seen":
-            return self.seen()
-        if self.route() not in ROUTES:
-            return self.reply(404, {"error": "no route"})
-        argv = argv_of(self.route(), body)
-        if argv is None:
-            return self.reply(400, {"error": "bad args"})
-        if self.route() == "merge" and not mergeable(body["pr"]):
-            return self.reply(403, {"error": "not the PR of a done queue job without merge blocks"})
-        with WRITE:
-            return self.write(who, argv)
-
-    def seen(self):
-        """POST seen: epoch s now into the last-visit file (state's last_visit); outside web/, which tailscale serves."""
-        os.makedirs(QROOT, exist_ok=True)
-        tmp = os.path.join(QROOT, "last-visit.%d" % threading.get_ident())
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write("%d\n" % time.time())
-        os.replace(tmp, os.path.join(QROOT, "last-visit"))
-        return self.reply(200, {"code": 0, "out": ""})
-
-    def write(self, who, argv):
-        run = TOOLS.get(argv[0], argv[:1]) + argv[1:]
-        try:
-            r = subprocess.run(run, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", check=False, timeout=TIMEOUT,
-                               env=dict(os.environ, VIBE_WEB="1"))
-        except subprocess.TimeoutExpired:
-            r = subprocess.CompletedProcess(run, 124, "", "killed after %d s" % TIMEOUT)
-        except OSError as e:
-            r = subprocess.CompletedProcess(run, 127, "", str(e))
-        os.makedirs(QROOT, exist_ok=True)
-        with open(os.path.join(QROOT, "actions.log"), "a", encoding="utf-8") as f:
-            f.write("%s\t%s\t%s\t%d\n" % (datetime.datetime.now().strftime("%F %T"), who, shlex.join(argv), r.returncode))
-        out = r.stdout + r.stderr
-        if len(out) > 16000:  # a listing leads with its first item, an error ends the output: keep both ends
-            out = out[:12000] + "\n…\n" + out[-4000:]
-        self.reply(200, {"code": r.returncode, "out": out})
-        if argv == ROUTES["update-toolkit"] and r.returncode == 0:
-            self.wfile.flush()
-            os.execv(sys.executable, [sys.executable] + sys.argv)  # the new code; sockets close on exec
 
     def log_message(self, fmt, *args):
         sys.stderr.write("vibe-web: %s\n" % (fmt % args))

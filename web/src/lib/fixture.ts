@@ -2,7 +2,6 @@ import type { Job, State } from "@/api";
 
 // A queue state for the tests: times around NOW (2026-12-09 15:00 local).
 export const NOW = new Date(2026, 11, 9, 15, 0, 0).getTime() / 1000;
-export const LAST = NOW - 3 * 3600;
 
 const step = (name: string, state: Job["steps"][0]["state"], dir: string | null, text = "") => ({ name, state, text, dir });
 const job = (j: Partial<Job> & Pick<Job, "id" | "state" | "title">): Job => ({
@@ -16,6 +15,7 @@ const job = (j: Partial<Job> & Pick<Job, "id" | "state" | "title">): Job => ({
   started_at: null,
   ended_at: null,
   merged_at: null,
+  archived: false,
   merge: { mode: "auto", blocks: [], order: null, conflicts: [] },
   link: null,
   ...j,
@@ -24,7 +24,6 @@ const job = (j: Partial<Job> & Pick<Job, "id" | "state" | "title">): Job => ({
 export const STATE: State = {
   paused: false,
   limit: null,
-  last_visit: LAST,
   machines: [{ name: "desk", busy: 1 }],
   needs_you: [
     { kind: "line", id: "20261209-100000-toolkit-queue-ui:2", text: "Keep the old page one more week?", options: ["yes", "no"] },
@@ -83,6 +82,8 @@ export const STATE: State = {
       ended_at: NOW - 1200,
       link: "https://desk.example.ts.net/lab/#/sweep",
     }),
+    job({ id: "20261209-130000-lab-train", repo: "/home/me/github/lab", branch: "train", state: "running", title: "Train the small model", started_at: NOW - 900 }),
+    job({ id: "20261201-090000-toolkit-stale", state: "done", title: "chore: archived by hand", ended_at: NOW - 5 * 86400, archived: true }),
   ],
   recurring: [
     { repo: "/home/me/github/toolkit", job: "codebase-health", schedule: "weekly", day: "sat", output: "pr", last_run: "2026-12-05", next_run: "2026-12-12", state: "not due" },

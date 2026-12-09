@@ -1,8 +1,8 @@
-# vibe-web — the queue page's write endpoint on 127.0.0.1:<web_port>.
+# vibe-web — the read-only queue page's API on 127.0.0.1:<web_port>.
 # Setup: docs/vibe-queue.md step 3. Skipped unless ~/.config/vibe/role holds 'server'.
 
 [Unit]
-Description=queue page write endpoint
+Description=queue page read-only API
 After=network-online.target
 
 [Service]
@@ -10,8 +10,6 @@ Type=simple
 Environment=PATH=%h/.local/bin:%h/bin:/usr/local/bin:/usr/bin:/bin
 ExecCondition=/bin/sh -c 'grep -qx server %h/.config/vibe/role || { echo "role is not server: echo server > ~/.config/vibe/role" >&2; exit 1; }'
 ExecStart=%h/bin/vibe-web
-# A restart stops vibe-web only: a detached process a route started (an extension's GPU lock holder) keeps running.
-KillMode=process
 Restart=always
 RestartSec=30
 
