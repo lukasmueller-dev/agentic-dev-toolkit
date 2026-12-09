@@ -1378,6 +1378,32 @@ EOS
   [ "$(cat "$Q/01-a-review1/pr")" = "https://example.com/pull/1" ]
 }
 
+@test "review: after= changed during a round → each listed step without a round still runs, none runs twice" {
+  local r
+  r="$(make_repo proj)"
+  echo after=code,unslop >"$CONF"
+  two_findings
+  printf '%s' '{"type":"result","structured_output":{"findings":[]}}' >"$STUBS/review-2.json"
+  cp "$STUBS/review-2.json" "$STUBS/review-3.json"
+  cp "$STUBS/review-1.json" "$STUBS/review-4.json"
+  printf '1=fixed @SHA@\n2=fixed @SHA@\n' >"$STUBS/verdicts"
+  # The current step leaves the list during its round: code first, the next one still runs.
+  echo "[ \"\$mode\" != fix ] || echo after=unslop >\"$CONF\"" >"$STUBS/claude.more"
+  mkjob 01-a "$r" task-a ok
+  drain
+  [ "$status" -eq 0 ]
+  grep -qx step=unslop "$Q/01-a-review2/job"
+  [ "$(cat "$Q/01-a-review2/pr")" = "https://example.com/pull/1" ]
+  # unslop leaves the list during its round: code ran already.
+  echo after=code,unslop >"$CONF"
+  echo "[ \"\$mode\" != fix ] || echo after=code >\"$CONF\"" >"$STUBS/claude.more"
+  mkjob 02-b "$r" task-b ok
+  drain
+  [ "$status" -eq 0 ]
+  [ ! -e "$Q/02-b-review3" ]
+  [ "$(cat "$Q/02-b-review2/pr")" = "https://example.com/pull/1" ]
+}
+
 @test "review: on by default, code then unslop; no structured_output → the PR opens with both rounds failed" {
   local r b
   r="$(make_repo proj)"

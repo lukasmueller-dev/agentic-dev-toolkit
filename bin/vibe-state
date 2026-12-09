@@ -178,8 +178,8 @@ def steps(b, chain, kv):
         out.append(step(kv[d].get("step") or "code", m, v, d))
     vdir = [d for d in chain if kv[d].get("review") == "verify"]
     if status(last) not in FINAL and not vdir:
-        done = kv[rounds[-1]].get("step") or "code" if rounds else None
-        out += [step(e, "todo") for e in fixes[fixes.index(done) + 1 if done in fixes else 0:]]
+        ran = {kv[d].get("step") or "code" for d in rounds}
+        out += [step(e, "todo") for e in fixes if e not in ran]
     if vdir:
         last = vdir[0]
         v = first(last, "verify") or (first(last, "note") if status(last) in FINAL else "")
