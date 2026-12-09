@@ -63,6 +63,8 @@ Serve it on the tailnet once:
 sudo tailscale serve --bg --set-path /queue ~/.local/state/vibe/web   # root: a path, not a port
 ```
 
+Phone: below 1024 px the page has its own layout; Safari's Share → Add to Home Screen opens it full screen.
+
 The page is a read-only monitor. A session acts on the queue: `dev-queue-add` adds and starts on approval; `dev-queue-review` starts a held job, retries, answers and archives.
 
 - Header: "Babysit session" links the babysit session; a green dot while it is `busy` or `idle`, grey when `unknown`. Desk: `claude://claude.ai/code/<id>`; phone (≤1023 px): `https://claude.ai/code/<id>`.
