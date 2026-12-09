@@ -70,7 +70,7 @@ Each extension hears each event. A non-zero exit warns with the extension name; 
 | `holder` | `gpu_holder`, after the gpu-queue checks | the label of what holds the GPU | none |
 | `card <holder>` | `queue_web`, once per page write; `<holder>`: what holds the GPU (`gpu_holder`), may be empty | lines below | the card is missing; `page.js` loads the page again when the tab comes or goes |
 | `status` | `cmd_queue_status`, before the repo groups | text lines, verbatim | a warning |
-| `report` | `queue_report_md`, after the triage lines | markdown, verbatim | a warning |
+| `report` | `queue_report_md`, after the header | markdown, verbatim | a warning |
 
 After `end`, the job takes status gpu with a `run` line, a `vibe queue gpu` run, or a `wait` line, in that order; else it fails.
 At `follow`, `<to>` holds `job` and `prompt.md` (kind `gpu`: `job` only) and the runner cannot start it yet: it is no queue dir, or it waits for the end of `<from>`.
@@ -102,7 +102,7 @@ The queue reads these keys generically. The extension writes them in the job fil
 
 | Key | Queue effect | Replaces |
 | --- | ------------ | -------- |
-| `card=<ext>` | the job sits in the extension's card: not in its repo group, not in the counts or report rows while done with no PR, not archived by `triage_archive`. No extension of that name, or a failed `card`, `status` or `report` event: the job is in its repo group again | none |
+| `card=<ext>` | the job sits in the extension's card: not in its repo group, not in the counts or report rows while done with no PR, not archived by `pr_archive`. No extension of that name, or a failed `card`, `status` or `report` event: the job is in its repo group again | none |
 | `publish=push` | the runner pushes the branch and opens no PR; `vibe queue worker` writes it | `hid=` in `job_publish` |
 | `deadline=` | the hard stop of paid work: `queue gpu` (`deadline_gate`) and `gpu_submit` (`session_late`) stay in `vibe`; the extension's `queue worker` and `queue gpu --place` refuse past it themselves (`YYYY-MM-DD HH:MM` local time, `VIBE_AT` as now) | none |
 

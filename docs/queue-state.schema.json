@@ -3,21 +3,19 @@
   "title": "vibe queue state",
   "description": "The output of `vibe queue state` (bin/vibe-state). Every object lists all its keys; tests/vibe-state.bats fails when the document and this file differ.",
   "type": "object",
-  "required": ["paused", "limit", "slots", "machines", "needs_you", "groups", "jobs", "recurring"],
+  "required": ["paused", "limit", "machines", "needs_you", "groups", "jobs", "recurring"],
   "additionalProperties": false,
   "properties": {
     "paused": { "type": "boolean", "description": "vibe queue pause: no new start" },
     "limit": { "type": ["integer", "null"], "description": "epoch of the usage-limit reset while it holds; no start before it" },
-    "slots": { "type": "integer", "description": "slots= of queue.conf: agents at once" },
     "machines": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "slots", "busy"],
+        "required": ["name", "busy"],
         "additionalProperties": false,
         "properties": {
           "name": { "type": "string" },
-          "slots": { "type": "integer" },
           "busy": { "type": "integer", "description": "jobs with state running" }
         }
       }
@@ -30,7 +28,7 @@
         "additionalProperties": false,
         "properties": {
           "kind": {
-            "enum": ["blocked", "failed", "timeout", "skipped", "checks", "no_pr", "review"],
+            "enum": ["blocked", "failed", "skipped", "checks", "no_pr", "review"],
             "description": "blocked..skipped: a job ended so; checks: a failed gate or verify step; no_pr: push failed or PR not created; review: a PR to review"
           },
           "id": { "type": "string", "description": "the queue dir to act on (a review round or verify step too), or a group key" },
@@ -60,18 +58,18 @@
     },
     "jobs": {
       "type": "array",
-      "description": "one per job; review rounds and the verify step are its steps",
+      "description": "one per job in the queue, or archived with an end in the last 7 days; review rounds and the verify step are its steps",
       "items": {
         "type": "object",
-        "required": ["id", "repo", "branch", "state", "title", "context", "pr", "steps", "group", "kind"],
+        "required": ["id", "repo", "branch", "state", "title", "context", "pr", "steps", "group", "kind", "started_at", "ended_at", "merged_at"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string" },
           "repo": { "type": "string" },
           "branch": { "type": "string" },
           "state": {
-            "enum": ["staged", "queued", "running", "gpu", "done", "blocked", "failed", "timeout", "skipped"],
-            "description": "the state of the job's last step dir"
+            "enum": ["staged", "queued", "running", "gpu", "done", "blocked", "failed", "skipped", "merged", "closed"],
+            "description": "the state of the job's last step dir; merged or closed: the runner archived it after its PR merged or closed"
           },
           "title": { "type": "string", "description": "line 1 of pr.md, else the id without time and repo" },
           "context": { "type": "string" },
@@ -83,7 +81,7 @@
               "required": ["name", "state", "text", "dir"],
               "additionalProperties": false,
               "properties": {
-                "name": { "type": "string", "description": "agent, report, gate, pr, or an after= entry: code or a skill (one step per review round), app, blast-radius" },
+                "name": { "type": "string", "description": "agent, report, gate, check (check= of the job file), pr, or an after= entry: code (one step per review round), app, blast-radius" },
                 "state": { "enum": ["todo", "running", "done", "failed"] },
                 "text": { "type": "string" },
                 "dir": { "type": ["string", "null"], "description": "the queue dir of the step: <id>, <id>-review<N>, <id>-verify; null while todo" }
@@ -91,7 +89,10 @@
             }
           },
           "group": { "type": ["string", "null"], "description": "a groups[] key" },
-          "kind": { "enum": ["chain", null] }
+          "kind": { "enum": ["chain", null] },
+          "started_at": { "type": ["integer", "null"], "description": "epoch s the job's first step started" },
+          "ended_at": { "type": ["integer", "null"], "description": "epoch s its last step ended" },
+          "merged_at": { "type": ["integer", "null"], "description": "epoch s its PR merged" }
         }
       }
     },

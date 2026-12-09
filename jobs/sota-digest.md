@@ -3,7 +3,6 @@ schedule: weekly
 day: sat
 output: pr
 model: sonnet
-timeout: 2h
 after:
 ---
 

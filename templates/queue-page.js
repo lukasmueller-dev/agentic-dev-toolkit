@@ -225,7 +225,7 @@
       const v = x.value.trim().replace(/\s*\n\s*/g, ' '); /* one line: a route refuses control characters */
       if (!v && 'opt' in x.dataset && !('need' in b.dataset)) continue; /* an optional field left empty: its arg is not sent */
       if (!v) { x.focus(); return; }
-      vals[x.name] = (x.dataset.pre || '') + v; /* Slots: slots=<n> */
+      vals[x.name] = (x.dataset.pre || '') + v; /* data-pre: a key= before the value */
     }
     if ('confirm' in b.dataset && !b.classList.contains('armed')) {
       const t = b.textContent;

@@ -7,7 +7,6 @@ You run unattended, on a schedule. Nobody reads a question until a human reviews
 - **Kind:** <kind> — `gpu`: you never run the GPU work yourself; rule 10.
 - **Last run:** <last-result>
 - **Job dir:** `$VIBE_JOB_DIR` (the environment variable)
-- **Time limit:** <timeout>; stop well before it
 
 ## Task
 

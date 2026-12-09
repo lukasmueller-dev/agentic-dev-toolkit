@@ -3,7 +3,6 @@ schedule: weekly
 day: sat
 output: pr
 model: sonnet
-timeout: 2h
 ---
 
 Run the `dev-codebase-health` skill (`skills/dev-codebase-health/SKILL.md` in the

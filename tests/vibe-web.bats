@@ -247,15 +247,15 @@ time.sleep(5)' "$PORT" &
 ID=20261104-080000-proj-task
 
 @test "route conf: sets a key; vibe refuses an unknown key; a newline in the value is 400" {
-  run act conf '{"set": "slots=2"}'
+  run act conf '{"set": "review_rounds=2"}'
   [ "${lines[1]}" = 200 ]
-  grep -qx slots=2 "$XDG_CONFIG_HOME/vibe/queue.conf"
-  grep -q $'\tvibe queue conf slots=2\t0$' "$Q/actions.log"
+  grep -qx review_rounds=2 "$XDG_CONFIG_HOME/vibe/queue.conf"
+  grep -q $'\tvibe queue conf review_rounds=2\t0$' "$Q/actions.log"
   run act conf '{"set": "web_port=1"}'
   [[ "${lines[0]}" == *'"code": 1'* ]] || false
   grep -q $'\tvibe queue conf web_port=1\t1$' "$Q/actions.log"
   grep -qx "web_port=$PORT" "$XDG_CONFIG_HOME/vibe/queue.conf"
-  run act conf '{"set": "slots=2\nweb_login=evil@example.com"}'
+  run act conf '{"set": "review_rounds=2\nweb_login=evil@example.com"}'
   [ "${lines[1]}" = 400 ]
   grep -qx web_login=me@example.com "$XDG_CONFIG_HOME/vibe/queue.conf"
   run grep -c evil "$XDG_CONFIG_HOME/vibe/queue.conf"
@@ -370,7 +370,7 @@ ID=20261104-080000-proj-task
   echo "done" >"$n/status"
   run "$REPO_ROOT/bin/vibe" queue retry "${n##*/}" x
   [ "$status" -eq 1 ]
-  [[ "$output" == *"is done — retry takes blocked, failed, timeout or skipped"* ]] || false
+  [[ "$output" == *"is done — retry takes blocked, failed or skipped"* ]] || false
 }
 
 @test "route retry with a note and a HANDOFF.md: a failed job keeps its plan, the note ends the task; a blocked job gets the answer" {
@@ -380,7 +380,7 @@ ID=20261104-080000-proj-task
   printf '# Handoff\n\n## Next action\n\nImplement the parser, then run the gate.\n\n## Blockers\n\nNone.\n' >"$wt/HANDOFF.md"
   git -C "$wt" add HANDOFF.md && git -C "$wt" commit -q -m "docs: handoff" && git -C "$wt" push -q origin task
   h="$(git -C "$wt" rev-parse HEAD)"
-  qjob "$ID" timeout
+  qjob "$ID" failed
   echo "$wt" >"$Q/queue/$ID/worktree"
   run act retry "{\"id\": \"$ID\", \"note\": \"Also run the linter.\"}"
   [[ "${lines[0]}" == *'"code": 0'* ]] || false
@@ -560,18 +560,16 @@ newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID"; }
   [ "$output" = "no ready PR in proj" ]
 }
 
-@test "vibe queue fix: from a review round, an agent job with the base job's timeout, no review=" {
+@test "vibe queue fix: from a review round, an agent job, no review=" {
   local n
   qjob "$ID" "done"
-  echo timeout=3h >>"$Q/queue/$ID/job"
   qjob "$ID-review2" "done"
-  printf 'timeout=1h\nfollow=1\nreview=2\n' >>"$Q/queue/$ID-review2/job"
+  printf 'follow=1\nreview=2\n' >>"$Q/queue/$ID-review2/job"
   echo "$URL" >"$Q/queue/$ID-review2/pr"
   run "$REPO_ROOT/bin/vibe" queue fix "$URL" Rename foo.
   [ "$status" -eq 0 ]
   n="$(find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID" ! -name "$ID-review2")"
-  grep -qx timeout=3h "$n/job"
-  run grep -cE '^(review|follow|timeout=1h)' "$n/job"
+  run grep -cE '^(review|follow)=' "$n/job"
   [ "$output" = 0 ]
 }
 
@@ -641,25 +639,21 @@ optin() {
 
 @test "queue.conf: a trailing # comment, as in the docs, is no part of the value" {
   kill "$(cat "$BATS_TEST_TMPDIR/web.pid")" && wait "$(cat "$BATS_TEST_TMPDIR/web.pid")" || true
-  printf 'slots=2   # two\nweb_port=%s      # the page endpoint\nweb_login=me@example.com   # your login\n' "$PORT" >"$XDG_CONFIG_HOME/vibe/queue.conf"
+  printf 'review_rounds=2   # two\nweb_port=%s      # the page endpoint\nweb_login=me@example.com   # your login\n' "$PORT" >"$XDG_CONFIG_HOME/vibe/queue.conf"
   web_start
   run curl -s -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/whoami"
   [ "$output" = '{"login": "me@example.com"}' ]
-  run "$REPO_ROOT/bin/vibe" queue status
-  [[ "${lines[0]}" == *"· 2 slots" ]] || false
 }
 
-@test "route retry: a failed review round comes back as an agent job: no review= or follow=, the base job's timeout" {
+@test "route retry: a failed review round comes back as an agent job: no review= or follow=" {
   local n
   qjob "$ID" "done"
-  echo timeout=3h >>"$Q/queue/$ID/job"
   qjob "$ID-review1" failed
-  printf 'timeout=1h\nfollow=1\nreview=1\n' >>"$Q/queue/$ID-review1/job"
+  printf 'follow=1\nreview=1\n' >>"$Q/queue/$ID-review1/job"
   run act retry "{\"id\": \"$ID-review1\"}"
   [[ "${lines[0]}" == *'"code": 0'* ]] || false
   n="$(find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID")"
-  grep -qx timeout=3h "$n/job"
-  run grep -cE '^(review|follow|timeout=1h)' "$n/job"
+  run grep -cE '^(review|follow)=' "$n/job"
   [ "$output" = 0 ]
 }
 

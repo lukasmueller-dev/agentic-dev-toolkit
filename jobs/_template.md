@@ -3,7 +3,6 @@ schedule: weekly
 day: sat
 output: pr
 model: sonnet
-timeout: 1h
 ---
 
 <What to check, one line per step. Name the command where one exists.>

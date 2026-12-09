@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vibe-state — the queue state as one JSON document on stdout; `vibe queue state` runs it.
 
-Reads $XDG_STATE_HOME/vibe (queue/, paused, limit), ~/.config/vibe/queue.conf and the
+Reads $XDG_STATE_HOME/vibe (queue/, archive/ of the last 7 days, paused, limit), ~/.config/vibe/queue.conf and the
 recurring-job rows `vibe queue state` passes in $VIBE_RECURRING (recurring_rows in bin/vibe); writes nothing.
 Contract: docs/queue-state.schema.json. Standard library only: the symlink install has no venv.
 """
@@ -16,7 +16,8 @@ import time
 ROOT = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "vibe")
 QDIR = os.path.join(ROOT, "queue")
 CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "vibe", "queue.conf")
-FINAL = {"done", "blocked", "failed", "timeout", "skipped"}
+FINAL = {"done", "blocked", "failed", "skipped"}
+KEEP = 7 * 86400  # an archived job stays in jobs[] this long after its end
 YOU = FINAL - {"done"}
 LIVE = {"queued", "running", "gpu"}  # not staged: it never moves by itself, so a done PR beside it needs review
 
@@ -59,11 +60,27 @@ def conf(key, default):
 
 
 def status(d):
-    return first(d, "status") or "queued"
+    # shortcut: a job that ended timeout before the hang guard reads failed until the runner migrates it (timeout_migrate)
+    s = first(d, "status") or "queued"
+    return "failed" if s == "timeout" else s
 
 
 def verify_failed(d):
-    return first(d, "verify").startswith(("fail", "dirty", "timeout", "verify failed"))
+    return first(d, "verify").startswith(("fail", "dirty", "verify failed"))
+
+
+def epoch(d, name):
+    """A `%F %T` local time state file (started, ended) as epoch seconds; None when absent or malformed."""
+    try:
+        return int(time.mktime(time.strptime(first(d, name), "%Y-%m-%d %H:%M:%S")))
+    except ValueError:
+        return None
+
+
+def num(d, name):
+    """An epoch-seconds state file (merged, closed); None when absent."""
+    v = first(d, name)
+    return int(v) if v.isdigit() else None
 
 
 def checks_text(d):
@@ -135,6 +152,11 @@ def steps(b, chain, kv):
         out.append(step("gate", "done", "", last) if g == "0" else step("gate", "failed", "exit " + g, last))
     elif open_:
         out.append(step("gate", "running", "", last) if os.path.exists(os.path.join(last, "gate.log")) else step("gate", "todo"))
+    c = first(last, "check")
+    if c:
+        out.append(step("check", "done", "", last) if c == "0" else step("check", "failed", "exit " + c, last))
+    elif open_ and job.get("check"):
+        out.append(step("check", "running", "", last) if os.path.exists(os.path.join(last, "check.log")) else step("check", "todo"))
     p = first(last, "pr")
     if p.startswith("http"):
         out.append(step("pr", "done", p, last))
@@ -162,9 +184,11 @@ def recurring():
 
 def main():
     dirs = sorted(p[:-4] for p in glob.glob(os.path.join(QDIR, "*", "job")))
-    jobs_kv = {d: keys(d + "/job") for d in dirs}
-    branch = {}  # (repo, branch) -> every dir on it, id order
-    for d in dirs:
+    now = time.time()
+    archived = {p[:-4] for p in glob.glob(os.path.join(ROOT, "archive", "*", "*", "job")) if now - (epoch(p[:-4], "ended") or 0) < KEEP}
+    jobs_kv = {d: keys(d + "/job") for d in dirs + sorted(archived)}
+    branch = {}  # (repo, branch) -> every dir on it, id order (by basename: queue and archive mixed)
+    for d in sorted(jobs_kv, key=os.path.basename):
         branch.setdefault((jobs_kv[d].get("repo", "").rstrip("/"), jobs_kv[d].get("branch", "")), []).append(d)
 
     needs = []
@@ -179,15 +203,23 @@ def main():
         with_pr = [d for d in all_ if first(d, "pr")]
         kind = "chain" if any(first(d, "milestones") for d in bases) else None
         key = "%s#%s" % (repo, br) if kind else None
-        live = any(status(d) in LIVE for d in all_)
+        live = any(status(d) in LIVE for d in all_ if d not in archived)
         for base, chain in chains.items():
             b, job = chain[0], jobs_kv[chain[0]]
             st, last = steps(base, chain, jobs_kv)
             state = status(last)
+            merged = num(last, "merged") or num(b, "merged")
+            if merged:
+                state = "merged"
+            elif num(last, "closed") or num(b, "closed"):
+                state = "closed"
             pr = first(last, "pr") or first(b, "pr")
             title = first(last, "pr.md") or first(b, "pr.md") or short_id(b, repo)
             jobs.append({"id": os.path.basename(b), "repo": repo, "branch": br, "state": state, "title": title,
-                         "context": context(b, job), "pr": pr or None, "steps": st, "group": key, "kind": kind})
+                         "context": context(b, job), "pr": pr or None, "steps": st, "group": key, "kind": kind,
+                         "started_at": epoch(b, "started"), "ended_at": epoch(last, "ended"), "merged_at": merged})
+            if last in archived:
+                continue
             if state in YOU:
                 needs.append({"kind": state, "id": os.path.basename(last), "text": first(last, "note")})
             elif state == "done" and checks_text(last):
@@ -197,7 +229,7 @@ def main():
             elif state == "done" and pr.startswith("http") and not live:
                 reviews[pr] = key or os.path.basename(b)
         if kind == "chain":
-            done = sum(j["state"] == "done" for j in jobs if j["group"] == key)
+            done = sum(j["state"] in ("done", "merged") for j in jobs if j["group"] == key)
             boxes = []
             for d in reversed(bases):  # a queued next milestone has no worktree yet
                 wt = first(d, "worktree")
@@ -205,8 +237,9 @@ def main():
                 boxes = re.findall(r"^- \[([ x])\]", read(f), re.M) if wt and os.path.isfile(f) else []
                 if boxes:
                     break
-            states = {status(d) for d in all_}
-            you = (states & YOU) or any(status(d) == "done" and checks_text(d) for d in all_)
+            cur = [d for d in all_ if d not in archived]
+            states = {status(d) for d in cur}
+            you = (states & YOU) or any(status(d) == "done" and checks_text(d) for d in cur)
             prs = [first(d, "pr") for d in with_pr]
             groups[key] = {
                 "group": key, "kind": kind, "repo": repo, "branch": br,
@@ -220,15 +253,11 @@ def main():
     for url, key in reviews.items():
         needs.append({"kind": "review", "id": key, "text": "PR #%s to review" % url.rstrip("/").rsplit("/", 1)[-1]})
 
-    slots = conf("slots", "4")
-    slots = int(slots) if slots.isdigit() else 4
     lim = first(ROOT, "limit")
     doc = {
         "paused": os.path.exists(os.path.join(ROOT, "paused")),
         "limit": int(lim) if lim.isdigit() and int(lim) > time.time() else None,
-        "slots": slots,
-        "machines": [{"name": socket.gethostname(), "slots": slots,
-                      "busy": sum(status(d) == "running" for d in dirs)}],
+        "machines": [{"name": socket.gethostname(), "busy": sum(status(d) == "running" for d in dirs)}],
         "needs_you": needs,
         "groups": list(groups.values()),
         "jobs": jobs,
