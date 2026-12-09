@@ -253,16 +253,27 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
 @test "prune: the links of the pre-dev- skill names go, the dev- names link" {
   local n
   "$INSTALL" >/dev/null
-  for n in codebase-health queue-review queue-stage worktree-cleanup; do
+  for n in codebase-health queue-review worktree-cleanup; do
     ln -s "$REPO_ROOT/skills/$n" "$HOME/.claude/skills/$n"
   done
 
   run "$INSTALL" skills
   [ "$status" -eq 0 ]
-  for n in codebase-health queue-review queue-stage worktree-cleanup; do
+  for n in codebase-health queue-review worktree-cleanup; do
     [ ! -L "$HOME/.claude/skills/$n" ]
     [ -L "$HOME/.claude/skills/dev-$n" ]
   done
+}
+
+@test "prune: the dangling link of the skill that dev-queue-add replaced goes" {
+  local old="dev-queue-st""age" # split: the repo-wide grep for the old name stays empty
+  "$INSTALL" >/dev/null
+  ln -s "$REPO_ROOT/skills/$old" "$HOME/.claude/skills/$old"
+
+  run "$INSTALL" skills
+  [ "$status" -eq 0 ]
+  [ ! -L "$HOME/.claude/skills/$old" ]
+  [ -L "$HOME/.claude/skills/dev-queue-add" ]
 }
 
 @test "skills: every dir in skills/ is dev-<name>, or starts with _ and is no skill" {

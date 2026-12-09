@@ -7,7 +7,7 @@
 #   vibe queue state                the queue as one JSON document (docs/queue-state.schema.json)
 #   vibe queue add [--now] <dir>... queue prepared job dirs (job, prompt.md); --now starts them first
 #   vibe queue new [--now] [--model M] <repo> <branch> <done-when> <task>...
-#                                   queue a job rendered from dev-queue-stage's job-prompt.md
+#                                   queue a job rendered from dev-queue-add's job-prompt.md
 #   vibe queue archive <id>...      move reviewed jobs out of the queue
 #   vibe queue pause | resume       stop or allow new starts; running jobs finish
 #   vibe queue settings             the Settings tab's facts as lines: commit, toolkit, server, conf
@@ -1750,7 +1750,7 @@ pr_check() {
 }
 
 # vibe queue new [--now] [--model M] REPO BRANCH DONE-WHEN TASK... — a job
-# from skills/dev-queue-stage/references/job-prompt.md. Refuses no done-when and a branch with a queued or running job.
+# from skills/dev-queue-add/references/job-prompt.md. Refuses no done-when and a branch with a queued or running job.
 cmd_queue_new() {
   local first=0 model=sonnet repo branch dw task title tmp n
   local use="usage: vibe queue new [--now] [--model M] <repo> <branch> <done-when> <task>..."
@@ -1785,10 +1785,10 @@ cmd_queue_new() {
   echo "queued ${n##*/}"
 }
 
-# job_prompt TITLE TASK DONE-WHEN REPO BRANCH — dev-queue-stage's job-prompt.md, filled; TITLE is the Context too.
+# job_prompt TITLE TASK DONE-WHEN REPO BRANCH — dev-queue-add's job-prompt.md, filled; TITLE is the Context too.
 job_prompt() {
   # shellcheck disable=SC2016  # a literal template slot
-  render_template "$SELF_ROOT/skills/dev-queue-stage/references/job-prompt.md" \
+  render_template "$SELF_ROOT/skills/dev-queue-add/references/job-prompt.md" \
     '<task title>' "$1" \
     '<task, verbatim from its source>' "$2" \
     '<context>' "$1" \

@@ -42,7 +42,7 @@ One action per row:
 | `line` | `choose` an option, `clear` | `vibe queue choose <dir> <n> [<option>]`: a done job with a PR gets a fix job, else a retry; no option clears it |
 | `failed`, job state `blocked` | `retry` with the answer, `drop` | `vibe queue retry <id> <answer>`: it sends the answer to a `HANDOFF.md` |
 | `failed`, job state `failed` or `skipped` | `retry` with the cause, `drop` | `vibe queue retry <id> [<note>]` |
-| `failed`, job `pr` `push failed` or `PR not created` | `restage`, `drop` | `dev-queue-stage` |
+| `failed`, job `pr` `push failed` or `PR not created` | `restage`, `drop` | `dev-queue-add` |
 | `failed`, text `V: fail` or `V: verify failed` | `fix`, `drop` | `vibe queue fix <pr-url> <the failed check>` |
 | `failed`, text `V: dirty` (nothing pushed) | `restage`, `drop` | `restage` below; first the verifier's uncommitted change |
 | `merge` | `keep`, `fix`, `drop` | none; `vibe queue fix <pr-url> <what>` |
@@ -52,8 +52,8 @@ One action per row:
 - `keep`: the runner merges the PR once `merge.blocks` is empty; the row stays in the queue.
 - `drop`: the user closes the PR on GitHub (give the link); then archive the row.
 - `ack`: a report to read, or nothing left to do; the row is archived.
-- `restage`: the runner could not push or open the PR. `dev-queue-stage` one job on the same branch; its runner pushes and opens the PR.
-  `V: dirty` with an uncommitted change: `dev-queue-stage` refuses the worktree, and this skill changes no code.
+- `restage`: the runner could not push or open the PR. `dev-queue-add` one job on the same branch; its runner pushes and opens the PR.
+  `V: dirty` with an uncommitted change: `dev-queue-add` refuses the worktree, and this skill changes no code.
   Show the worktree (the `worktree` file of the job dir) and `git -C <worktree> status`. The user commits or discards the change; then `restage`.
 - A chain (`groups[]`) is one decision. A job of it queued or running: no action; show its `progress`.
 

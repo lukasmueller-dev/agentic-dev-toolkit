@@ -35,7 +35,7 @@ contract and the installer's auto-discovery rules.
   under its own sandbox, same call as the Claude runner; a queue job cannot
   commit there yet. Fence: the script header; traps: `gemini/README.md`; decisions: PR #233.
 - 2026-12-07: **`vibe` is an engine with two clients**: agent sessions through
-  6 skills and the UI. A session stages a job; the human starts it.
+  6 skills and the UI. A session adds a job and starts it on approval.
   `vibe queue state` prints one JSON document (`docs/queue-state.schema.json`);
   `after=` is the ordered step list. Decisions: PR for `engine-two-clients`.
 - 2026-12-09: **research runs outside the queue**: `agentic-research-toolkit` runs
@@ -47,8 +47,10 @@ contract and the installer's auto-discovery rules.
   Recipe: `docs/claude-plugins.md`; decisions: PR #220.
 - 2026-12-09: **the queue page is a read-only monitor**: no button, no write;
   a `Running`/`Open`/`Finished` filter, `Running` on load. Sessions do every
-  queue action (`dev-queue-stage`, `dev-queue-review`). The React build of `web/`
+  queue action (`dev-queue-add`, `dev-queue-review`). The React build of `web/`
   replaced the bash render (2026-11-18). Decisions: PR for `page-read-only`.
+- 2026-12-09: **`dev-queue-add` replaces the stage skill; approval starts the job**:
+  "approve" runs `vibe queue stage --start`, "approve, hold" only stages. Decisions: PR for `queue-add`.
 - 2026-11-07: **no repo hook runs with your credentials**: every unsandboxed
   git call on an agent-written tree goes through `agent_git`/`agent_push`
   (`core.hooksPath=/dev/null`). Details: `docs/vibe-queue.md`; calls: PR body.

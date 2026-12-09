@@ -99,7 +99,7 @@ paragraphs there either.
 
 The durable *current* picture: goal, architecture, key decisions, open
 questions. A snapshot, not a log — git history is the log, so there is no
-"Done" section. Planned work is not state: it is a staged job in the queue.
+"Done" section. Planned work is not state: it is a job in the queue.
 
 "Key decisions" entries are one line each, dated, with a pointer (commit SHA
 or PR number) to the full rationale at layer 2. The file stays skimmable
@@ -123,8 +123,8 @@ durable:
   `CLAUDE.md`.
 - Decision made mid-task → commit/PR body, plus a one-line pointer entry in
   `PROJECT_STATUS.md` when it shapes future work.
-- Work scoped in discussion but not started → a staged queue job (the
-  `dev-queue-stage` skill): task + done-when.
+- Work scoped in discussion but not started → a queue job (the
+  `dev-queue-add` skill): task + done-when.
 - `PROJECT_STATUS.md` section outgrowing a paragraph → `docs/` file plus a
   link.
 
