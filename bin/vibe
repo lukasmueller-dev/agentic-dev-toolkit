@@ -772,10 +772,10 @@ fix_steps() { job_steps "$1" | grep -Evx 'app|blast-radius' || true; }
 check_steps() { job_steps "$1" | grep -Ex 'app|blast-radius' | paste -sd, - || true; }
 
 # review_next JOB N STEP AGAIN — the step after round N of STEP (N=0, STEP empty: after the agent):
-# `<N+1> <step>`, `verify` or nothing (the PR). AGAIN=1: STEP earned another round.
+# `<N+1> <step>`, `verify` or nothing (the PR). AGAIN=1: STEP earned another round; it runs if after= still lists STEP.
 review_next() {
   local s
-  if (($4)); then
+  if (($4)) && grep -qx "$3" <<<"$(fix_steps "$1")"; then
     echo "$(($2 + 1)) $3"
     return 0
   fi

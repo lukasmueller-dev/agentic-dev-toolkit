@@ -1361,6 +1361,23 @@ two_findings() {
   [ "$output" = 0 ]
 }
 
+@test "review: after= emptied during a round → no further round, even after a big fix" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=code
+  two_findings
+  printf '1=fixed @SHA@\n2=fixed @SHA@\n' >"$STUBS/verdicts"
+  touch "$STUBS/fix-big"
+  # The job file as `vibe queue set <id> after=` leaves it, written during the fix of round 1.
+  cat >"$STUBS/claude.more" <<'EOS'
+if [ "$mode" = fix ]; then grep -v '^after=' "$jd/job" >"$jd/job.new"; echo after= >>"$jd/job.new"; mv "$jd/job.new" "$jd/job"; fi
+EOS
+  drain
+  [ "$status" -eq 0 ]
+  [ ! -e "$Q/01-a-review2" ]
+  [ "$(cat "$Q/01-a-review1/pr")" = "https://example.com/pull/1" ]
+}
+
 @test "review: on by default, code then unslop; no structured_output → the PR opens with both rounds failed" {
   local r b
   r="$(make_repo proj)"
