@@ -63,8 +63,7 @@ contract and the installer's auto-discovery rules.
   a `kind=run` tool is a queue job (`tool=`) with stop, steer and a checked
   result. Contract: the research repo's `docs/workspaces.md`; decisions: PR for `ws-surface`.
 - 2026-11-14: **the report is stdout only**: `vibe queue report` writes no file
-  and has no `--week`; the page's Jobs tab shows the held jobs and the triage
-  lines. Design: PR body.
+  and has no `--week`; the page's Jobs tab shows the held jobs. Design: PR body.
 - 2026-11-07: **no repo hook runs with your credentials**: every unsandboxed
   git call on an agent-written tree goes through `agent_git`/`agent_push`
   (`core.hooksPath=/dev/null`). Details: `docs/vibe-queue.md`; calls: PR body.
@@ -73,14 +72,12 @@ contract and the installer's auto-discovery rules.
   decision and one merge batch after the human test. Design: PR body.
 - 2026-10-29: **review before the PR**: a `done` job with commits gets up to 2
   fresh read-only review rounds (`<id>-review<n>`); the job's own session
-  fixes or rejects; the last round opens the PR with `R<n>` lines. A timeout
-  and a usage-limit retry resume the saved session. Design: PR body.
-- 2026-10-28: **triage before dispatch**: at 01:00 `vibe job triage` merges
-  the base into conflicted `agent` PRs (no agent) and writes red CI and new
-  review comments as triage lines; then `vibe job due`. 2026-11-06: your
-  `/fix` there starts one fix job and one summary comment; another login stays
-  a triage line. 2026-11-17: hourly on `vibe-triage.timer`; it also archives
-  ended jobs whose PR is merged or closed. Design: PR body.
+  fixes or rejects; the last round opens the PR with `R<n>` lines. A
+  usage-limit retry resumes the saved session. Design: PR body.
+- 2026-12-09: **the runner checks its results**: `check=` and the gate run after
+  the agent and the last review round, one repair session, then `failed`; a
+  1 h hang guard replaces the timeout; triage is gone; the runner archives a
+  job whose PR merged or closed. Design: PR for `trust-checks`.
 - 2026-10-29: **the queue has a read-only phone page**: the runner writes
   `web/index.html` each pass, `tailscale serve` delivers it. 2026-11-04: its
   buttons post to the write endpoint `bin/vibe-web` (`/queue/api`, your
@@ -89,7 +86,7 @@ contract and the installer's auto-discovery rules.
   `client <host>`; `vibe queue status|state|report` run there
   over ssh, every other `queue`/`job` command stops. Design: PR body.
 - 2026-10-28: **vibe queue replaces the shifts**: one always-on queue
-  (`vibe-queue.service`), 4 slots, no day/night window (2026-10-29);
+  (`vibe-queue.service`), at most 8 jobs at once, no day/night window (2026-10-29);
   `dev-queue-review` runs any time; a fresh report per review, no report timers. Design: PR body.
 - 2026-10-27: **recurring jobs**: a job is a catalogue prompt plus a schedule;
   `vibe job due` (01:00 timer) adds due jobs to the vibe queue, one PR per

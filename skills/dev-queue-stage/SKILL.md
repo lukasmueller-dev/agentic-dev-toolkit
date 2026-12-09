@@ -73,11 +73,10 @@ Per job:
 
 - Task, verbatim for the job. Context: the problem and the idea, at most 25 words, no detail.
 - Done-when: a check a command can make. Kind: `code` or `gpu`; a `gpu` job prepares the code and queues the run.
-- Branch slug, model, timeout, steps. `effort=` only when the user names one.
+- Check: the done-when as one shell line that exits 0 when it holds; the runner runs it after the agent and after the last review round.
+- Branch slug, model, steps. `effort=` only when the user names one.
   - Model: `sonnet`. Propose `opus` only for a job that needs design judgment; say why.
-  - Timeout: 2h. More only for a `SPEC.md` milestone, GPU prep, or work the user calls big.
   - Steps: the ordered `after=` list, comma-separated. Default `code` (`/code-review`).
-    A skill name in the toolkit's `skills/` or `vendor/skills/` adds a pass whose findings the job fixes; only on the user's request.
     `app` (the repo's `.claude/skills/verify-*` skill drives the app) and `blast-radius` check and give a verdict; only on the user's request, last in the list.
     `-` (no step) only on the user's request.
 - Small: add the harvest (decisions, rejected options, files, first step) to the task.
@@ -89,7 +88,7 @@ Per job:
 ## Phase 5 — Approve
 
 Show the draft as one piece: the route, and one row per job:
-`# · task · context · kind · timeout · model · branch · steps · done-when`.
+`# · task · context · kind · model · branch · steps · done-when · check`.
 Add the whole `SPEC.md` for a big item, and what `## Approve` names for a route file.
 **Stop and wait for explicit approval.** Apply each change the user asks for, then show the draft again.
 
@@ -104,7 +103,7 @@ Add the whole `SPEC.md` for a big item, and what `## Approve` names for a route 
 
 Per approved job, in the order of the draft, write a fresh dir (`mktemp -d`):
 
-- `job`: `repo=<absolute path>`, `branch=<slug>`, `model=<model>`, `context=<context>`, `timeout=<timeout>`;
+- `job`: `repo=<absolute path>`, `branch=<slug>`, `model=<model>`, `context=<context>`, `check=<check>`;
   `effort=<level>` only when the user named one; `after=<steps>` always, `after=` for `-`.
 - `prompt.md`: `references/job-prompt.md` with every `<…>` filled.
   The two template slots take `templates/job-pr.md` and `templates/job-report.md` from the toolkit, verbatim.

@@ -1,6 +1,6 @@
 ---
 name: dev-queue-review
-description: "Reviews the vibe queue from its state document (`vibe queue state`): proposes one action per row that needs the human, has a PR to review or waits staged — start, ready, retry, fix, drop, archive — one decision for a SPEC.md chain, walks the repos one at a time, carries out only the approved actions with `vibe` commands and gives the merge order; the user merges. Use when the user says 'review the jobs', 'review the queue', 'check in', 'what did the agents do', 'start the staged jobs', 'merge the agent PRs', or wants the queue's results triaged."
+description: "Reviews the vibe queue from its state document (`vibe queue state`): proposes one action per row that needs the human, has a PR to review or waits staged — start, ready, retry, fix, drop, archive — one decision for a SPEC.md chain, walks the repos one at a time, carries out only the approved actions with `vibe` commands and gives the merge order; the user merges. Use when the user says 'review the jobs', 'review the queue', 'check in', 'what did the agents do', 'start the staged jobs', 'merge the agent PRs', or wants the queue's results checked."
 disable-model-invocation: true
 ---
 
@@ -23,19 +23,18 @@ Turn the queue's state into decisions and carry them out. Queue layout:
 
 1. Run `vibe queue state` outside the sandbox. It prints one JSON document.
    On a client it stops with "the queue runs on the server": tell the user to run the review on the server.
-2. Show one header line: `paused`, `limit` (a reset time), `machines[]` busy of slots.
+2. Show one header line: `paused`, `limit` (a reset time), `machines[]` busy.
 3. The rows:
    - each entry of `needs_you[]` (`kind`, `id`, `text`);
    - each job of `jobs[]` with state `staged`;
    - each job with state `done`, `pr` null, no dir in `needs_you[]` and no running, `gpu` or queued group: a report to read.
      Skip it when its `job` file has `card=<ext>` and `vibe ext list` names `<ext>`: that extension's card holds the job;
-   - each `- ` line of `~/.local/state/vibe/triage.md`, when it exists: a PR problem of `vibe job triage` (a conflict, red CI, a comment).
 4. Commands take job dirs only. A `needs_you[]` `id` can be a group key (`<repo>#<branch>`) instead:
    - a group key: the jobs of its `groups[]` entry (`jobs`);
    - a `review` row of a job: each job of `jobs[]` with the same `pr`; a `/fix` job on the branch shares its PR.
    The dirs of a job are the distinct `dir` values of its `steps[]`, in order: steps share a dir, and `vibe queue archive` stops at a repeated one.
 5. For each row, read the last dir of the job (the last of step 4) under `~/.local/state/vibe/queue/` (under `$XDG_STATE_HOME` when set):
-   `pr.md` (title, TL;DR and the `**Review:**` line of a review round), `report.md`, `result`, and the tail of `log` for `failed` or `timeout`.
+   `pr.md` (title, TL;DR and the `**Review:**` line of a review round), `report.md`, `result`, and the tail of `log` for `failed`.
 
 ## Phase 2 — Propose
 
@@ -46,16 +45,14 @@ One action per row:
 | staged job | `start`, `cancel` | `vibe queue start <id>...`, `vibe queue cancel <id>` |
 | `review` | `ready`, `fix`, `drop` | `vibe queue ready <pr-url>...`; `vibe queue fix <pr-url> <what>` |
 | `blocked` | `retry` with the answer, `drop` | `vibe queue retry <id> <answer>`: it sends the answer to a `HANDOFF.md` |
-| `failed`, `timeout`, `skipped` | `retry` with the cause, `drop` | `vibe queue retry <id> [<note>]` |
+| `failed`, `skipped` | `retry` with the cause, `drop` | `vibe queue retry <id> [<note>]` |
 | `checks` | `fix`, `drop` | `vibe queue fix <pr-url> <the failed check>` |
 | `checks`, job `pr` null (`V: dirty`: nothing pushed) | `restage`, `drop` | `restage` below; first the verifier's uncommitted change |
 | `no_pr` | `restage`, `drop` | `dev-queue-stage` |
 | done job, no PR | `ack` | none |
-| triage line | `fix`, `skip` | `vibe queue fix <pr-url> <the line>` |
 
 - `drop`: the user closes the PR on GitHub (give the link); then archive the row.
 - `ack`: a report to read, or nothing left to do; the row is archived.
-- `skip`: nothing. A triage line comes back while the problem stays.
 - `restage`: the runner could not push or open the PR. `dev-queue-stage` one job on the same branch; its runner pushes and opens the PR.
   `V: dirty` with an uncommitted change: `dev-queue-stage` refuses the worktree, and this skill changes no code.
   Show the worktree (the `worktree` file of the job dir) and `git -C <worktree> status`. The user commits or discards the change; then `restage`.
