@@ -56,6 +56,17 @@ test("Finished shows a finished job; its row opens the panel; Open shows the fai
   expect(writes).toEqual([]);
 });
 
+test("a log stream that got a 404 (no log yet) connects again", async ({ page }) => {
+  let calls = 0;
+  await open(page);
+  await page.route("**/queue/api/job/*-review1/log/stream", (r) =>
+    ++calls === 1 ? r.fulfill({ status: 404, json: { error: "no file" } }) : r.fulfill({ contentType: "text/event-stream", body: 'data: "15:10 Edit: fix the finding"\n\nevent: end\ndata: \n\n' }),
+  );
+  await filter(page, "Open").click();
+  await page.getByRole("button", { name: /React queue page/ }).click();
+  await expect(page.getByRole("complementary", { name: "Job" }).getByRole("region", { name: "Log" })).toContainText("15:10 Edit: fix the finding", { timeout: 10000 });
+});
+
 test("no running job: a muted line, no job in the panel", async ({ page }) => {
   await open(page, { ...STATE, jobs: STATE.jobs.filter((j) => j.state !== "running") });
   await expect(page.getByText("No job runs.")).toBeVisible();
