@@ -77,6 +77,6 @@ describe("the panel", () => {
     const details = "**R1** — 2 findings → 2 fixed\n\na.ts:3 bug → fixed\n\n**R2** — 0 findings\n\n**V** — pass\n\n    $ npm test\n";
     expect(evidenceText(code, details)).toBe("**R1** — 2 findings → 2 fixed\n\na.ts:3 bug → fixed");
     expect(evidenceText({ ...code, name: "app", dir: "x-verify" }, details)).toBe("**V** — pass\n\n    $ npm test");
-    expect(evidenceText({ ...code, dir: "x-review3" }, "no heading")).toBe("no heading");
+    expect(evidenceText({ ...code, dir: "x-review3" }, details)).toBe(""); // R3 cut off: R1's findings are not its evidence
   });
 });

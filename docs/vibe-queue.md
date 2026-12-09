@@ -71,7 +71,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
 - Steps: a table, one row per step of `steps[]`: the mark and name, `cmd` (one truncated line), the result `text`.
   ✓ done, ● running, ○ to come, ✗ failed (the row is red). A report job shows `agent · report`.
-- A row with a `dir` opens on its evidence, fetched on open: code round, its section of `round-details.md`; app, blast-radius, the `**V**` section; gate, check, the last 20 lines of `gate.log`, `check.log`; agent, the `result` line.
+- A row with a `dir` opens on its evidence, fetched on open (none yet: "No evidence yet."): code round, its section of `round-details.md`; app, blast-radius, the `**V**` section; gate, check, the last 20 lines of `gate.log`, `check.log`; agent, the `result` line.
 
 The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.
 

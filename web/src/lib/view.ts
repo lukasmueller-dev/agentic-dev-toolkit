@@ -190,7 +190,7 @@ export function evidenceFile(s: Step): string | null {
   return s.dir ? (s.name in EVIDENCE ? EVIDENCE[s.name] : "round-details.md") : null;
 }
 
-/** The part of evidenceFile(s) the row shows: a log's last 20 lines, the result line, a round's or the verify step's section. */
+/** The part of evidenceFile(s) the row shows: a log's last 20 lines, the result line, a round's or the verify step's section ("" before it is written). */
 export function evidenceText(s: Step, text: string): string {
   if (s.name === "gate" || s.name === "check") return text.trimEnd().split("\n").slice(-20).join("\n");
   if (s.name === "agent") return text.split("\n")[0];
@@ -198,7 +198,7 @@ export function evidenceText(s: Step, text: string): string {
   const tag = round ? `**R${round}**` : "**V**";
   const lines = text.split("\n");
   const from = lines.findIndex((l) => l.startsWith(`${tag} — `));
-  if (from < 0) return text.trim();
+  if (from < 0) return ""; // a cut-off or failed round: the file holds only earlier rounds
   const to = lines.findIndex((l, i) => i > from && /^\*\*(R\d+|V)\*\* — /.test(l));
   return lines.slice(from, to < 0 ? undefined : to).join("\n").trim();
 }

@@ -70,7 +70,7 @@ function Evidence({ step, file }: { step: Step; file: string }) {
   return (
     <div className="pt-1 pb-3">
       {!shown ? (
-        <p className="m-0 text-muted">No {file} yet.</p>
+        <p className="m-0 text-muted">No evidence yet.</p>
       ) : file === "round-details.md" ? (
         <Markdown text={shown} />
       ) : (
