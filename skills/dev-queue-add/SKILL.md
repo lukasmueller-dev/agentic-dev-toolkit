@@ -1,13 +1,13 @@
 ---
 name: dev-queue-add
-description: "Adds the work this session just settled to the vibe queue as headless jobs that each end in a draft PR, and starts them when the user approves the draft with a multiple-choice answer or the reply 'approve'. Use when the user says 'queue this', 'put this on the queue', 'let an agent do this', 'stage this', or a discussion has scoped work that an unattended agent should do instead of this session. A big item becomes a SPEC.md on its own branch."
+description: "Adds the work this session just settled to the vibe queue as headless jobs that each end in a draft PR, and starts them when the user approves the draft: a multiple-choice answer, or the reply 'approve' when the agent has no tool for one. Use when the user says 'queue this', 'put this on the queue', 'let an agent do this', 'stage this', or a discussion has scoped work that an unattended agent should do instead of this session. A big item becomes a SPEC.md on its own branch."
 disable-model-invocation: true
 argument-hint: "[<task name>]"
 ---
 
 # Queue add
 
-Add the work the conversation settled to the queue. Approval with "Approve (start)" (or the reply "approve") starts the job.
+Add the work the conversation settled to the queue. Approval with "Approve (start)" (with no question tool: the reply "approve") starts the job.
 "Approve, hold" only stages it; the user starts a held job later through
 `dev-queue-review` (`vibe queue start <id>`). Runner and layout: `docs/vibe-queue.md` in the toolkit.
 
@@ -17,7 +17,7 @@ Add the work the conversation settled to the queue. Approval with "Approve (star
 
 - **Never stage a job without explicit approval of the full draft.**
 - **Never create, write or push anything before that approval.**
-- **Start a job only on "Approve (start)" or the reply "approve" to its full draft; "Approve, hold" only stages it.**
+- **Start a job only on "Approve (start)" (with no question tool: the reply "approve") to its full draft; "Approve, hold" only stages it.**
 - **Never stage an item that fails the gate** (Phase 3). Show the failed rule and stop.
 - **Never stage on a branch that has a job staged, queued or running** in `vibe queue state`.
 - **Never write a `SPEC.md` section the user did not settle.** Grill the gap first.
