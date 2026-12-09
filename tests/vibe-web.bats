@@ -370,9 +370,10 @@ ID=20261104-080000-proj-task
   n="$(find "$Q/queue" -mindepth 1 -maxdepth 1)"
   [ "$(cat "$n/prompt.md")" = "$(printf 'task\n\nNote: Use plan B.')" ]
   echo "done" >"$n/status"
+  echo "$URL" >"$n/pr"
   run "$REPO_ROOT/bin/vibe" queue retry "${n##*/}" x
   [ "$status" -eq 1 ]
-  [[ "$output" == *"is done — retry takes blocked, failed or skipped"* ]] || false
+  [[ "$output" == *"is done with a PR — fix it"* ]] || false
 }
 
 @test "route retry with a note and a HANDOFF.md: a failed job keeps its plan, the note ends the task; a blocked job gets the answer" {
@@ -559,6 +560,25 @@ newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID"; }
   [ "$(cat "$Q/archive/$(date +%Y-%m)/$ID/answered")" = "$(printf '1\tb')" ]
   run act choose "{\"id\": \"$ID\", \"line\": \"0\"}"
   [ "${lines[1]}" = 400 ]
+}
+
+@test "vibe queue choose: a blocked job with a PR and a done job with none are retried with the option" {
+  local n
+  qjob "$ID" blocked
+  echo "$URL" >"$Q/queue/$ID/pr"
+  printf 'Pick a plan [a] [b]\n' >"$Q/queue/$ID/needs-you"
+  run "$REPO_ROOT/bin/vibe" queue choose "$ID" 1 a
+  [ "$status" -eq 0 ]
+  n="$(newjob)"
+  [ "$(cat "$n/prompt.md")" = "$(printf 'task\n\nNote: a')" ]
+  [ -d "$Q/archive/$(date +%Y-%m)/$ID" ]
+  rm -rf "${n:?}"
+  qjob "$ID-r" "done"
+  echo "output=report" >>"$Q/queue/$ID-r/job"
+  printf 'Pick a plan [a] [b]\n' >"$Q/queue/$ID-r/needs-you"
+  run "$REPO_ROOT/bin/vibe" queue choose "$ID-r" 1 b
+  [ "$status" -eq 0 ]
+  [ "$(cat "$(find "$Q/queue" -mindepth 1 -maxdepth 1)/prompt.md")" = "$(printf 'task\n\nNote: b')" ]
 }
 
 @test "vibe queue choose: a job with a PR gets a fix job; an information line only clears; a bad line, option or a busy branch records nothing" {

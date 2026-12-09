@@ -16,7 +16,7 @@
 #   vibe queue unlimit              forget the usage limit: jobs start again
 #   vibe queue set <id> now=1|after=
 #                                   a queued job: start it next, or with no review
-#   vibe queue retry <id> [<note>]  a blocked, failed or skipped job again as a new job; the old one archived;
+#   vibe queue retry <id> [<note>]  a blocked, failed, skipped or PR-less done job again as a new job; the old one archived;
 #                                   a note: in HANDOFF.md when blocked (it needs one), else at the task's end
 #   vibe queue cancel <id>          a queued job ends skipped, note cancelled
 #   vibe queue stop <id>            the runner stops a running job: failed, note stopped, no requeue
@@ -1719,7 +1719,7 @@ cmd_queue_set() {
   echo "${d##*/}: $kv"
 }
 
-# vibe queue retry ID [NOTE...] — a blocked, failed or skipped job again as a new job (job,
+# vibe queue retry ID [NOTE...] — a blocked, failed or skipped job, or a done job with no PR, again as a new job (job,
 # prompt.md, its own worktree); the old one is archived. A blocked job needs NOTE. NOTE goes to the answer event first;
 # a blocked job with a HANDOFF.md gets it in place of Next action and Blockers (commit, push), else it ends the task.
 cmd_queue_retry() {
@@ -1731,7 +1731,8 @@ cmd_queue_retry() {
   case "$st" in
     failed | skipped) ;;
     blocked) (($#)) || die "${d##*/} is blocked — give it a note: vibe queue retry <id> <note>" ;;
-    *) die "${d##*/} is ${st:-queued} — retry takes blocked, failed or skipped" ;;
+    "done") [[ "$(jstate "$d" pr)" != http* ]] || die "${d##*/} is done with a PR — fix it: vibe queue fix <pr-url> <text>" ;;
+    *) die "${d##*/} is ${st:-queued} — retry takes blocked, failed, skipped or done with no PR" ;;
   esac
   if (($#)) && [[ "$st" != skipped ]] && answer_ext "$d" "$*"; then return 0; fi
   [[ -f "$d/prompt.md" ]] || die "no prompt.md in ${d##*/}"
@@ -1870,7 +1871,7 @@ cmd_queue_fix() {
 }
 
 # vibe queue choose ID N [OPTION] — answer the open needs-you line N of ID (open_lines). OPTION, one of the line's
-# [options]: `vibe queue fix` of `<line> → <option>` on the PR of ID's branch, else `vibe queue retry ID <option>`.
+# [options]: a done ID with a PR on its branch gets `vibe queue fix` of `<line> → <option>`; else `vibe queue retry ID <option>`.
 # No option clears the line. ID/answered records it first; a failed fix or retry takes the record back.
 cmd_queue_choose() {
   local d n="${2:-}" opt="${3:-}" line text j url="" old="" rc=0
@@ -1891,7 +1892,7 @@ cmd_queue_choose() {
     echo "cleared line $n of ${d##*/}"
     return 0
   fi
-  if [[ -n "$url" ]]; then
+  if [[ -n "$url" && "$(jstate "$d" status)" == "done" ]]; then
     "$SELF_ROOT/bin/vibe" queue fix "$url" "$text → $opt" || rc=$?
   else
     "$SELF_ROOT/bin/vibe" queue retry "${d##*/}" "$opt" || rc=$?
