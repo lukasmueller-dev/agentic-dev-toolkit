@@ -122,6 +122,20 @@ CHECKS = ("app", "blast-radius")
 CMD = {"app": "verify-* skill", "report": "report.md", "pr": "gh pr create --draft"}
 
 
+def gate_cmd(d):
+    """The gate's command from gate.log (`$ <.vibe-jobs/gate>`, then its output); its first 4 KiB only: the log is uncapped."""
+    try:
+        with open(os.path.join(d, "gate.log"), encoding="utf-8", errors="replace") as f:
+            head = f.read(4096)
+    except OSError:
+        head = ""
+    # shortcut: a multi-line gate shows its first line that is no shebang, comment, blank or set; the log marks no script end
+    for line in head[2:].split("\n") if head.startswith("$ ") else []:
+        if line.strip() and not line.lstrip().startswith(("#", "set ")):
+            return line.strip()
+    return ".vibe-jobs/gate"
+
+
 def command(name, job, d):
     """What step NAME ran or will run; job: the job file of its dir d (None while todo)."""
     if name == "agent":
@@ -129,8 +143,7 @@ def command(name, job, d):
     if name == "code":  # shortcut: the job file has no review_level, so a past round shows the current one; record it at round start once a level changes
         return "/code-review %s (%s)" % (conf("review_level", "high"), job.get("review_model") or conf("review_model", "sonnet"))
     if name == "gate":
-        line = first(d, "gate.log") if d else ""
-        return line[2:] if line.startswith("$ ") else ".vibe-jobs/gate"
+        return gate_cmd(d) if d else ".vibe-jobs/gate"
     if name == "check":
         return job.get("check", "")
     return CMD.get(name, name + " skill")

@@ -120,6 +120,9 @@ q() { jq -r "$1" "$DOC"; }
   rjob "$Q" 20261207-090000-proj-r running /x/proj r model=sonnet output=report
   state
   [ "$(q '.jobs[] | select(.branch == "a") | .steps[3] | "\(.state) \(.cmd)"')" = "running bats tests/" ]
+  printf '$ #!/usr/bin/env bash\n\n  set -euo pipefail\nshfmt -d .\nok 1\n' >"$b-review1/gate.log"
+  state
+  [ "$(q '.jobs[] | select(.branch == "a") | .steps[3].cmd')" = "shfmt -d ." ]
   [ "$(q '.jobs[] | select(.branch == "r") | .steps | map("\(.name)=\(.cmd)") | join(",")')" = "agent=sonnet,report=report.md" ]
 }
 
