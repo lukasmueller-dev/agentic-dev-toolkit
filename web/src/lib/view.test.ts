@@ -69,6 +69,12 @@ describe("the phone", () => {
       ["check", "pass", "thesis · PR #31 · Waits for your merge"],
     ]);
     expect(groups[2].rows.map((r) => r.mark)).toEqual(["dashed", "clock"]);
+    const conflict = { kind: "conflict" as const, id: job("intro").id, text: "PR #31: its conflict repair failed; merge it by hand", options: [] };
+    expect(stateGroups({ ...STATE, needs_you: [conflict] }).groups[0].rows.find((r) => r.job === job("intro"))).toMatchObject({
+      mark: "x",
+      tone: "fail",
+      meta: "thesis · PR #31 · its conflict repair failed; merge it by hand",
+    });
     expect(short(finished)).toEqual(["toolkit-old", "toolkit-stale"]);
     const calm = { ...STATE, needs_you: [] };
     expect(stateGroups(calm).groups.map((g) => [g.name, g.rows.length])).toEqual([
