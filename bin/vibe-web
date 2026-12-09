@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""vibe-web — the queue page's write endpoint: one route runs one fixed argv.
+"""vibe-web — the queue page's API: GET state, settings, a job file or its live log; a write route runs one fixed argv.
 
 Listens on 127.0.0.1:<web_port> (queue.conf, default 7341); tailscale serve
 mounts it at /queue/api. Setup: docs/vibe-queue.md step 3; routes: Page actions.
-A write answers right after its command; `vibe queue page` runs after it in the background, once for writes in a row.
 """
 import datetime
-import html
 import json
 import os
 import re
@@ -14,13 +12,13 @@ import shlex
 import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 TOOLS = {  # argv[0] of a route -> how to run it from this checkout
     "vibe": [os.path.join(ROOT, "bin", "vibe")],
-    "gpu-queue": [os.path.join(ROOT, "bin", "gpu-queue")],
 }
 VIBE = TOOLS["vibe"][0]
 QROOT = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "vibe")
@@ -34,16 +32,14 @@ ROUTES = {
     "unlimit": ["vibe", "queue", "unlimit"],
     "restart": ["systemctl", "--user", "restart", "vibe-queue"],
     "update-toolkit": ["vibe", "update-toolkit"],  # write() re-execs vibe-web after its reply
-    "now": ["vibe", "queue", "set", "{id}", "now=1"],
     "start": ["vibe", "queue", "start", "{id}"],
-    "noreview": ["vibe", "queue", "set", "{id}", "after="],
+    "merge": ["gh", "pr", "merge", "{pr}", "--merge", "--delete-branch"],
     "retry": ["vibe", "queue", "retry", "{id}", "{note?}"],
     "choose": ["vibe", "queue", "choose", "{id}", "{line}", "{option?}"],
     "cancel": ["vibe", "queue", "cancel", "{id}"],
     "stop": ["vibe", "queue", "stop", "{id}"],
     "archive": ["vibe", "queue", "archive", "{id}"],
     "run": ["vibe", "job", "run", "{repo}", "{job}"],
-    "gpu-cancel": ["gpu-queue", "cancel", "{gpu}"],
     "server-restart": ["systemctl", "--user", "restart", "claude-rc@{server}"],
     "server-remove": ["vibe", "server-remove", "{server}"],
 }  # and each extension's `route <act> <argv...>` (ext_routes)
@@ -55,7 +51,7 @@ ARGS = {
     "line": re.compile(r"[1-9][0-9]{0,4}"),
     "option": re.compile(r"[^\x00-\x1f\x7f]{1,200}"),
     "repo": re.compile(r"(/[A-Za-z0-9_][A-Za-z0-9._-]{0,100}){1,20}"),  # absolute, no .. or option
-    "gpu": re.compile(r"[0-9]{8}-[0-9]{6}-[0-9]{1,10}-[A-Za-z0-9._-]{1,200}"),
+    "pr": re.compile(r"https://github\.com/[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}/pull/[0-9]{1,10}"),
     "server": re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}"),
     "slug": re.compile(r"[a-z0-9][a-z0-9._-]{0,100}"),
     "job": re.compile(r"[a-z0-9][a-z0-9._-]{0,100}"),
@@ -82,42 +78,30 @@ def ext_routes():
         ROUTES[act] = argv
 
 
-def md_html(data):
-    """Markdown bytes as HTML: pandoc, else escaped in <pre>."""
+def log_line(line):
+    """One log line as page text: an agent text or tool call of stream-json, other text as it is; None for other JSON or a subagent's."""
     try:
-        return subprocess.run(["pandoc", "-f", "gfm-gfm_auto_identifiers", "-t", "html"], input=data, capture_output=True, check=True, timeout=TIMEOUT).stdout
-    except (OSError, subprocess.SubprocessError):
-        return b"<pre>" + html.escape(data.decode("utf-8", "replace")).encode() + b"</pre>"
-
-
-def activity(data):
-    """The last 5 agent texts and the last 5 tool calls of a stream-json log tail, newest first; a subagent's left out."""
-    texts, tools = [], []
-    for line in data.decode("utf-8", "replace").splitlines():
-        try:
-            m = json.loads(line)
-        except ValueError:
-            continue  # a cut first line, or no JSON
-        if not isinstance(m, dict) or m.get("type") != "assistant" or m.get("parent_tool_use_id") or not isinstance(m.get("message"), dict):
-            continue
-        try:
-            at = datetime.datetime.fromisoformat(str(m.get("timestamp")).replace("Z", "+00:00")).astimezone().strftime("%H:%M")
-        except ValueError:
-            at = ""
-        for c in m["message"].get("content") or []:
-            if not isinstance(c, dict):
-                continue
-            if c.get("type") == "text" and isinstance(c.get("text"), str) and c["text"].strip():
-                texts.append((len(texts) + len(tools), at, "Agent", c["text"]))
-            elif c.get("type") == "tool_use" and isinstance(c.get("name"), str):
-                i = c.get("input") if isinstance(c.get("input"), dict) else {}
-                t = next((i[k] for k in ("description", "command", "file_path", "pattern", "path", "url") if isinstance(i.get(k), str) and i[k].strip()), "")
-                tools.append((len(texts) + len(tools), at, c["name"][:40], t))
+        m = json.loads(line)
+    except ValueError:
+        return " ".join(line.split())[:300] or None
+    if not isinstance(m, dict) or m.get("type") != "assistant" or m.get("parent_tool_use_id") or not isinstance(m.get("message"), dict):
+        return None
+    try:
+        at = datetime.datetime.fromisoformat(str(m.get("timestamp")).replace("Z", "+00:00")).astimezone().strftime("%H:%M ")
+    except ValueError:
+        at = ""
     out = []
-    for _, at, kind, text in sorted(texts[-5:] + tools[-5:], reverse=True):
-        text = " ".join(text.split())
-        out.append({"time": at, "kind": kind, "text": text[:300] + ("…" if len(text) > 300 else "")})
-    return out
+    for c in m["message"].get("content") or []:
+        if not isinstance(c, dict):
+            continue
+        if c.get("type") == "text" and isinstance(c.get("text"), str) and c["text"].strip():
+            out.append(c["text"])
+        elif c.get("type") == "tool_use" and isinstance(c.get("name"), str):
+            i = c.get("input") if isinstance(c.get("input"), dict) else {}
+            t = next((i[k] for k in ("description", "command", "file_path", "pattern", "path", "url") if isinstance(i.get(k), str) and i[k].strip()), "")
+            out.append("%s: %s" % (c["name"][:40], t))
+    text = " ".join(" ".join(out).split())
+    return at + text[:300] + ("…" if len(text) > 300 else "") if text else None
 
 
 def argv_of(route, body):
@@ -150,26 +134,26 @@ def qconf(key, default=""):
     return default
 
 
-# GET job/<id>/<file>; a log: its tail; out/files: a tool's folder result as a list of its files; activity: from log, as JSON.
-FILES = ("report.md", "gate.log", "pr.md", "result", "note", "log", "tool.log", "out/report.md", "out/files", "activity")
+# GET job/<id>/<file>; a log: its tail; out/files: a tool's folder result as a list of its files.
+FILES = ("report.md", "gate.log", "pr.md", "pr-body.md", "result", "note", "log", "tool.log", "out/report.md", "out/files")
 TIMEOUT = int(os.environ.get("VIBE_WEB_TIMEOUT") or 120)  # s per command: a hung one must not hold WRITE for ever
-WRITE = threading.Lock()  # one write at a time; reads (whoami) never wait on a slow client
-WAITING = []  # an argv per write that holds or waits for WRITE (GET writes); list append and remove are atomic
-DIRTY, RENDERING = threading.Event(), threading.Event()  # a write since the last render started; a render runs
+WRITE = threading.Lock()  # one write at a time; reads never wait on it
+STREAM_MAX = 3600  # s a log stream stays open; EventSource then connects again
 
 
-def renderer():
-    """vibe queue page after a write; the writes during a render share the next one."""
-    while DIRTY.wait():
-        RENDERING.set()
-        DIRTY.clear()
-        try:
-            r = subprocess.run([VIBE, "queue", "page"], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", check=False, timeout=TIMEOUT)
-            if r.returncode:
-                sys.stderr.write("vibe-web: render failed (%d): %s\n" % (r.returncode, (r.stdout + r.stderr).strip()[-500:]))
-        except (subprocess.TimeoutExpired, OSError) as e:  # no fork (ENOMEM), no bin/vibe mid-update: the next write tries again
-            sys.stderr.write("vibe-web: render failed: %s\n" % e)
-        RENDERING.clear()
+def job_dir_fd(qid):
+    """A read fd of the queue dir QID; OSError when absent."""
+    return os.open(os.path.join(QROOT, "queue", qid), os.O_RDONLY | os.O_DIRECTORY)
+
+
+def mergeable(pr):
+    """True when a done job of `vibe queue state` has PR and no merge.blocks: gh pr merge is not undone."""
+    try:
+        r = subprocess.run([VIBE, "queue", "state"], stdin=subprocess.DEVNULL, capture_output=True, check=False, timeout=TIMEOUT)
+        jobs = json.loads(r.stdout).get("jobs", [])
+    except (subprocess.TimeoutExpired, OSError, ValueError, AttributeError):
+        return False
+    return any(j.get("pr") == pr and j.get("state") == "done" and not (j.get("merge") or {}).get("blocks") for j in jobs)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -208,41 +192,113 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {"error": "login"})
         if self.route() == "whoami":
             return self.reply(200, {"login": who})
-        if self.route() == "writes":  # page.js: the writes before yours; tests: the render is done
-            return self.reply(200, {"writes": len(WAITING), "render": DIRTY.is_set() or RENDERING.is_set()})
+        if self.route() in ("state", "settings"):
+            return self.read(self.route())
+        if self.route().startswith("job/") and self.route().endswith("/log/stream"):
+            return self.log_stream(self.route().split("/")[1])
         if self.route().startswith("job/"):
             return self.job_file(self.route().split("/"))
         return self.reply(404, {"error": "no route"})
 
+    def read(self, what):
+        """GET state: `vibe queue state` as it is; GET settings: the lines of `vibe queue settings` as an object."""
+        try:
+            r = subprocess.run([VIBE, "queue", what], stdin=subprocess.DEVNULL, capture_output=True, check=False, timeout=TIMEOUT)
+        except (subprocess.TimeoutExpired, OSError) as e:
+            return self.reply(500, {"error": str(e)})
+        if r.returncode:
+            return self.reply(500, {"error": r.stderr.decode("utf-8", "replace")[-2000:]})
+        if what == "state":
+            return self.reply(200, r.stdout)
+        out = {"commit": "", "toolkit": [], "servers": [], "conf": ""}
+        for line in r.stdout.decode("utf-8", "replace").splitlines():
+            k, _, v = line.partition("\t")
+            if k in ("commit", "conf"):
+                out[k] = v
+            elif k in ("toolkit", "server"):
+                out["toolkit" if k == "toolkit" else "servers"].append(v)
+        return self.reply(200, out)
+
+    def log_stream(self, qid):
+        """GET job/<id>/log/stream: SSE, one `data: "<text>"` event per log_line of the job's log, the last 30 first; ends after the job stops running."""
+        if not ARGS["id"].fullmatch(qid):
+            return self.reply(404, {"error": "no file"})
+        try:
+            fd = job_dir_fd(qid)
+        except OSError:
+            return self.reply(404, {"error": "no file"})
+        try:
+            f = os.fdopen(os.open("log", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd), "rb")
+        except OSError:
+            os.close(fd)
+            return self.reply(404, {"error": "no file"})
+        try:
+            with f:
+                self.send_response(200)
+                for k, v in (("Content-Type", "text/event-stream"), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
+                             ("Content-Security-Policy", "default-src 'none'")):
+                    self.send_header(k, v)
+                self.end_headers()
+                start, idle = time.time(), 0
+                off = max(0, os.fstat(f.fileno()).st_size - 65536)
+                f.seek(off)
+                rest = f.read().split(b"\n")[1 if off else 0:]  # a cut first line goes
+                first = [t for t in map(log_line, (r.decode("utf-8", "replace") for r in rest[:-1])) if t][-30:]
+                cut, tail = not rest, rest[-1] if rest else b""  # cut: the last 64 KB are one cut line; its rest goes too
+                self.events(first)
+                while time.time() - start < STREAM_MAX:
+                    time.sleep(1)
+                    data = tail + f.read()
+                    *lines, tail = data.split(b"\n")
+                    if cut and lines:
+                        lines, cut = lines[1:], False
+                    self.events(t for t in map(log_line, (r.decode("utf-8", "replace") for r in lines)) if t)
+                    idle = 0 if lines else idle + 1
+                    if idle % 15 == 14:
+                        self.wfile.write(b": ping\n\n")
+                    try:
+                        with os.fdopen(os.open("status", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd), "rb") as sf:
+                            st = sf.read(64).split(b"\n")[0]
+                    except OSError:
+                        st = b""
+                    if not lines and st not in (b"running", b""):
+                        self.wfile.write(b"event: end\ndata: \n\n")
+                        break
+        except (OSError, ValueError):
+            pass  # the page went away
+        finally:
+            os.close(fd)
+
+    def events(self, texts):
+        for t in texts:
+            self.wfile.write(b"data: " + json.dumps(t).encode() + b"\n\n")
+        self.wfile.flush()
+
     def job_file(self, parts):
-        """GET job/<id>/<file>: one of FILES of a queued job as text; a log's last 64 KB; a .md with ?html as HTML; activity as JSON."""
+        """GET job/<id>/<file>: one of FILES of a queued job as text; a log's last 64 KB."""
         name = "/".join(parts[2:])
         if len(parts) < 3 or not ARGS["id"].fullmatch(parts[1]) or name not in FILES:
             return self.reply(404, {"error": "no file"})
         fd = None
         try:  # O_NOFOLLOW on each part: an agent can write the job dir; no symlink out of it
-            fd = os.open(os.path.join(QROOT, "queue", parts[1]), os.O_RDONLY | os.O_DIRECTORY)
+            fd = job_dir_fd(parts[1])
             for p in parts[2:-1]:
                 fd, old = os.open(p, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd), fd
                 os.close(old)
             if name == "out/files":  # fwalk follows no link, the top one included
                 data = "".join(os.path.join(r, f)[6:] + "\n" for r, _, fs, _ in os.fwalk("files", dir_fd=fd) for f in sorted(fs)).encode(errors="replace")[:1 << 20]
             else:
-                with os.fdopen(os.open("log" if name == "activity" else parts[-1], os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd), "rb") as f:
-                    if name in ("log", "tool.log", "activity"):  # gate.log from its start: its first lines name the command
-                        f.seek(max(0, os.fstat(f.fileno()).st_size - (1 << 20 if name == "activity" else 65536)))
+                with os.fdopen(os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd), "rb") as f:
+                    if name in ("log", "tool.log"):  # gate.log from its start: its first lines name the command
+                        f.seek(max(0, os.fstat(f.fileno()).st_size - 65536))
                     data = f.read(1 << 20)
         except OSError:
             return self.reply(404, {"error": "no file"})
         finally:
             if fd is not None:
                 os.close(fd)
-        if name == "activity":
-            return self.reply(200, activity(data))
         if name == "out/files" and not data:
             return self.reply(404, {"error": "no file"})
-        if name.endswith(".md") and urlsplit(self.path).query == "html":
-            return self.reply(200, md_html(data), "text/html; charset=utf-8")
         return self.reply(200, data, "text/plain; charset=utf-8")
 
     def do_POST(self):
@@ -262,17 +318,26 @@ class Handler(BaseHTTPRequestHandler):
             body = None
         if not isinstance(body, dict):
             return self.reply(403, {"error": "body is not a JSON object"})
+        if self.route() == "seen":
+            return self.seen()
         if self.route() not in ROUTES:
             return self.reply(404, {"error": "no route"})
         argv = argv_of(self.route(), body)
         if argv is None:
             return self.reply(400, {"error": "bad args"})
-        WAITING.append(argv)
-        try:
-            with WRITE:
-                return self.write(who, argv)
-        finally:
-            WAITING.remove(argv)
+        if self.route() == "merge" and not mergeable(body["pr"]):
+            return self.reply(403, {"error": "not the PR of a done queue job without merge blocks"})
+        with WRITE:
+            return self.write(who, argv)
+
+    def seen(self):
+        """POST seen: epoch s now into the last-visit file (state's last_visit); outside web/, which tailscale serves."""
+        os.makedirs(QROOT, exist_ok=True)
+        tmp = os.path.join(QROOT, "last-visit.%d" % threading.get_ident())
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write("%d\n" % time.time())
+        os.replace(tmp, os.path.join(QROOT, "last-visit"))
+        return self.reply(200, {"code": 0, "out": ""})
 
     def write(self, who, argv):
         run = TOOLS.get(argv[0], argv[:1]) + argv[1:]
@@ -286,7 +351,6 @@ class Handler(BaseHTTPRequestHandler):
         os.makedirs(QROOT, exist_ok=True)
         with open(os.path.join(QROOT, "actions.log"), "a", encoding="utf-8") as f:
             f.write("%s\t%s\t%s\t%d\n" % (datetime.datetime.now().strftime("%F %T"), who, shlex.join(argv), r.returncode))
-        DIRTY.set()
         out = r.stdout + r.stderr
         if len(out) > 16000:  # a listing leads with its first item, an error ends the output: keep both ends
             out = out[:12000] + "\n…\n" + out[-4000:]
@@ -302,7 +366,6 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     port = int(qconf("web_port", "7341"))
     ext_routes()
-    threading.Thread(target=renderer, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
 
 

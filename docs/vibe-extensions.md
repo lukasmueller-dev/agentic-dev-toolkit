@@ -6,7 +6,7 @@ The queue names no extension term. With no extension, `vibe` works, and an exten
 The `research` extension lives in the research repo; its `install.sh` writes the config line below.
 Before an extension leaves `extensions/`, write its config line on the server; else a running job of it loses its events, and its commands print the unknown-command error.
 `vibe`, `vibe-web` and the page name no research or workspace term; `tests/vibe-ext.bats` fails on one.
-Tests: `tests/vibe-ext.bats` holds the contract with stub extensions. The research repo's suites run against a toolkit checkout and load `tests/helper.bash`, `queue.bash`, `web.bash` and `page_check.py` by path: a change there breaks them.
+Tests: `tests/vibe-ext.bats` holds the contract with stub extensions. The research repo's suites run against a toolkit checkout and load `tests/helper.bash`, `queue.bash` and `web.bash` by path: a change there breaks them.
 
 ## Discovery
 
@@ -67,28 +67,11 @@ Each extension hears each event. A non-zero exit warns with the extension name; 
 | `end <job>` | `job_run`, after a session with a `queued:` result | `run`: it took the session's run; `wait`: the job waits with no run; `end <status> <note>`: the job ends so | the job ends failed |
 | `answer <job> <text>` | `cmd_queue_retry` with a note, first (a `skipped` job: none) | `handled [<message>]`: vibe prints the message and does nothing more | the answer stops; no warning, the extension's stderr says why |
 | `follow <from> <to> <kind>` | each follow-up job `vibe` makes: `follow_dir` (kind `answer`, `retry`, `fix`), `review_follow` (`review`), `cmd_queue_follow` (`gpu`, with `GPUQ_EXIT` and `GPUQ_LOG`) | `gpu`: `result <text>`, the Result line of the follow-up's prompt; it copies or drops its own files and keys in `<to>` | a warning, and nothing is queued: `follow_dir` stops its command, a review round ends its job failed, `cmd_queue_follow` ends the job failed and exits 1 |
-| `holder` | `gpu_holder`, after the gpu-queue checks | the label of what holds the GPU | none |
-| `card <holder>` | `queue_web`, once per page write; `<holder>`: what holds the GPU (`gpu_holder`), may be empty | lines below | the card is missing; `page.js` loads the page again when the tab comes or goes |
 | `status` | `cmd_queue_status`, before the repo groups | text lines, verbatim | a warning |
 | `report` | `queue_report_md`, after the header | markdown, verbatim | a warning |
 
 After `end`, the job takes status gpu with a `run` line, a `vibe queue gpu` run, or a `wait` line, in that order; else it fails.
 At `follow`, `<to>` holds `job` and `prompt.md` (kind `gpu`: `job` only) and the runner cannot start it yet: it is no queue dir, or it waits for the end of `<from>`.
-
-`card` prints these lines:
-
-| Line | Effect |
-| ---- | ------ |
-| `title<TAB><id><TAB><text>` | the extension tab: its anchor id and link text; the first such line wins, none: no tab |
-| `dot` | the extension tab shows its lamp |
-| `tab<TAB><html>` | a line of the extension tab (`<ext-tab>` in `queue-page.html`) |
-| `style<TAB><css>` | a line of page CSS (`<ext-style>`) |
-| `chip<TAB><job id><TAB><text>` | the chip of the job's row (`page_row`) |
-| `button<TAB><job id><TAB><html>` | a field or button in the job's block (`job_buttons`) |
-| `<section><TAB><row>`, `blk<TAB><block>` | a row and its panel block in the `page_row` printer form; section: `you`, `run`, `queued`, `held` or `done` |
-
-In a block, `<job-buttons <job id>>` becomes that job's `job_buttons`.
-A button sets `data-verb` for its progress text; `page.js` falls back to its own `VERB` table.
 
 Stop, archive and retry need no event:
 
@@ -102,7 +85,7 @@ The queue reads these keys generically. The extension writes them in the job fil
 
 | Key | Queue effect | Replaces |
 | --- | ------------ | -------- |
-| `card=<ext>` | the job sits in the extension's card: not in its repo group, not in the counts or report rows while done with no PR, not archived by `pr_archive`. No extension of that name, or a failed `card`, `status` or `report` event: the job is in its repo group again | none |
+| `card=<ext>` | the job sits in the extension's card: not in its repo group, not in the counts or report rows while done with no PR, not archived by `pr_archive`. No extension of that name, or a failed `status` or `report` event: the job is in its repo group again | none |
 | `publish=push` | the runner pushes the branch and opens no PR; `vibe queue worker` writes it | `hid=` in `job_publish` |
 | `deadline=` | the hard stop of paid work: `queue gpu` (`deadline_gate`) and `gpu_submit` (`session_late`) stay in `vibe`; the extension's `queue worker` and `queue gpu --place` refuse past it themselves (`YYYY-MM-DD HH:MM` local time, `VIBE_AT` as now) | none |
 

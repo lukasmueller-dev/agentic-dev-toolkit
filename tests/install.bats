@@ -1027,3 +1027,43 @@ plugin update vastai@vast-ai" ]
   run "$INSTALL" claude
   [ "$(cat "$HOME/.claude/settings.json")" = 'not json {{{' ]
 }
+
+@test "install: a server gets web/dist in the page folder; a failed build leaves a page that says how; no server, no build" {
+  local copy="$BATS_TEST_TMPDIR/repo" out="$BATS_TEST_TMPDIR/state/vibe/web"
+  export XDG_STATE_HOME="$BATS_TEST_TMPDIR/state"
+  mkdir -p "$copy" && git -C "$REPO_ROOT" ls-files | tar -C "$REPO_ROOT" -cf - -T - | tar -C "$copy" -xf - # no web/node_modules
+  # shellcheck disable=SC2016 # the stub's own $* and $1
+  printf '#!/bin/sh\necho "$*" >>"$HOME/npm.log"\n[ ! -f "$HOME/npm-fails" ] || exit 1\n[ "$1" != run ] || { mkdir -p dist/assets && echo built >dist/index.html; }\n' >"$BATS_TEST_TMPDIR/stub/npm"
+  chmod +x "$BATS_TEST_TMPDIR/stub/npm"
+  run "$copy/install.sh" bin
+  [ "$status" -eq 0 ]
+  [ ! -e "$HOME/npm.log" ]
+  [ ! -e "$out" ]
+  mkdir -p "$HOME/.config/vibe" && echo server >"$HOME/.config/vibe/role"
+  touch "$HOME/npm-fails"
+  run "$copy/install.sh" bin
+  [ "$status" -eq 0 ]
+  grep -q 'Run ./install.sh to build the page.' "$out/index.html"
+  [[ "$output" == *"npm is not on the PATH of vibe-queue and vibe-web"*"/stub/{node,npm,npx} ~/.local/bin/"* ]] || false
+  rm "$HOME/npm-fails"
+  mkdir -p "$out/fonts" && touch "$out/page.js"
+  run "$copy/install.sh" bin
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/npm.log")" = $'ci --no-audit --no-fund --loglevel=error\nci --no-audit --no-fund --loglevel=error\nrun build' ]
+  [ "$(cat "$out/index.html")" = built ]
+  [ -d "$out/assets" ]
+  [ ! -e "$out/page.js" ]
+  touch "$HOME/npm-fails"
+  run "$copy/install.sh" bin
+  [ "$(cat "$out/index.html")" = built ] # a failed build keeps the last page
+  rm "$HOME/npm-fails"
+  git -C "$copy" init -q && git -C "$copy" add -A && git -C "$copy" -c user.name=t -c user.email=t@t commit -qm init
+  run "$copy/install.sh" bin
+  : >"$HOME/npm.log"
+  run "$copy/install.sh" bin
+  [ "$status" -eq 0 ]
+  [ ! -s "$HOME/npm.log" ] # web/ unchanged: no build
+  echo '// changed' >>"$copy/web/src/main.tsx"
+  run "$copy/install.sh" bin
+  [ -s "$HOME/npm.log" ]
+}

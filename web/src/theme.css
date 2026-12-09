@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+/* The paper style: one light theme. */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-ground: #fbfaf6;
+  --color-soft: #f1eee6;
+  --color-hover: #e8e4d9;
+  --color-line: #e0dccf;
+  --color-line-strong: #cfc9b8;
+  --color-edge: #b9b3a2;
+  --color-ink: #1f1d1a;
+  --color-on-ink: #d9d4c6;
+  --color-quote: #35322c;
+  --color-muted: #5e5a50;
+  --color-accent: #2b4a9b;
+  --color-accent-text: #223c80;
+  --color-pass: #1f7a5a;
+  --color-pass-soft: #dcefe6;
+  --color-danger: #a3262a;
+  --color-danger-soft: #f5e2df;
+
+  --font-*: initial;
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --radius-*: initial;
+  --radius-sm: 4px;
+
+  --text-label: 11px;
+  --text-label--line-height: 16px;
+  --text-label--letter-spacing: 0.08em;
+
+  --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
+  @keyframes pulse-dot {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
+  }
+}
+
+@layer base {
+  /* OS dark mode changes nothing. */
+  :root {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-ground font-sans text-ink;
+    margin: 0;
+    font-size: 14px;
+    line-height: 22px;
+  }
+  a {
+    @apply text-accent hover:text-accent-text;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Markdown of an entry: react-markdown gives plain tags. */
+.prose-entry > * + * {
+  margin-top: 8px;
+}
+.prose-entry > :not(table) {
+  max-width: 720px; /* a line to read; a table takes the full width */
+}
+.prose-entry h1,
+.prose-entry h2,
+.prose-entry h3 {
+  @apply font-semibold;
+  font-size: 15px;
+  line-height: 20px;
+  margin-top: 14px;
+}
+.prose-entry ul {
+  @apply list-disc pl-5;
+}
+.prose-entry ol {
+  @apply list-decimal pl-5;
+}
+.prose-entry code {
+  @apply rounded-sm bg-soft px-1 font-mono;
+  font-size: 12px;
+}
+.prose-entry pre {
+  @apply overflow-x-auto rounded-sm bg-soft p-2;
+}
+.prose-entry pre code {
+  @apply bg-transparent p-0;
+}
+.prose-entry table {
+  @apply block overflow-x-auto;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.prose-entry th,
+.prose-entry td {
+  @apply border border-line px-2 py-1 text-left align-top;
+  overflow-wrap: normal; /* trap: the `anywhere` of Markdown.tsx shrinks each column to one letter */
+  min-width: 8em; /* a wide table scrolls, its columns keep a few words a line */
+}
+.prose-entry blockquote {
+  @apply border-l-2 border-accent pl-3 text-quote;
+}

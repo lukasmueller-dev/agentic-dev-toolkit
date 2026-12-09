@@ -196,6 +196,22 @@ make_kit() {
   done
 }
 
+@test "queue settings: the toolkit commit, its state lines, one line per claude-rc@ server, the conf dir with ~" {
+  local t d="$HOME/.config/systemd/user"
+  t="$(make_kit)"
+  mkdir -p "$HOME/.config/vibe" "$d/default.target.wants"
+  echo server >"$HOME/.config/vibe/role"
+  touch "$d/claude-rc@box.service" "$d/default.target.wants/claude-rc@kit.service"
+  echo dirty >>"$t/install.sh"
+  VIBE_TOOLKIT="$t" run "$VIBE" queue settings
+  [ "$status" -eq 0 ]
+  [ "$output" = "commit	$(git -C "$t" rev-parse --short HEAD)
+toolkit	toolkit checkout $t has uncommitted changes
+server	box
+server	kit
+conf	~/.config/vibe" ]
+}
+
 @test "unit: the server starts only with role 'server'" {
   local unit="$REPO_ROOT/claude/systemd/claude-rc@.service"
   grep -q '^ExecCondition=.*grep -qx server %h/.config/vibe/role' "$unit"

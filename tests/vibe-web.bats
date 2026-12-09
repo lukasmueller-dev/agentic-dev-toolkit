@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 #
-# vibe-web — the queue page's write endpoint. Each test starts the server on a
+# vibe-web — the queue page's API. Each test starts the server on a
 # free port and talks to it with curl, as tailscale serve would.
 
 load helper
@@ -9,42 +9,24 @@ load web
 setup() {
   web_env
   # A hung command waits out the timeout: 5 s here. 3 s killed a pause or render under load.
-  case "$BATS_TEST_DESCRIPTION" in *hung* | *"GET writes"*) export VIBE_WEB_TIMEOUT=5 ;; esac
+  case "$BATS_TEST_DESCRIPTION" in *hung*) export VIBE_WEB_TIMEOUT=5 ;; esac
   web_start
 }
 
-@test "vibe-web: the right login pauses and resumes; one log line per write; the page shows the new state" {
+ID=20261104-080000-proj-task
+
+@test "vibe-web: the right login pauses and resumes; one log line per write" {
   run post /queue/api/pause
   [ "${lines[1]}" = 200 ]
   [[ "${lines[0]}" == *'"code": 0'* ]] || false
   [ -e "$Q/paused" ]
   [ "$(wc -l <"$Q/actions.log" | tr -d ' ')" = 1 ]
+  [ "$(get /queue/api/state | sed '$d' | jq -r .paused)" = true ]
   grep -q $'\tme@example.com\tvibe queue pause\t0$' "$Q/actions.log"
-  eventually grep -q 'data-act="resume"' "$Q/web/index.html"
   run post /resume
   [ "${lines[1]}" = 200 ]
   [ ! -e "$Q/paused" ]
   [ "$(wc -l <"$Q/actions.log" | tr -d ' ')" = 2 ]
-  eventually grep -q 'data-act="pause"' "$Q/web/index.html"
-}
-
-@test "vibe-web: a write answers before its render; writes during a render share the next one; GET writes counts the writes in flight" {
-  touch "$STUBS/slow"
-  run act pause '{}' --max-time 1.5
-  [ "${lines[1]}" = 200 ]
-  run act resume '{}' --max-time 1.5
-  [ "${lines[1]}" = 200 ]
-  run act pause '{}' --max-time 1.5
-  [ "${lines[1]}" = 200 ]
-  writes_say '{"writes": 0, "render": true}'
-  eventually rendered
-  [ "$(wc -l <"$STUBS/renders" | tr -d ' ')" = 2 ] # 2 renders, one origin call each: no extension here
-  grep -q 'data-act="resume"' "$Q/web/index.html"
-  touch "$STUBS/hang"
-  act restart '{}' >/dev/null &
-  eventually writes_say '{"writes": 1, "render": false}'
-  wait $!
-  writes_say '{"writes": 0, "render": true}'
 }
 
 @test "vibe-web: a wrong or absent login, a foreign Origin, a non-JSON body get 403 and change nothing" {
@@ -101,122 +83,6 @@ setup() {
   grep -q '^KillMode=process$' "$REPO_ROOT/claude/systemd/vibe-web.service"
 }
 
-@test "vibe queue page: writes the page; buttons hidden until whoami" {
-  run "$REPO_ROOT/bin/vibe" queue page
-  [ "$status" -eq 0 ]
-  grep -q 'data-act="pause"' "$Q/web/index.html"
-  grep -q "fetch(api + 'whoami'" "$Q/web/page.js"
-  grep -qF "if (!document.body.classList.contains('can')) who();" "$Q/web/page.js"
-  grep -qF "if (busy || \$('button.armed')) return;" "$Q/web/page.js"
-  # Raw HTML in a .md can repeat any id or class chain: a guard compares nodes, and no .md button works.
-  grep -qF "if (!b || b.closest('.md') || !(main.contains(b) || blocks.contains(b))) return;" "$Q/web/page.js"
-  grep -qF "b.closest('.md') ||" "$Q/web/page.js"
-  run grep -F "'#queue " "$Q/web/page.js"
-  [ "$status" -eq 1 ]
-  # The panel last in main: the column right of the list.
-  [ "$(grep -n '<dialog id="panel"' "$Q/web/index.html" | cut -d: -f1)" -gt "$(grep -n '<section id="settings" class="page">' "$Q/web/index.html" | cut -d: -f1)" ]
-  [ "$(grep -n '<dialog id="panel"' "$Q/web/index.html" | cut -d: -f1)" -lt "$(grep -n '^</main>' "$Q/web/index.html" | cut -d: -f1)" ]
-  # The poll writes only to nodes held at load, found in the fetched page by a path from body: a .md can hold any class.
-  grep -qF "const [s, live, was] = p, x = \$(s, n), h = x && x.innerHTML;" "$Q/web/page.js"
-  grep -qF "live.innerHTML = h; p[2] = h;" "$Q/web/page.js"
-  grep -qF "const paths = ['body > header > .bar > nav > .tj > .n', 'body > header > .bar > .stat', 'body > header > .bar > .jacts', 'body > main > #jobs', 'body > main > #settings', 'body > main > #panel > .pblocks', 'body > header > .bar > nav > .tw', 'body > main > .ext', 'body > main > #recurring']" "$Q/web/page.js"
-  [ "$(grep -oE '[$][(][^)]*, n[)]' "$Q/web/page.js" | grep -vcF -e "\$(s, n)" -e "\$('body > ")" = 0 ]
-  grep -qF "if (busy) again = true; else await poll();" "$Q/web/page.js"
-  # The page's age comes from the server's clock alone (Date header minus data-t): a skewed browser clock cannot fake it.
-  grep -qF "base = Date.now() - (d - \$('.updated', parts[1][1]).dataset.t * 1000);" "$Q/web/page.js"
-  run grep -c 'Date.now() / 1000' "$Q/web/page.js"
-  [ "$output" = 0 ]
-  grep -qF "if (v !== view) return;" "$Q/web/page.js"
-  grep -qF "e.target === panel && (e.clientY < r.top" "$Q/web/page.js"
-  grep -q '<dialog id="panel"' "$Q/web/index.html"
-  grep -q 'body.can .jacts' "$Q/web/index.html"
-}
-
-@test "vibe queue page: the panel shows the block the hash names; j/k move it; fields replace prompt(); the swap skips a part in use" {
-  local js="$Q/web/page.js"
-  run "$REPO_ROOT/bin/vibe" queue page
-  [ "$status" -eq 0 ]
-  if command -v node >/dev/null; then node --check "$js"; fi
-  run grep -c 'prompt(' "$js"
-  [ "$output" = 0 ]
-  # The hash names the block; its row is marked; another block drops the output.
-  grep -qF "for (const b of blocks.children) { b.hidden = b.id !== id; if (!b.hidden) blk = b; }" "$js"
-  grep -qF "r.classList.toggle('sel', 'job-' + r.dataset.k === id)" "$js"
-  grep -qF "addEventListener('hashchange', show);" "$js"
-  # Wide: a CSS column, never show(), which would take the focus; narrow: a modal only for a block or an output.
-  grep -qF "wide = matchMedia('(min-width: 1200px)')" "$js"
-  grep -qF "else if (!panel.open) panel.showModal();" "$js"
-  run grep -c 'panel.show()' "$js"
-  [ "$output" = 0 ]
-  # j/k only select; the one key that sends needs ⌘ or Ctrl.
-  grep -qF "(e.key !== 'j' && e.key !== 'k')) return;" "$js"
-  [ "$(grep -c '\.click()' "$js")" = 1 ]
-  grep -qF "if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); \$('button[data-act]', f.closest('.ask') || f)?.click(); }" "$js"
-  grep -qF "else if (e.key === 'Escape' && f.value && f.tagName !== 'SELECT') { e.preventDefault(); f.value = ''; }" "$js"
-  # Args: each named field of the button's .ask after the card's data; an empty field sends nothing.
-  grep -qF "const fields = box ? [...box.querySelectorAll('[name]')] : [], vals = {};" "$js"
-  grep -qF "if (!v && 'opt' in x.dataset && !('need' in b.dataset)) continue;" "$js"
-  grep -qF "vals[x.name] = (x.dataset.pre || '') + v;" "$js"
-  grep -qF "if (!v) { x.focus(); return; }" "$js"
-  grep -qF "const args = Object.assign({}, card && card.dataset, vals), act = b.dataset.act;" "$js"
-  # The swap leaves a part alone while a field in it has focus or a value other than its default, and tries again next poll.
-  grep -qF "const held = n => [...n.querySelectorAll('input, textarea, select')].some(f => f === document.activeElement || (f.tagName === 'SELECT' ? f.options[f.selectedIndex] !== dflt(f) : f.value !== f.defaultValue));" "$js"
-  # A send resets a select to its default option too, so its part swaps again.
-  grep -qF "if (keep) fields.forEach(x => { if (x.tagName !== 'SELECT') x.value = x.defaultValue; else if (dflt(x)) dflt(x).selected = true; });" "$js"
-  grep -qF "if (held(live)) { if (swapIn(live, x)) kept = true; else p[2] = h; continue; }" "$js"
-  grep -qF "if (r.ok && !kept) last = t;" "$js"
-  # The panel: Close, the empty note, the blocks, the output; no New job.
-  grep -qF '<dialog id="panel" aria-label="Details"><button class="close" type="button">Close</button><p class="pnone">Pick a row: its details show here.</p><div class="pblocks">' "$Q/web/index.html"
-  # From 1200 px Close shows only with a button's output: the column itself never closes.
-  grep -qF '#panel:has(> .pout[hidden]) > .close { display: none; }' "$Q/web/index.html"
-  grep -qF '</div><div class="pout" hidden><div class="ph"><strong></strong><span></span></div><p class="pmsg"></p><div class="pbody"></div></div></dialog>' "$Q/web/index.html"
-  run grep -c 'id="new"\|href="#new"' "$Q/web/index.html"
-  [ "$output" = 0 ]
-}
-
-@test "vibe queue page: Help ↗ links the GitHub origin in each of its three forms; no link for another host, a credential or no origin" {
-  local f="$Q/web/index.html" u
-  for u in git@github.com:o/r.git ssh://git@github.com/o/r.git https://github.com/o/r.git https://github.com/o/r; do
-    echo "$u" >"$STUBS/origin"
-    "$REPO_ROOT/bin/vibe" queue page
-    grep -qF '<a href="https://github.com/o/r/blob/HEAD/docs/vibe-queue.md#page-words" target="_blank" rel="noopener">Help ↗</a>' "$f"
-  done
-  grep -qx '## Page words' "$REPO_ROOT/docs/vibe-queue.md" # the heading of the #page-words anchor
-  for u in https://me:tok@github.com/o/r.git https://gitlab.com/o/r.git https://github.com/o/r/x none; do
-    rm -f "$STUBS/origin"
-    if [ "$u" != none ]; then echo "$u" >"$STUBS/origin"; fi
-    "$REPO_ROOT/bin/vibe" queue page
-    run grep -c 'Help ↗\|me:tok' "$f"
-    [ "$output" = 0 ]
-  done
-}
-
-@test "vibe queue page: CSP allows only page.js, so HTML in a note runs no script" {
-  run "$REPO_ROOT/bin/vibe" queue page
-  [ "$status" -eq 0 ]
-  grep -q "Content-Security-Policy\" content=\"default-src 'self'; script-src 'self';" "$Q/web/index.html"
-  # A panel .md keeps raw tags: no frame of the live page; only listed attributes, so no refresh and no style.
-  grep -q "frame-src 'none'; object-src 'none';" "$Q/web/index.html"
-  grep -qF "d.querySelectorAll('style')" "$Q/web/page.js"
-  grep -qF "/^(href|src|alt|title|type|checked|start)\$/" "$Q/web/page.js"
-  grep -q '<script src="/queue/page.js"></script>' "$Q/web/index.html"
-  [ "$(grep -c '<script' "$Q/web/index.html")" = 1 ]
-  run grep -q "script-src[^;]*unsafe" "$Q/web/index.html"
-  [ "$status" -eq 1 ]
-}
-
-@test "vibe-web: a render that cannot start leaves the render thread up" {
-  mkdir -p "$BATS_TEST_TMPDIR/root/bin"
-  cp "$REPO_ROOT/bin/vibe-web" "$BATS_TEST_TMPDIR/root/bin/"
-  kill "$(cat "$BATS_TEST_TMPDIR/web.pid")" && wait "$(cat "$BATS_TEST_TMPDIR/web.pid")" || true
-  "$BATS_TEST_TMPDIR/root/bin/vibe-web" 2>>"$BATS_TEST_TMPDIR/web.log" &
-  echo $! >"$BATS_TEST_TMPDIR/web.pid"
-  curl -s -o /dev/null --retry 30 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$PORT/"
-  run act pause '{}'
-  [[ "${lines[0]}" == *'"code": 127'* ]] || false
-  eventually rendered
-}
-
 @test "vibe-web: a bad Content-Length gets 403; a stalled client blocks nobody" {
   run post /queue/api/pause -H 'Content-Length: -1' --max-time 5
   [ "${lines[1]}" = 403 ]
@@ -233,20 +99,6 @@ time.sleep(5)' "$PORT" &
   [ ! -e "$Q/paused" ]
   kill $! 2>/dev/null || true
 }
-
-@test "vibe queue page: two writers at once leave a whole page and no tmp file" {
-  local i pids=()
-  for i in 1 2 3 4 5 6; do
-    "$REPO_ROOT/bin/vibe" queue page >/dev/null &
-    pids+=($!)
-  done
-  for i in "${pids[@]}"; do wait "$i"; done # each must exit 0; a bare wait also waits on the server
-  grep -q '</html>' "$Q/web/index.html"
-  [ "$(find "$Q/web" -name '*.tmp*' -o -name '*.js.*' | wc -l | tr -d ' ')" = 0 ]
-  cmp -s "$REPO_ROOT/templates/queue-page.js" "$Q/web/page.js"
-}
-
-ID=20261104-080000-proj-task
 
 @test "route conf: sets a key; vibe refuses an unknown key; a newline in the value is 400" {
   run act conf '{"set": "review_rounds=2"}'
@@ -319,27 +171,11 @@ ID=20261104-080000-proj-task
   [ ! -e "$Q/limit" ]
 }
 
-@test "route now and noreview: the queued job gets now=1 and after=; the card shows the buttons" {
-  qjob "$ID"
-  run "$REPO_ROOT/bin/vibe" queue page
-  grep -q "data-id=\"$ID\"><button data-act=\"now\">" "$Q/web/index.html"
-  grep -q 'data-act="noreview"' "$Q/web/index.html"
-  run act now "{\"id\": \"$ID\"}"
-  [ "${lines[1]}" = 200 ]
-  grep -qx now=1 "$Q/queue/$ID/job"
-  run act noreview "{\"id\": \"$ID\"}"
-  grep -qx after= "$Q/queue/$ID/job"
-  eventually page_lacks 'data-act="(now|noreview)"'
-}
-
-@test "route start: a staged job is queued; the card drops its Start button" {
+@test "route start: a staged job is queued" {
   qjob "$ID" staged
-  run "$REPO_ROOT/bin/vibe" queue page
-  grep -q "data-id=\"$ID\"><button data-act=\"start\">Start</button>" "$Q/web/index.html"
   run act start "{\"id\": \"$ID\"}"
   [ "${lines[1]}" = 200 ]
   [ "$(cat "$Q/queue/$ID/status")" = queued ]
-  eventually page_lacks 'data-act="start"'
   run act start "{\"id\": \"$ID\"}"
   [[ "${lines[0]}" == *'"code": 1'* ]] || false
 }
@@ -400,10 +236,8 @@ ID=20261104-080000-proj-task
   [ "$(git -C "$wt" log -1 --format=%s)" = "docs(handoff): ${n##*/} unblocked" ]
 }
 
-@test "route cancel: a queued job ends skipped; the card asks for a second tap" {
+@test "route cancel: a queued job ends skipped" {
   qjob "$ID"
-  run "$REPO_ROOT/bin/vibe" queue page
-  grep -q 'data-act="cancel" data-confirm' "$Q/web/index.html"
   run act cancel "{\"id\": \"$ID\"}"
   [ "${lines[1]}" = 200 ]
   [ "$(cat "$Q/queue/$ID/status")" = skipped ]
@@ -453,8 +287,6 @@ newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID"; }
   git -C "$wt" add HANDOFF.md && git -C "$wt" commit -q -m "docs: handoff" && git -C "$wt" push -q origin task
   qjob "$ID" blocked
   echo "$wt" >"$Q/queue/$ID/worktree"
-  run "$REPO_ROOT/bin/vibe" queue page
-  grep -qF '<textarea name="note" rows="3"></textarea></label><button data-act="retry">Run again</button>' "$Q/web/index.html"
   run act retry "{\"id\": \"$ID\", \"note\": \"Plan B.\"}"
   [ "${lines[1]}" = 200 ]
   [[ "${lines[0]}" == *'"code": 0'* ]] || false
@@ -504,9 +336,6 @@ newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID"; }
   local n
   qjob "$ID" "done"
   echo "$URL" >"$Q/queue/$ID/pr"
-  run "$REPO_ROOT/bin/vibe" queue page
-  run grep -c 'data-act="fix"' "$Q/web/index.html"
-  [ "$output" = 0 ]
   "$REPO_ROOT/bin/vibe" queue archive "$ID" >/dev/null
   run "$REPO_ROOT/bin/vibe" queue fix "$URL" Rename foo to bar.
   [ "$status" -eq 0 ]
@@ -536,15 +365,6 @@ newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID"; }
   n="$(find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID" ! -name "$ID-review2")"
   run grep -cE '^(review|follow)=' "$n/job"
   [ "$output" = 0 ]
-}
-
-@test "page: the job panel shows the open needs-you lines as text, no option button" {
-  qjob "$ID" blocked
-  printf 'Pick <a> plan [a] [b]\n\nThe docs moved.\n' >"$Q/queue/$ID/needs-you"
-  printf '3\t\n' >"$Q/queue/$ID/answered"
-  run "$REPO_ROOT/bin/vibe" queue page
-  grep -qF '<h3>Needs you</h3><p>1. Pick &lt;a&gt; plan [a] [b]</p>' "$Q/web/index.html"
-  page_lacks 'docs moved|data-act="choose"'
 }
 
 @test "route choose: a job with no PR is retried with the option; the line is recorded in the archived dir" {
@@ -647,15 +467,6 @@ optin() {
   git -C "$1" add .vibe-jobs && git -C "$1" commit -q -m "opt in $2"
 }
 
-@test "the Recurring tab: a row per job from recurring_rows with Run only" {
-  local r
-  r="$(make_repo proj)"
-  optin "$r" codebase-health
-  "$REPO_ROOT/bin/vibe" queue page
-  grep -qF "<tr><td>codebase-health</td><td>weekly · sat</td><td>never</td><td>" "$Q/web/index.html"
-  grep -qF "<div class=\"jacts\" data-repo=\"$r\" data-job=\"codebase-health\"><button data-act=\"run\">Run</button></div>" "$Q/web/index.html"
-}
-
 @test "route run: one recurring job queued now" {
   local r
   r="$(make_repo proj)"
@@ -695,43 +506,7 @@ optin() {
   [ "$output" = 0 ]
 }
 
-@test "queue.conf: after=review with a trailing # comment still reviews; the card shows No review" {
-  printf 'web_port=%s\nweb_login=me@example.com\nafter=review   # review every job\n' "$PORT" >"$XDG_CONFIG_HOME/vibe/queue.conf"
-  qjob "$ID"
-  "$REPO_ROOT/bin/vibe" queue page
-  grep -q 'data-act="noreview"' "$Q/web/index.html"
-  printf 'web_port=%s\nweb_login=me@example.com\nafter=   # off\n' "$PORT" >"$XDG_CONFIG_HOME/vibe/queue.conf"
-  "$REPO_ROOT/bin/vibe" queue page
-  run grep -c 'data-act="noreview"' "$Q/web/index.html"
-  [ "$output" = 0 ]
-}
-
-@test "a queued verify step shows no Skip review" {
-  qjob "$ID"
-  printf 'after=code,app\nreview=verify\n' >>"$Q/queue/$ID/job"
-  "$REPO_ROOT/bin/vibe" queue page
-  run grep -c 'data-act="noreview"' "$Q/web/index.html"
-  [ "$output" = 0 ]
-}
-
-@test "route gpu-cancel: the GPU run goes; the job ends failed with no follow-up; the card asks for a second tap" {
-  local g
-  qjob "$ID" gpu
-  g="$("$REPO_ROOT/bin/gpu-queue" submit --name x --dir "$BATS_TEST_TMPDIR" --then "$REPO_ROOT/bin/vibe queue follow $Q/queue/$ID" -- true)"
-  echo "$g" >"$Q/queue/$ID/gpu-job"
-  run "$REPO_ROOT/bin/vibe" queue page
-  grep -q "data-gpu=\"$g\"><button data-act=\"gpu-cancel\" data-confirm>" "$Q/web/index.html"
-  run act gpu-cancel '{"gpu": "../x"}'
-  [ "${lines[1]}" = 400 ]
-  run act gpu-cancel "{\"gpu\": \"$g\"}"
-  [ "${lines[1]}" = 200 ]
-  [[ "${lines[0]}" == *'"code": 0'* ]] || false
-  [ "$(cat "$Q/queue/$ID/status")" = failed ]
-  [ "$(cat "$Q/queue/$ID/note")" = "GPU run cancelled" ]
-  [ ! -e "$Q/queue/$ID-gpu" ]
-}
-
-@test "route server-restart: systemctl restarts claude-rc@<name>; a glob or option is 400; a Restart per unit file" {
+@test "route server-restart: systemctl restarts claude-rc@<name>; a glob or option is 400; GET settings lists each unit file once" {
   local u="$XDG_CONFIG_HOME/systemd/user"
   run act server-restart '{"server": "agentic-dev-toolkit"}'
   [ "${lines[1]}" = 200 ]
@@ -746,18 +521,16 @@ optin() {
   touch "$u/claude-rc@.service" "$u/claude-rc@thesis.service"
   ln -s "$u/claude-rc@thesis.service" "$u/default.target.wants/claude-rc@thesis.service"
   ln -s "$u/claude-rc@.service" "$u/default.target.wants/claude-rc@agentic-dev-toolkit.service"
-  run "$REPO_ROOT/bin/vibe" queue page
-  [ "$(grep -o '<code>[^<]*</code></b><p></p></div><div class="jacts" data-server="[^"]*"><button data-act="server-restart" data-confirm>Restart</button>' "$Q/web/index.html" | sed 's/.*data-server="//; s/".*//' | paste -sd, -)" = agentic-dev-toolkit,thesis ]
+  run get /queue/api/settings
+  [ "${lines[1]}" = 200 ]
+  [ "$(jq -r '.servers | join(",")' <<<"${lines[0]}")" = agentic-dev-toolkit,thesis ]
 }
 
-@test "route server-remove and vibe server-remove: systemctl disables and stops, the unit symlink goes, a drop-in dir and a real unit file stay; the page has a Remove per server" {
+@test "route server-remove and vibe server-remove: systemctl disables and stops, the unit symlink goes, a drop-in dir and a real unit file stay" {
   local u="$XDG_CONFIG_HOME/systemd/user" src="$BATS_TEST_TMPDIR/unit-src"
   mkdir -p "$u/claude-rc@thesis.service.d" "$src"
   touch "$src/claude-rc@thesis.service" "$u/claude-rc@other.service" "$u/claude-rc@thesis.service.d/override.conf"
   ln -s "$src/claude-rc@thesis.service" "$u/claude-rc@thesis.service"
-  run "$REPO_ROOT/bin/vibe" queue page
-  grep -qF '<button data-act="server-restart" data-confirm>Restart</button><button data-act="server-remove" data-confirm>Remove</button>' "$Q/web/index.html"
-  grep -qF 'data-server="thesis"' "$Q/web/index.html"
   # A failed disable leaves the link: the server is not half removed.
   cp "$STUBS/systemctl" "$STUBS/systemctl.ok"
   printf '#!/bin/sh\nexit 1\n' >"$STUBS/systemctl"
@@ -773,7 +546,6 @@ optin() {
   [ ! -L "$u/claude-rc@thesis.service" ]
   [ -f "$u/claude-rc@thesis.service.d/override.conf" ]
   [ -f "$src/claude-rc@thesis.service" ]
-  eventually page_lacks 'data-server="thesis"'
   # A unit file that is no symlink stays; a name with no unit file is refused before systemctl runs.
   run "$REPO_ROOT/bin/vibe" server-remove other
   [ "$status" -eq 0 ]
@@ -817,6 +589,8 @@ get() {
   run get "/queue/api/job/$ID/report.md"
   [ "${lines[0]}" = "# the report" ]
   [ "${lines[1]}" = 200 ]
+  echo "**Changed:** x" >"$d/pr-body.md"
+  [ "$(get "/queue/api/job/$ID/pr-body.md" | sed -n 1p)" = "**Changed:** x" ]
   run curl -s -D - -o /dev/null -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/job/$ID/gate.log"
   [[ "$output" == *"Content-Type: text/plain; charset=utf-8"*"X-Content-Type-Options: nosniff"* ]] || false
   run get "/job/$ID/log"
@@ -829,9 +603,6 @@ get() {
   done
   run req GET "/job/$ID/report.md"
   [ "${lines[1]}" = 403 ]
-  run "$REPO_ROOT/bin/vibe" queue page
-  grep -q "href=\"/queue/api/job/$ID/report.md\">Report</a>" "$Q/web/index.html"
-  grep -q "href=\"/queue/api/job/$ID/log\">Full log</a>" "$Q/web/index.html"
 }
 
 @test "route job/<id>/tool.log, out/report.md, out/files: the log's tail, the report, the file list; a link out of the job dir is 404" {
@@ -861,10 +632,6 @@ get() {
   { echo '$ make test' && python3 -c 'print("x" * 100000)'; } >"$d/gate.log"
   run get "/queue/api/job/$ID/gate.log"
   [ "${lines[0]}" = '$ make test' ]
-  "$REPO_ROOT/bin/vibe" queue page
-  grep -q "href=\"/queue/api/job/$ID/tool.log\">Tool log</a>" "$Q/web/index.html"
-  grep -q "href=\"/queue/api/job/$ID/out/report.md\">Tool report</a>" "$Q/web/index.html"
-  grep -q "href=\"/queue/api/job/$ID/out/files\">Output files</a>" "$Q/web/index.html"
   echo hidden >"$BATS_TEST_TMPDIR/secret/report.md"
   rm -rf "$d/out/files"
   ln -s "$BATS_TEST_TMPDIR/secret" "$d/out/files"
@@ -879,66 +646,18 @@ get() {
 }
 
 # shellcheck disable=SC2016  # literal JSON
-@test "route job/<id>/activity: the last 5 agent texts and 5 tool calls of the stream-json log, newest first; no subagent; no log or a link is 404" {
-  local d="$Q/queue/$ID" i
-  qjob "$ID" running
-  kill "$(cat "$BATS_TEST_TMPDIR/web.pid")" && wait "$(cat "$BATS_TEST_TMPDIR/web.pid")" || true
-  TZ=UTC web_start
-  run get "/job/$ID/activity"
-  [ "${lines[1]}" = 404 ]
-  {
-    echo 'not json'
-    printf '{"type":"system","subtype":"init"}\n'
-    for i in 1 2 3 4 5 6; do
-      printf '{"type":"assistant","timestamp":"2026-11-17T09:0%s:30.000Z","parent_tool_use_id":null,"message":{"content":[{"type":"thinking","thinking":"x"},{"type":"text","text":"Text  %s\\nmore"},{"type":"tool_use","name":"Bash","input":{"command":"make t%s","description":""}}]}}\n' "$i" "$i" "$i"
-      printf '{"type":"user","message":{"content":[{"type":"tool_result","content":"out %s"}]}}\n' "$i"
-    done
-    printf '{"type":"assistant","timestamp":"2026-11-17T09:07:00.000Z","parent_tool_use_id":"tu_1","message":{"content":[{"type":"text","text":"Sub text"},{"type":"tool_use","name":"Read","input":{"file_path":"/sub"}}]}}\n'
-    printf '{"type":"assistant","timestamp":"2026-11-17T09:08:00.000Z","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"bin/vibe","description":"Fix the gate"}}]}}\n'
-  } >"$d/log"
-  run get "/job/$ID/activity"
-  [ "${lines[1]}" = 200 ]
-  run python3 -c 'import json, sys; print("|".join("%s %s %s" % (r["time"], r["kind"], r["text"]) for r in json.loads(sys.argv[1])))' "${lines[0]}"
-  [ "$output" = '09:08 Edit Fix the gate|09:06 Bash make t6|09:06 Agent Text 6 more|09:05 Bash make t5|09:05 Agent Text 5 more|09:04 Bash make t4|09:04 Agent Text 4 more|09:03 Bash make t3|09:03 Agent Text 3 more|09:02 Agent Text 2 more' ]
-  mv "$d/log" "$d/log.real" && ln -s "$d/log.real" "$d/log"
-  run get "/job/$ID/activity"
-  [ "${lines[1]}" = 404 ]
-}
-
 @test "vibe-web: no route the page dropped is left in ROUTES; a post to one is 404" {
   local r
   run python3 -c 'import importlib.machinery, importlib.util, sys
 l = importlib.machinery.SourceFileLoader("vw", sys.argv[1]); m = importlib.util.module_from_spec(importlib.util.spec_from_loader("vw", l)); l.exec_module(m)
 print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
   [ "$status" -eq 0 ]
-  [ "$output" = 'archive cancel choose conf gpu-cancel noreview now pause restart resume retry run server-remove server-restart start stop unlimit update-toolkit' ]
-  for r in fix ready merge-order new roadmap roadmap-new opt-in triage servers worktrees worktree-remove sync answer steer hold feature-ready feature-archive reset skip skip-undo; do
+  [ "$output" = 'archive cancel choose conf merge pause restart resume retry run server-remove server-restart start stop unlimit update-toolkit' ]
+  for r in now noreview gpu-cancel writes fix ready merge-order new roadmap roadmap-new opt-in triage servers worktrees worktree-remove sync answer steer hold feature-ready feature-archive reset skip skip-undo; do
     run act "$r" '{"id": "20261104-080000-proj-task", "repo": "/x", "pr": "https://github.com/o/p/pull/1", "text": "x"}'
     [ "${lines[1]}" = 404 ]
   done
   [ ! -e "$Q/actions.log" ]
-}
-
-@test "route job/<id>/<file>?html: a .md through pandoc under the API's CSP; without pandoc escaped; other files stay text" {
-  local d="$Q/queue/$ID" bin="$BATS_TEST_TMPDIR/nopandoc"
-  qjob "$ID" "done"
-  printf '# the report\n\n<i>raw</i> **bold**\n' >"$d/report.md"
-  echo "gate ok" >"$d/gate.log"
-  run get "/queue/api/job/$ID/report.md?html"
-  [[ "$output" == *'<h1>the report</h1>'*'<strong>bold</strong>'*$'\n200' ]] || false
-  run curl -s -D - -o /dev/null -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/job/$ID/report.md?html"
-  [[ "$output" == *"Content-Type: text/html; charset=utf-8"*"nosniff"*"Content-Security-Policy: default-src 'none'"* ]] || false
-  run get "/job/$ID/gate.log?html"
-  [ "${lines[0]}" = "gate ok" ]
-  run req GET "/job/$ID/report.md?html"
-  [ "${lines[1]}" = 403 ]
-  kill "$(cat "$BATS_TEST_TMPDIR/web.pid")"
-  mkdir -p "$bin"
-  printf '#!/bin/sh\nexit 1\n' >"$bin/pandoc"
-  chmod +x "$bin/pandoc"
-  PATH="$bin:$PATH" web_start
-  run get "/job/$ID/report.md?html"
-  [[ "$output" == '<pre># the report'*'&lt;i&gt;raw&lt;/i&gt; **bold**'*'</pre>'$'\n200' ]] || false
 }
 
 @test "routes: output that is not UTF-8 still gets a reply and a log line" {
@@ -968,4 +687,88 @@ print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
     [ "${lines[1]}" = 404 ]
   done
   [ "$(grep -c '^vibe-web: route skipped: ' "$BATS_TEST_TMPDIR/web.log")" = 3 ]
+}
+
+@test "GET state: the vibe queue state JSON; GET settings: commit, toolkit lines, servers and conf; both need the login" {
+  qjob "$ID" blocked
+  echo "Pick a plan [a] [b]" >"$Q/queue/$ID/needs-you"
+  run get /queue/api/state
+  [ "${lines[${#lines[@]} - 1]}" = 200 ]
+  [ "$(get /queue/api/state | sed '$d' | jq -r '.needs_you[] | select(.kind == "line") | "\(.kind) \(.id) \(.options | join(","))"')" = "line $ID:1 a,b" ]
+  [ "$(get /queue/api/state | sed '$d' | jq -r '.jobs[0].state')" = blocked ]
+  run get /queue/api/settings
+  [ "${lines[1]}" = 200 ]
+  [ "$(jq -r '"\(.commit)|\(.servers | length)|\(.conf | endswith("config/vibe"))"' <<<"${lines[0]}")" = "|0|true" ]
+  run req GET /queue/api/state
+  [ "${lines[1]}" = 403 ]
+}
+
+@test "POST seen: epoch s now in the last-visit file, outside web/; state's last_visit reads it; a GET or a foreign Origin writes nothing" {
+  local t
+  run req GET /queue/api/seen -H 'Tailscale-User-Login: me@example.com'
+  [ "${lines[1]}" = 404 ]
+  run act seen '{}' -H 'Origin: https://evil.example'
+  [ ! -e "$Q/last-visit" ]
+  t="$(date +%s)"
+  run act seen '{}'
+  [ "${lines[1]}" = 200 ]
+  [ "$(cat "$Q/last-visit")" -ge "$t" ]
+  [ "$(cat "$Q/last-visit")" -le "$(date +%s)" ]
+  [ "$(get /queue/api/state | sed '$d' | jq -r .last_visit)" = "$(cat "$Q/last-visit")" ]
+  [ ! -e "$Q/web/last-visit" ]
+  [ ! -e "$Q/actions.log" ]
+}
+
+@test "route merge: gh pr merge of a done queue job's PR with --merge --delete-branch; another URL is 400, a foreign or blocked PR 403" {
+  qjob "$ID" "done"
+  echo https://github.com/o/p/pull/12 >"$Q/queue/$ID/pr"
+  run act merge '{"pr": "https://github.com/o/p/pull/12"}'
+  [ "${lines[1]}" = 200 ]
+  grep -qx 'pr merge https://github.com/o/p/pull/12 --merge --delete-branch' "$STUBS/gh.log"
+  for pr in 'https://example.com/o/p/pull/1' 'https://github.com/o/p/pull/1 --admin' '--admin' 'https://github.com/o/../pull/1x'; do
+    run act merge "{\"pr\": \"$pr\"}"
+    [ "${lines[1]}" = 400 ]
+  done
+  run act merge '{"pr": "https://github.com/o/other/pull/7"}'
+  [ "${lines[1]}" = 403 ]
+  echo failed >"$Q/queue/$ID/status"
+  run act merge '{"pr": "https://github.com/o/p/pull/12"}'
+  [ "${lines[1]}" = 403 ]
+  [ "$(wc -l <"$STUBS/gh.log" | tr -d ' ')" = 1 ]
+}
+
+@test "GET job/<id>/log/stream: a log whose last 64 KB are one cut line streams the lines after it and ends" {
+  local d="$Q/queue/$ID"
+  qjob "$ID" running
+  head -c 70000 /dev/zero | tr '\0' x >"$d/log"
+  (sleep 1.5 && printf 'xx\nafter the cut\n' >>"$d/log" && sleep 1 && echo "done" >"$d/status") &
+  run curl -s --max-time 10 -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/queue/api/job/$ID/log/stream"
+  [ "$(grep '^data: "' <<<"$output")" = 'data: "after the cut"' ]
+  [[ "$output" == *$'event: end\n'* ]] || false
+}
+
+@test "GET job/<id>/log/stream: SSE of the agent texts and tool calls, the last 30 first; new lines follow; it ends after the job stops; a link is 404" {
+  local d="$Q/queue/$ID" i
+  qjob "$ID" running
+  kill "$(cat "$BATS_TEST_TMPDIR/web.pid")" && wait "$(cat "$BATS_TEST_TMPDIR/web.pid")" || true
+  TZ=UTC web_start
+  run get "/queue/api/job/$ID/log/stream"
+  [ "${lines[1]}" = 404 ]
+  {
+    printf '{"type":"system","subtype":"init"}\n'
+    for i in $(seq 40); do
+      printf '{"type":"assistant","timestamp":"2026-11-17T09:05:30.000Z","message":{"content":[{"type":"text","text":"Text  %s\\nmore"}]}}\n' "$i"
+    done
+    printf '{"type":"assistant","timestamp":"2026-11-17T09:07:00.000Z","parent_tool_use_id":"tu_1","message":{"content":[{"type":"text","text":"Sub text"}]}}\n'
+    printf '{"type":"assistant","timestamp":"2026-11-17T09:08:00.000Z","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"bin/vibe","description":"Fix the gate"}}]}}\n'
+    echo 'plain line'
+  } >"$d/log"
+  (sleep 1.5 && echo '{"type":"assistant","timestamp":"2026-11-17T09:09:00.000Z","message":{"content":[{"type":"text","text":"Late"}]}}' >>"$d/log" && sleep 1 && echo "done" >"$d/status") &
+  run curl -s --max-time 10 -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/queue/api/job/$ID/log/stream"
+  [ "$(grep -c '^data: "' <<<"$output")" = 31 ]
+  [ "$(grep '^data: "' <<<"$output" | sed -n '1p;28,31p' | paste -sd'|' -)" = 'data: "09:05 Text 13 more"|data: "09:05 Text 40 more"|data: "09:08 Edit: Fix the gate"|data: "plain line"|data: "09:09 Late"' ]
+  [[ "$output" == *$'event: end\n'* ]] || false
+  mv "$d/log" "$d/log.real" && ln -s "$d/log.real" "$d/log"
+  run get "/queue/api/job/$ID/log/stream"
+  [ "${lines[1]}" = 404 ]
 }

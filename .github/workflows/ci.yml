@@ -112,6 +112,18 @@ jobs:
       - name: Run tests
         run: bats --print-output-on-failure tests/
 
+      - name: Install Node (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The queue page's computed parts (web/src/lib); Playwright runs on the workstation only.
+      - name: Run Vitest (Linux)
+        if: runner.os == 'Linux'
+        working-directory: web
+        run: npm ci && npm test
+
   validate:
     name: validate JSON and skills
     runs-on: ubuntu-latest

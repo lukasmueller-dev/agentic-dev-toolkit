@@ -35,8 +35,7 @@ EOF
 }
 
 @test "bin/vibe, bin/vibe-web and the queue page name no research, workspace or tool job term" {
-  run grep -liE 'research|workspace|tool[- ](job|run)' "$REPO_ROOT/bin/vibe" "$REPO_ROOT/bin/vibe-web" \
-    "$REPO_ROOT/templates/queue-page.html" "$REPO_ROOT/templates/queue-page.js"
+  run grep -rliE 'research|workspace|tool[- ](job|run)' "$REPO_ROOT/bin/vibe" "$REPO_ROOT/bin/vibe-web" "$REPO_ROOT/web/src"
   [ "$status" -eq 1 ]
 }
 
@@ -197,46 +196,32 @@ EOF
   [ -z "$(find "$q" -mindepth 1 -maxdepth 1 -name '.*')" ]
 }
 
-@test "card, status and report: an extension's tab, CSS, rows and blocks reach the page, <job-buttons ID> as the job's buttons; a card= job leaves its repo group" {
-  local f="$BATS_TEST_TMPDIR/ext/kard/kard" q="$XDG_STATE_HOME/vibe/queue" p="$XDG_STATE_HOME/vibe/web/index.html"
+@test "status and report: an extension's lines reach both; a card= job leaves its repo group" {
+  local f="$BATS_TEST_TMPDIR/ext/kard/kard" q="$XDG_STATE_HOME/vibe/queue"
   mkdir -p "${f%/*}"
   rjob "$q" 20261117-100000-proj-a failed /x/proj a card=kard
   cat >"$f" <<'STUB'
 #!/usr/bin/env bash
 [ "$1" = event ] || exit 0
 case "$2" in
-  card) printf '%s\n' 'title	kt	Kards' dot 'tab	<p>the tab</p>' 'style	.kard { color: red; }' \
-    'you	<div class="row" data-k="kard/a">row a</div>' 'blk	<div class="blk" id="job-kard/a" hidden>blk a<job-buttons 20261117-100000-proj-a>end</div>' ;;
   status) printf '\nKards\n  a · needs you\n' ;;
   report) printf '\n## Kards\n\n| a |\n' ;;
 esac
 STUB
   chmod +x "$f" && echo "$f" >"$HOME/.config/vibe/extensions"
-  "$VIBE" queue page
-  grep -qF '<a class="tw" href="#kt">Kards <i class="lamp l-ok"></i></a>' "$p"
-  [[ "$(cat "$p")" == *$'<section id="kt" class="page ext">\n<p>the tab</p>'* ]] || false
-  grep -qxF '.kard { color: red; }' "$p"
-  grep -qF '<h2>Needs you <span class="n">1</span></h2><div class="card"><div class="row" data-k="kard/a">row a</div></div>' "$p"
-  grep -qF 'blk a<div class="jacts" data-id="20261117-100000-proj-a"><span class="ask note">' "$p"
-  [ "$(grep -o '<div class="row"' "$p" | wc -l)" -eq 1 ]
   run "$VIBE" queue status
   [[ "$output" == *$'\nKards\n  a · needs you'* && "$output" != *proj* ]] || false
   run "$VIBE" queue report
   [[ "$output" == *$'\n## Kards\n\n| a |'* ]] || false
 }
 
-@test "a card= job stays in its repo group when its card, status or report event fails, or no extension has its name" {
-  local f="$BATS_TEST_TMPDIR/ext/kard/kard" q="$XDG_STATE_HOME/vibe/queue" p="$XDG_STATE_HOME/vibe/web/index.html"
+@test "a card= job stays in its repo group when its status or report event fails, or no extension has its name" {
+  local f="$BATS_TEST_TMPDIR/ext/kard/kard" q="$XDG_STATE_HOME/vibe/queue"
   mkdir -p "${f%/*}"
   rjob "$q" 20261117-100000-proj-a failed /x/proj a card=kard
   # shellcheck disable=SC2016 # the stub's own $1
-  printf '%s\n' '#!/usr/bin/env bash' '[ "$1" = event ] || exit 0' 'echo "title	kt	Kards"; exit 3' >"$f"
+  printf '%s\n' '#!/usr/bin/env bash' '[ "$1" = event ] || exit 0' 'exit 3' >"$f"
   chmod +x "$f" && echo "$f" >"$HOME/.config/vibe/extensions"
-  run "$VIBE" queue page
-  [[ "$output" == *"extension kard: event card exit 3"* ]] || false
-  grep -qF 'data-k="20261117-100000-proj-a"' "$p"
-  run grep -cF 'class="tw"' "$p"
-  [ "$output" = 0 ]
   run "$VIBE" queue status
   [[ "$output" == *"extension kard: event status exit 3"*proj* ]] || false
   run "$VIBE" queue report

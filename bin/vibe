@@ -11,7 +11,7 @@
 #   vibe queue report               the report of the jobs to review, on stdout
 #   vibe queue archive <id>...      move reviewed jobs out of the queue
 #   vibe queue pause | resume       stop or allow new starts; running jobs finish
-#   vibe queue page                 write the phone page now (the runner writes it each pass)
+#   vibe queue settings             the Settings tab's facts as lines: commit, toolkit, server, conf
 #   vibe queue conf <key>=<value>   set one queue.conf key: after, review_*, memory_max
 #   vibe queue unlimit              forget the usage limit: jobs start again
 #   vibe queue set <id> now=1|after=
@@ -593,13 +593,6 @@ ev_num() {
 
 # job_result JOB — the last `result` event of the job's log; empty without one.
 job_result() { grep '"type":"result"' "$1/log" 2>/dev/null | tail -n 1 || true; }
-
-# job_span JOB — "<start> <end>" epoch seconds of the job's run (end: now while it runs); empty without a start.
-job_span() {
-  local s e
-  s="$(epoch_of "$(jstate "$1" started)")" e="$(epoch_of "$(jstate "$1" ended)")"
-  if [[ -n "$s" ]]; then echo "$s ${e:-$(date +%s)}"; fi
-}
 
 # job_stats JOB — `40 turns · 11m` from the job's last `result` event; empty without one.
 job_stats() {
@@ -1381,7 +1374,6 @@ cmd_queue_run() {
       pr_archive || warn "the archive pass failed"
       merge_pass || warn "the merge pass failed"
     fi
-    queue_web || warn "queue page not written: $QROOT/web/index.html"
     # Before the scan: a follow-up an extension makes this pass is in it.
     ext_event pass || true # each failure warned
     running=0 waiting=0 busy="" queued=() gpu_slot=0
@@ -1988,11 +1980,6 @@ job_prompt() {
     '<the pr template, verbatim>' "$(cat "$SELF_ROOT/templates/job-pr.md")"
 }
 
-cmd_queue_page() {
-  queue_web || die "queue page not written: $QROOT/web/index.html"
-  echo "wrote $QROOT/web/index.html"
-}
-
 # vibe queue gpu -- CMD... — from inside a job: ask for CMD on the GPU in $VIBE_JOB_DIR/gpu-cmd; the runner
 # submits it (gpu_submit). `--place P` is an extension's command. Past the job's deadline= it asks for nothing.
 cmd_queue_gpu() {
@@ -2164,39 +2151,6 @@ gpu_outside() {
       if [[ -n "$id" ]]; then printf '%s\t%s\n' "$s" "$id"; fi
     done <<<"$list"
   done
-}
-
-# gpu_busy — true while the gpu-queue lock is held: flock, else its mkdir lock (with_lock in bin/gpu-queue).
-gpu_busy() {
-  local l
-  l="$(gpu_state_dir)/gpu.lock"
-  if command -v flock >/dev/null 2>&1; then
-    [[ -e "$l" ]] && ! flock -n "$l" true
-  else
-    [[ -d "$l.d" ]]
-  fi
-}
-
-# gpu_holder — who holds the GPU lock, first match: a running gpu job (its name), a running outside gpu-queue run
-# (its name), the first line of an extension's holder event; else `busy`. Empty while the lock is free.
-gpu_holder() {
-  local d id l
-  gpu_busy || return 0
-  for d in "$QDIR"/*/; do
-    d="${d%/}" id="$(jstate "$d" gpu-job)"
-    if [[ -n "$id" && "$(jstate "$d" status)" == gpu && -d "$(gpu_state_dir)/running/$id" ]]; then
-      short_id "$d" "$(jget "$d/job" repo)"
-      return 0
-    fi
-  done
-  IFS=$'\t' read -r _ id < <(gpu_outside running) || true
-  if [[ -n "$id" ]]; then
-    echo "${id#*-*-*-}"
-    return 0
-  fi
-  l="$(ext_event holder || true)"
-  l="${l%%$'\n'*}"
-  echo "${l:-busy}"
 }
 
 # short TEXT — TEXT cut to 80 characters, `…` last when cut; iconv -c drops a half character at the cut or the start.
@@ -2483,274 +2437,6 @@ cmd_queue_status() {
   queue_jobs status_line
 }
 
-# esc TEXT — TEXT with & < > " as HTML entities.
-esc() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'; }
-
-# btn_rows WRITE CONFIRM — the two button lists with an empty grid row between them, when both are filled.
-btn_rows() { printf '%s%s%s' "$1" "${1:+${2:+<hr>}}" "$2"; }
-
-# ask ROUTE FIELD LABEL BUTTON [ATTR] — a labelled field and its send button; page.js posts each named field of
-# the .ask with the nearest .jacts data. FIELD text: a textarea, else one line.
-ask() {
-  local f="<input name=\"$2\">"
-  if [[ "$2" == text ]]; then f="<textarea name=\"$2\" rows=\"3\"></textarea>"; fi
-  printf '<span class="ask"><label>%s%s</label><button data-act="%s"%s>%s</button></span>' "$(esc "$3")" "$f" "$1" "${5:+ $5}" "$4"
-}
-
-# act_btn ROUTE — the one markup of a write button that a row and its block share: retry, start,
-# archive; routes in bin/vibe-web.
-act_btn() {
-  case "$1" in
-    retry) printf '%s' '<button data-act="retry">Run again</button>' ;;
-    start) printf '%s' '<button data-act="start">Start</button>' ;;
-    archive) printf '%s' '<button data-act="archive" data-confirm>Archive</button>' ;;
-  esac
-}
-
-# job_buttons JOB — the card's fields and write buttons by status, data-confirm ones last; routes in bin/vibe-web, shown after whoami.
-# Failed or skipped: one note field, optional for Run again; blocked: needed.
-job_buttons() {
-  local a="" b="" c="" pr gpu="" f st o=" data-opt"
-  pr="$(jstate "$1" pr)" st="$(jstate "$1" status)"
-  case "$st" in
-    staged)
-      b+='<button data-act="start">Start</button>'
-      if review_on "$1" && [[ "$(jget "$1/job" review)" != verify ]]; then b+='<button data-act="noreview">Skip review</button>'; fi
-      c+='<button data-act="cancel" data-confirm>Cancel</button>'
-      ;;
-    "" | queued)
-      if [[ "$(jget "$1/job" now)" != 1 ]]; then b+='<button data-act="now">Start next</button>'; fi
-      if review_on "$1" && [[ "$(jget "$1/job" review)" != verify ]]; then b+='<button data-act="noreview">Skip review</button>'; fi
-      c+='<button data-act="cancel" data-confirm>Cancel</button>'
-      ;;
-    running) c+='<button data-act="stop" data-confirm>Stop</button>' ;;
-    gpu)
-      gpu="$(jstate "$1" gpu-job)"
-      if [[ -n "$gpu" ]]; then c+='<button data-act="gpu-cancel" data-confirm>Cancel GPU run</button>'; fi
-      ;;
-    blocked | failed | skipped)
-      f="Note: optional for Run again"
-      if [[ "$st" == blocked ]]; then f="Note: your answer to its question" o=""; fi
-      a="<span class=\"ask note\"><label>$f<textarea name=\"note\" rows=\"3\"$o></textarea></label>$(act_btn retry)</span>"
-      ;;
-  esac
-  a+="$(card_of button "${1##*/}")"
-  if job_final "$1"; then c+="$(act_btn archive)"; fi
-  printf '<div class="jacts" data-id="%s"%s%s>%s%s</div>' "$(esc "${1##*/}")" "${pr:+ data-pr=\"$(esc "$pr")\"}" "${gpu:+ data-gpu=\"$(esc "$gpu")\"}" "$a" "$(btn_rows "$b" "$c")"
-}
-
-# job_files JOB — the Files part: a link per file the job has, by its page name; GET job/<id>/<file> in bin/vibe-web.
-job_files() {
-  local f n l="" id
-  id="$(esc "${1##*/}")"
-  while IFS='|' read -r f n; do
-    if [[ -s "$1/$f" || ("$f" == out/files && -d "$1/$f") ]]; then l+="<a href=\"/queue/api/job/$id/$f\">$n</a>"; fi
-  done <<'EOF'
-report.md|Report
-pr.md|PR text
-gate.log|Checks log
-result|Result
-note|Note
-log|Full log
-tool.log|Tool log
-out/report.md|Tool report
-out/files|Output files
-EOF
-  if [[ -n "$l" ]]; then printf '<div class="files" data-id="%s"><h3>Files</h3><p>%s</p></div>' "$id" "$l"; fi
-}
-
-# job_task JOB — the Task part: the `## Task` section of prompt.md (30 lines at most), else context=; a fold past 3 lines.
-# &#10;: page_row joins a block to one line. awk, not ${//}: `&` in its replacement is the match on bash 5.2.
-job_task() {
-  local t
-  t="$(awk '/^## / { if (on) exit; on = ($0 == "## Task"); next } on && NF && n++ < 30' "$1/prompt.md" 2>/dev/null)" || true
-  t="${t:-$(jget "$1/job" context)}"
-  [[ -n "$t" ]] || return 0
-  printf '<div class="task"><h3>Task</h3><p>%s</p>%s</div>' "$(esc "$t" | awk '{ printf "%s%s", (NR > 1 ? "&#10;" : ""), $0 }')" \
-    "$(if (($(wc -l <<<"$t") > 3 || ${#t} > 240)); then echo '<details><summary>Show the full task</summary></details>'; fi)"
-}
-
-# job_needs JOB — the Needs-you part: the open needs-you lines (open_lines) as text, no option buttons.
-job_needs() {
-  local t
-  t="$(open_lines "$1")"
-  [[ -n "$t" ]] || return 0
-  printf '<div class="task"><h3>Needs you</h3><p>%s</p></div>' "$(esc "$t" | awk '{ printf "%s%s", (NR > 1 ? "&#10;" : ""), $0 }')"
-}
-
-# st_label STATE [NOTE] — a job or GPU run state as the page names it; NOTE: a skipped job's reason.
-st_label() {
-  case "$1" in
-    "" | queued) echo Queued ;;
-    staged) echo Staged ;;
-    running) echo Running ;;
-    gpu) echo "On the GPU" ;;
-    held) echo "On hold" ;;
-    blocked) echo "Has a question" ;;
-    failed) echo Failed ;;
-    skipped) echo "Skipped${2:+: $(note_text "$2")}" ;;
-    "done") echo Done ;;
-    parked) echo "Waits for the GPU" ;;
-    finished) echo Finished ;;
-    *) echo "$1" ;;
-  esac
-}
-
-# st_tip LABEL — the one-sentence tooltip of a state label; empty for another.
-st_tip() {
-  case "$1" in
-    Queued) echo "It waits for a free slot or for the job it waits for." ;;
-    Staged) echo "It waits for you: Start queues it." ;;
-    Running) echo "An agent works on it now." ;;
-    "On the GPU") echo "It waits for its GPU run to end." ;;
-    "On hold") echo "Someone put it aside; nothing runs until they act." ;;
-    "Has a question") echo "The agent stopped on a question: answer it in the note, then Run again." ;;
-    Failed) echo "It ended with an error: Run again or Archive." ;;
-    Skipped*) echo "The runner did not start it, for the reason given." ;;
-    Done) echo "It ended without an error." ;;
-    "Waits for the GPU") echo "The run starts once the GPU is free." ;;
-    "Needs you") echo "One of its jobs needs your answer or your check." ;;
-    Finished) echo "The GPU run ended with exit 0." ;;
-    Cancelled) echo "A cancel stopped the GPU run." ;;
-    "Failed, exit"*) echo "The GPU run ended with an error." ;;
-    "PR #"*) echo "It opened a draft PR: review it on GitHub." ;;
-    *"Checks failed"*) echo "The checks of the repo (.vibe-jobs/gate) failed: read the Checks log." ;;
-    *"Verify: "*) echo "The verify agent did not pass the change." ;;
-    "push failed"* | "PR not created"*) echo "The runner could not push the branch or open the PR." ;;
-  esac
-}
-
-# note_text NOTE — NOTE without a leading `<state>: `: the page names the state on its own.
-note_text() {
-  local re='^(blocked|failed|done|skipped|queued): '
-  if [[ "$1" =~ $re ]]; then echo "${1#"${BASH_REMATCH[0]}"}"; else echo "$1"; fi
-}
-
-# step_name PHASE — a job_phases line without its mark and detail, as the page names it: Work, Review n, Checks, Verify, PR, Report.
-step_name() {
-  local s="${1#* }"
-  case "$s" in
-    Agent*) echo Work ;;
-    R[0-9]*) s="${s%% *}" && echo "Review ${s#R}" ;;
-    Gate*) echo Checks ;;
-    *) echo "${s%% *}" ;;
-  esac
-}
-
-# page_steps PHASES DIR — job_phases as the panel's steps: a mark (● for the CLI's ▶), a name and a one-sentence tooltip each, the detail in it.
-page_steps() {
-  local l m c n t d out=""
-  while IFS= read -r l; do
-    [[ -n "$l" ]] || continue
-    m="${l%% *}"
-    case "$l" in "✓ "*) c=' class="ok"' ;; "▶ "*) c=' class="run"' m="●" ;; "✗ "*) c=' class="bad"' ;; *) c="" ;; esac
-    n="$(step_name "$l")" d="${l#* }" d="${d#* }"
-    if [[ "$d" == "${l#* }" ]]; then d=""; fi
-    case "$n" in
-      Work) t="The agent does the task in its worktree." ;;
-      Review*) t="A second agent reviews the diff with /code-review; a finding sends the job back to Work." ;;
-      Verify) t="An agent tries the change with the repo's verify skill and says pass or fail." ;;
-      Checks) t="The repo's own checks (.vibe-jobs/gate) run; a fail stops the PR." ;;
-      PR) t="The runner pushes the branch and opens a draft PR." ;;
-      *) t="The agent writes its report; the job opens no PR." ;;
-    esac
-    out+="${out:+<i>—</i>}<span$c tabindex=\"0\" data-tip=\"$(esc "$t${d:+ ($d)}")\">$(esc "$m $n")</span>"
-  done <<<"$1"
-  if [[ -n "$out" ]]; then printf '<p class="steps">%s</p>' "$out"; fi
-}
-
-# status_card gpu|job|lane … — the card of one queue_jobs item: the body of its panel block (page_row);
-# a lane (a branch with 2+ jobs) unpacks into a job card per job.
-# A job card: steps, the result line, its turns and minutes, the buttons, the task, the files.
-status_card() {
-  local pill txt pr dir="" items="" link="" extra="" details="" t all="" j list="" cls="" name="${2:-}" st="${3:-}" ph="" l
-  case "$1" in
-    gpu)
-      # An outside gpu-queue run: the pill is its state and elapsed time, or its exit code; the text its dir, or its end time.
-      pill="$(st_label "$3")${4:+ $4}" txt="$5" pr=""
-      if [[ "$3" == finished ]]; then pill="$(gpu_exit "${10}")" txt="${11}"; fi
-      extra="$(esc "$(printf '%s\n' "${8:+log: $8}" "${6:+cmd: $6}" "${7:+then: $7}" | sed '/^$/d')" | sed 's#.*#<p class="stats">&</p>#')"
-      if [[ -n "${9:-}" ]]; then extra+="<p class=\"stats\"><a href=\"$(esc "$9")\">wandb run</a></p>"; fi
-      ;;
-    job) pill="$(st_label "$3")" txt="$4" pr="$5" dir="$6" ph="${7:-}" ;;
-    lane) pill="$(group_prog "$4" "${10}")" txt="$7" pr="$6" dir="$8" items="$9" all="${10}" cls=" lane" ph="${11:-}" ;;
-    *) return 0 ;;
-  esac
-  # An outside GPU run state takes the look of a job status.
-  case "$st" in
-    parked) st=held ;;
-    finished) st="done" ;;
-  esac
-  case "$pr" in
-    http*) link=" <a href=\"$(esc "$pr")\">PR</a>" ;;
-    ?*) txt="$txt $pr" ;;
-  esac
-  if [[ "$1" == job && -n "$dir" ]]; then
-    case "$3" in
-      blocked | failed | skipped | "done") txt="$(note_text "$txt")" ;;
-      running) t="$(jstate "$dir" started)" txt="Runs${t:+ since ${t:11:5}}." ;;
-      gpu) txt="Waits for its GPU run." ;;
-      staged) txt="Waits for you: Start queues it." ;;
-      *)
-        t="$(jget "$dir/job" wait)"
-        if [[ -n "$t" ]]; then txt="Waits for $t to merge."; else txt="Waits for a free slot."; fi
-        ;;
-    esac
-  fi
-  ph="$(page_steps "$ph" "$dir")"
-  if [[ "$1" == lane && "$5" != - ]]; then extra="<p>next: $(esc "$5")</p>"; fi
-  while IFS= read -r l; do
-    if [[ -n "$l" ]]; then extra+="<p>$(esc "$(page_why "$l")")</p>"; fi
-  done <<<"$items"
-  if [[ "$1" == job && -n "$dir" ]]; then
-    t="$(job_stats "$dir")"
-    if [[ -n "$t" ]]; then extra+="<p class=\"stats\">$(esc "$t")</p>"; fi
-    extra+="$(job_buttons "$dir")$(job_needs "$dir")$(job_task "$dir")$(job_files "$dir")"
-  fi
-  if [[ -n "$all" ]]; then
-    while IFS= read -r j; do list+="$(job_card status_card "$j" "${j##*/}")"; done <<<"$all"
-    details+="<details class=\"stack\"><summary>$(grep -c . <<<"$all") jobs</summary>$list</details>"
-  fi
-  printf '<div class="job%s s-%s"><div class="top"><b>%s</b><span class="pill">%s</span></div>%s<p>%s%s</p>%s%s</div>\n' \
-    "$cls" "$(esc "$st")" "$(esc "$name")" "$(esc "$pill")" "$ph" "$(esc "$txt")" "$link" "$extra" "$details"
-}
-
-# gpu_exit CODE — a finished GPU run's state: Finished, Cancelled, or Failed, exit CODE.
-gpu_exit() {
-  case "$1" in
-    0) echo Finished ;;
-    cancelled) echo Cancelled ;;
-    *) echo "Failed, exit $1" ;;
-  esac
-}
-
-# group_prog N/M DIRS — a branch of jobs (DIRS, one per line) as the page names it: the milestone of its SPEC.md,
-# else `N of M jobs`. Other text as it is.
-group_prog() {
-  local d m
-  if [[ "$1" != */* ]]; then
-    echo "$1"
-    return 0
-  fi
-  while IFS= read -r d; do
-    m="$(spec_prog "$d")"
-    if [[ -n "$m" ]]; then
-      echo "$m"
-      return 0
-    fi
-  done < <(printf '%s\n' "$2" | sort -r)
-  echo "${1%/*} of ${1#*/} jobs"
-}
-
-# spec_prog JOB — `Milestone K of T` of the SPEC.md in JOB's worktree: K the place of the first open box, else T; T all boxes.
-# Empty without a SPEC.md or a box.
-spec_prog() {
-  local f
-  f="$(jstate "$1" worktree)/SPEC.md"
-  [[ -n "${f%/SPEC.md}" && -f "$f" ]] || return 0
-  awk '/^- \[[ x]\]/ { t++; if (!k && /^- \[ \]/) k = t } END { if (t) print "Milestone " (k ? k : t) " of " t }' "$f"
-}
-
 # rc_servers — each claude-rc@ instance with a unit file in the systemd user dir or a *.wants/ of it, sorted.
 rc_servers() {
   local f d="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user" all=""
@@ -2779,300 +2465,6 @@ cmd_server_remove() {
     warn "$f is not a symlink: kept"
   fi
   echo "removed claude-rc@$1"
-}
-
-# gh_url — the https URL of this checkout's GitHub origin; empty for any other remote.
-gh_url() {
-  local u re='^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$'
-  u="$(git -C "$SELF_ROOT" remote get-url origin 2>/dev/null)" || return 0
-  u="${u%.git}"
-  case "$u" in
-    git@github.com:*) u="https://github.com/${u#git@github.com:}" ;;
-    ssh://git@github.com/*) u="https://github.com/${u#ssh://git@github.com/}" ;;
-  esac
-  if [[ "$u" =~ $re ]]; then echo "$u"; fi
-}
-
-# setting_line NAME TEXT ACTIONS — one line of the Settings tab: a name and what it does, its fields and buttons right.
-setting_line() { printf '<div class="line"><div><b>%s</b><p>%s</p></div>%s</div>' "$1" "$2" "$3"; }
-
-# settings_page — the Settings tab: the Claude usage limit with Clear usage limit while limited, any key=value;
-# the toolkit's commit and toolkit_state, Update toolkit; Restart queue runner; a Restart and a Remove per claude-rc@ server.
-# Routes conf, unlimit, update-toolkit, restart, server-restart, server-remove.
-settings_page() {
-  local r lim="None now." x="" conf="$QCONF" srv="" sha tk=""
-  # Toolkit: its commit, then each toolkit_state line, else up to date.
-  sha="$(git -C "$TOOLKIT" rev-parse -q --short HEAD 2>/dev/null || true)"
-  if [[ -n "$sha" ]]; then
-    while IFS= read -r r; do tk+="${tk:+; }$(esc "$r")"; done < <(toolkit_state)
-    if [[ -n "$tk" ]]; then tk=": $tk"; else tk=", up to date with origin/$(default_branch "$TOOLKIT")"; fi
-    tk="At <code>$sha</code>$tk. "
-  fi
-  if limited; then
-    lim="Reached: resets $(at_time "$(head -n 1 "$QROOT/limit")")."
-    x='<div class="jacts"><button data-act="unlimit">Clear usage limit</button></div>'
-  fi
-  # shellcheck disable=SC2088  # a literal ~ for display
-  case "$conf" in "$HOME"/*) conf="~/${conf#"$HOME"/}" ;; esac
-  while IFS= read -r r; do
-    srv+="$(setting_line "<code>$(esc "$r")</code>" "" "<div class=\"jacts\" data-server=\"$(esc "$r")\"><button data-act=\"server-restart\" data-confirm>Restart</button><button data-act=\"server-remove\" data-confirm>Remove</button></div>")"
-  done < <(rc_servers)
-  printf '<h1>Settings</h1>\n<section class="sec"><h2>Queue</h2><div class="card">%s%s</div></section>\n' \
-    "$(setting_line 'Claude usage limit' "$lim" "$x")" \
-    "$(setting_line 'Other setting' "A key=value line in $(esc "$conf")/queue.conf." '<div class="jacts"><span class="ask"><input name="set" placeholder="key=value" aria-label="Setting"><button data-act="conf">Set</button></span></div>')"
-  printf '<section class="sec"><h2>Toolkit</h2><div class="card">%s</div></section>\n' \
-    "$(setting_line 'Update' "${tk}Pull main, install, doctor; restart what changed." '<div class="jacts"><button data-act="update-toolkit" data-confirm>Update toolkit</button></div>')"
-  printf '<section class="sec"><h2>Rescue</h2><div class="card">%s</div></section>\n' \
-    "$(setting_line 'Queue runner' 'The vibe-queue service.' '<div class="jacts"><button data-act="restart" data-confirm>Restart queue runner</button></div>')"
-  printf '<section class="sec"><h2>Session servers</h2><div class="card">%s</div></section>\n' "${srv:-<p class=\"none\">No claude-rc@ unit file.</p>}"
-}
-
-# recurring_page — the Recurring tab: per opted-in repo a table of its recurring jobs (recurring_rows, the data of
-# `vibe queue state`): schedule, last run, next run, state, Run (route run).
-recurring_page() {
-  local r j sc dy last next st rows="" prev="" rec=""
-  while IFS=$'\037' read -r r j sc dy _ last next st; do
-    if [[ "$r" != "$prev" && -n "$prev" ]]; then rec+="$(recurring_sec "$prev" "$rows")"$'\n' rows=""; fi
-    prev="$r"
-    if [[ -n "$dy" ]]; then sc+=" · $dy"; fi
-    rows+="<tr><td>$(esc "$j")</td><td>$(esc "${sc:--}")</td><td>$(esc "${last:-never}")</td><td>$(esc "${next:--}")</td><td>$(esc "$st")</td><td><div class=\"jacts\" data-repo=\"$(esc "$r")\" data-job=\"$(esc "$j")\"><button data-act=\"run\">Run</button></div></td></tr>"
-  done < <(recurring_rows)
-  if [[ -n "$prev" ]]; then rec+="$(recurring_sec "$prev" "$rows")"$'\n'; fi
-  printf '<h1>Recurring jobs</h1><p class="note">Run queues a job now. A session adds or changes one.</p>\n%s\n' "${rec:-<p class=\"none\">No repo has a .vibe-jobs/ file.</p>}"
-}
-# recurring_sec REPO ROWS — one repo's section of the Recurring tab.
-recurring_sec() {
-  printf '<section class="sec"><h2>%s</h2><div class="card"><table><tr><th>Job</th><th>Schedule</th><th>Last run</th><th>Next run</th><th>State</th><th></th></tr>%s</table></div></section>' "$(esc "${1##*/}")" "$2"
-}
-
-# item_split LINE — I_NAME, I_STATE and I_NOTE of a lane item line `NAME  STATUS  NOTE` (2+ spaces apart).
-item_split() {
-  local r="${1#*  }"
-  I_NAME="${1%%  *}" I_STATE="${r%%  *}" r="${r#*  }"
-  I_NOTE="${r#"${r%%[! ]*}"}"
-}
-
-# page_why LINE — an item line (item_split) in page words: `NAME · State: note`, the note without its state prefix.
-page_why() {
-  local r
-  item_split "$1"
-  r="$I_NOTE"
-  if [[ "$r" == "$I_STATE" ]]; then r=""; fi
-  r="$(note_text "$r")"
-  echo "$I_NAME · $(st_label "$I_STATE")${r:+: $r}"
-}
-
-# page_row repo|end|job|lane|gpu|ext … — a queue_jobs printer: `<section><TAB><row>`, then `blk<TAB><block>`, per item;
-# ext: those lines of EXT_CARD, a block's `<job-buttons ID>` as job_buttons of QDIR/ID.
-# Section: you (the Needs-you rules), run, queued, held or done. The row: lamp, title and progress, and a line below (the
-# reason, repo, running step or tool) as a link to the block (#job-<key>), run time, one primary button.
-# The block (hidden; the panel shows it): lamp, state, title, meta line, the item's status_card, then Activity (page.js).
-page_row() {
-  local sec lamp t="${2:-}" why="" pr="" dir="" ph="" k="" chip="" label="${P_REPO:-}" prog="" btn="" b="" el="" nm="" l c s e j fj="" body
-  local st="${3:-}" meta="" x sub="" act="" look="${3:-}"
-  case "$1" in
-    repo)
-      P_REPO="$2"
-      return 0
-      ;;
-    job) why="$4" pr="$5" dir="$6" ph="${7:-}" k="${6##*/}" ;;
-    lane) prog="$(group_prog "$4" "${10}")" why="$7" pr="$6" dir="$8" ph="${11:-}" k="$P_REPO/$2" ;;
-    ext)
-      while IFS= read -r l; do
-        case "${l%%$'\t'*}" in
-          you | run | queued | held | "done") printf '%s\n' "$l" ;;
-          blk)
-            b=""
-            while [[ "$l" == *"<job-buttons "* ]]; do
-              b+="${l%%<job-buttons *}" l="${l#*<job-buttons }" j="${l%%>*}" l="${l#*>}"
-              if [[ "$j" != */* && -f "$QDIR/$j/job" ]]; then b+="$(job_buttons "$QDIR/$j")"; fi
-            done
-            printf '%s\n' "$b$l"
-            ;;
-        esac
-      done <<<"${EXT_CARD:-}"
-      return 0
-      ;;
-    gpu) k="$2" t="GPU run · ${2#*-*-*-}" el="$4" why="${8:-}" label="${5##*/}" ;;
-    *) return 0 ;;
-  esac
-  case "$1/$look" in
-    */running | */gpu) sec=run lamp=ok ;;
-    job/staged) sec=queued lamp=off btn=start ;;
-    */queued | */staged | */) sec=queued lamp=off ;;
-    */held | gpu/parked) sec=held lamp=held ;;
-    job/blocked) sec=you lamp=bad btn=answer ;;
-    job/failed | job/skipped) sec=you lamp=bad btn=retry ;;
-    lane/blocked) sec=you lamp=bad ;;
-    gpu/finished) sec="done" lamp="done" why="$(gpu_exit "${10}")${11:+ · ${11}}" ;;
-    *) sec="done" lamp="done" ;;
-  esac
-  st="$(st_label "$st" "$why")"
-  case "$1/$3" in
-    job/blocked | job/failed) x="$(note_text "$why")" why="$st${x:+: $x}" ;;
-    job/skipped) why="$st" ;;
-    job/done) why="$(note_text "$why")" ;;
-    lane/blocked) st="Needs you" ;;
-    gpu/finished) st="$(gpu_exit "${10}")" ;;
-  esac
-  # A lane needs you while an item is blocked, failed, timed out or skipped, also while another item runs
-  # (report_rows lists that item on its own). Its first such item is the reason.
-  if [[ "$1" == lane && -n "${9:-}" ]]; then sec=you lamp=bad why="$(page_why "${9%%$'\n'*}")"; fi
-  # A done job whose gate or verify failed needs you, in a lane too, also while it runs (report_rows lists it on its own).
-  case "$1/$sec" in
-    job/done) if checks_failed "$dir"; then fj="$dir"; fi ;;
-    lane/*)
-      while IFS= read -r j; do
-        if [[ -n "$j" && "$(jstate "$j" status)" == "done" ]] && checks_failed "$j"; then fj="$j"; fi
-      done <<<"${10}"
-      ;;
-  esac
-  if [[ -n "$fj" ]]; then
-    sec=you lamp=bad c="$(jstate "$fj" gate)"
-    if [[ "$c" =~ ^[1-9] ]]; then why="Checks failed (exit $c)"; else why="Verify: $(jstate "$fj" verify)"; fi
-    if [[ "$1" == lane ]]; then why="$(short_id "$fj" "$P_REPO"): $why"; fi
-    if [[ "$pr" == http* ]]; then btn=open; fi
-    st="$why"
-  elif [[ "$sec" == "done" && "$1" != gpu ]]; then
-    if pr_missed "$pr"; then
-      sec=you lamp=bad why="$pr" st="$pr"
-    elif [[ "$pr" == http* ]]; then
-      sec=you lamp=you btn=open why="PR #${pr##*/} to review" st="PR #${pr##*/} to review"
-    elif [[ "$1" == job ]]; then
-      btn=archive
-    fi
-  fi
-  if [[ "$1" == job ]]; then chip="$(card_of chip "${dir##*/}")"; fi
-  if [[ "$sec" == run && -n "$dir" ]]; then
-    read -r s e <<<"$(job_span "$dir")"
-    if [[ -n "$s" ]]; then el="$(printf '%d:%02d' $(((e - s) / 3600)) $(((e - s) % 3600 / 60)))"; fi
-  fi
-  # The row's line: a running job or lane names its repo and step, the rest the reason first.
-  if [[ "$sec" == run ]]; then
-    while IFS= read -r l; do
-      if [[ "$l" == "▶ "* ]]; then nm="$(step_name "$l")"; fi
-    done <<<"$ph"
-    if [[ "$1" == job || "$1" == lane ]]; then why=""; fi
-    for c in "$label" "$nm" "$chip" "$why"; do sub+="${c:+${sub:+ · }$c}"; done
-  else
-    for c in "$why" "$chip" "$label"; do sub+="${c:+${sub:+ · }$c}"; done
-  fi
-  j="${fj:-$dir}"
-  case "$btn" in
-    # A field: the row's button opens the block, page.js focuses its first field.
-    answer) b="<span class=\"jacts p\"><a class=\"btn go\" href=\"#job-$(esc "$k")\">Answer</a></span>" ;;
-    open) b="<a class=\"btn\" href=\"$(esc "$pr")\" target=\"_blank\" rel=\"noopener\">Open PR ↗</a>" ;;
-    ?*) b="<span class=\"jacts p\" data-id=\"$(esc "${j##*/}")\"${pr:+ data-pr=\"$(esc "$pr")\"}>$(act_btn "$btn")</span>" ;;
-  esac
-  body="$(status_card "$@")"
-  if [[ "$1" == job ]]; then l="$(jget "$dir/job" branch)"; else l=""; fi
-  for c in "$label" "$l" "$chip" "$el"; do meta+="${c:+${meta:+ · }$c}"; done
-  # Activity: page.js fills it from GET job/<id>/activity when the block shows.
-  if [[ -n "$dir" && -s "$dir/log" ]]; then act="<div class=\"act\" data-id=\"$(esc "${dir##*/}")\"><h3>Activity</h3><ol></ol></div>"; fi
-  printf '%s\t<div class="row" data-k="%s"><i class="lamp l-%s"></i><a class="t" href="#job-%s"><b>%s%s</b>%s</a>%s%s</div>\n' \
-    "$sec" "$(esc "$k")" "$lamp" "$(esc "$k")" "$(esc "$t")" "${prog:+ <span class=\"n\">$(esc "$prog")</span>}" "${sub:+<span class=\"why\">$(esc "$sub")</span>}" \
-    "${el:+<span class=\"el\">$(esc "$el")</span>}" "$b"
-  x="$(st_tip "$st")"
-  printf 'blk\t<div class="blk" id="job-%s" hidden><div class="bh"><i class="lamp l-%s"></i><span class="st"%s>%s</span><h2>%s%s</h2>%s</div>%s%s</div>\n' \
-    "$(esc "$k")" "$lamp" "${x:+ title=\"$(esc "$x")\"}" "$(esc "$st")" "$(esc "$t")" "${prog:+ <span class=\"n\">$(esc "$prog")</span>}" "${meta:+<code class=\"meta\">$(esc "$meta")</code>}" \
-    "${body//$'\n'/}" "$act"
-}
-
-# page_sections ROWS — of page_row's lines, the Needs-you count on line 1, then the Jobs tab: Needs you and Running open,
-# then one card of folds: Queued, On hold and Done, each only when it has a row.
-page_sections() {
-  local s h you="" run="" que="" held="" dn="" ny=0 nr=0 nq=0 nh=0 nd=0 fold=""
-  while IFS=$'\t' read -r s h; do
-    case "$s" in
-      you) you+="$h" ny=$((ny + 1)) ;;
-      run) run+="$h" nr=$((nr + 1)) ;;
-      queued) que+="$h" nq=$((nq + 1)) ;;
-      held) held+="$h" nh=$((nh + 1)) ;;
-      "done") dn+="$h" nd=$((nd + 1)) ;;
-    esac
-  done <<<"$1"
-  echo "$ny"
-  printf '<section class="sec" data-k="you"><h2>Needs you <span class="n">%s</span></h2><div class="card">%s</div></section>\n' "$ny" "${you:-<p class=\"none\">Nothing needs you.</p>}"
-  printf '<section class="sec" data-k="run"><h2>Running <span class="n">%s</span></h2><div class="card">%s</div></section>\n' "$nr" "${run:-<p class=\"none\">No job runs.</p>}"
-  if ((nq)); then fold+="<details class=\"sec\" data-k=\"queued\"><summary>Queued <span class=\"n\">$nq</span></summary>$que</details>"$'\n'; fi
-  if ((nh)); then fold+="<details class=\"sec\" data-k=\"held\"><summary>On hold <span class=\"n\">$nh</span></summary>$held</details>"$'\n'; fi
-  if ((nd)); then fold+="<details class=\"sec\" data-k=\"done\"><summary>Done <span class=\"n\">$nd</span></summary>$dn</details>"$'\n'; fi
-  if [[ -n "$fold" ]]; then printf '<div class="folds card">\n%s</div>\n' "$fold"; fi
-}
-
-# page_status RUNNING HOLDER — the header line: lamp, jobs that run, then (hidden on a phone) paused,
-# the Claude usage limit or the 5h use, the GPU holder; `Runner stopped` (page.js shows it) carries the render time.
-page_status() {
-  local lamp=ok t="" lim
-  lim="$(limit_line)"
-  if [[ -e "$QROOT/paused" ]]; then lamp=warn t=" · paused"; fi
-  if limited; then
-    # A weekly limit resets days later: the date stays unless it is today.
-    lim="$(at_time "$(head -n 1 "$QROOT/limit")")"
-    if [[ "${lim%% *}" == "$(date +%F)" ]]; then lim="${lim#* }"; fi
-    lamp=bad t+=" · Claude usage limit, resets $lim"
-  elif [[ -n "$lim" ]]; then
-    t+=" · Claude usage ${lim#limit 5h: }"
-  fi
-  if [[ "$2" == busy ]]; then t+=" · GPU busy"; elif [[ -n "$2" ]]; then t+=" · GPU busy: $2"; fi
-  printf '<i class="lamp l-%s"></i><span>%s running<span class="more">%s</span></span><span class="updated" data-t="%s">Runner stopped</span>' \
-    "$lamp" "$1" "$(esc "$t")" "$(date +%s)"
-}
-
-# card_of KIND ID — the text of the extension card line `KIND<TAB>ID<TAB><text>` (queue_web's EXT_CARD); empty with none.
-card_of() { awk -F'\t' -v k="$1" -v i="$2" '$1 == k && $2 == i { print substr($0, length(k) + length(i) + 3); exit }' <<<"${EXT_CARD:-}"; }
-
-# queue_web — QROOT/web/index.html, page.js and fonts/ from templates/; the runner writes them each pass.
-# Per-process tmp files: vibe-web runs `vibe queue page` while the runner may be mid-pass.
-queue_web() {
-  local EXT_CARDS f="$QROOT/web/index.html" r rows jobs you tab=vibe yn="" x hb hold gh help="" et="" ei=""
-  read -r r _ <<<"$(queue_counts)"
-  gh="$(gh_url)"
-  if [[ -n "$gh" ]]; then help="<a href=\"$(esc "$gh")/blob/HEAD/docs/vibe-queue.md#page-words\" target=\"_blank\" rel=\"noopener\">Help ↗</a>"; fi
-  hold="$(gpu_holder)"
-  # Read by page_row and job_buttons (card_of). A failed card is none: its jobs go to their repo groups.
-  EXT_CARDS="$(ext_list 2>/dev/null | cut -f1)"
-  EXT_CARD="$(ext_event card "$hold")" || EXT_CARD="" EXT_CARDS=""
-  rows="$(queue_jobs page_row)"
-  jobs="$(page_sections "$rows")"
-  # The extension tab: the first `title<TAB><id><TAB><text>` line names it.
-  x="$(awk -F'\t' '$1 == "title" { print $2 "\t" $3; exit }' <<<"$EXT_CARD")"
-  if [[ -n "$x" ]]; then
-    ei="$(esc "${x%%$'\t'*}")"
-    et="<a class=\"tw\" href=\"#$ei\">$(esc "${x#*$'\t'}")$(if grep -qx dot <<<"$EXT_CARD"; then echo ' <i class="lamp l-ok"></i>'; fi)</a>"
-  fi
-  you="${jobs%%$'\n'*}" jobs="${jobs#*$'\n'}"
-  if ((you > 0)); then tab="($you) vibe" yn="$you"; fi
-  hb='<button data-act="pause">Pause</button>'
-  if [[ -e "$QROOT/paused" ]]; then hb='<button data-act="resume">Resume</button>'; fi
-  mkdir -p "${f%/*}/fonts" || return 1
-  # The page's only script: CSP script-src 'self' blocks HTML an agent wrote into a note.
-  cp "$SELF_ROOT/templates/queue-page.js" "$f.js.$$" && mv -f "$f.js.$$" "${f%/*}/page.js" || return 1
-  # Fonts from the page's own origin: the CSP blocks Google Fonts. Copied when the repo's copy is newer.
-  for x in "$SELF_ROOT"/templates/fonts/*; do
-    if [[ "$x" -nt "${f%/*}/fonts/${x##*/}" ]]; then
-      cp "$x" "$f.font.$$" && mv -f "$f.font.$$" "${f%/*}/fonts/${x##*/}" || return 1
-    fi
-  done
-  if render_template "$SELF_ROOT/templates/queue-page.html" \
-    '<tab>' "$tab" \
-    '<you>' "$yn" \
-    '<ext-link>' "$et" \
-    '<ext-id>' "$ei" \
-    '<ext-style>' "$(awk -F'\t' '$1 == "style" { print substr($0, 7) }' <<<"$EXT_CARD")" \
-    '<help>' "$help" \
-    '<status>' "$(page_status "$r" "$hold")" \
-    '<actions>' "$hb" \
-    '<jobs>' "$jobs" \
-    '<recurring>' "$(recurring_page)" \
-    '<ext-tab>' "$(awk -F'\t' '$1 == "tab" { print substr($0, 5) }' <<<"$EXT_CARD")" \
-    '<settings>' "$(settings_page)" \
-    '<blocks>' "$(awk -F'\t' '$1 == "blk" { print substr($0, 5) }' <<<"$rows")" >"$f.tmp.$$"; then
-    mv -f "$f.tmp.$$" "$f"
-  else
-    rm -f "$f.tmp.$$"
-    return 1
-  fi
 }
 
 # in_list NEEDLE WORD... — true when NEEDLE is one of the words.
@@ -3247,18 +2639,36 @@ cmd_queue_state() {
   VIBE_RECURRING="$(recurring_rows)" exec "$SELF_ROOT/bin/vibe-state"
 }
 
+# vibe queue settings — `commit<TAB>SHA`, `toolkit<TAB>LINE` per toolkit_state line, `server<TAB>NAME` per rc_servers line,
+# `conf<TAB>DIR` ($QCONF, $HOME as ~).
+cmd_queue_settings() {
+  local l
+  [[ $# -eq 0 ]] || die "usage: vibe queue settings"
+  printf 'commit\t%s\n' "$(git -C "$TOOLKIT" rev-parse -q --short HEAD 2>/dev/null || true)"
+  while IFS= read -r l; do
+    if [[ -n "$l" ]]; then printf 'toolkit\t%s\n' "$l"; fi
+  done < <(toolkit_state)
+  while IFS= read -r l; do
+    if [[ -n "$l" ]]; then printf 'server\t%s\n' "$l"; fi
+  done < <(rc_servers)
+  l="$QCONF"
+  # shellcheck disable=SC2088  # a literal ~ for display
+  case "$l" in "$HOME"/*) l="~/${l#"$HOME"/}" ;; esac
+  printf 'conf\t%s\n' "$l"
+}
+
 cmd_queue() {
   role_gate queue "$@"
   local sub="${1:-}"
   shift || true
   case "$sub" in
-    add | stage | start | run | status | state | report | archive | pause | resume | page | gpu | follow | conf | unlimit | set | retry | cancel | stop | fix | choose | new) "cmd_queue_$sub" "$@" ;;
-    *) die "usage: vibe queue add|stage|start|new|run|status|state|report|archive|pause|resume|page|conf|unlimit|set|retry|cancel|stop|fix|choose" ;;
+    add | stage | start | run | status | state | report | archive | pause | resume | settings | gpu | follow | conf | unlimit | set | retry | cancel | stop | fix | choose | new) "cmd_queue_$sub" "$@" ;;
+    *) die "usage: vibe queue add|stage|start|new|run|status|state|report|archive|pause|resume|settings|conf|unlimit|set|retry|cancel|stop|fix|choose" ;;
   esac
 }
 
 # in_card JOB — true when JOB's card= names an extension whose card works: one of EXT_CARDS (a render's local;
-# unset: ext_list). A missing extension, or a failed card, status or report event, leaves its jobs in their repo groups.
+# unset: ext_list). A missing extension, or a failed status or report event, leaves its jobs in their repo groups.
 in_card() {
   local c n="${EXT_CARDS-}"
   c="$(jget "$1/job" card)"

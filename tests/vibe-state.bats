@@ -311,3 +311,14 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.jobs[] | select(.branch == "a") | .merge | "\(.mode) \(.blocks | join(",")) \(.order) \(.conflicts | join(","))"')" = 'manual line,manual null main' ]
   [ "$(q '.jobs[] | select(.branch == "b") | .merge | "\(.mode) \(.blocks | length) \(.order)"')" = 'auto 0 1' ]
 }
+
+@test "last_visit: the last-visit file as epoch s, null without it; link: link= of the job file, else null" {
+  rjob "$Q" 20261207-100000-proj-a "done" /x/proj a link=https://example.com/r/a
+  rjob "$Q" 20261207-100001-proj-b "done" /x/proj b
+  state
+  [ "$(q '.last_visit')" = null ]
+  [ "$(q '[.jobs[].link] | join(" ")')" = 'https://example.com/r/a ' ]
+  echo 1765000000 >"$XDG_STATE_HOME/vibe/last-visit"
+  state
+  [ "$(q '.last_visit')" = 1765000000 ]
+}

@@ -12,7 +12,7 @@
 #   ./install.sh doctor             check what is installed and report drift
 #
 # Targets:
-#   bin      bin/* -> ~/bin/
+#   bin      bin/* -> ~/bin/; on a vibe server also web/ built into the queue page folder
 #   skills   skills/<name>/ and vendor/skills/<name>/ -> ~/.claude/skills/<name>
 #   claude   claude/CLAUDE.md + hooks/ + agents/ -> ~/.claude/ (symlinks),
 #            memory/GLOBAL.md -> ~/.claude/global-memory.md, and merges
@@ -765,6 +765,42 @@ run_doctor() {
   fi
 }
 
+# install_web — on a server (~/.config/vibe/role): web/ built into the folder tailscale serves at /queue.
+# No npm or a failed build with no page in place: a page that says how to build it. An unchanged committed web/ skips the build.
+install_web() {
+  local out="${XDG_STATE_HOME:-$HOME/.local/state}/vibe/web"
+  grep -qx server "$HOME/.config/vibe/role" 2>/dev/null || return 0
+  hdr "queue page"
+  local unit_path="$HOME/.local/bin:$HOME/bin:/usr/local/bin:/usr/bin:/bin" # PATH= of the vibe-queue and vibe-web units
+  if command -v npm >/dev/null 2>&1 && ! PATH="$unit_path" command -v npm >/dev/null 2>&1; then
+    warn "  npm is not on the PATH of vibe-queue and vibe-web: a check= with npm and Update toolkit fail"
+    warn "    ln -s $(dirname "$(command -v npm)")/{node,npm,npx} ~/.local/bin/"
+  fi
+  local tree="" stamp="${out%/*}/web.tree" # the web/ tree the page in $out was built from
+  if git -C "$REPO" diff --quiet HEAD -- web 2>/dev/null; then tree="$(git -C "$REPO" rev-parse HEAD:web 2>/dev/null || true)"; fi
+  if [[ -n "$tree" && -d "$out/assets" && "$(cat "$stamp" 2>/dev/null)" == "$tree" ]]; then
+    ok "  queue page up to date"
+    return 0
+  fi
+  if ! command -v npm >/dev/null 2>&1; then
+    warn "  npm not found: the queue page is not built"
+  elif ! (cd "$REPO/web" && npm ci --no-audit --no-fund --loglevel=error && npm run build) >/dev/null; then
+    warn "  the queue page build failed: cd $REPO/web && npm ci && npm run build"
+  elif rm -rf "$out.new" "$out.old" && mkdir -p "${out%/*}" && cp -R "$REPO/web/dist" "$out.new" &&
+    { [[ ! -e "$out" ]] || mv "$out" "$out.old"; } && mv "$out.new" "$out"; then
+    rm -rf "$out.old"
+    printf '%s\n' "$tree" >"$stamp"
+    ok "  built $out"
+    return 0
+  else
+    warn "  could not copy web/dist to $out"
+  fi
+  if [[ ! -d "$out/assets" ]]; then
+    mkdir -p "$out"
+    printf '<!doctype html>\n<title>vibe queue</title>\n<p>Run ./install.sh to build the page.</p>\n' >"$out/index.html"
+  fi
+}
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -831,6 +867,7 @@ if want claude; then
   install_claude_settings
   install_claude_plugins
 fi
+if want bin && ((DRY == 0)); then install_web; fi
 
 # --- PATH check -------------------------------------------------------------
 if ((DRY == 0)); then

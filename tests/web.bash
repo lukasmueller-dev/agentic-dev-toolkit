@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared setup of the vibe-web suites: the server on a free port, curl as tailscale serve, stub systemctl, gh and git.
+# Shared setup of the vibe-web suites: the server on a free port, curl as tailscale serve, stub systemctl and gh.
 
 # web_env — the environment, queue.conf and stubs of a test; web_start then starts the server.
 web_env() {
@@ -21,11 +21,7 @@ case "\$1 \$2 \$*" in
   "pr view "*state*) f state ;;
 esac
 EOF
-  # git: origin's URL from STUBS/origin (none: exit 2), every other call to the real git; a clone's own origin never shows.
-  # A page render makes two origin calls (gh_url in vibe and in an extension): a line each in STUBS/renders, 1 s more each with STUBS/slow.
-  # shellcheck disable=SC2016  # the stub's own $3 $4 $5 and $@
-  printf '#!/bin/sh\nif [ "$3 $4 $5" = "remote get-url origin" ]; then echo x >>"%s/renders"; [ ! -f "%s/slow" ] || sleep 1; cat "%s/origin" 2>/dev/null || exit 2; exit 0; fi\nexec "%s" "$@"\n' "$STUBS" "$STUBS" "$STUBS" "$(command -v git)" >"$STUBS/git"
-  chmod +x "$STUBS/systemctl" "$STUBS/gh" "$STUBS/git"
+  chmod +x "$STUBS/systemctl" "$STUBS/gh"
   PATH="$STUBS:$PATH"
   git_env
   export VIBE_WEB_TIMEOUT=15 VIBE_ROOT="$BATS_TEST_TMPDIR" VIBE_TOOLKIT="$BATS_TEST_TMPDIR/no-toolkit"
@@ -39,13 +35,12 @@ web_start() {
 }
 
 teardown() {
-  eventually rendered || true # the render after the last write must not outlive the test
   kill "$(cat "$BATS_TEST_TMPDIR/web.pid")" 2>/dev/null || true
-  # A failed test shows the server's log: a render failure lands there only.
+  # A failed test shows the server's log.
   if [ -z "${BATS_TEST_COMPLETED:-}" ]; then sed 's/^/web.log: /' "$BATS_TEST_TMPDIR/web.log" 2>/dev/null || true; fi
 }
 
-# eventually CMD... — CMD succeeds within 10 s: the server renders the page after it answers a write.
+# eventually CMD... — CMD succeeds within 10 s.
 eventually() {
   for _ in $(seq 100); do
     if "$@"; then return 0; fi
@@ -53,17 +48,6 @@ eventually() {
   done
   return 1
 }
-
-# rendered — false while a render runs or waits (GET writes); true with no server or a 403.
-rendered() {
-  case "$(req GET /queue/api/writes -H 'Tailscale-User-Login: me@example.com')" in *'"render": true'*) return 1 ;; esac
-}
-
-# page_lacks ERE — no line of the page matches ERE.
-page_lacks() { ! grep -qE "$1" "$Q/web/index.html"; }
-
-# writes_say JSON — GET writes answers JSON.
-writes_say() { [ "$(req GET /writes -H 'Tailscale-User-Login: me@example.com' | sed -n 1p)" = "$1" ]; }
 
 # req METHOD PATH [CURL ARG...] — the HTTP code, then the body.
 req() {

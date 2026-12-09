@@ -10,13 +10,13 @@ setup() { queue_setup; }
 # mkwt REPO BRANCH — REPO/.claude/worktrees/BRANCH on a new BRANCH off origin/main, as the runner makes it.
 mkwt() { git -C "$1" worktree add -q --no-track -b "$2" "$1/.claude/worktrees/$2" origin/main >/dev/null 2>&1; }
 @test "run: a bin/vibe edited in place while the runner runs does not change its exit status" {
-  local r tk="$BATS_TEST_TMPDIR/toolkit" pid i
+  local r tk="$BATS_TEST_TMPDIR/toolkit" pid
   r="$(make_repo proj)"
   mkdir "$tk" && cp -R "$REPO_ROOT/bin" "$REPO_ROOT/skills" "$REPO_ROOT/claude" "$REPO_ROOT/templates" "$tk"
   mkjob 01-a "$r" task-a seq
   "$tk/bin/vibe" queue run --claude --drain >"$BATS_TEST_TMPDIR/run.out" 2>&1 &
   pid=$!
-  for i in $(seq 1 100); do
+  for _ in $(seq 1 100); do
     [ ! -s "$Q/01-a/pid" ] || break
     sleep 0.1
   done
@@ -895,21 +895,6 @@ died_job() {
   [ -z "$(ls -A "$Q")" ]
 }
 
-@test "stage: the page shows a staged job under Queued with a Start button; a queued job has none" {
-  local r
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok
-  mkjob 02-b "$r" task-b ok
-  echo staged >"$Q/01-a/status"
-  run "$VIBE" queue page
-  [ "$status" -eq 0 ]
-  [ "$(grep -o 'data-act="start"' "$XDG_STATE_HOME/vibe/web/index.html" | wc -l | tr -d ' ')" = 2 ]
-  grep -q 'data-k="queued"><summary>Queued <span class="n">2</span>' "$XDG_STATE_HOME/vibe/web/index.html"
-  grep -q 'data-id="01-a"><button data-act="start">Start</button>' "$XDG_STATE_HOME/vibe/web/index.html"
-  run grep -c 'data-id="02-b"><button data-act="start">' "$XDG_STATE_HOME/vibe/web/index.html"
-  [ "$output" = 0 ]
-}
-
 @test "stage: an exported STAGE stages nothing; a failed stage leaves no status file; start names a queued job's state" {
   local r a d
   r="$(make_repo proj)"
@@ -946,34 +931,6 @@ died_job() {
   [[ "$output" == "queued "* ]] || false
 }
 
-@test "stage: a branch of staged jobs and a staged job show Staged with its tooltip" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html"
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" lane-l ok
-  mkjob 02-b "$r" lane-l ok
-  mkjob 03-c "$r" feat-f ok
-  echo staged | tee "$Q/01-a/status" "$Q/02-b/status" "$Q/03-c/status" >/dev/null
-  run "$VIBE" queue page
-  [ "$status" -eq 0 ]
-  [ "$(grep -o 'class="st" title="It waits for you: Start queues it.">Staged<' "$f" | wc -l | tr -d ' ')" = 2 ]
-  run grep -c '>Queued<' "$f"
-  [ "$output" = 0 ]
-}
-
-@test "stage: a staged job beside a done PR leaves the PR under Needs you" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html"
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-l ok
-  echo "done" >"$Q/01-a/status"
-  echo https://github.com/o/proj/pull/9 >"$Q/01-a/pr"
-  mkjob 02-b "$r" task-l ok
-  echo staged >"$Q/02-b/status"
-  run "$VIBE" queue page
-  [ "$status" -eq 0 ]
-  grep -q 'data-k="you"><h2>Needs you <span class="n">1</span>' "$f"
-  grep -q 'PR #9 to review' "$f"
-}
-
 @test "stage: a staged job beside a done push failed still counts 1 no PR" {
   local r
   r="$(make_repo proj)"
@@ -988,7 +945,7 @@ died_job() {
 }
 
 @test "stop: the runner ends a running job failed, note stopped; no requeue, no push, no WIP commit" {
-  local r i runner
+  local r runner
   r="$(make_repo proj)"
   mkjob 01-a "$r" task-a slow
   mkjob 02-b "$r" task-b ok
@@ -998,7 +955,7 @@ died_job() {
   run_max 1
   "$VIBE" queue run --claude --drain >"$BATS_TEST_TMPDIR/runner.log" 2>&1 3>&- &
   runner=$!
-  for i in $(seq 100); do
+  for _ in $(seq 100); do
     if [ -s "$Q/01-a/agent-pid" ] && [ -e "$r/.claude/worktrees/task-a/wip.txt" ]; then break; fi
     sleep 0.1
   done
@@ -1217,10 +1174,6 @@ gpuq_end() {
   [ "$(sed -n 3p <<<"$output")" = "GPU" ]
   [ "$(sed -n 4p <<<"$output")" = "  $id  running" ]
   [ "$(sed -n 5p <<<"$output")" = "    $(cd "$dir" && pwd)" ]
-  run "$VIBE" queue page
-  [ "$status" -eq 0 ]
-  grep -qF "<section class=\"sec\" data-k=\"run\"><h2>Running <span class=\"n\">1</span></h2><div class=\"card\"><div class=\"row\" data-k=\"$id\"><i class=\"lamp l-ok\"></i><a class=\"t\" href=\"#job-$id\"><b>GPU run · t43</b><span class=\"why\">sc-962d4a2</span></a></div>" "$XDG_STATE_HOME/vibe/web/index.html"
-  grep -qF "<p>$(cd "$dir" && pwd)</p>" "$XDG_STATE_HOME/vibe/web/index.html"
 }
 
 @test "status: a gpu-queue run a vibe job's gpu-job names counts once; an outside queued run is added" {
@@ -1248,8 +1201,8 @@ gpuq_end() {
   [ "$(grep -c '\.tmp' <<<"$output")" -eq 0 ]
 }
 
-@test "status: an outside running gpu-queue run shows elapsed time, dir, last log line, command, then hook and wandb link, on the page too" {
-  local id dir="$BATS_TEST_TMPDIR/run-dir" t html="$XDG_STATE_HOME/vibe/web/index.html" rd
+@test "status: an outside running gpu-queue run shows elapsed time, dir, last log line, command, then hook and wandb link" {
+  local id dir="$BATS_TEST_TMPDIR/run-dir" t rd
   mkdir "$dir"
   id="$(gpuq running train "$dir")"
   rd="$GPU_QUEUE_DIR/running/$id"
@@ -1268,14 +1221,6 @@ gpuq_end() {
     wandb: https://wandb.ai/me/proj/runs/abc123" ]
   [ "$(grep -c $'\033' <<<"$output")" -eq 0 ]
   [ "$(grep -c $'\r' <<<"$output")" -eq 0 ]
-  run "$VIBE" queue page
-  [ "$status" -eq 0 ]
-  grep -qF '<span class="pill">Running 12m</span>' "$html"
-  grep -qF "<p>$(cd "$dir" && pwd)</p>" "$html"
-  grep -qF '<p class="stats">log: 15%|### | 15/100</p>' "$html"
-  grep -qF '<p class="stats">cmd: true</p>' "$html"
-  grep -qF '<p class="stats">then: notify-me</p>' "$html"
-  grep -qF '<a href="https://wandb.ai/me/proj/runs/abc123">wandb run</a>' "$html"
 }
 
 @test "status: a long log line and a long command are cut to one line; no then or wandb line without data" {
@@ -1304,7 +1249,7 @@ gpuq_end() {
 }
 
 @test "status: queued, held and parked outside runs show state, dir and command; only the queued one counts on the GPU" {
-  local q h p dir="$BATS_TEST_TMPDIR/q-dir" html="$XDG_STATE_HOME/vibe/web/index.html"
+  local q h p dir="$BATS_TEST_TMPDIR/q-dir"
   mkdir "$dir"
   q="$(gpuq queued a "$dir")" h="$(gpuq held b "$dir")" p="$(gpuq parked c "$dir")"
   run "$VIBE" queue status
@@ -1316,17 +1261,10 @@ gpuq_end() {
   [ "$(grep -cxF "    $(cd "$dir" && pwd)" <<<"$output")" -eq 3 ]
   [ "$(grep -cxF '    cmd: true' <<<"$output")" -eq 3 ]
   [ "$(grep -cE '^ +(log|then|wandb):' <<<"$output")" -eq 0 ]
-  run "$VIBE" queue page
-  [ "$status" -eq 0 ]
-  [[ "$(sec queued)" == *"data-k=\"$q\""* ]] || false
-  [[ "$(sec held)" == *"data-k=\"$h\""*"data-k=\"$p\""* ]] || false
-  grep -qF '<span class="pill">On hold</span>' "$html"
-  grep -qF '<span class="pill">Waits for the GPU</span>' "$html"
-  [ "$(grep -o 'class="job s-held"' "$html" | wc -l)" -eq 2 ]
 }
 
 @test "status: the 3 latest finished outside runs show exit code and end time and do not count on the GPU; the run of a live or an archived job stays out" {
-  local r id1 id2 id3 id4 own arch html="$XDG_STATE_HOME/vibe/web/index.html"
+  local r id1 id2 id3 id4 own arch
   r="$(make_repo proj)"
   id1="$(gpuq_end 1 5)" id2="$(gpuq_end 2 0)" id3="$(gpuq_end 3 1)" id4="$(gpuq_end 4 cancelled)" own="$(gpuq_end 5 0)" arch="$(gpuq_end 6 0)"
   mkjob 01-a "$r" task-a ok
@@ -1344,14 +1282,6 @@ gpuq_end() {
   $id3  exit 1 · 2026-11-13 12:03
   $id4  exit cancelled · 2026-11-14 12:04" ]
   [ "$(grep -cE "$id1|$own|$arch" <<<"$output")" -eq 0 ]
-  run "$VIBE" queue page
-  [ "$status" -eq 0 ]
-  [ "$(sec "done" | grep -o '<div class="row"' | wc -l)" -eq 3 ]
-  grep -qF "<div class=\"row\" data-k=\"$id3\"><i class=\"lamp l-done\"></i><a class=\"t\" href=\"#job-$id3\"><b>GPU run · ${id3#*-*-*-}</b><span class=\"why\">Failed, exit 1 · 2026-11-13 12:03</span></a></div>" "$html"
-  grep -qF '<span class="pill">Failed, exit 1</span></div><p>2026-11-13 12:03</p>' "$html"
-  grep -qF '<span class="pill">Finished</span></div><p>2026-11-12 12:02</p>' "$html"
-  grep -qF '<span class="pill">Cancelled</span></div><p>2026-11-14 12:04</p>' "$html"
-  [ "$(grep -cE "$id1|$own|$arch" "$html")" -eq 0 ]
 }
 
 # endjob ID REPO BRANCH [PR] [KEY=value...] — a job that ended `done`; PR is the text of its `pr` file.
@@ -1447,405 +1377,6 @@ endjob() {
   echo running >"$Q/05-e/status"
   run "$VIBE" queue status
   [ "$(sed -n 1p <<<"$output")" = "queue: 1 running · 0 on the GPU · 1 queued · 1 to review · 0 no PR" ]
-}
-
-@test "page: the runner writes job cards with escaped text" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html"
-  r="$(make_repo proj)"
-  mkjob 20261029-081414-proj-task-a "$r" task-a blocked
-  drain
-  mkjob 20261029-081415-proj-task-b "$r" task-b ok 'context=<b>A & B</b>'
-  "$VIBE" queue pause >/dev/null
-  drain
-  [ "$status" -eq 0 ]
-  grep -qF '<div class="job s-blocked"><div class="top"><b>task-a</b><span class="pill">Has a question</span>' "$f"
-  grep -qF '<b>task-b</b><span class="why">&lt;b&gt;A &amp; B&lt;/b&gt; · proj</span>' "$f"
-  grep -qF '<div class="task"><h3>Task</h3><p>&lt;b&gt;A &amp; B&lt;/b&gt;</p></div>' "$f"
-  grep -qF '<details class="sec" data-k="queued"><summary>Queued <span class="n">1</span></summary>' "$f"
-  run grep -c '<b>A &' "$f"
-  [ "$output" = 0 ]
-  [ ! -e "$f.tmp" ]
-}
-
-@test "page: raw HTML in a blocked job's note shows as text" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html"
-  r="$(make_repo proj)"
-  mkjob 20261029-081414-proj-task-a "$r" task-a blocked
-  drain
-  [ "$status" -eq 0 ]
-  echo 'blocked: <img src=x onerror=alert(1)> and <script>alert(2)</script>' >"$Q/20261029-081414-proj-task-a/note"
-  "$VIBE" queue page
-  grep -qF '<span class="why">Has a question: &lt;img src=x onerror=alert(1)&gt; and &lt;script&gt;alert(2)&lt;/script&gt; · proj</span>' "$f"
-  run grep -c '<img\|<script>alert' "$f"
-  [ "$output" = 0 ]
-}
-
-@test "page: the recurring table shows an opted-in repo's job" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html"
-  r="$(make_repo proj)"
-  export VIBE_ROOT="$BATS_TEST_TMPDIR"
-  mkdir -p "$r/.vibe-jobs"
-  printf -- '---\nschedule: weekly\nday: sun\noutput: pr\n---\n\nCheck.\n' >"$r/.vibe-jobs/health.md"
-  echo proj >"${CONF%/*}/repos"
-  mkjob 01-a "$r" task-a blocked
-  mkdir -p "$Q/01-a" && echo report >"$Q/01-a/report.md"
-  drain
-  [ "$status" -eq 0 ]
-  "$VIBE" queue page
-  grep -qF '<tr><td>health</td><td>weekly · sun</td><td>never</td><td>' "$f"
-}
-
-@test "page: a job with a log has an Activity part for page.js to fill; the page holds no log text" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html"
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok
-  mkjob 02-b "$r" task-b ok
-  echo running >"$Q/01-a/status"
-  echo running >"$Q/02-b/status"
-  printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/x/<y>.md"}}]}}\n' >"$Q/01-a/log"
-  "$VIBE" queue page >/dev/null
-  grep -qF '<div class="act" data-id="01-a"><h3>Activity</h3><ol></ol></div></div>' "$f"
-  [ "$(grep -c 'class="act"' "$f")" = 1 ]
-  run grep -c '&lt;y&gt;\|<y>' "$f"
-  [ "$output" = 0 ]
-}
-
-# acts_of LINE — the buttons, empty rows, labels and file lines of one button group, in page order.
-acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|class="files"' | sed 's/data-act=//; s/"//g; s/class=//' | paste -sd' ' -; }
-
-@test "page: each button group is fields first, then write, an empty row and the data-confirm buttons; the file links after it" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html" top card
-  r="$(make_repo proj)"
-  mkdir -p "$r/.vibe-jobs"
-  printf -- '---\n---\n\nCheck it.\n' >"$r/.vibe-jobs/codebase-health.md"
-  mkjob 01-a "$r" task-a ok
-  mkjob 02-b "$r" task-b ok
-  echo failed >"$Q/02-b/status"
-  echo report >"$Q/02-b/report.md"
-  echo log >"$Q/02-b/log"
-  VIBE_ROOT="$BATS_TEST_TMPDIR" run "$VIBE" queue page
-  [ "$status" -eq 0 ]
-  top="$(grep '^<section class="sec"><h2>Rescue</h2>' "$f")"
-  [ "$(acts_of "$top")" = 'restart' ]
-  card="$(grep 'data-id="01-a"' "$f")"
-  [ "$(acts_of "${card#*<div class=\"jacts\" data-id=\"01-a\"}")" = 'now <hr> cancel' ]
-  card="$(grep 'data-id="02-b"' "$f")"
-  [ "$(acts_of "${card#*<div class=\"jacts\" data-id=\"02-b\"}")" = 'retry archive files' ]
-  grep -qF '<button data-act="archive" data-confirm>Archive</button></div><div class="files" data-id="02-b"><h3>Files</h3><p><a href="/queue/api/job/02-b/report.md">Report</a><a href="/queue/api/job/02-b/log">Full log</a></p></div>' "$f"
-  # A recurring job's row has its own .jacts: page.js sends data-repo and data-job from the nearest one.
-  grep -qF "<td><div class=\"jacts\" data-repo=\"$r\" data-job=\"codebase-health\"><button data-act=\"run\">Run</button></div></td></tr></table></div></section>" "$f"
-}
-
-@test "page: each row links to a hidden block of its own in the panel, one per line; rows hold no fold" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html" k n=0
-  r="$(make_repo proj)"
-  you_jobs "$r"
-  "$VIBE" queue page >/dev/null
-  while IFS= read -r k; do
-    grep -qF "<div class=\"row\" data-k=\"$k\"><i class=\"lamp l-" "$f"
-    grep -qF "<a class=\"t\" href=\"#job-$k\">" "$f"
-    [ "$(grep -c "^<div class=\"blk\" id=\"job-$k\" hidden>" "$f")" = 1 ]
-    n=$((n + 1))
-  done < <(grep -o '<div class="row" data-k="[^"]*">' "$f" | sed 's/.*data-k="//; s/">//')
-  [ "$n" -eq 11 ]
-  [ "$(grep -c '^<div class="blk" id="job-' "$f")" = 11 ]
-  # The blocks sit in the panel, the last part of main.
-  [ "$(grep -n '^<div class="blk" id="job-' "$f" | head -1 | cut -d: -f1)" -gt "$(grep -n '^<dialog id="panel"' "$f" | cut -d: -f1)" ]
-  [ "$(grep -n '^<div class="blk" id="job-' "$f" | tail -1 | cut -d: -f1)" -lt "$(grep -n '^</main>' "$f" | cut -d: -f1)" ]
-  run grep -c '<details class="row"\|<summary><i class="lamp' "$f"
-  [ "$output" = 0 ]
-  # The head: lamp, state, title, meta line; the reason a done job needs you is its state.
-  grep -qF '<div class="blk" id="job-09-rev" hidden><div class="bh"><i class="lamp l-you"></i><span class="st" title="It opened a draft PR: review it on GitHub.">PR #9 to review</span><h2>09-rev</h2><code class="meta">proj · b09</code></div>' "$f"
-  grep -qF '<div class="blk" id="job-07-pus" hidden><div class="bh"><i class="lamp l-bad"></i><span class="st" title="The runner could not push the branch or open the PR.">push failed</span>' "$f"
-  # A failed, timed-out, skipped or blocked job has a note field; a done job has none.
-  grep -qF '<div class="jacts" data-id="02-fai"><span class="ask note"><label>Note: optional for Run again<textarea name="note" rows="3" data-opt></textarea></label><button data-act="retry">Run again</button></span>' "$f"
-  grep -qF '<div class="jacts" data-id="01-blk"><span class="ask note"><label>Note: your answer to its question<textarea name="note" rows="3"></textarea></label>' "$f"
-  [ "$(grep -c 'data-act="hold"' "$f")" -eq 0 ]
-  grep -qF '<div class="jacts" data-id="10-don"><button data-act="archive" data-confirm>Archive</button></div>' "$f"
-  run grep -c 'data-ask=' "$f"
-  [ "$output" = 0 ]
-}
-
-@test "page: the Toolkit line shows the installed commit and how far it is behind origin" {
-  local t o h f="$XDG_STATE_HOME/vibe/web/index.html"
-  t="$(make_repo kit)"
-  o="$(clone_repo kit kit-other)"
-  h="$(git -C "$t" rev-parse --short HEAD)"
-  export VIBE_TOOLKIT="$t" VIBE_FETCH_INTERVAL=0
-  "$VIBE" queue page >/dev/null
-  grep -qF "<b>Update</b><p>At <code>$h</code>, up to date with origin/main. Pull main, install, doctor" "$f"
-  git -C "$o" commit -q --allow-empty -m "newer toolkit"
-  git -C "$o" push -q origin main
-  "$VIBE" queue page >/dev/null
-  grep -qF "<b>Update</b><p>At <code>$h</code>: toolkit is 1 commits behind origin/main. Pull main, install, doctor" "$f"
-  git -C "$t" switch -q -c side
-  "$VIBE" queue page >/dev/null
-  grep -qF "is on 'side', not main" "$f"
-}
-
-@test "page: Settings holds the usage limit, any key=value and the restarts; Recurring per repo its jobs with Run; no page actions" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html" i today
-  r="$(make_repo proj)"
-  today="$(LC_ALL=C date +%a | tr '[:upper:]' '[:lower:]')"
-  mkdir -p "$r/.vibe-jobs" "$XDG_STATE_HOME/vibe/jobs/proj/health"
-  printf -- '---\nschedule: weekly\nday: %s\noutput: pr\n---\n\nCheck.\n' "$today" >"$r/.vibe-jobs/health.md"
-  printf -- '---\nschedule: monthly\noutput: report\n---\n\nAudit <it>.\n' >"$r/.vibe-jobs/audit.md"
-  date +%s >"$XDG_STATE_HOME/vibe/jobs/proj/health/last-run"
-  echo proj >"${CONF%/*}/repos"
-  VIBE_ROOT="$BATS_TEST_TMPDIR" "$VIBE" queue page >/dev/null
-  [ "$(grep -oE '^<section class="sec"><h2>[A-Za-z ]+</h2>' "$f" | sed 's/.*<h2>//; s#</h2>##' | paste -sd, -)" = 'proj,Queue,Toolkit,Rescue,Session servers' ]
-  run grep -c '<b>Slots</b>' "$f"
-  [ "$output" = 0 ]
-  grep -qF '<b>Other setting</b><p>A key=value line in ' "$f"
-  grep -qF '<input name="set" placeholder="key=value" aria-label="Setting"><button data-act="conf">Set</button>' "$f"
-  grep -qF '<button data-act="restart" data-confirm>Restart queue runner</button>' "$f"
-  grep -qF '<button data-act="update-toolkit" data-confirm>Update toolkit</button>' "$f"
-  # Per repo a table: job, schedule, last run, next run, state, Run.
-  grep -qF "<section class=\"sec\"><h2>proj</h2><div class=\"card\"><table><tr><th>Job</th><th>Schedule</th><th>Last run</th><th>Next run</th><th>State</th><th></th></tr><tr><td>audit</td><td>monthly</td><td>never</td><td>$(date +%F)</td><td>due</td><td><div class=\"jacts\" data-repo=\"$r\" data-job=\"audit\"><button data-act=\"run\">Run</button></div></td></tr><tr><td>health</td><td>weekly · $today</td><td>$(date +%F)</td><td>$(date -d '+7 days' +%F 2>/dev/null || date -v+7d +%F)</td><td>not due</td><td><div class=\"jacts\" data-repo=\"$r\" data-job=\"health\"><button data-act=\"run\">Run</button></div></td></tr></table></div></section>" "$f"
-  for i in $(seq -w 1 25); do printf '2026-11-16 10:00:%s\tme\tvibe queue pause\t0\n' "$i" >>"$XDG_STATE_HOME/vibe/actions.log"; done
-  VIBE_ROOT="$BATS_TEST_TMPDIR" "$VIBE" queue page >/dev/null
-  run grep -c 'Page actions\|2026-11-16 10:00' "$f"
-  [ "$output" = 0 ]
-  # Recurring and Settings stay out of the Jobs list and the panel; no button asks with prompt().
-  [ "$(grep -n '^<section id="settings" class="page">' "$f" | cut -d: -f1)" -gt "$(grep -n '^<section id="recurring" class="page">' "$f" | cut -d: -f1)" ]
-  [ "$(grep -n '^<section id="recurring" class="page">' "$f" | cut -d: -f1)" -gt "$(grep -n '^<div id="jobs" class="page">' "$f" | cut -d: -f1)" ]
-  run grep -c 'data-ask=' "$f"
-  [ "$output" = 0 ]
-}
-
-@test "page: a failed write warns and the runner goes on" {
-  local r
-  r="$(make_repo proj)"
-  mkdir -p "$XDG_STATE_HOME/vibe"
-  echo file >"$XDG_STATE_HOME/vibe/web"
-  mkjob 01-a "$r" task-a ok
-  drain
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"queue page not written"* ]] || false
-  [ "$(cat "$Q/01-a/status")" = "done" ]
-}
-
-# you_jobs REPO — one item per Needs-you rule, and one each for Done, Running and Queued.
-you_jobs() {
-  local r="$1" id
-  for id in 01-blk:blocked 02-fai:failed 04-ski:skipped 11-run:running; do
-    mkjob "${id%:*}" "$r" "b${id%:*}" ok
-    echo "${id#*:}" >"$Q/${id%:*}/status"
-  done
-  endjob 05-gat "$r" b05 https://example.com/pull/5
-  echo 2 >"$Q/05-gat/gate"
-  endjob 06-ver "$r" b06
-  echo fail >"$Q/06-ver/verify"
-  endjob 07-pus "$r" b07 "push failed"
-  endjob 08-npr "$r" b08 "PR not created"
-  endjob 09-rev "$r" b09 https://example.com/pull/9
-  endjob 10-don "$r" b10
-  mkjob 12-que "$r" b12 ok
-}
-
-# sec SECTION — the page's line of one section: you run queued held done.
-sec() { grep -E "^<(section|details) class=\"sec\" data-k=\"$1\">" "$XDG_STATE_HOME/vibe/web/index.html" || true; }
-
-# prim KEY — the data-act of the buttons in a row, or the text of its link (Open PR, Answer, Fix); empty for none.
-prim() {
-  grep -o "<div class=\"row\" data-k=\"$1\">.*" "$XDG_STATE_HOME/vibe/web/index.html" | sed 's#</div>.*##' |
-    grep -o 'data-act="[a-z-]*"\|>Open PR\|>Answer<\|>Fix<' | sed 's/data-act=//; s/"//g; s/[<>]//g' | paste -sd' ' - || true
-}
-
-@test "page: the sections, no repo groups; each item in one, by the Needs-you rules; tab title and Jobs count" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html" id
-  r="$(make_repo proj)"
-  you_jobs "$r"
-  "$VIBE" queue page >/dev/null
-  for id in 01-blk 02-fai 04-ski 05-gat 06-ver 07-pus 08-npr 09-rev; do
-    [[ "$(sec you)" == *"<div class=\"row\" data-k=\"$id\">"* ]] || false
-  done
-  [ "$(sec you | grep -o '<div class="row"' | wc -l)" -eq 8 ]
-  grep -qF '<section class="sec" data-k="you"><h2>Needs you <span class="n">8</span></h2>' "$f"
-  grep -qF '<section class="sec" data-k="run"><h2>Running <span class="n">1</span></h2><div class="card"><div class="row" data-k="11-run">' "$f"
-  grep -qF '<details class="sec" data-k="queued"><summary>Queued <span class="n">1</span></summary><div class="row" data-k="12-que">' "$f"
-  grep -qF '<details class="sec" data-k="done"><summary>Done <span class="n">1</span></summary><div class="row" data-k="10-don">' "$f"
-  # The reason under the title, then the repo; no repo group.
-  grep -qF '<div class="row" data-k="05-gat"><i class="lamp l-bad"></i><a class="t" href="#job-05-gat"><b>05-gat</b><span class="why">Checks failed (exit 2) · proj</span></a>' "$f"
-  grep -qF '<span class="why">Verify: fail · proj</span>' "$f"
-  grep -qF '<span class="why">push failed · proj</span>' "$f"
-  grep -qF '<i class="lamp l-you"></i><a class="t" href="#job-09-rev"><b>09-rev</b><span class="why">PR #9 to review · proj</span>' "$f"
-  run grep -c '<div class="repo">\|class="chips"\|class="filter"' "$f"
-  [ "$output" = 0 ]
-  grep -qF '<title>(8) vibe</title>' "$f"
-  grep -qF '<a class="tj" href="#jobs">Jobs<span class="n">8</span></a>' "$f"
-  [ "$(grep -oE '^<[a-z]+ class="sec" data-k="[a-z]+"' "$f" | sed 's/.*data-k=//; s/"//g' | paste -sd' ' -)" = 'you run queued done' ]
-}
-
-@test "page: with nothing to do, Needs you and Running say so, the folded sections go and the tab title has no count" {
-  local f="$XDG_STATE_HOME/vibe/web/index.html"
-  "$VIBE" queue page >/dev/null
-  grep -qF '<h2>Needs you <span class="n">0</span></h2><div class="card"><p class="none">Nothing needs you.</p></div>' "$f"
-  grep -qF '<h2>Running <span class="n">0</span></h2><div class="card"><p class="none">No job runs.</p></div>' "$f"
-  [ "$(grep -c '<details class="sec"' "$f")" = 0 ]
-  grep -qF '<title>vibe</title>' "$f"
-  grep -qF '<a class="tj" href="#jobs">Jobs<span class="n"></span></a>' "$f"
-  [ "$(grep -c 'class="folds' "$f")" = 0 ]
-}
-
-@test "page: one primary button per row: Answer, Run again, Open PR, Archive, else none; Answer opens the block; the rest in the block" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html" x
-  r="$(make_repo proj)"
-  you_jobs "$r"
-  "$VIBE" queue page >/dev/null
-  [ "$(prim 01-blk)" = Answer ]
-  [ "$(prim 02-fai)" = retry ]
-  [ "$(prim 04-ski)" = retry ]
-  [ "$(prim 05-gat)" = "Open PR" ]
-  [ "$(prim 06-ver)" = "" ]
-  [ "$(prim 07-pus)" = "" ]
-  [ "$(prim 09-rev)" = "Open PR" ]
-  [ "$(prim 10-don)" = archive ]
-  [ "$(prim 11-run)" = "" ]
-  [ "$(prim 12-que)" = "" ]
-  # Answer needs text: the row links to the block, whose field holds it. No Fix: a /fix comment on the PR starts one.
-  run grep -c 'data-act="fix"\|>Fix<' "$f"
-  [ "$output" = 0 ]
-  grep -qF '<div class="jacts" data-id="01-blk"><span class="ask note"><label>Note: your answer to its question<textarea name="note" rows="3"></textarea></label><button data-act="retry">Run again</button>' "$f"
-  grep -qF '<a class="btn" href="https://example.com/pull/9" target="_blank" rel="noopener">Open PR ↗</a></div>' "$f"
-  # The block keeps the card's buttons; no Merge order.
-  grep -qF '<div class="blk" id="job-12-que" hidden><div class="bh"><i class="lamp l-off"></i><span class="st" title="It waits for a free slot or for the job it waits for.">Queued</span><h2>12-que</h2><code class="meta">proj · b12</code></div><div class="job s-queued"><div class="top"><b>12-que</b><span class="pill">Queued</span></div><p class="steps">' "$f"
-  grep -qF '○ PR</span></p><p>Waits for a free slot.</p><div class="jacts" data-id="12-que"><button data-act="now">' "$f"
-  run grep -c 'merge-order' "$f"
-  [ "$output" = 0 ]
-  # A row's button and its block's button share one markup.
-  for x in retry archive; do
-    [ "$(grep -o "<button data-act=\"$x\"[^>]*>[^<]*</button>" "$f" | sort -u | wc -l)" -eq 1 ]
-  done
-  # A done job and its review round are a lane with no running job.
-  endjob 14-lan "$r" b14
-  endjob 14-lan-review1 "$r" b14 https://example.com/pull/14
-  "$VIBE" queue page >/dev/null
-  [ "$(prim proj/b14)" = "Open PR" ]
-}
-
-@test "page: a branch of jobs shows the first open milestone of its newest job's SPEC.md, else N of M jobs" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html" w0="$BATS_TEST_TMPDIR/w0" w1="$BATS_TEST_TMPDIR/w1"
-  r="$(make_repo proj)"
-  mkdir -p "$w0" "$w1"
-  printf -- '- [ ] only\n' >"$w0/SPEC.md"
-  printf -- '# Spec\n\n- [x] a\n- [ ] b\n- [x] c\n' >"$w1/SPEC.md"
-  endjob 01-a "$r" b01
-  echo "$w0" >"$Q/01-a/worktree"
-  mkjob 01-a-review1 "$r" b01 ok
-  echo running >"$Q/01-a-review1/status"
-  echo "$w1" >"$Q/01-a-review1/worktree"
-  endjob 02-b "$r" b02
-  endjob 02-b-review1 "$r" b02
-  "$VIBE" queue page >/dev/null
-  grep -qF '<b>b01 <span class="n">Milestone 2 of 3</span></b>' "$f"
-  grep -qF '<b>b02 <span class="n">2 of 2 jobs</span></b>' "$f"
-  # Every box ticked: the last one.
-  printf -- '- [x] a\n- [x] b\n' >"$w1/SPEC.md"
-  "$VIBE" queue page >/dev/null
-  grep -qF '<b>b01 <span class="n">Milestone 2 of 2</span></b>' "$f"
-}
-
-@test "page: a branch of jobs that needs you names the job that blocks it; a done job with a failed gate needs you, with Open PR" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html"
-  r="$(make_repo proj)"
-  # A done job with a failed gate and a PR, then its done review round: one lane row with no running job.
-  endjob 15-gat "$r" b15 https://example.com/pull/15
-  echo 2 >"$Q/15-gat/gate"
-  endjob 15-gat-review1 "$r" b15
-  # A job that failed: its id, status and note are the reason, not the branch's context.
-  endjob 16-a "$r" b16
-  endjob 16-b "$r" b16
-  echo failed >"$Q/16-b/status"
-  echo "tests red" >"$Q/16-b/note"
-  "$VIBE" queue page >/dev/null
-  grep -qF '<div class="row" data-k="proj/b15"><i class="lamp l-bad"></i><a class="t" href="#job-proj/b15"><b>b15 <span class="n">2 of 2 jobs</span></b><span class="why">15-gat: Checks failed (exit 2) · proj</span></a><a class="btn" href="https://example.com/pull/15" target="_blank" rel="noopener">Open PR ↗</a></div>' "$f"
-  grep -qF '<div class="blk" id="job-proj/b15" hidden><div class="bh"><i class="lamp l-bad"></i><span class="st" title="The checks of the repo (.vibe-jobs/gate) failed: read the Checks log.">15-gat: Checks failed (exit 2)</span><h2>b15 <span class="n">2 of 2 jobs</span></h2><code class="meta">proj</code></div><div class="job lane' "$f"
-  [[ "$(sec you)" == *'data-k="proj/b15"'* ]] || false
-  grep -qF '<div class="row" data-k="proj/b16"><i class="lamp l-bad"></i><a class="t" href="#job-proj/b16"><b>b16 <span class="n">1 of 2 jobs</span></b><span class="why">16-b · Failed: tests red · proj</span>' "$f"
-}
-
-@test "page: a running branch of jobs needs you while a job is blocked or a done job's gate failed" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html"
-  r="$(make_repo proj)"
-  endjob 18-a "$r" b18
-  echo blocked >"$Q/18-a/status"
-  echo "blocked: which port?" >"$Q/18-a/note"
-  mkjob 18-b "$r" b18 ok
-  echo running >"$Q/18-b/status"
-  "$VIBE" queue page >/dev/null
-  [[ "$(sec you)" == *'<div class="row" data-k="proj/b18"><i class="lamp l-bad"></i><a class="t" href="#job-proj/b18"><b>b18 <span class="n">'*'</span></b><span class="why">18-a · Has a question: which port? · proj</span></a>'* ]] || false
-  [[ "$(sec run)" != *'data-k="proj/b18"'* ]] || false
-  grep -qF '<title>(1) vibe</title>' "$f"
-  # A done job whose gate failed, while the next job runs.
-  echo "done" >"$Q/18-a/status"
-  echo 2 >"$Q/18-a/gate"
-  "$VIBE" queue page >/dev/null
-  [[ "$(sec you)" == *'data-k="proj/b18"'*'<span class="why">18-a: Checks failed (exit 2) · proj</span>'* ]] || false
-}
-
-@test "page: a running row names its repo, its running step and its extension chip, and shows its run time; no row has a phase bar" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html" t x="$BATS_TEST_TMPDIR/ext/tl/tl" c="${XDG_CONFIG_HOME:-$HOME/.config}/vibe"
-  mkdir -p "${x%/*}" "$c"
-  # shellcheck disable=SC2016 # the stub's own $1 $2
-  printf '%s\n' '#!/bin/sh' '[ "$1 $2" = "event card" ] || exit 0' "printf 'chip\\t08-t\\tkapso · turing\\n'" >"$x"
-  chmod +x "$x" && echo "$x" >"$c/extensions"
-  r="$(make_repo proj)"
-  phase_jobs "$r"
-  t=$(($(date +%s) - 4500))
-  { date -d "@$t" '+%F %T' 2>/dev/null || date -r "$t" '+%F %T'; } >"$Q/06-f/started"
-  mkjob 08-t "$r" task-t ok
-  echo running >"$Q/08-t/status"
-  "$VIBE" queue page >/dev/null
-  grep -qF '<b>task-a <span class="n">2 of 3 jobs</span></b><span class="why">proj · Review 2</span></a></div>' "$f"
-  grep -qF '<b>06-f</b><span class="why">proj · Checks</span></a><span class="el">1:15</span></div>' "$f"
-  grep -qF '<b>08-t</b><span class="why">proj · Work · kapso · turing</span></a></div>' "$f"
-  # The block's meta line: repo, branch, chip, run time; the result line: since when it runs.
-  grep -qF '<div class="blk" id="job-08-t" hidden><div class="bh"><i class="lamp l-ok"></i><span class="st" title="An agent works on it now.">Running</span><h2>08-t</h2><code class="meta">proj · task-t · kapso · turing</code>' "$f"
-  grep -qE '<div class="blk" id="job-06-f" hidden><div class="bh"><i class="lamp l-ok"></i><span class="st" title="An agent works on it now.">Running</span><h2>06-f</h2><code class="meta">proj · [a-z0-9-]+ · 1:15</code>' "$f"
-  grep -qF "<p>Runs since $(cut -c 12-16 "$Q/06-f/started").</p>" "$f"
-  [ "$(grep -c 'class="pbar"' "$f")" = 0 ]
-}
-
-@test "page: Geist fonts copied next to the page and loaded from it; a stale copy is replaced; no zoom; sizes 12 to 24 px; red only in the glider" {
-  local f="$XDG_STATE_HOME/vibe/web/index.html" w="$XDG_STATE_HOME/vibe/web/fonts" x
-  "$VIBE" queue page >/dev/null
-  for x in Geist-Variable.woff2 GeistMono-Variable.woff2 LICENSE.txt; do cmp "$REPO_ROOT/templates/fonts/$x" "$w/$x"; done
-  grep -qF '@font-face { font-family: "Geist"; src: url("/queue/fonts/Geist-Variable.woff2") format("woff2");' "$f"
-  grep -qF '@font-face { font-family: "Geist Mono"; src: url("/queue/fonts/GeistMono-Variable.woff2") format("woff2");' "$f"
-  echo junk >"$w/Geist-Variable.woff2"
-  touch -t 200001010000 "$w/Geist-Variable.woff2"
-  "$VIBE" queue page >/dev/null
-  cmp "$REPO_ROOT/templates/fonts/Geist-Variable.woff2" "$w/Geist-Variable.woff2"
-  run grep -c 'zoom\|fonts.googleapis' "$f"
-  [ "$output" = 0 ]
-  run bash -c "grep -oE 'font(-size)?: ([0-9]+ )?[0-9.]+px' '$f' | grep -oE '[0-9.]+px\$' | grep -vxE '1[2346]px|24px'"
-  [ "$output" = "" ]
-  grep -qF -- '--bg: #eef1f3;' "$f"
-  grep -qF -- '--bg: #0e1317;' "$f"
-  [ "$(grep 'var(--red)' "$f" | grep -vc '^\.brand svg ')" = 0 ]
-}
-
-@test "page: the header holds the lamp, the running jobs, the limit and Runner stopped; Pause or Resume; Clear usage limit in Settings only while limited" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html" lim
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok
-  echo running >"$Q/01-a/status"
-  "$VIBE" queue page >/dev/null
-  grep -qE '<span class="stat"><i class="lamp l-ok"></i><span>1 running<span class="more"></span></span><span class="updated" data-t="[0-9]+">Runner stopped</span></span><span class="jacts"><button data-act="pause">Pause</button></span></div></header>' "$f"
-  grep -qF '<b>Claude usage limit</b><p>None now.</p></div></div>' "$f"
-  [ "$(grep -c 'data-act="unlimit"' "$f")" = 0 ]
-  "$VIBE" queue pause >/dev/null
-  echo $(($(date +%s) + 60)) >"$XDG_STATE_HOME/vibe/limit"
-  "$VIBE" queue page >/dev/null
-  grep -qE '<i class="lamp l-bad"></i><span>1 running<span class="more"> · paused · Claude usage limit, resets [0-9]{2}:[0-9]{2}</span></span><span class="updated"' "$f"
-  grep -qF '<span class="jacts"><button data-act="resume">Resume</button></span></div></header>' "$f"
-  grep -qE '<b>Claude usage limit</b><p>Reached: resets [0-9-]+ [0-9:]+\.</p></div><div class="jacts"><button data-act="unlimit">Clear usage limit</button></div>' "$f"
-  # A weekly limit resets days later: the header keeps the date.
-  lim=$(($(date +%s) + 3 * 86400))
-  echo "$lim" >"$XDG_STATE_HOME/vibe/limit"
-  "$VIBE" queue page >/dev/null
-  grep -qF "Claude usage limit, resets $(date -d "@$lim" '+%F %H:%M' 2>/dev/null || date -r "$lim" '+%F %H:%M')</span></span><span class=\"updated\"" "$f"
 }
 
 @test "report: header, per repo tables, next actions; writes no file" {
@@ -2580,55 +2111,6 @@ phase_jobs() {
   grep -qxF '    ✓ Agent · ▶ Gate · ○ PR' <<<"$output"
   grep -qxF '    ✓ Agent · ✓ Report' <<<"$output"
   grep -qxF '    ○ Agent · ○ Report' <<<"$output"
-}
-
-# steps KEY — the steps line of KEY's block as text: `<mark> <name>` joined by ` · `.
-steps() { grep -o "<div class=\"blk\" id=\"job-$1\" .*" "$XDG_STATE_HOME/vibe/web/index.html" | grep -o '<p class="steps">.*' | sed 's#</p>.*##; s#<i>—</i># · #g; s#<[^>]*>##g'; }
-
-@test "phases: the panel shows the same steps in page words: Work, Review n, Verify, Checks, PR, Report; marked for CSS, a tooltip each" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html"
-  r="$(make_repo proj)"
-  phase_jobs "$r"
-  "$VIBE" queue page >/dev/null
-  [ "$(steps proj/task-a)" = '✓ Work · ✓ Review 1 · ● Review 2 · ○ Verify · ○ Checks · ○ PR' ]
-  [ "$(steps 02-b)" = '○ Work · ○ Review 1 · ○ Checks · ○ PR' ]
-  [ "$(steps proj/task-c)" = '✓ Work · ✗ Review 1 · ✗ Verify · ✗ Checks · ✗ PR' ]
-  [ "$(steps 04-d)" = '✗ Work' ]
-  [ "$(steps 05-e)" = '✓ Work · ✓ Checks · ✓ PR' ]
-  [ "$(steps 06-f)" = '✓ Work · ● Checks · ○ PR' ]
-  [ "$(steps 07-g)" = '✓ Work · ✓ Report' ]
-  [ "$(steps 08-h)" = '○ Work · ○ Report' ]
-  # The mark is a class; a step's detail goes into its tooltip; the Review tooltip names the passes.
-  grep -qF '<span class="run" tabindex="0" data-tip="A second agent reviews the diff with /code-review; a finding sends the job back to Work.">● Review 2</span>' "$f"
-  grep -qF '<span class="ok" tabindex="0" data-tip="A second agent reviews the diff with /code-review; a finding sends the job back to Work. (2 fixed)">✓ Review 1</span>' "$f"
-  grep -qF "<span class=\"bad\" tabindex=\"0\" data-tip=\"The repo's own checks (.vibe-jobs/gate) run; a fail stops the PR. (exit 1)\">✗ Checks</span>" "$f"
-  grep -qE '^\.steps \.bad \{ color: var\(--bad\); \}' "$f"
-  grep -qE '^\.steps \.run \{ color: var\(--fg\); font-weight: 500; \}' "$f"
-}
-
-@test "phases: an after=code job's Review tooltip names only /code-review" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html"
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok after=code
-  "$VIBE" queue page >/dev/null
-  grep -qF '<span tabindex="0" data-tip="A second agent reviews the diff with /code-review; a finding sends the job back to Work.">○ Review 1</span>' "$f"
-}
-
-@test "phases: a branch card gets one steps line, of its running job" {
-  local r1 f="$XDG_STATE_HOME/vibe/web/index.html"
-  r1="$(make_repo proj)"
-  endjob 01-a "$r1" lane-x https://example.com/pull/1 "context=Fix health"
-  mkjob 02-b "$r1" lane-x ok "context=Fix health"
-  echo running >"$Q/02-b/status"
-  mkjob 03-c "$r1" lane-x ok "context=Fix health"
-  run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  [ "$(grep -c '· ○ Gate\|· ✓ Gate' <<<"$output")" = 1 ]
-  [[ "$output" == *$'  lane-x · 1/3 · 02-b · https://example.com/pull/1\n    Fix health\n    ▶ Agent · ○ Gate · ○ PR'* ]] || false
-  "$VIBE" queue page >/dev/null
-  [ "$(grep -o 'class="steps"' "$f" | wc -l)" -eq 1 ]
-  [ "$(steps proj/lane-x)" = '● Work · ○ Checks · ○ PR' ]
-  grep -qF '○ PR</span></p><p>Fix health <a href="https://example.com/pull/1">PR</a></p><p>next: 02-b</p>' "$f"
 }
 
 # xstub — the extension $STUBS/x/x, first in the config. Per event it logs `<event> <job id>`; per job id it sleeps
