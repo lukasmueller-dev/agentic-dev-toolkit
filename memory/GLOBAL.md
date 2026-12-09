@@ -60,7 +60,7 @@ browser. Setup and traps: `~/github/agentic-dev-toolkit/docs/remote-sessions.md`
   clean. The `dev-worktree-cleanup` skill removes the merged ones that are left.
 - The main checkout stays on the default branch: never commit there; work in
   a worktree.
-- The day: one vibe queue runs all the time, 4 jobs at once. A session
+- The day: one vibe queue runs all the time, up to 8 jobs at once. A session
   adds a job with the `dev-queue-add` skill, starts it on my approval and
   stops. One babysit session (`dev-queue-review`) reports the news and takes
   the reviews. The queue page only shows the state.
