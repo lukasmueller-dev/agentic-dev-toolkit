@@ -737,6 +737,16 @@ print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
   [ "$(wc -l <"$STUBS/gh.log" | tr -d ' ')" = 1 ]
 }
 
+@test "GET job/<id>/log/stream: a log whose last 64 KB are one cut line streams the lines after it and ends" {
+  local d="$Q/queue/$ID"
+  qjob "$ID" running
+  head -c 70000 /dev/zero | tr '\0' x >"$d/log"
+  (sleep 1.5 && printf 'xx\nafter the cut\n' >>"$d/log" && sleep 1 && echo "done" >"$d/status") &
+  run curl -s --max-time 10 -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/queue/api/job/$ID/log/stream"
+  [ "$(grep '^data: "' <<<"$output")" = 'data: "after the cut"' ]
+  [[ "$output" == *$'event: end\n'* ]] || false
+}
+
 @test "GET job/<id>/log/stream: SSE of the agent texts and tool calls, the last 30 first; new lines follow; it ends after the job stops; a link is 404" {
   local d="$Q/queue/$ID" i
   qjob "$ID" running

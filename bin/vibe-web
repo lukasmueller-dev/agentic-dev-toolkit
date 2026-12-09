@@ -232,24 +232,26 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             os.close(fd)
             return self.reply(404, {"error": "no file"})
-        self.send_response(200)
-        for k, v in (("Content-Type", "text/event-stream"), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
-                     ("Content-Security-Policy", "default-src 'none'")):
-            self.send_header(k, v)
-        self.end_headers()
-        start, idle = time.time(), 0
-        with f:
-            off = max(0, os.fstat(f.fileno()).st_size - 65536)
-            f.seek(off)
-            rest = f.read().split(b"\n")[1 if off else 0:]  # a cut first line goes
-            first = [t for t in map(log_line, (r.decode("utf-8", "replace") for r in rest[:-1])) if t][-30:]
-            tail = rest[-1]
-            try:
+        try:
+            with f:
+                self.send_response(200)
+                for k, v in (("Content-Type", "text/event-stream"), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
+                             ("Content-Security-Policy", "default-src 'none'")):
+                    self.send_header(k, v)
+                self.end_headers()
+                start, idle = time.time(), 0
+                off = max(0, os.fstat(f.fileno()).st_size - 65536)
+                f.seek(off)
+                rest = f.read().split(b"\n")[1 if off else 0:]  # a cut first line goes
+                first = [t for t in map(log_line, (r.decode("utf-8", "replace") for r in rest[:-1])) if t][-30:]
+                cut, tail = not rest, rest[-1] if rest else b""  # cut: the last 64 KB are one cut line; its rest goes too
                 self.events(first)
                 while time.time() - start < STREAM_MAX:
                     time.sleep(1)
                     data = tail + f.read()
                     *lines, tail = data.split(b"\n")
+                    if cut and lines:
+                        lines, cut = lines[1:], False
                     self.events(t for t in map(log_line, (r.decode("utf-8", "replace") for r in lines)) if t)
                     idle = 0 if lines else idle + 1
                     if idle % 15 == 14:
@@ -262,10 +264,10 @@ class Handler(BaseHTTPRequestHandler):
                     if not lines and st not in (b"running", b""):
                         self.wfile.write(b"event: end\ndata: \n\n")
                         break
-            except (OSError, ValueError):
-                pass  # the page went away
-            finally:
-                os.close(fd)
+        except (OSError, ValueError):
+            pass  # the page went away
+        finally:
+            os.close(fd)
 
     def events(self, texts):
         for t in texts:
