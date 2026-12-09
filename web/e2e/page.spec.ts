@@ -82,13 +82,62 @@ test("no button other than the filters and the job rows on any tab; Paused shows
   expect(writes).toEqual([]);
 });
 
-test("a phone shows one column", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await open(page);
-  const list = await page.getByRole("region", { name: "Repos" }).boundingBox();
-  const panel = await page.getByRole("complementary", { name: "Job" }).boundingBox();
-  expect(panel!.y).toBeGreaterThan(list!.y + list!.height);
-  await page.screenshot({ path: "test-results/home-390.png", fullPage: true });
+test.describe("a phone, 390x844", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("Home: the jobs by state, Needs you first; the tab bar at the bottom; no filter", async ({ page }) => {
+    const writes = await open(page);
+    await expect(page.getByRole("heading", { name: "Queue", level: 1 })).toBeVisible();
+    await expect(page.getByRole("banner").getByRole("link", { name: /Babysit session/ })).toHaveAttribute("href", "https://claude.ai/code/session_01abc");
+    const groups = page.getByRole("main").getByRole("region");
+    await expect(groups).toHaveText(["2 jobs run · 2 wait · 1 PR merged today", /^Needs you 4/, /^Running 2/, /^Waits 2/, /^Finished · 2/]);
+    await expect(groups.nth(1).getByRole("button").first()).toContainText("lab · Failed");
+    await expect(page.getByRole("group", { name: "Filter" })).toHaveCount(0);
+    const bar = (await page.getByRole("navigation", { name: "Tabs" }).boundingBox())!;
+    expect(bar.y + bar.height).toBe(844);
+    await expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    for (const row of await page.getByRole("main").getByRole("button").all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.getByRole("button", { name: /^Finished/ }).click();
+    await expect(page.getByRole("region", { name: "Finished" })).toContainText("feat(vibe): state JSON");
+    await page.screenshot({ path: "test-results/phone-home.png", fullPage: true });
+    expect(writes).toEqual([]);
+  });
+
+  test("a row opens the job sheet; its x closes it, and so does the back gesture", async ({ page }) => {
+    const writes = await open(page);
+    await page.getByRole("button", { name: /Sweep the learning rate/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Sweep the learning rate" });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByText("Failed.")).toHaveClass(/text-danger/);
+    await page.screenshot({ path: "test-results/phone-sheet.png" });
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(sheet).toHaveCount(0);
+    await page.getByRole("button", { name: /docs: trim the README/ }).click();
+    await expect(page.getByRole("dialog")).toContainText("Running: agent.");
+    await page.goBack();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Queue", level: 1 })).toBeVisible(); // back closed the sheet, not the page
+    expect(writes).toEqual([]);
+  });
+
+  test("Recurring: a list per repo; Settings: its lines in boxes", async ({ page }) => {
+    await open(page);
+    await page.getByRole("link", { name: "Recurring" }).click();
+    await expect(page.getByRole("region", { name: "thesis" })).toContainText("proofread");
+    await expect(page.getByRole("table")).toHaveCount(0);
+    await page.screenshot({ path: "test-results/phone-recurring.png", fullPage: true });
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(page.getByRole("region", { name: "Toolkit" })).toContainText("At 1234abc");
+    await page.screenshot({ path: "test-results/phone-settings.png", fullPage: true });
+  });
+
+  test("Home Screen app: index.html links the manifest and the icon", async ({ page, request }) => {
+    await open(page);
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/queue/manifest.webmanifest");
+    const manifest = await (await request.get("manifest.webmanifest")).json();
+    expect(manifest).toMatchObject({ name: "vibe queue", display: "standalone", start_url: "./", scope: "./", theme_color: "#fbfaf6" });
+    expect((await request.get("apple-touch-icon.png")).status()).toBe(200);
+  });
 });
 
 test("Steps: a row per step with its cmd and result; a row with a dir opens on its evidence", async ({ page }) => {

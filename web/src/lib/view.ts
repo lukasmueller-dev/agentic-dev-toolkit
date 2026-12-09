@@ -127,7 +127,8 @@ function phoneRow(state: State, job: Job): PhoneRow {
   const own = stateWord(job.state);
   const question = job.state === "blocked" || needs.some((n) => n.kind === "line");
   const failed = FAILED.includes(job.state) || needs.some((n) => n.kind === "failed");
-  const need = FAILED.includes(job.state) ? undefined : needs.find((n) => n.kind === "failed")?.text;
+  const merge = needs.length && job.pr?.startsWith("http") ? waitsFor(job).slice(0, -1) : undefined; // a merge or conflict line
+  const need = FAILED.includes(job.state) ? undefined : (needs.find((n) => n.kind === "failed")?.text ?? merge);
   const word = question ? "Has a question" : (need ?? own.word);
   const pr = prNumber(job.pr);
   return {

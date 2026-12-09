@@ -66,7 +66,7 @@ describe("the phone", () => {
       ["x", "fail", "lab · Failed"],
       ["x", "fail", "toolkit · PR #251 · Checks failed (exit 1)"],
       ["help", "fail", "toolkit · PR #250 · Has a question"],
-      ["check", "pass", "thesis · PR #31 · Done"],
+      ["check", "pass", "thesis · PR #31 · Waits for your merge"],
     ]);
     expect(groups[2].rows.map((r) => r.mark)).toEqual(["dashed", "clock"]);
     expect(short(finished)).toEqual(["toolkit-old", "toolkit-stale"]);
