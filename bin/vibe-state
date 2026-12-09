@@ -60,9 +60,9 @@ def conf(key, default):
 
 
 def status(d):
-    # shortcut: a job that ended timeout before the hang guard reads failed until the runner migrates it (timeout_migrate)
+    # shortcut: a job left in timeout or gpu before an upgrade reads failed until the runner migrates it (status_migrate in bin/vibe)
     s = first(d, "status") or "queued"
-    return "failed" if s == "timeout" else s
+    return "failed" if s in ("timeout", "gpu") else s
 
 
 def verify_failed(d):
@@ -122,7 +122,7 @@ CHECKS = ("app", "blast-radius")
 
 
 def steps(b, chain, kv):
-    """The steps of one job (job_phases in bin/vibe) and its last dir. b: the base dir, archived when not in kv;
+    """The steps of one job and its last dir. b: the base dir, archived when not in kv;
     chain: the dirs of b in the queue, b first when there, then its review rounds and verify step.
     A step per after= entry: each round of a fix step (code, a skill), each check step (app, blast-radius)."""
     out, last, job = [], chain[0], kv[chain[0]]

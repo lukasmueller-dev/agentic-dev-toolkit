@@ -61,12 +61,14 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.needs_you[] | select(.text == "note failed") | .id')" = 20261207-100005-proj-failed ]
 }
 
-@test "a job that ended timeout before the upgrade reads failed and needs you" {
+@test "a job left in timeout or gpu before the upgrade reads failed and needs you" {
   rjob "$Q" 20261207-100001-proj-t timeout /x/proj t
   echo "stopped after 2h" >"$Q/20261207-100001-proj-t/note"
+  rjob "$Q" 20261207-100002-proj-g gpu /x/proj g
+  echo "queued: training" >"$Q/20261207-100002-proj-g/note"
   state
-  [ "$(q '.jobs[0].state')" = failed ]
-  [ "$(q '.needs_you[] | "\(.kind) \(.text)"')" = "failed stopped after 2h" ]
+  [ "$(q '[.jobs[].state] | join(" ")')" = "failed failed" ]
+  [ "$(q '[.needs_you[] | "\(.kind) \(.text)"] | sort | join(",")')" = "failed queued: training,failed stopped after 2h" ]
 }
 
 @test "a done job: a step per after= entry and check=, each with its dir; a missed PR needs you" {

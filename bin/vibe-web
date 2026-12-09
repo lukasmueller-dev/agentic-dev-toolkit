@@ -112,7 +112,7 @@ def qconf(key, default=""):
     return default
 
 
-# GET job/<id>/<file>; a log: its tail; out/files: a tool's folder result as a list of its files.
+# GET job/<id>/<file>: one of FILES; a log: its tail.
 FILES = ("report.md", "gate.log", "pr.md", "pr-body.md", "result", "note", "log")
 TIMEOUT = int(os.environ.get("VIBE_WEB_TIMEOUT") or 120)  # s per command: a hung one must not hold WRITE for ever
 WRITE = threading.Lock()  # one write at a time; reads never wait on it
