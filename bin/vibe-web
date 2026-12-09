@@ -61,7 +61,7 @@ def qconf(key, default=""):
 
 
 # GET job/<id>/<file>: one of FILES.
-FILES = ("report.md", "gate.log", "pr.md", "pr-body.md", "result", "note")
+FILES = ("report.md", "gate.log", "check.log", "round-details.md", "pr.md", "pr-body.md", "result", "note")
 TIMEOUT = int(os.environ.get("VIBE_WEB_TIMEOUT") or 120)  # s per `vibe queue` read
 STREAM_MAX = 3600  # s a log stream stays open; EventSource then connects again
 

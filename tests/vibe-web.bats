@@ -459,6 +459,10 @@ optin() {
   [ "${lines[1]}" = 200 ]
   echo "**Changed:** x" >"$d/pr-body.md"
   [ "$(get "/queue/api/job/$ID/pr-body.md" | sed -n 1p)" = "**Changed:** x" ]
+  echo '$ make check' >"$d/check.log"
+  echo "**R1** — 0 findings" >"$d/round-details.md"
+  [ "$(get "/queue/api/job/$ID/check.log" | sed -n 1p)" = '$ make check' ]
+  [ "$(get "/queue/api/job/$ID/round-details.md" | sed -n 1p)" = "**R1** — 0 findings" ]
   run curl -s -D - -o /dev/null -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/job/$ID/gate.log"
   [[ "$output" == *"Content-Type: text/plain; charset=utf-8"*"X-Content-Type-Options: nosniff"* ]] || false
   for p in "job/$ID/log" "job/$ID/job" "job/$ID/pr.md" "job/$ID/../$ID/note" "job/$ID/.." "job/../queue/$ID/note" "job/$ID/missing/note"; do
