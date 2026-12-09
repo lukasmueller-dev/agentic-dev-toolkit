@@ -440,7 +440,10 @@ URL=https://github.com/o/proj/pull/7
 newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID"; }
 
 @test "route retry: a blocked job's note replaces next action and blockers in HANDOFF.md; commit, push, follow-up queued, original archived" {
-  local r wt n
+  local r wt n x="$BATS_TEST_TMPDIR/ext/kind/kind"
+  mkdir -p "${x%/*}"
+  printf '%s\n' '#!/bin/sh' "if [ \"\$1 \$2\" = 'event follow' ]; then echo \"\$5\" >>$BATS_TEST_TMPDIR/kind; fi" >"$x"
+  chmod +x "$x" && echo "$x" >"$XDG_CONFIG_HOME/vibe/extensions"
   r="$(make_repo proj)" wt="$BATS_TEST_TMPDIR/wt"
   git -C "$r" worktree add -q -b task "$wt"
   printf '# Handoff\n\n## Next action\n\nPick a plan.\n\n## Blockers\n\nPlan A or B?\n\n## Gotchas\n\n- keep me\n' >"$wt/HANDOFF.md"
@@ -456,6 +459,7 @@ newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID"; }
   grep -qx -- '- keep me' "$wt/HANDOFF.md"
   [ "$(git -C "$wt" log -1 --format=%s)" = "docs(handoff): $ID unblocked" ]
   [ "$(git -C "$BATS_TEST_TMPDIR/proj.git" rev-parse task)" = "$(git -C "$wt" rev-parse HEAD)" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/kind")" = answer ] # the follow kind an extension hears
   [ -d "$Q/archive/$(date +%Y-%m)/$ID" ]
   n="$(newjob)"
   grep -qx branch=task "$n/job"

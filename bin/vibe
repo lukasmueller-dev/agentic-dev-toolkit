@@ -1382,7 +1382,7 @@ cmd_queue_set() {
 # prompt.md, its own worktree); the old one is archived. A blocked job needs NOTE. NOTE goes to the answer event first;
 # a blocked job with a HANDOFF.md gets it in place of Next action and Blockers (commit, push), else it ends the task.
 cmd_queue_retry() {
-  local d tmp n st wt t ho=0
+  local d tmp n st wt t ho=0 kind=retry
   (($# >= 1)) || die "usage: vibe queue retry <id> [<note>]"
   d="$(queue_job "$1")"
   shift
@@ -1407,10 +1407,10 @@ cmd_queue_retry() {
       agent_git -C "$wt" commit -q -m "docs(handoff): ${d##*/} unblocked" -- HANDOFF.md || die "commit in $wt failed"
     fi
     agent_push "$wt" -q origin "HEAD:refs/heads/$(jget "$d/job" branch)" || die "push of $(jget "$d/job" branch) failed"
-    ho=1
+    ho=1 kind=answer
   fi
   # follow_dir: a failed review round comes back as an agent job with its base job's timeout.
-  tmp="$(follow_dir "$d" retry)"
+  tmp="$(follow_dir "$d" "$kind")"
   # Its own worktree: job_prepare then takes the job's own uncommitted work.
   if [[ -f "$d/worktree" ]]; then cp "$d/worktree" "$tmp/worktree"; fi
   if (($#)) && ((!ho)); then task_append "$tmp/prompt.md" "Note: $*"; fi
