@@ -120,7 +120,7 @@ EOF
   stub hello "command hello" >"$HOME/.config/vibe/extensions"
   run "$VIBE" nosuch
   [ "$status" -eq 1 ]
-  [ "$output" = "vibe: unknown command 'nosuch' — vibe help" ]
+  [ "$output" = "vibe: unknown command 'nosuch'" ]
 }
 
 @test "a describe that hangs is cut after 10 s with a warning; vibe goes on" {
@@ -162,7 +162,7 @@ EOF
 @test "with no extension, each research command prints one error line" {
   run "$VIBE" ws list
   [ "$status" -eq 1 ]
-  [ "$output" = "vibe: unknown command 'ws' — vibe help" ]
+  [ "$output" = "vibe: unknown command 'ws'" ]
   mkdir -p "$BATS_TEST_TMPDIR/job" && touch "$BATS_TEST_TMPDIR/job/job"
   VIBE_JOB_DIR="$BATS_TEST_TMPDIR/job" run "$VIBE" queue gpu --place vast -- train
   [ "$status" -eq 1 ]
@@ -173,9 +173,6 @@ EOF
   VIBE_JOB_DIR="$BATS_TEST_TMPDIR/job" run "$VIBE" queue worker h1
   [ "$status" -eq 1 ]
   [ "${#lines[@]}" -eq 1 ]
-  run "$VIBE" --help
-  [[ "$output" != *"vibe ws"* ]] || false
-  [[ "$output" != *"--research"* ]] || false
 }
 
 @test "an extension's handled line ends vibe queue answer; its result line is the Result line of a GPU follow-up" {

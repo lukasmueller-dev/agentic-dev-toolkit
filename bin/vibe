@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 #
-# vibe — one worktree per task, opened in VS Code; git carries it between machines.
+# vibe — the engine: the job queue, recurring jobs, features and extensions, driven by agent sessions and the queue page.
 #
-#   vibe start [-C <repo>] <task>   make or adopt <repo>/.claude/worktrees/<task>, open it
-#                                   (runs each <agent>/vibe-start.sh <worktree> <repo>-<task>)
-#   vibe sync [--all] [--wip]       push, fast-forward, report every worktree
-#   vibe status --<agent>           agent servers on this machine (<agent>/vibe-status.sh)
 #   vibe update-toolkit             pull the toolkit checkout, install, doctor
 #   vibe server-remove <name>       stop and disable claude-rc@<name>, delete its unit symlink; a .service.d/ drop-in stays
 #   vibe queue status               the queue: running, queued, PRs to review, jobs with no PR; two lines per job by repo
@@ -72,14 +68,6 @@ LIB_PROG=vibe
 # shellcheck disable=SC1091  # path only exists at runtime, resolved above
 . "$SELF_ROOT/skills/_lib/lib.sh"
 
-usage() {
-  local h
-  # The header from line 5 to its first bare `#`: no line range to keep in step.
-  h="$(awk 'NR >= 5 && /^#$/ { exit } NR >= 5 { sub(/^# ?/, ""); print }' "$SELF_ROOT/bin/vibe")"
-  # The extensions' help lines go before the job lines, so the header still ends with them. ENVIRON: no escape processing.
-  E="$(ext_lines help)" awk '/^  vibe job list/ && !d { if (ENVIRON["E"] != "") print ENVIRON["E"]; d = 1 } { print }' <<<"$h"
-  exit "${1:-0}"
-}
 warn() { echo "vibe: warning: $*" >&2; }
 
 # default_branch REPO — origin's HEAD branch; main when origin names none.
@@ -115,15 +103,6 @@ toolkit_state() {
   elif ((${behind:-0} > 0)); then
     echo "toolkit is $behind commits behind origin/$def"
   fi
-}
-
-# toolkit_check — each toolkit_state line as a warning.
-toolkit_check() {
-  local l
-  while IFS= read -r l; do
-    if [[ "$l" == *" commits behind "* ]]; then l+=" — run: vibe update-toolkit"; fi
-    warn "$l"
-  done < <(toolkit_state)
 }
 
 # ensure_exclude MAIN — keep .claude/worktrees/ out of git status in every checkout.
@@ -168,10 +147,9 @@ open_prs() {
 }
 pr_of() { printf '%s\n' "$1" | awk -F'\t' -v b="$2" '$1 == b { print $2; exit }'; }
 
-# open_worktree MAIN BRANCH DEFAULT — make or adopt BRANCH's worktree, run the
-# agent start hooks; sets WT. Call from inside the repo.
+# open_worktree MAIN BRANCH DEFAULT — make or adopt BRANCH's worktree; sets WT. Call from inside the repo.
 open_worktree() {
-  local main="$1" branch="$2" def="$3" s
+  local main="$1" branch="$2" def="$3"
   ensure_exclude "$main"
   clear_config_lock "$main"
   git -C "$main" fetch -q origin 2>/dev/null || warn "fetch failed — using the last fetched refs"
@@ -183,147 +161,6 @@ open_worktree() {
   elif [[ -z "$(agent_git -C "$WT" status --porcelain)" ]]; then
     agent_git -C "$WT" merge -q --ff-only '@{u}' 2>/dev/null || true
   fi
-  for s in "$SELF_ROOT"/*/vibe-start.sh; do
-    if [[ -f "$s" ]] && ! bash "$s" "$WT" "$(basename "$main")-$branch"; then
-      warn "$s failed"
-    fi
-  done
-}
-
-cmd_start() {
-  local repo_dir="$PWD" task="" main branch dir def pr
-  while (($#)); do
-    case "$1" in
-      -C) repo_dir="${2:?-C needs a repo path}" && shift 2 ;;
-      -h | --help) usage ;;
-      -*) die "unknown option '$1'" ;;
-      *)
-        [[ -z "$task" ]] || die "one task only"
-        task="$1"
-        shift
-        ;;
-    esac
-  done
-  [[ -n "$task" ]] || usage 1
-  cd "$repo_dir" || die "no such directory: $repo_dir"
-  main="$(main_repo_root)"
-  branch="$(slug "$task")"
-  def="$(default_branch "$main")"
-  [[ -n "$branch" && "$branch" != "$def" ]] || die "'$task' is not a task name"
-  open_worktree "$main" "$branch" "$def"
-  dir="$WT"
-  pr="$(pr_of "$(open_prs "$dir")" "$branch")"
-  echo "worktree: $dir"
-  [[ -z "$pr" ]] || echo "PR:       $pr"
-  if command -v code >/dev/null 2>&1; then
-    code "$dir"
-  fi
-}
-
-# sync_repo MAIN — sync each worktree of MAIN; one output line per worktree.
-sync_repo() {
-  local main def prs failed=0 line dir="" branch="" locked=""
-  main="$(cd -P "$1" && pwd)" # git prints physical paths; sync_wt compares them
-  def="$(default_branch "$main")"
-  ensure_exclude "$main"
-  git -C "$main" fetch -q --prune origin 2>/dev/null || warn "$(basename "$main"): fetch failed"
-  prs="$(open_prs "$main")"
-  while IFS= read -r line; do
-    case "$line" in
-      "worktree "*) dir="${line#worktree }" branch="" locked="" ;;
-      "branch "*) branch="${line#branch refs/heads/}" ;;
-      locked*) locked=1 ;;
-      "")
-        if [[ -n "$dir" ]] && ! sync_wt "$main" "$dir" "$branch" "$locked" "$def" "$prs"; then failed=1; fi
-        dir=""
-        ;;
-    esac
-  done < <(git -C "$main" worktree list --porcelain && echo)
-  return "$failed"
-}
-
-# sync_wt MAIN DIR BRANCH LOCKED DEFAULT PRS — the push / ff / report rules.
-sync_wt() {
-  local main="$1" dir="$2" br="$3" locked="$4" def="$5" prs="$6" res="ok" note="" dirty="" counts ahead behind rc=0 name
-  name="$(basename "$main")"
-  [[ "$dir" == "$main" ]] || name="$name/${dir##*/}"
-  [[ ! -d "$dir" ]] && res="missing" && note="directory gone — /worktree-cleanup"
-  if [[ -d "$dir" && -z "$br" ]]; then
-    res="detached"
-  elif [[ -d "$dir" ]]; then
-    [[ -z "$(agent_git -C "$dir" status --porcelain)" ]] || dirty=1
-    if [[ -n "$dirty" && "$WIP" == 1 && "$br" != "$def" && -z "$locked" ]]; then
-      agent_git -C "$dir" add -A && agent_git -C "$dir" commit -q -m "wip: $(hostname) $(date '+%Y-%m-%d %H:%M')" && dirty="" && note="wip committed"
-    fi
-    if ! counts="$(agent_git -C "$dir" rev-list --left-right --count 'HEAD...@{u}' 2>/dev/null)"; then
-      if [[ "$dir" == "$main" || "$br" == "$def" ]]; then
-        res="no-upstream"
-      elif agent_git -C "$dir" config "branch.$br.merge" >/dev/null; then
-        res="gone" note="upstream deleted — /worktree-cleanup checks for a merged PR"
-      elif [[ "$br" == worktree-* ]]; then
-        res="local" note="app session branch, not pushed"
-      elif [[ "$(agent_git -C "$dir" rev-list --count "origin/$def..HEAD" 2>/dev/null || echo 0)" == 0 ]]; then
-        res="empty" note="no commits yet"
-      elif agent_push "$dir" -q -u origin "$br" 2>/dev/null; then
-        res="pushed"
-      else
-        res="error" note="push failed" rc=1
-      fi
-    else
-      read -r ahead behind <<<"$counts"
-      if ((ahead > 0 && behind > 0)); then
-        res="diverged"
-      elif ((ahead > 0)) && [[ "$dir" == "$main" || "$br" == "$def" ]]; then
-        res="ahead" note="the default branch is never pushed"
-      elif ((ahead > 0)); then
-        if agent_push "$dir" -q origin "$br" 2>/dev/null; then res="pushed"; else res="error" note="push failed" rc=1; fi
-      elif ((behind > 0)) && [[ -n "$dirty" || -n "$locked" ]]; then
-        res="behind"
-      elif ((behind > 0)) && [[ "$dir" == "$main" && "$(cd -P "$main" && pwd)" == "$TOOLKIT" ]]; then
-        res="behind" note="run: vibe update-toolkit"
-      elif ((behind > 0)); then
-        if agent_git -C "$dir" merge -q --ff-only '@{u}' 2>/dev/null; then res="pulled"; else res="error" note="fast-forward failed" rc=1; fi
-      fi
-    fi
-    if [[ "$note" == "push failed" && -n "$LFS_REFUSED" ]]; then note="push failed (git-lfs: push by hand)"; fi
-    [[ -z "$dirty" ]] || note="${note:+$note, }dirty"
-    [[ -z "$locked" ]] || note="${note:+$note, }locked"
-    [[ "$dir" != "$main" || "$br" == "$def" ]] || note="${note:+$note, }off $def"
-  fi
-  printf '%-11s %-40s %-28s %s %s\n' "$res" "$name" "${br:--}" "$note" "$(pr_of "$prs" "$br")"
-  return "$rc"
-}
-
-cmd_sync() {
-  local all=0 failed=0 d
-  WIP=0
-  while (($#)); do
-    case "$1" in
-      --all) all=1 ;;
-      --wip) WIP=1 ;;
-      -h | --help) usage ;;
-      *) die "unknown option '$1'" ;;
-    esac
-    shift
-  done
-  if ((all)); then
-    for d in "${VIBE_ROOT:-$(dirname "$SELF_ROOT")}"/*/; do
-      [[ -d "$d/.git" ]] || continue
-      sync_repo "${d%/}" || failed=1
-    done
-  else
-    sync_repo "$(main_repo_root)" || failed=1
-  fi
-  return "$failed"
-}
-
-cmd_status() {
-  local agent="${1:-}" s
-  [[ $# -eq 1 && "$agent" == --?* ]] || die "usage: vibe status --<agent>, e.g. --claude"
-  agent="${agent#--}"
-  s="$SELF_ROOT/$agent/vibe-status.sh"
-  [[ "$agent" != */* && -f "$s" ]] || die "no status for '$agent' — $s is missing"
-  exec bash "$s"
 }
 
 cmd_update_toolkit() {
@@ -550,7 +387,6 @@ cmd_queue_add() {
   while (($#)); do
     case "$1" in
       --now) now=1 ;;
-      -h | --help) usage ;;
       -*) die "$use" ;;
       *) dirs+=("$1") ;;
     esac
@@ -578,7 +414,7 @@ queue_dirs() {
 }
 
 # vibe queue stage [--start] DIR... — queue prepared job dirs as staged: the runner starts none until
-# `vibe queue start`; --start queues them as `vibe queue add` does. Not in --help: a session's command.
+# `vibe queue start`; --start queues them as `vibe queue add` does. A session's command.
 cmd_queue_stage() {
   local use="usage: vibe queue stage [--start] <dir>..."
   local st=staged d
@@ -1490,21 +1326,21 @@ mem_setup() {
 # starts jobs in free slots (config slots, 4). --drain stops
 # once nothing runs, waits on the GPU or may start.
 cmd_queue_run() {
-  local drain=0 d pid apid running waiting slots busy started queued=() order gpu_slot
+  local drain=0 d pid apid running waiting slots busy started queued=() order gpu_slot use="usage: vibe queue run --<agent> [--drain], e.g. --claude"
   AGENT=""
   while (($#)); do
     case "$1" in
       --drain) drain=1 ;;
-      -h | --help) usage ;;
+      -h | --help) die "$use" ;;
       --?*)
         [[ -z "$AGENT" ]] || die "one agent only"
         AGENT="${1#--}"
         ;;
-      *) die "usage: vibe queue run --<agent> [--drain], e.g. --claude" ;;
+      *) die "$use" ;;
     esac
     shift
   done
-  [[ -n "$AGENT" ]] || die "usage: vibe queue run --<agent> [--drain], e.g. --claude"
+  [[ -n "$AGENT" ]] || die "$use"
   agent_check "$AGENT"
   mkdir -p "$QDIR"
   TIMEOUT_CMD=()
@@ -2047,7 +1883,6 @@ cmd_queue_gpu() {
   local d="${VIBE_JOB_DIR:-}" u="usage: vibe queue gpu -- CMD..."
   [[ -n "$d" && -f "$d/job" ]] || die "vibe queue gpu runs inside a queue job (VIBE_JOB_DIR)"
   case "${1:-}" in
-    -h | --help) usage ;;
     --) shift ;;
     -*) die "$u" ;;
   esac
@@ -3417,7 +3252,7 @@ cmd_queue() {
   case "$sub" in
     add | stage | start | run | status | state | report | hold | archive | pause | resume | page | gpu | follow | conf | unlimit | set | retry | cancel | stop | steer | answer | fix | ready | new) "cmd_queue_$sub" "$@" ;;
     merge-order) cmd_queue_merge_order "$@" ;;
-    *) die "usage: vibe queue add|stage|start|new|run|status|state|report|hold|archive|pause|resume|page|conf|unlimit|set|retry|cancel|stop|steer|answer|fix|ready|merge-order — see vibe --help" ;;
+    *) die "usage: vibe queue add|stage|start|new|run|status|state|report|hold|archive|pause|resume|page|conf|unlimit|set|retry|cancel|stop|steer|answer|fix|ready|merge-order" ;;
   esac
 }
 
@@ -3692,7 +3527,7 @@ cmd_feature() {
   shift || true
   case "$sub" in
     add | ready | archive) "cmd_feature_$sub" "$@" ;;
-    *) die "usage: vibe feature add|ready|archive — see vibe --help" ;;
+    *) die "usage: vibe feature add|ready|archive" ;;
   esac
 }
 
@@ -3888,7 +3723,6 @@ cmd_job_list() {
   for f in "$@"; do
     case "$f" in
       --all) all=1 ;;
-      -h | --help) usage ;;
       -*) die "usage: vibe job list [--all] [<repo>...]" ;;
       *) repos+=("$f") ;;
     esac
@@ -3978,14 +3812,16 @@ job_queue() {
   done
 }
 
-# job_args ARGS... — parse --dry, --max N; the rest into REST.
+# job_args USE ARGS... — parse --dry, --max N; the rest into REST. -h, --help stop with USE.
 job_args() {
+  local use="$1"
+  shift
   DRY=0 MAX=8 REST=()
   while (($#)); do
     case "$1" in
       --dry) DRY=1 ;;
       --max) MAX="${2:?--max needs a number}" && shift ;;
-      -h | --help) usage ;;
+      -h | --help) die "$use" ;;
       -*) die "unknown option '$1'" ;;
       *) REST+=("$1") ;;
     esac
@@ -4014,7 +3850,7 @@ job_stopped() {
 # its next run queues nothing at its due tick, and its next period counts from that tick.
 cmd_job_due() {
   local repo job why last lines="" picked=() stopped=()
-  job_args "$@"
+  job_args "usage: vibe job due [--dry] [--max N]" "$@"
   while IFS= read -r repo; do
     [[ -d "$repo" ]] || continue
     while IFS= read -r job; do
@@ -4048,9 +3884,9 @@ cmd_job_due() {
 
 # vibe job run REPO JOB — add one job to the queue now, due or not.
 cmd_job_run() {
-  local repo why
-  job_args "$@"
-  ((${#REST[@]} == 2)) || die "usage: vibe job run <repo> <job>"
+  local repo why use="usage: vibe job run <repo> <job>"
+  job_args "$use" "$@"
+  ((${#REST[@]} == 2)) || die "$use"
   repo="$(job_repo_path "${REST[0]}")"
   [[ -d "$repo" ]] || die "no directory $repo"
   why="$(job_check "$repo" "${REST[1]}")"
@@ -4278,7 +4114,7 @@ cmd_job() {
   shift || true
   case "$sub" in
     list | due | run | add | triage | reset | skip) "cmd_job_$sub" "$@" ;;
-    *) die "usage: vibe job list|due|run|add|triage|reset|skip — see vibe --help" ;;
+    *) die "usage: vibe job list|due|run|add|triage|reset|skip" ;;
   esac
 }
 
@@ -4366,7 +4202,7 @@ ext_event() {
   return "$r"
 }
 
-# ext_lines KIND — the text of each `KIND <text>` describe line of every extension, e.g. the help lines of vibe --help.
+# ext_lines KIND — the text of each `KIND <text>` describe line of every extension.
 # A describe that fails warns, and its lines count, as in ext_route: a crash must not drop a wip guard unseen.
 ext_lines() {
   local n p d l
@@ -4383,7 +4219,7 @@ cmd_ext() {
   case "${1:-}" in
     list) ext_list ;;
     lines) if (($# == 2)); then ext_lines "$2"; else die "usage: vibe ext lines <kind>"; fi ;;
-    *) die "usage: vibe ext list|lines <kind> — see vibe --help" ;;
+    *) die "usage: vibe ext list|lines <kind>" ;;
   esac
 }
 
@@ -4415,15 +4251,7 @@ cmd_ext() {
       shift
       cmd_server_remove "$@"
       ;;
-    start | sync | status)
-      cmd="$1"
-      shift
-      # sync fetches every repo anyway, so its check never uses the cache.
-      if [[ "$cmd" == sync ]]; then VIBE_FETCH_INTERVAL=0 toolkit_check; else toolkit_check; fi
-      "cmd_$cmd" "$@"
-      ;;
-    -h | --help | help) usage ;;
-    *) die "unknown command '${1:-}' — vibe help" ;;
+    *) die "unknown command '${1:-}'" ;;
   esac
   exit
 }

@@ -7,6 +7,8 @@ load queue
 
 setup() { queue_setup; }
 
+# mkwt REPO BRANCH — REPO/.claude/worktrees/BRANCH on a new BRANCH off origin/main, as the runner makes it.
+mkwt() { git -C "$1" worktree add -q --no-track -b "$2" "$1/.claude/worktrees/$2" origin/main >/dev/null 2>&1; }
 # mkfeature NAME MEMBER... — the feature file $BATS_TEST_TMPDIR/NAME.md; MEMBER: "<repo> <branch> [<pr>]".
 mkfeature() {
   local name="$1" m
@@ -30,7 +32,7 @@ putfeature() {
 @test "feature: a member job's prompt ends with the feature block, once along a SPEC chain; another branch gets none" {
   local r w
   r="$(make_repo bridge)"
-  "$VIBE" start -C "$r" sticks >/dev/null 2>&1
+  mkwt "$r" sticks
   w="$r/.claude/worktrees/sticks"
   printf '# Spec\n\n- [ ] one\n- [ ] two\n' >"$w/SPEC.md"
   git -C "$w" add SPEC.md
@@ -481,6 +483,17 @@ locked_out() (
   [ -n "$(git -C "$r" ls-remote origin refs/heads/task-a)" ]
 }
 
+@test "run: an LFS mapping only in .git/info/attributes also stops the runner's push" {
+  local r lfs="$BATS_TEST_TMPDIR/lfs"
+  r="$(make_repo proj)"
+  printf '*.txt filter=lfs diff=lfs merge=lfs -text\n' >>"$r/.git/info/attributes"
+  mkdir -p "$lfs" && printf '#!/bin/sh\n' >"$lfs/git-lfs" && chmod +x "$lfs/git-lfs"
+  mkjob 01-a "$r" task-a ok
+  PATH="$lfs:$PATH" drain
+  [ "$(cat "$Q/01-a/pr")" = "push failed (git-lfs: push by hand)" ]
+  [ -z "$(git -C "$r" ls-remote origin refs/heads/task-a)" ]
+}
+
 @test "run: a config.lock with content, or a writable one, stays" {
   local r
   r="$(make_repo proj)"
@@ -746,7 +759,7 @@ locked_out() (
 @test "run: skips a dirty worktree, fails a bad branch and a missing repo" {
   local r
   r="$(make_repo proj)"
-  "$VIBE" start -C "$r" busy >/dev/null 2>&1
+  mkwt "$r" busy
   echo wip >"$r/.claude/worktrees/busy/wip.txt"
   mkjob 01-a "$r" busy ok
   mkjob 02-b "$r" main ok
@@ -763,7 +776,7 @@ locked_out() (
 # died_job ID REPO BRANCH — a job whose process died mid-run: running, a dead pid, a dirty worktree.
 died_job() {
   mkjob "$1" "$2" "$3" ok
-  "$VIBE" start -C "$2" "$3" >/dev/null 2>&1
+  mkwt "$2" "$3"
   echo half >"$2/.claude/worktrees/$3/wip.txt"
   echo "$2/.claude/worktrees/$3" >"$Q/$1/worktree"
   echo running >"$Q/$1/status"
@@ -990,7 +1003,7 @@ died_job() {
 @test "milestones: a SPEC.md job that ticks one queues the next; the last one ends the chain" {
   local r
   r="$(make_repo proj)"
-  "$VIBE" start -C "$r" spec >/dev/null 2>&1
+  mkwt "$r" spec
   printf '# Spec\n\n- [ ] one\n- [ ] two\n' >"$r/.claude/worktrees/spec/SPEC.md"
   git -C "$r/.claude/worktrees/spec" add SPEC.md
   git -C "$r/.claude/worktrees/spec" commit -q -m "docs(spec): x"
@@ -1009,7 +1022,7 @@ died_job() {
 @test "milestones: a job started by now=1 over a future at= queues the next milestone without at=, and it starts" {
   local r d n
   r="$(make_repo proj)"
-  "$VIBE" start -C "$r" spec >/dev/null 2>&1
+  mkwt "$r" spec
   printf '# Spec\n\n- [ ] one\n- [ ] two\n' >"$r/.claude/worktrees/spec/SPEC.md"
   git -C "$r/.claude/worktrees/spec" add SPEC.md
   git -C "$r/.claude/worktrees/spec" commit -q -m "docs(spec): x"
@@ -2008,6 +2021,9 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
   git -C "$o" push -q origin main
   "$VIBE" queue page >/dev/null
   grep -qF "<b>Update</b><p>At <code>$h</code>: toolkit is 1 commits behind origin/main. Pull main, install, doctor" "$f"
+  git -C "$t" switch -q -c side
+  "$VIBE" queue page >/dev/null
+  grep -qF "is on 'side', not main" "$f"
 }
 
 @test "page: Settings holds Slots, the usage limit, any key=value and the restarts; Recurring per repo its jobs with Run, Skip or Undo, and Reset when stopped; no page actions" {
@@ -2495,7 +2511,7 @@ gpurace() {
   [ ! -e "$Q/02-b-gpu" ]
 }
 
-@test "gpu: only inside a queue job; --help prints usage and queues nothing" {
+@test "gpu: only inside a queue job; --help stops with the usage line and queues nothing" {
   local r
   run env -u VIBE_JOB_DIR "$VIBE" queue gpu -- true
   [ "$status" -ne 0 ]
@@ -2503,8 +2519,8 @@ gpurace() {
   r="$(make_repo proj)"
   mkjob 01-a "$r" task-a ok
   VIBE_JOB_DIR="$Q/01-a" run "$VIBE" queue gpu --help
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"vibe queue status"* ]] || false
+  [ "$status" -eq 1 ]
+  [ "$output" = "vibe: usage: vibe queue gpu -- CMD..." ]
   [ ! -e "$Q/01-a/gpu-cmd" ]
 }
 
