@@ -177,11 +177,11 @@ make_kit() {
 @test "an unknown command, or none, prints one line that lists the commands" {
   run "$VIBE" jobs --all
   [ "$status" -ne 0 ]
-  [[ "$output" == *"unknown command 'jobs'"*"vibe ext|queue|job|feature|update-toolkit|server-remove" ]] || false
+  [[ "$output" == *"unknown command 'jobs'"*"vibe ext|queue|job|update-toolkit|server-remove" ]] || false
   [ "${#lines[@]}" -eq 1 ]
   run "$VIBE"
   [ "$status" -ne 0 ]
-  [[ "$output" == "vibe: unknown command ''"*"vibe ext|queue|job|feature|update-toolkit|server-remove" ]] || false
+  [[ "$output" == "vibe: unknown command ''"*"vibe ext|queue|job|update-toolkit|server-remove" ]] || false
 }
 
 @test "--help stops with the usage line of its own command" {

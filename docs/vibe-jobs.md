@@ -82,7 +82,7 @@ Rules triage keeps (every repo under `VIBE_ROOT`, open PRs labelled `agent`):
 - A job queued or running on the branch, a PR with no job, or no text: a `no fix job:` line. The next triage tries again.
 - A failed check, and other comments or reviews newer than the last non-merge commit: one line each.
 - The lines replace `triage.md`; the report shows them under `## Triage`, the page's Jobs tab in its PR problems fold. Nothing to report: no file.
-- An ended job whose PR is merged or closed → the archive, one `gh pr view` per PR. A held job, a research job and a feature member stay. With `<repo>`: that repo's jobs only.
+- An ended job whose PR is merged or closed → the archive, one `gh pr view` per PR. A research job stays. With `<repo>`: that repo's jobs only.
 
 ## What breaks it
 

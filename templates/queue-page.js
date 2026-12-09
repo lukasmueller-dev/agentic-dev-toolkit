@@ -58,9 +58,9 @@
     return kept;
   };
   /* A write's verb while its buttons stay off; an extension's button names its own (data-verb). */
-  const VERB = { now: 'Starting…', retry: 'Starting…', run: 'Starting…', archive: 'Archiving…', 'feature-archive': 'Archiving…', stop: 'Stopping…',
+  const VERB = { now: 'Starting…', retry: 'Starting…', run: 'Starting…', archive: 'Archiving…', stop: 'Stopping…',
     cancel: 'Cancelling…', 'gpu-cancel': 'Cancelling…', restart: 'Restarting…', 'server-restart': 'Restarting…', pause: 'Pausing…', resume: 'Resuming…',
-    hold: 'Holding…', answer: 'Sending…', steer: 'Sending…', noreview: 'Skipping…', 'feature-ready': 'Marking ready…', reset: 'Resetting…',
+    noreview: 'Skipping…', reset: 'Resetting…',
     unlimit: 'Clearing…', conf: 'Saving…', 'update-toolkit': 'Updating…' };
   /* pend: the writes whose buttons stay off; a write: its route (act), the JSON of its .jacts data (key), done once its POST ends. doc: the last fetched page.
      A card: the nearest [data-k] or [id] of each button of the write (a row, a block, a section), else its .jacts. */
@@ -234,7 +234,7 @@
       return;
     }
     b.classList.remove('armed'); /* the poll after the write may swap again */
-    /* data-id, data-pr, data-repo, data-feature, data-job, data-server, data-name; then the fields */
+    /* data-id, data-pr, data-repo, data-job, data-server, data-name; then the fields */
     const args = Object.assign({}, card && card.dataset, vals), act = b.dataset.act;
     const p = { act, key: jkey(card), label: b.textContent.replace('Tap again: ', ''), verb: b.dataset.verb || VERB[act] || 'Sent…' };
     p.was = doc ? sig(doc, p) : null;

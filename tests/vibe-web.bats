@@ -413,29 +413,6 @@ ID=20261104-080000-proj-task
   [ -s "$Q/queue/$ID/stop" ]
 }
 
-@test "route steer: the text reaches the running job's steer FIFO; no text is 400" {
-  local d="$Q/queue/$ID"
-  qjob "$ID" running
-  mkfifo "$d/steer"
-  cat "$d/steer" >"$BATS_TEST_TMPDIR/got" &
-  local cat=$!
-  run act steer "{\"id\": \"$ID\", \"text\": \"keep fp16\"}"
-  [ "${lines[1]}" = 200 ]
-  [[ "${lines[0]}" == *"steered $ID"* ]] || false
-  wait "$cat"
-  [ "$(tr '\0' '\n' <"$BATS_TEST_TMPDIR/got")" = "keep fp16" ]
-  grep -q $'\tvibe queue steer '"$ID"$' \'keep fp16\'\t0$' "$Q/actions.log"
-  run act steer "{\"id\": \"$ID\"}"
-  [ "${lines[1]}" = 400 ]
-}
-
-@test "route hold: the note lands in held" {
-  qjob "$ID" blocked
-  run act hold "{\"id\": \"$ID\", \"note\": \"test it on the robot\"}"
-  [ "${lines[1]}" = 200 ]
-  [ "$(cat "$Q/queue/$ID/held")" = "test it on the robot" ]
-}
-
 @test "route archive: an ended job moves to the archive" {
   qjob "$ID" "done"
   run act archive "{\"id\": \"$ID\"}"
@@ -449,33 +426,24 @@ ID=20261104-080000-proj-task
     run act cancel "$body"
     [ "${lines[1]}" = 400 ]
   done
-  run act hold "{\"id\": \"$ID\", \"note\": \"a\tb\"}"
+  run act retry "{\"id\": \"$ID\", \"note\": \"a\tb\"}"
   [ "${lines[1]}" = 400 ]
   [ ! -e "$Q/actions.log" ]
   [ ! -e "$Q/queue/$ID/status" ]
 }
 
-# --- M3: review and feature actions -------------------------------------------
+# --- M3: review actions -------------------------------------------------------
 
-# lanejob ID STATUS ITEM [SIDE] — qjob in the lane `ctx` on branch task as ITEM; SIDE: its side branch.
-lanejob() {
-  qjob "$1" "$2"
-  printf 'lane=ctx\nitem=%s\n' "$3" >>"$Q/queue/$1/job"
-  printf '# Agent job\n\n## Task\n\nDo %s.\n\n## Rules\n\n1. Obey.\n' "$3" >"$Q/queue/$1/prompt.md"
-  if [ -n "${4:-}" ]; then
-    echo "$4" >"$Q/queue/$1/side"
-    echo abc123 >"$Q/queue/$1/start"
-  fi
-}
-
-ID2=20261104-070000-proj-task
 URL=https://github.com/o/proj/pull/7
 
-# newjob — the one queue dir that is neither $ID nor $ID2.
-newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID" ! -name "$ID2"; }
+# newjob — the one queue dir that is not $ID.
+newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID"; }
 
-@test "route answer: the answer replaces next action and blockers in HANDOFF.md; commit, push, follow-up queued, original archived" {
-  local r wt n
+@test "route retry: a blocked job's note replaces next action and blockers in HANDOFF.md; commit, push, follow-up queued, original archived" {
+  local r wt n x="$BATS_TEST_TMPDIR/ext/kind/kind"
+  mkdir -p "${x%/*}"
+  printf '%s\n' '#!/bin/sh' "if [ \"\$1 \$2\" = 'event follow' ]; then echo \"\$5\" >>$BATS_TEST_TMPDIR/kind; fi" >"$x"
+  chmod +x "$x" && echo "$x" >"$XDG_CONFIG_HOME/vibe/extensions"
   r="$(make_repo proj)" wt="$BATS_TEST_TMPDIR/wt"
   git -C "$r" worktree add -q -b task "$wt"
   printf '# Handoff\n\n## Next action\n\nPick a plan.\n\n## Blockers\n\nPlan A or B?\n\n## Gotchas\n\n- keep me\n' >"$wt/HANDOFF.md"
@@ -484,20 +452,22 @@ newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID" ! -name "$ID2";
   echo "$wt" >"$Q/queue/$ID/worktree"
   run "$REPO_ROOT/bin/vibe" queue page
   grep -qF '<textarea name="note" rows="3"></textarea></label><button data-act="retry">Run again</button>' "$Q/web/index.html"
-  run act answer "{\"id\": \"$ID\", \"text\": \"Plan B.\"}"
+  run act retry "{\"id\": \"$ID\", \"note\": \"Plan B.\"}"
   [ "${lines[1]}" = 200 ]
   [[ "${lines[0]}" == *'"code": 0'* ]] || false
   [ "$(sed -n '/^## Next action/,/^## Gotchas/p' "$wt/HANDOFF.md")" = "$(printf '## Next action\n\nAnswer: Plan B.\n\n## Blockers\n\nAnswer: Plan B.\n\n## Gotchas')" ]
   grep -qx -- '- keep me' "$wt/HANDOFF.md"
   [ "$(git -C "$wt" log -1 --format=%s)" = "docs(handoff): $ID unblocked" ]
   [ "$(git -C "$BATS_TEST_TMPDIR/proj.git" rev-parse task)" = "$(git -C "$wt" rev-parse HEAD)" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/kind")" = answer ] # the follow kind an extension hears
   [ -d "$Q/archive/$(date +%Y-%m)/$ID" ]
   n="$(newjob)"
   grep -qx branch=task "$n/job"
   [ "$(cat "$n/worktree")" = "$wt" ]
+  [ "$(cat "$n/prompt.md")" = task ]
 }
 
-@test "vibe queue answer: a relative core.hooksPath runs no hook of the job's tree on the commit and the push" {
+@test "vibe queue retry: a relative core.hooksPath runs no hook of the job's tree on the HANDOFF.md commit and the push" {
   local r wt m="$BATS_TEST_TMPDIR/hooked"
   r="$(make_repo proj)" wt="$BATS_TEST_TMPDIR/wt"
   hook_files "$r" "$m" pre-commit commit-msg post-commit pre-push
@@ -508,61 +478,23 @@ newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID" ! -name "$ID2";
   git -C "$wt" -c core.hooksPath=/dev/null push -q origin task
   qjob "$ID" blocked
   echo "$wt" >"$Q/queue/$ID/worktree"
-  run "$REPO_ROOT/bin/vibe" queue answer "$ID" "Plan B."
+  run "$REPO_ROOT/bin/vibe" queue retry "$ID" "Plan B."
   [ "$status" -eq 0 ]
   [ "$(git -C "$wt" log -1 --format=%s)" = "docs(handoff): $ID unblocked" ]
   [ "$(git -C "$BATS_TEST_TMPDIR/proj.git" rev-parse task)" = "$(git -C "$wt" rev-parse HEAD)" ]
   [ ! -e "$m" ]
 }
 
-@test "vibe queue answer: refuses a done job, a queued job on the branch, and a job without HANDOFF.md" {
-  qjob "$ID" "done"
-  run "$REPO_ROOT/bin/vibe" queue answer "$ID" yes
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"answer takes blocked, failed or timeout"* ]] || false
-  echo blocked >"$Q/queue/$ID/status"
+@test "vibe queue retry: a note for a blocked job with a HANDOFF.md waits until no job on its branch is queued" {
+  local wt="$BATS_TEST_TMPDIR/wt"
+  mkdir -p "$wt" && echo '# Handoff' >"$wt/HANDOFF.md"
+  qjob "$ID" blocked
+  echo "$wt" >"$Q/queue/$ID/worktree"
   qjob 20261104-090000-proj-task
-  run "$REPO_ROOT/bin/vibe" queue answer "$ID" yes
+  run "$REPO_ROOT/bin/vibe" queue retry "$ID" yes
   [ "$status" -eq 1 ]
   [[ "$output" == *"is queued — wait until it ends"* ]] || false
-  rm -rf "$Q/queue/20261104-090000-proj-task"
-  run "$REPO_ROOT/bin/vibe" queue answer "$ID" yes
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"no HANDOFF.md"* ]] || false
-  [ "$(find "$Q/queue" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = 1 ]
-}
-
-@test "vibe queue answer: lane side job, lane PR merged → <branch>-<item>-retry out of the lane; the prompt names the earlier try" {
-  local n
-  lanejob "$ID2" "done" alpha
-  echo "$URL" >"$Q/queue/$ID2/pr"
-  lanejob "$ID" blocked beta task-beta
-  echo MERGED >"$STUBS/state"
-  run "$REPO_ROOT/bin/vibe" queue answer "$ID" Use the cache.
-  [ "$status" -eq 0 ]
-  grep -qF -- "pr view $URL --json state" "$STUBS/gh.log"
-  n="$(newjob)"
-  grep -qx branch=task-beta-retry "$n/job"
-  run grep -cE '^(lane=|item=|branch=task$)' "$n/job"
-  [ "$output" = 0 ]
-  [ "$(sed -n '/^## Task/,/^## Rules/p' "$n/prompt.md")" = "$(printf '## Task\n\nDo beta.\n\nEarlier try: git diff abc123..task-beta. Do not merge it.\nAnswer: Use the cache.\n\n## Rules')" ]
-  [ ! -e "$n/worktree" ]
-  [ -d "$Q/archive/$(date +%Y-%m)/$ID" ]
-}
-
-@test "vibe queue answer: lane side job, lane PR open → the item joins the lane again" {
-  local n
-  lanejob "$ID2" "done" alpha
-  echo "$URL" >"$Q/queue/$ID2/pr"
-  lanejob "$ID" failed beta task-beta
-  echo OPEN >"$STUBS/state"
-  run "$REPO_ROOT/bin/vibe" queue answer "$ID" Use the cache.
-  [ "$status" -eq 0 ]
-  n="$(newjob)"
-  grep -qx branch=task "$n/job"
-  grep -qx item=beta "$n/job"
-  grep -qx lane=ctx "$n/job"
-  grep -qx 'Answer: Use the cache.' "$n/prompt.md"
+  [ "$(find "$Q/queue" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = 2 ]
 }
 
 @test "vibe queue fix: a follow-up job on the PR's branch, also from an archived job; refuses while one is queued or running" {
@@ -610,43 +542,6 @@ newjob() { find "$Q/queue" -mindepth 1 -maxdepth 1 ! -name "$ID" ! -name "$ID2";
   run "$REPO_ROOT/bin/vibe" queue ready "$URL"
   [ "$status" -eq 0 ]
   grep -qx "pr ready $URL" "$STUBS/gh.log"
-}
-
-@test "route feature-ready: each member PR checked, then ready, then the feature; refuses a failing member" {
-  mkdir -p "$Q/features"
-  printf '# Feature\n\n**Context:** c\n\n## Members\n\n- /x/a sticks %s\n- /x/b pad https://github.com/o/b/pull/3\n' "$URL" >"$Q/features/teleop.md"
-  run "$REPO_ROOT/bin/vibe" queue page
-  grep -q 'data-feature="teleop"><button data-act="feature-ready" data-confirm' "$Q/web/index.html"
-  echo FAILURE >"$STUBS/checks-3"
-  run act feature-ready '{"feature": "teleop"}'
-  [[ "${lines[0]}" == *'"code": 1'* ]] || false
-  [ ! -e "$Q/features/teleop.ready" ]
-  rm "$STUBS/checks-3"
-  run act feature-ready '{"feature": "teleop"}'
-  [[ "${lines[0]}" == *'"code": 0'* ]] || false
-  grep -qx "pr ready $URL" "$STUBS/gh.log"
-  grep -qx "pr ready https://github.com/o/b/pull/3" "$STUBS/gh.log"
-  [ -e "$Q/features/teleop.ready" ]
-  eventually grep -q 'data-act="feature-archive" data-confirm' "$Q/web/index.html"
-  run act feature-ready '{"feature": "teleop"}'
-  [[ "${lines[0]}" == *"is merge"* ]] || false
-}
-
-@test "route feature-archive: refuses an open member PR; archives once none is open" {
-  mkdir -p "$Q/features"
-  printf '# Feature\n\n## Members\n\n- /x/a sticks %s\n- /x/b pad https://github.com/o/b/pull/3\n' "$URL" >"$Q/features/teleop.md"
-  echo MERGED >"$STUBS/state"
-  echo OPEN >"$STUBS/state-3"
-  run act feature-archive '{"feature": "teleop"}'
-  [[ "${lines[0]}" == *'"code": 1'* ]] || false
-  [[ "${lines[0]}" == *"pull/3 is open"* ]] || false
-  [ -f "$Q/features/teleop.md" ]
-  echo CLOSED >"$STUBS/state-3"
-  run act feature-archive '{"feature": "teleop"}'
-  [[ "${lines[0]}" == *'"code": 0'* ]] || false
-  [ -f "$Q/archive/$(date +%Y-%m)/features/teleop.md" ]
-  run act feature-archive '{"feature": "../teleop"}'
-  [ "${lines[1]}" = 400 ]
 }
 
 @test "vibe queue merge-order: smallest first; each PR names the later ones that share a file" {
@@ -984,8 +879,8 @@ get() {
 l = importlib.machinery.SourceFileLoader("vw", sys.argv[1]); m = importlib.util.module_from_spec(importlib.util.spec_from_loader("vw", l)); l.exec_module(m)
 print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
   [ "$status" -eq 0 ]
-  [ "$output" = 'answer archive cancel conf feature-archive feature-ready gpu-cancel hold noreview now pause restart resume retry run server-remove server-restart start steer stop unlimit update-toolkit' ]
-  for r in fix merge-order new roadmap roadmap-new opt-in triage servers worktrees worktree-remove sync reset skip skip-undo; do
+  [ "$output" = 'archive cancel conf gpu-cancel noreview now pause restart resume retry run server-remove server-restart start stop unlimit update-toolkit' ]
+  for r in fix merge-order new roadmap roadmap-new opt-in triage servers worktrees worktree-remove sync answer steer hold feature-ready feature-archive reset skip skip-undo; do
     run act "$r" '{"id": "20261104-080000-proj-task", "repo": "/x", "pr": "https://github.com/o/p/pull/1", "text": "x"}'
     [ "${lines[1]}" = 404 ]
   done

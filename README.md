@@ -30,8 +30,8 @@ cd ~/github/agentic-dev-toolkit && ./install.sh
 
 | Skill | Does |
 | --- | --- |
-| [`dev-queue-stage`](skills/dev-queue-stage/) | Stages the work just discussed on the vibe queue: one item, a lane or a feature; you start it |
-| [`dev-queue-review`](skills/dev-queue-review/) | Reviews the queue from `vibe queue state`: start, ready, answer, retry, fix, hold, drop, archive; you merge |
+| [`dev-queue-stage`](skills/dev-queue-stage/) | Stages the work just discussed on the vibe queue: one item, or items that run in order; you start it |
+| [`dev-queue-review`](skills/dev-queue-review/) | Reviews the queue from `vibe queue state`: start, ready, retry, fix, drop, archive; you merge |
 | [`dev-codebase-health`](skills/dev-codebase-health/) | Finds drifted docs, then fixes only what you approve; weekly as a recurring job |
 | [`dev-worktree-cleanup`](skills/dev-worktree-cleanup/) | Removes worktrees (and their branches) whose work has landed, after you approve the list |
 

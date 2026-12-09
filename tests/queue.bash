@@ -76,19 +76,6 @@ case "\$mode" in
     printf 'feat: queue work\n\n**Context:** The repo lacks work.txt.\n**Changed:** work.txt added.\n**Verify:** cat work.txt\n' >"\$VIBE_JOB_DIR/pr.md"
     echo "done: work.txt added" >"\$VIBE_JOB_DIR/result"
     ;;
-  item)
-    n="\$(sed -n 's/^item=//p' "\$VIBE_JOB_DIR/job")"
-    cp "\$VIBE_JOB_DIR/lane-pr.md" "\$VIBE_JOB_DIR/seen-lane-pr.md" 2>/dev/null || true
-    echo "\$n" >"\$n.txt" && git add "\$n.txt" && git commit -q -m "feat: \$n"
-    printf 'feat: %s\n\n**Context:** ctx %s.\n**Changed:** %s.txt added.\n**Verify:** cat *.txt\n**Decisions/risks:** none\n\n<details>\n<summary>Details</summary>\n\nmore %s\n\n</details>\n' "\$n" "\$n" "\$n" "\$n" >"\$VIBE_JOB_DIR/pr.md"
-    echo "done: \$n.txt added" >"\$VIBE_JOB_DIR/result"
-    ;;
-  itemwip)
-    n="\$(sed -n 's/^item=//p' "\$VIBE_JOB_DIR/job")"
-    echo "\$n" >"\$n.txt" && git add "\$n.txt" && git commit -q -m "feat: \$n"
-    echo half >"\$n.wip"
-    echo "blocked: \$n needs a decision" >"\$VIBE_JOB_DIR/result"
-    ;;
   lock)
     echo work >work.txt && git add work.txt && git commit -q -m "feat: work"
     l="\$(cd "\$(git rev-parse --git-common-dir)" && pwd)/config.lock"
@@ -131,11 +118,6 @@ case "\$mode" in
     echo "done: costed" >"\$VIBE_JOB_DIR/result"
     ;;
   blocked) echo "blocked: needs a decision" >"\$VIBE_JOB_DIR/result" ;;
-  steer)
-    touch "$STUBS/steer-up"
-    IFS= read -r -t 20 m && printf '%s' "\$m" | text >"$STUBS/steered"
-    echo "done: steered" >"\$VIBE_JOB_DIR/result"
-    ;;
   crash) exit 3 ;;
   oom) echo half >wip.txt && kill -9 \$\$ ;;
   silent) ;;
@@ -165,6 +147,7 @@ EOF
 echo "\$*" >>"$STUBS/gh.log"
 case "\$1 \$2" in
   "pr create") echo "https://example.com/pull/1" ;;
+  "pr view") cat "$STUBS/pr-state" 2>/dev/null || true ;;
   "pr list")
     case "\$*" in
       *headRefName*) cat "$STUBS/prs" 2>/dev/null ;;

@@ -18,7 +18,8 @@
 #            memory/GLOBAL.md -> ~/.claude/global-memory.md, and merges
 #            claude/settings.json into your real settings.json
 #   codex    codex/* -> ~/.codex/, memory/GLOBAL.md -> ~/.codex/AGENTS.md
-#   gemini   gemini/* -> ~/.gemini/, memory/GLOBAL.md -> ~/.gemini/GEMINI.md
+#   gemini   gemini/* (not the job adapter vibe-job.sh) -> ~/.gemini/,
+#            memory/GLOBAL.md -> ~/.gemini/GEMINI.md
 #   all      every target above (the default)
 #
 # Auto-discovery: every target enumerates the repo at run time. Drop a file in
@@ -234,9 +235,9 @@ build_map() {
       map_add "$GLOBAL_MEMORY" "$GLOBAL_MEMORY_CLAUDE" claude
   fi
 
-  # Codex and Gemini currently take nothing but the shared memory; their
-  # directories are still placeholders. Both are mapped anyway so dropping a
-  # real config file in either one needs no edit here.
+  # Codex and Gemini currently take nothing but the shared memory. Both
+  # directories are mapped anyway so dropping a real config file in either one
+  # needs no edit here. `vibe` runs gemini/vibe-job.sh from the checkout.
   if want codex; then
     map_agent_home codex "$REPO/codex" "$HOME/.codex" README.md config.toml
     [[ -f "$GLOBAL_MEMORY" ]] &&
@@ -244,7 +245,7 @@ build_map() {
   fi
 
   if want gemini; then
-    map_agent_home gemini "$REPO/gemini" "$HOME/.gemini" README.md settings.json
+    map_agent_home gemini "$REPO/gemini" "$HOME/.gemini" README.md settings.json vibe-job.sh
     [[ -f "$GLOBAL_MEMORY" ]] &&
       map_add "$GLOBAL_MEMORY" "$HOME/.gemini/GEMINI.md" gemini
   fi
@@ -325,6 +326,9 @@ orphan_links() {
       printf '%s\n' "$l"
     done
   done < <(managed_dirs)
+  # shortcut: older installs linked gemini/vibe-job.sh and its target stays; drop after a release.
+  l="$HOME/.gemini/vibe-job.sh"
+  if want gemini && [[ -e "$l" ]] && owned_by_repo "$l"; then printf '%s\n' "$l"; fi
 }
 
 # prune_orphans — remove them, honouring --dry. Header printed only when there
@@ -335,10 +339,10 @@ prune_orphans() {
     n=$((n + 1))
     if ((n == 1)); then hdr "orphans"; fi
     if ((DRY)); then
-      say "  prune    $l -> $(link_target "$l" 2>/dev/null || true) (gone from the repo)"
+      say "  prune    $l -> $(link_target "$l" 2>/dev/null || true) (no longer installed)"
     else
       rm "$l"
-      ok "  pruned   $l (gone from the repo)"
+      ok "  pruned   $l (no longer installed)"
     fi
   done < <(orphan_links)
   return 0
@@ -678,7 +682,7 @@ run_doctor() {
   # the install broken.
   local orph
   while IFS= read -r orph; do
-    d_wn '%s -> %s (orphaned: gone from the repo — run ./install.sh to prune)' \
+    d_wn '%s -> %s (orphaned: no longer installed — run ./install.sh to prune)' \
       "$orph" "$(link_target "$orph" 2>/dev/null || true)"
   done < <(orphan_links)
 

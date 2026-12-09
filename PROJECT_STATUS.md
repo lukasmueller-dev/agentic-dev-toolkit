@@ -33,7 +33,7 @@ contract and the installer's auto-discovery rules.
   the plugin install loses the skills. Decisions: PR for `research-jobs-out`.
 - 2026-12-08: **a Gemini job runner, `gemini/vibe-job.sh`**: headless `agy`
   under its own sandbox, same call as the Claude runner; a queue job cannot
-  commit there yet. Fence and traps: the script header; decisions: PR #233.
+  commit there yet. Fence: the script header; traps: `gemini/README.md`; decisions: PR #233.
 - 2026-12-07: **`vibe` is an engine with two clients**: agent sessions through
   6 skills and the UI. A session stages a job; the human starts it.
   `vibe queue state` prints one JSON document (`docs/queue-state.schema.json`);

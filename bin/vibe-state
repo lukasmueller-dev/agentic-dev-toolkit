@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vibe-state — the queue state as one JSON document on stdout; `vibe queue state` runs it.
 
-Reads $XDG_STATE_HOME/vibe (queue/, features/, paused, limit), ~/.config/vibe/queue.conf and the
+Reads $XDG_STATE_HOME/vibe (queue/, paused, limit), ~/.config/vibe/queue.conf and the
 recurring-job rows `vibe queue state` passes in $VIBE_RECURRING (recurring_rows in bin/vibe); writes nothing.
 Contract: docs/queue-state.schema.json. Standard library only: the symlink install has no venv.
 """
@@ -15,7 +15,6 @@ import time
 
 ROOT = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "vibe")
 QDIR = os.path.join(ROOT, "queue")
-FDIR = os.path.join(ROOT, "features")
 CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "vibe", "queue.conf")
 FINAL = {"done", "blocked", "failed", "timeout", "skipped"}
 YOU = FINAL - {"done"}
@@ -57,16 +56,6 @@ CONF_KEYS = keys(CONF)
 def conf(key, default):
     v = re.sub(r"\s#.*", "", CONF_KEYS.get(key, "")).rstrip()
     return v or default
-
-
-def side(d):
-    """` → <side-branch>` when a lane item left its lane (lane_leave), else ""."""
-    s = first(d, "side")
-    return " → " + s if s else ""
-
-
-def held(d):
-    return os.path.exists(os.path.join(d, "held"))
 
 
 def status(d):
@@ -165,52 +154,6 @@ def short_id(d, repo):
     return i.removeprefix(os.path.basename(repo.rstrip("/")) + "-")
 
 
-def features():
-    """Per feature file: slug, context, the ready marker, members as (repo, branch, pr)."""
-    out = []
-    for f in sorted(glob.glob(os.path.join(FDIR, "*.md"))):
-        members, on = [], False
-        for line in read(f).splitlines():
-            if line.startswith("## "):
-                on = line == "## Members"
-            elif on and line.startswith("- "):
-                w = line.split() + ["", "", ""]
-                members.append((w[1].rstrip("/"), w[2], w[3]))
-        out.append((os.path.basename(f)[:-3], md_line(f, "Context"), os.path.exists(f[:-3] + ".ready"), members))
-    return out
-
-
-def member_state(dirs, pr):
-    """state, note, pr of one feature member from its job dirs (feature_row in bin/vibe)."""
-    state = note = last_pr = ""
-    run = wait = stg = False
-    for d in dirs:
-        s, n = status(d), first(d, "note") + side(d)
-        if held(d):
-            s, n = "held", first(d, "held")
-        elif s == "done" and re.match(r"[1-9]", first(d, "gate")):
-            s, n = "checks", "gate exit " + first(d, "gate")
-        run, wait, stg = run or s in ("running", "gpu"), wait or s == "queued", stg or s == "staged"
-        if s in YOU | {"held", "checks"} and (not state or s == "held"):
-            state, note = s, n
-        c = first(d, "pr")
-        last_pr = c or last_pr
-        if not pr.startswith("http") and c.startswith("http"):
-            pr = c
-    if not state:
-        if run or wait:
-            state = "running" if run else "queued"
-        elif pr_missed(last_pr):  # before staged: a staged job pushes nothing until someone starts it
-            state, note = "no_pr", last_pr
-        elif stg:
-            state = "staged"
-        elif not pr.startswith("http"):
-            state, note = "no_pr", "no job runs and no PR is open"
-        else:
-            state = "done" if dirs else "no_job"
-    return state, note, pr or None
-
-
 def recurring():
     """One object per row of $VIBE_RECURRING, fields split by \\037; an empty field is null."""
     names = ("repo", "job", "schedule", "day", "output", "last_run", "next_run", "state")
@@ -224,25 +167,7 @@ def main():
     for d in dirs:
         branch.setdefault((jobs_kv[d].get("repo", "").rstrip("/"), jobs_kv[d].get("branch", "")), []).append(d)
 
-    doc_features, member_of, needs = [], {}, []
-    for slug, ctx, ready, members in features():
-        rows = []
-        for repo, br, pr in members:
-            member_of[(repo, br)] = slug
-            st, note, pr = member_state(branch.get((repo, br), []), pr)
-            rows.append({"repo": repo, "branch": br, "pr": pr, "state": st, "note": note})
-            if st in ("no_pr", "held"):
-                needs.append({"kind": st, "id": slug, "text": "%s · %s: %s" % (os.path.basename(repo), br, note)})
-        sts = {r["state"] for r in rows}
-        pill = ("needs_you" if sts - {"running", "queued", "staged", "done", "no_job"} else "running" if "running" in sts
-                else "queued" if "queued" in sts else "staged" if "staged" in sts else "merge" if ready else "your_test")
-        if pill == "your_test":
-            needs.append({"kind": "test", "id": slug, "text": ctx or "Test it yourself"})
-        elif pill == "merge":
-            needs.append({"kind": "merge", "id": slug, "text": ctx or "Ready to merge"})
-        done = sum(r["state"] in ("done", "no_job") for r in rows)
-        doc_features.append({"group": slug, "state": pill, "progress": {"done": done, "total": len(rows)}, "context": ctx, "members": rows})
-
+    needs = []
     groups, jobs, reviews = {}, [], {}
     for (repo, br), all_ in branch.items():
         chains = {}  # base dir -> its dirs in the queue; an archived base keeps its steps together
@@ -252,45 +177,43 @@ def main():
             c.sort(key=lambda d: d != b)
         bases = [c[0] for c in chains.values()]
         with_pr = [d for d in all_ if first(d, "pr")]
-        key = member_of.get((repo, br))
-        kind = "feature" if key else "lane" if any(jobs_kv[d].get("lane") for d in bases) else "chain" if any(first(d, "milestones") for d in bases) else None
-        key = key or ("%s#%s" % (repo, br) if kind else None)
+        kind = "chain" if any(first(d, "milestones") for d in bases) else None
+        key = "%s#%s" % (repo, br) if kind else None
         live = any(status(d) in LIVE for d in all_)
-        on_hold = any(held(d) for d in all_)  # a held job puts its branch's PR aside: no review
         for base, chain in chains.items():
             b, job = chain[0], jobs_kv[chain[0]]
             st, last = steps(base, chain, jobs_kv)
-            state = "held" if held(b) or held(last) else status(last)
+            state = status(last)
             pr = first(last, "pr") or first(b, "pr")
-            title = first(last, "pr.md") or first(b, "pr.md") or job.get("item") or short_id(b, repo)
+            title = first(last, "pr.md") or first(b, "pr.md") or short_id(b, repo)
             jobs.append({"id": os.path.basename(b), "repo": repo, "branch": br, "state": state, "title": title,
                          "context": context(b, job), "pr": pr or None, "steps": st, "group": key, "kind": kind})
             if state in YOU:
-                needs.append({"kind": state, "id": os.path.basename(last), "text": first(last, "note") + side(last)})
+                needs.append({"kind": state, "id": os.path.basename(last), "text": first(last, "note")})
             elif state == "done" and checks_text(last):
                 needs.append({"kind": "checks", "id": os.path.basename(last), "text": checks_text(last)})
-            elif state == "done" and pr_missed(pr) and kind != "feature" and with_pr[-1] in (last, b):
+            elif state == "done" and pr_missed(pr) and with_pr[-1] in (last, b):
                 needs.append({"kind": "no_pr", "id": os.path.basename(last), "text": pr})
-            elif state == "done" and pr.startswith("http") and not live and not on_hold and kind != "feature":
+            elif state == "done" and pr.startswith("http") and not live:
                 reviews[pr] = key or os.path.basename(b)
-        if kind in ("lane", "chain"):
+        if kind == "chain":
             done = sum(j["state"] == "done" for j in jobs if j["group"] == key)
             boxes = []
-            for d in reversed(bases if kind == "chain" else []):  # a queued next milestone has no worktree yet
+            for d in reversed(bases):  # a queued next milestone has no worktree yet
                 wt = first(d, "worktree")
                 f = os.path.join(wt, "SPEC.md")  # agent-writable: a FIFO or /dev/zero link would hang the read
                 boxes = re.findall(r"^- \[([ x])\]", read(f), re.M) if wt and os.path.isfile(f) else []
                 if boxes:
                     break
-            states = {"held" if held(d) else status(d) for d in all_}
-            you = (states & YOU) or any(status(d) == "done" and not held(d) and checks_text(d) for d in all_)
+            states = {status(d) for d in all_}
+            you = (states & YOU) or any(status(d) == "done" and checks_text(d) for d in all_)
             prs = [first(d, "pr") for d in with_pr]
             groups[key] = {
                 "group": key, "kind": kind, "repo": repo, "branch": br,
-                "state": "running" if states & {"running", "gpu"} else "needs_you" if you else "held" if "held" in states
+                "state": "running" if states & {"running", "gpu"} else "needs_you" if you
                 else "queued" if "queued" in states else "staged" if "staged" in states else "done",
                 "progress": {"done": boxes.count("x"), "total": len(boxes)} if boxes else {"done": done, "total": len(bases)},
-                "context": jobs_kv[bases[-1]].get("lane") or context(bases[-1], jobs_kv[bases[-1]]),
+                "context": context(bases[-1], jobs_kv[bases[-1]]),
                 "pr": prs[-1] if prs else None,
                 "jobs": [os.path.basename(b) for b in bases],
             }
@@ -308,7 +231,6 @@ def main():
                       "busy": sum(status(d) == "running" for d in dirs)}],
         "needs_you": needs,
         "groups": list(groups.values()),
-        "features": doc_features,
         "jobs": jobs,
         "recurring": recurring(),
     }

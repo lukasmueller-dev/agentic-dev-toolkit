@@ -65,13 +65,12 @@ Each extension hears each event. A non-zero exit warns with the extension name; 
 | `prepare <job>` | `job_prepare`, before the worktree | `end <status> <note>`: the job ends so | the job ends failed |
 | `start <job>` | `job_run`, before the agent session; no cut | `prompt <file>`: the session runs on it; `end <status> <note>`: no session | the job ends failed |
 | `end <job>` | `job_run`, after a session with a `queued:` result | `run`: it took the session's run; `wait`: the job waits with no run; `end <status> <note>`: the job ends so | the job ends failed |
-| `answer <job> <text>` | `cmd_queue_answer` first; `cmd_queue_retry` with a note, when the job has no `HANDOFF.md` and is no lane side job | `handled [<message>]`: vibe prints the message and does nothing more | the answer stops; no warning, the extension's stderr says why |
+| `answer <job> <text>` | `cmd_queue_retry` with a note, first (a `skipped` job: none) | `handled [<message>]`: vibe prints the message and does nothing more | the answer stops; no warning, the extension's stderr says why |
 | `follow <from> <to> <kind>` | each follow-up job `vibe` makes: `follow_dir` (kind `answer`, `retry`, `fix`), `review_follow` (`review`), `cmd_queue_follow` (`gpu`, with `GPUQ_EXIT` and `GPUQ_LOG`) | `gpu`: `result <text>`, the Result line of the follow-up's prompt; it copies or drops its own files and keys in `<to>` | a warning, and nothing is queued: `follow_dir` stops its command, a review round ends its job failed, `cmd_queue_follow` ends the job failed and exits 1 |
-| `steer <job> <text>` | `cmd_queue_steer`, when the job has no session FIFO | `steered <name>` | 3: not supported; else: failed |
 | `holder` | `gpu_holder`, after the gpu-queue checks | the label of what holds the GPU | none |
 | `card <holder>` | `queue_web`, once per page write; `<holder>`: what holds the GPU (`gpu_holder`), may be empty | lines below | the card is missing; `page.js` loads the page again when the tab comes or goes |
-| `status` | `cmd_queue_status`, after the Features group | text lines, verbatim | a warning |
-| `report` | `queue_report_md`, after the Features table | markdown, verbatim | a warning |
+| `status` | `cmd_queue_status`, before the repo groups | text lines, verbatim | a warning |
+| `report` | `queue_report_md`, after the triage lines | markdown, verbatim | a warning |
 
 After `end`, the job takes status gpu with a `run` line, a `vibe queue gpu` run, or a `wait` line, in that order; else it fails.
 At `follow`, `<to>` holds `job` and `prompt.md` (kind `gpu`: `job` only) and the runner cannot start it yet: it is no queue dir, or it waits for the end of `<from>`.
@@ -86,7 +85,7 @@ At `follow`, `<to>` holds `job` and `prompt.md` (kind `gpu`: `job` only) and the
 | `style<TAB><css>` | a line of page CSS (`<ext-style>`) |
 | `chip<TAB><job id><TAB><text>` | the chip of the job's row (`page_row`) |
 | `button<TAB><job id><TAB><html>` | a field or button in the job's block (`job_buttons`) |
-| `<section><TAB><row>`, `blk<TAB><block>` | a row and its panel block in the `page_row` printer form, after the Features rows; section: `you`, `run`, `queued`, `held` or `done` |
+| `<section><TAB><row>`, `blk<TAB><block>` | a row and its panel block in the `page_row` printer form; section: `you`, `run`, `queued`, `held` or `done` |
 
 In a block, `<job-buttons <job id>>` becomes that job's `job_buttons`.
 A button sets `data-verb` for its progress text; `page.js` falls back to its own `VERB` table.
@@ -95,7 +94,7 @@ Stop, archive and retry need no event:
 
 - stop: `queue stop --research` is a passed command; a running tool job reads the `stop` file.
 - archive: `queue archive --research` is a passed command; it archives with `vibe queue archive <id>...`.
-- retry: a retry with a note sends `answer`, unless the note goes to `vibe queue answer`, which sends it.
+- retry: a retry with a note sends `answer` first.
 
 ## Job keys and files
 

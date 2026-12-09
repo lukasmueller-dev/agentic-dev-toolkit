@@ -8,7 +8,6 @@ copy.
 | -------------------- | --------------- | ------------------------------- |
 | `HANDOFF.md`         | worktree root   | Short — one per worktree/branch, cleared when the task ends |
 | `SPEC.md`            | worktree root   | Short — one per big work item; its last milestone deletes or rewrites it |
-| `FEATURE.md`         | the queue's `features/<feature>.md` | Short — one per feature across repos; archived once its PRs merge |
 | `PROJECT_STATUS.md`  | repo root       | Long  — one per repo            |
 | `job-pr.md`          | a job's `pr.md` (PR title + body) | Short — one per unattended job run |
 | `job-report.md`      | a job's `report.md` | Short — one per unattended job run; the morning report reads it |
@@ -37,8 +36,7 @@ render still produces a readable file.
 | `<machine>`   | Hostname of the machine that rendered it |
 | `<commit>`    | The revision the document describes, short SHA, suffixed `-dirty` when the tree had uncommitted changes (the research repo's seed scripts) |
 | `<job>`       | Recurring job name (`job-report.md`) |
-| `<feature>`   | Feature slug (`FEATURE.md` only) |
-| `<context>` | What the work is about in plain words — the problem, the idea — before any detail (`job-pr.md`, `job-report.md`, `FEATURE.md`; the report's Context column) |
+| `<context>` | What the work is about in plain words — the problem, the idea — before any detail (`job-pr.md`, `job-report.md`; the report's Context column) |
 | `<title>`, `<changed>`, `<verify>`, `<risks>`, `<more>` | PR title; the three TL;DR lines under Context; the folded detail (`job-pr.md` only, filled by the job itself) |
 | `<needs-you>`, `<findings>`, `<not-done>` | What needs a human; one line per finding; what the job left undone (`job-report.md` only, filled by the job itself) |
 | `<tab>`, `<you>`, `<ext-link>`, `<help>`, `<status>`, `<actions>`, `<ext-style>`, `<jobs>`, `<recurring>`, `<ext-id>`, `<ext-tab>`, `<settings>`, `<blocks>` | Tab title; the Needs-you count; the extension tab's link (its card `title` line, a lamp with its `dot` line; empty with none); the Help ↗ link; the status line; Pause or Resume; the extension CSS (its card `style` lines); the Jobs sections; the Recurring tables; the extension tab's anchor id; the extension tab (its card `tab` lines); the Settings sections; a panel block per row (`queue-page.html` only) |

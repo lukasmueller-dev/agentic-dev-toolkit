@@ -295,6 +295,25 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   [ ! -L "$z/_vibe" ]
 }
 
+@test "prune: install and --uninstall of gemini remove the old link of the job adapter" {
+  local l="$HOME/.gemini/vibe-job.sh"
+  mkdir -p "$HOME/.gemini"
+  ln -s "$REPO_ROOT/gemini/vibe-job.sh" "$l"
+  run "$INSTALL" gemini
+  [ "$status" -eq 0 ]
+  [ ! -L "$l" ]
+  ln -s "$REPO_ROOT/gemini/vibe-job.sh" "$l"
+  run "$INSTALL" --uninstall gemini
+  [ "$status" -eq 0 ]
+  [ ! -L "$l" ]
+  # a link to a file outside this repo is not ours
+  : >"$BATS_TEST_TMPDIR/own.sh"
+  ln -s "$BATS_TEST_TMPDIR/own.sh" "$l"
+  run "$INSTALL" gemini
+  [ "$status" -eq 0 ]
+  [ -L "$l" ]
+}
+
 @test "prune: leaves a dangling symlink that points outside this repo" {
   "$INSTALL" >/dev/null
   ln -s "$BATS_TEST_TMPDIR/elsewhere/some-skill" "$HOME/.claude/skills/foreign"
@@ -553,6 +572,7 @@ fake_repo() {
   # they are not config. A `case $skip)` alternation used to leak them here.
   [ ! -e "$HOME/.codex/README.md" ]
   [ ! -e "$HOME/.gemini/README.md" ]
+  [ ! -e "$HOME/.gemini/vibe-job.sh" ] # the job adapter is not config
 }
 
 @test "memory: the Claude memory imports the portable half" {
@@ -618,7 +638,7 @@ fake_repo() {
   # to one workflow.
   local f
   for f in templates/HANDOFF.md templates/PROJECT_STATUS.md \
-    templates/job-pr.md templates/job-report.md templates/SPEC.md templates/FEATURE.md; do
+    templates/job-pr.md templates/job-report.md templates/SPEC.md; do
     # existence first: grep exits 2 on a missing file, which '-ne 0' accepts as
     # readily as "no match", so a rename would retire the check silently.
     [ -f "$REPO_ROOT/$f" ]
@@ -626,7 +646,7 @@ fake_repo() {
   run grep -rniE 'claude|codex|gemini|copilot|cursor|\bmac(os|book)?\b|\bVPS\b' \
     "$REPO_ROOT"/templates/HANDOFF.md "$REPO_ROOT"/templates/PROJECT_STATUS.md \
     "$REPO_ROOT"/templates/job-pr.md "$REPO_ROOT"/templates/job-report.md \
-    "$REPO_ROOT"/templates/SPEC.md "$REPO_ROOT"/templates/FEATURE.md
+    "$REPO_ROOT"/templates/SPEC.md
   [ "$status" -ne 0 ] || {
     echo "a template names a specific tool or machine: $output" >&2
     return 1
