@@ -746,7 +746,7 @@ print(" ".join(sorted(m.ROUTES)))' "$REPO_ROOT/bin/vibe-web"
     printf '{"type":"assistant","timestamp":"2026-11-17T09:08:00.000Z","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"bin/vibe","description":"Fix the gate"}}]}}\n'
     echo 'plain line'
   } >"$d/log"
-  (sleep 1.5 && echo '{"type":"assistant","timestamp":"2026-11-17T09:09:00.000Z","message":{"content":[{"type":"text","text":"Late"}]}}' >>"$d/log" && sleep 1 && echo done >"$d/status") &
+  (sleep 1.5 && echo '{"type":"assistant","timestamp":"2026-11-17T09:09:00.000Z","message":{"content":[{"type":"text","text":"Late"}]}}' >>"$d/log" && sleep 1 && echo "done" >"$d/status") &
   run curl -s --max-time 10 -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/queue/api/job/$ID/log/stream"
   [ "$(grep -c '^data: "' <<<"$output")" = 31 ]
   [ "$(grep '^data: "' <<<"$output" | sed -n '1p;28,31p' | paste -sd'|' -)" = 'data: "09:05 Text 13 more"|data: "09:05 Text 40 more"|data: "09:08 Edit: Fix the gate"|data: "plain line"|data: "09:09 Late"' ]
