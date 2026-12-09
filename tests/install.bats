@@ -265,6 +265,21 @@ plain() { sed $'s/\033\\[[0-9;]*m//g'; }
   done
 }
 
+@test "skills: every dir in skills/ is dev-<name>, or starts with _ and is no skill" {
+  local d
+  for d in "$REPO_ROOT"/skills/*/; do
+    d="${d%/}"
+    d="${d##*/}"
+    case "$d" in
+      _* | dev-*) ;;
+      *)
+        echo "skills/$d: own skills are named dev-<name>"
+        false
+        ;;
+    esac
+  done
+}
+
 @test "prune: install and --uninstall of bin remove the links of the gone completions/" {
   local b="$HOME/.local/share/bash-completion/completions" z="$HOME/.local/share/zsh/site-functions"
   mkdir -p "$b" "$z"
