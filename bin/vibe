@@ -1199,11 +1199,11 @@ queue_order() {
 branch_key() { echo "$(jget "$1/job" repo)#$(jget "$1/job" branch)"; }
 
 # mem_setup — MEM_CMD and MEM_MAX: every agent and gate runs in its own systemd
-# scope capped at memory_max (queue.conf; default 25%, read at start), so a
+# scope capped at memory_max (queue.conf; default 100% ÷ RUN_MAX, read at start), so a
 # job past its cap, or the one oomd picks, dies alone instead of vibe-queue.service.
 # No user manager (macOS, a container): no cap, no scope.
 mem_setup() {
-  MEM_MAX="$(qconf memory_max 25%)"
+  MEM_MAX="$(qconf memory_max "$((100 / RUN_MAX))%")"
   MEM_CMD=(systemd-run --user --scope --quiet --collect -p "MemoryMax=$MEM_MAX" -p MemorySwapMax=0)
   if command -v systemd-run >/dev/null 2>&1 && "${MEM_CMD[@]}" true >/dev/null 2>&1; then
     info "memory cap per job: $MEM_MAX"

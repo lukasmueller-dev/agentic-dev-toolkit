@@ -31,7 +31,7 @@ review_trivial=20
 review_model=sonnet
 review_level=high
 after=code         # the step list (Review below); empty: no step
-memory_max=25%     # per job; a systemd size (6G) or infinity
+memory_max=12%     # per job, default 100% ÷ 8 jobs; a systemd size (6G) or infinity
 web_port=7341      # the page endpoint, 127.0.0.1 only (step 3)
 web_login=         # your tailnet login; empty: every page write gets 403
 ```

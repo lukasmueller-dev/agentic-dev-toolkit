@@ -382,10 +382,10 @@ mkwt() { git -C "$1" worktree add -q --no-track -b "$2" "$1/.claude/worktrees/$2
   [ "$(jq -r '.jobs[] | "\(.branch) \(.state) \(.merged_at)"' "$BATS_TEST_TMPDIR/s.json" | tr '\n' ,)" = "task-a merged 1797000000,task-b closed null,task-c done null," ]
 }
 
-@test "memory: each agent runs in its own scope, capped at 25%; memory_max= overrides" {
+@test "memory: each agent runs in its own scope, capped at 100% ÷ the job cap; memory_max= overrides" {
   local r
   r="$(make_repo proj)"
-  run_max 2
+  run_max 4
   mkjob 01-a "$r" task-a ok
   drain
   [ "$status" -eq 0 ]
@@ -406,7 +406,7 @@ mkwt() { git -C "$1" worktree add -q --no-track -b "$2" "$1/.claude/worktrees/$2
   drain
   [ "$status" -eq 0 ]
   [ "$(cat "$Q/01-a/status")" = failed ]
-  [ "$(cat "$Q/01-a/note")" = "agent killed (SIGKILL): past its memory cap (25%), or oomd" ]
+  [ "$(cat "$Q/01-a/note")" = "agent killed (SIGKILL): past its memory cap (50%), or oomd" ]
   [ "$(cat "$Q/02-b/status")" = "done" ]
   [ "$(cat "$STUBS/seq")" = "$(printf 'begin\nend')" ]
   [ "$(grep -c -- '--resume' "$STUBS/claude.log")" = 0 ]
