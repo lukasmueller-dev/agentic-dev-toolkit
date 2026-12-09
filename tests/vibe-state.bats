@@ -57,8 +57,8 @@ q() { jq -r "$1" "$DOC"; }
   done
   [ "$(q '.jobs[] | select(.branch == "queued") | "\(.title) \(.context) \(.group) \(.kind)"')" = "queued ctx queued null null" ]
   [ "$(q '.machines[0].busy')" = 1 ]
-  [ "$(q '.needs_you[] | "\(.kind) \(.text)"' | sort | tr '\n' ,)" = "blocked note blocked,failed note failed,skipped note skipped," ]
-  [ "$(q '.needs_you[] | select(.kind == "failed") | .id')" = 20261207-100006-proj-failed ]
+  [ "$(q '.needs_you[] | "\(.kind) \(.text)"' | sort | tr '\n' ,)" = "failed note blocked,failed note failed,failed note skipped," ]
+  [ "$(q '.needs_you[] | select(.text == "note failed") | .id')" = 20261207-100006-proj-failed ]
 }
 
 @test "a job that ended timeout before the upgrade reads failed and needs you" {
@@ -69,7 +69,7 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.needs_you[] | "\(.kind) \(.text)"')" = "failed stopped after 2h" ]
 }
 
-@test "a done job: a step per after= entry and check=, each with its dir; checks, a missed PR and a PR to review need you" {
+@test "a done job: a step per after= entry and check=, each with its dir; a missed PR needs you" {
   local b="$Q/20261207-100000-proj-a"
   rjob "$Q" "${b##*/}" "done" /x/proj a after=review,app check=true
   rjob "$Q" "${b##*/}-review1" "done" /x/proj a review=1
@@ -87,15 +87,14 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.jobs[0].steps[] | "\(.name) \(.state) \(.text)"' | tr '\n' ,)" = "agent done ,code done 2 fixed,code done 0 findings,app done pass,gate done ,check done ,pr done https://github.com/o/proj/pull/7," ]
   [ "$(q '.jobs[0].steps | map(.dir | ltrimstr("20261207-100000-")) | join(",")')" = "proj-a,proj-a-review1,proj-a-review2,proj-a-verify,proj-a-verify,proj-a-verify,proj-a-verify" ]
   [ "$(q '.jobs[0] | "\(.title) · \(.pr)"')" = "feat: the a · https://github.com/o/proj/pull/7" ]
-  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "review ${b##*/} PR #7 to review" ]
+  [ "$(q '.needs_you | length')" = 0 ]
   echo 2 >"$b-verify/gate"
   state
   [ "$(q '.jobs[0].steps[4] | "\(.state) \(.text)"')" = "failed exit 2" ]
-  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "checks ${b##*/}-verify Checks failed (exit 2)" ]
   echo 0 >"$b-verify/gate"
   echo "push failed" >"$b-verify/pr"
   state
-  [ "$(q '.needs_you[] | "\(.kind) \(.text)"')" = "no_pr push failed" ]
+  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "failed ${b##*/}-verify push failed" ]
   rjob "$Q" 20261207-090000-proj-b queued /x/proj b after=code,blast-radius check=true
   rjob "$Q" 20261207-090000-proj-c running /x/proj c after=code
   rjob "$Q" 20261207-090000-proj-c-review1 running /x/proj c after=code review=1 step=code
@@ -191,13 +190,14 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.needs_you[] | "\(.kind) \(.id)"')" = "failed 20261207-100000-proj-a-review2" ]
 }
 
-@test "a staged job beside a done job with a PR: the job is staged; the PR needs review" {
+@test "a staged job beside a done job with a PR: the job is staged; the PR's merge blocks need you" {
   rjob "$Q" 20261207-100000-proj-l "done" /x/proj l
   echo https://github.com/o/proj/pull/9 >"$Q/20261207-100000-proj-l/pr"
+  printf 'mode=manual\nblocks=manual\norder=1\nconflicts=\n' >"$Q/20261207-100000-proj-l/merge"
   rjob "$Q" 20261207-100001-proj-l staged /x/proj l
   state
   [ "$(q '.jobs[] | "\(.id) \(.state)"' | tr '\n' ,)" = "20261207-100000-proj-l done,20261207-100001-proj-l staged," ]
-  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "review 20261207-100000-proj-l PR #9 to review" ]
+  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "merge 20261207-100000-proj-l PR #9 waits: manual" ]
 }
 
 @test "a SPEC.md that is no regular file is skipped" {
@@ -214,11 +214,49 @@ q() { jq -r "$1" "$DOC"; }
   rjob "$Q" 20261207-100000-proj-l "done" /x/proj l
   echo "push failed" >"$Q/20261207-100000-proj-l/pr"
   state
-  [ "$(q '.needs_you[] | "\(.kind) \(.text)"')" = "no_pr push failed" ]
+  [ "$(q '.needs_you[] | "\(.kind) \(.text)"')" = "failed push failed" ]
   rjob "$Q" 20261207-100001-proj-l "done" /x/proj l
   echo https://github.com/o/proj/pull/9 >"$Q/20261207-100001-proj-l/pr"
   state
-  [ "$(q '.needs_you[] | "\(.kind) \(.text)"')" = "review PR #9 to review" ]
+  [ "$(q '.needs_you | length')" = 0 ]
+}
+
+@test "needs-you: a line with options is one line entry with its options; a blank or answered line is none" {
+  local d="$Q/20261207-100000-proj-a"
+  rjob "$Q" "${d##*/}" blocked /x/proj a
+  printf 'Pick a plan for the parser [plan a] [b]\n\nThe docs moved to docs/x.md.\n' >"$d/needs-you"
+  state
+  [ "$(q '.needs_you[] | select(.kind == "line") | "\(.id)|\(.text)|\(.options | join(","))"' | tr '\n' ,)" = "${d##*/}:1|Pick a plan for the parser|plan a,b,${d##*/}:3|The docs moved to docs/x.md.|," ]
+  [ "$(q '.needs_you[] | select(.kind == "failed") | .id')" = "${d##*/}" ]
+  printf '1\tb\n' >"$d/answered"
+  state
+  [ "$(q '[.needs_you[] | select(.kind == "line") | .id] | join(",")')" = "${d##*/}:3" ]
+}
+
+@test "needs-you: a failed job is one failed entry; a merge file's blocks but line are one merge entry; a used repair is conflict" {
+  local d="$Q/20261207-100000-proj-a"
+  rjob "$Q" "${d##*/}" failed /x/proj a
+  echo "check failed after repair: true" >"$d/note"
+  state
+  [ "$(q '.needs_you | map("\(.kind) \(.id) \(.text) \(.options | length)") | join(",")')" = "failed ${d##*/} check failed after repair: true 0" ]
+  echo "done" >"$d/status"
+  echo https://github.com/o/proj/pull/7 >"$d/pr"
+  printf 'mode=auto\nblocks=line\norder=1\nconflicts=\n' >"$d/merge"
+  state
+  [ "$(q '.needs_you | length')" = 0 ]
+  printf 'mode=manual\nblocks=line manual checks\norder=1\nconflicts=\n' >"$d/merge"
+  state
+  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "merge ${d##*/} PR #7 waits: manual, checks" ]
+  printf 'mode=auto\nblocks=conflict\norder=\nconflicts=main\n' >"$d/merge"
+  state
+  [ "$(q '.needs_you[] | "\(.kind) \(.text)"')" = "conflict PR #7: its conflict repair failed; merge it by hand" ]
+  rm "$d/merge"
+  echo "done: x; origin/main conflicts; the repair is used — merge it by hand" >"$d/note"
+  state
+  [ "$(q '.needs_you[] | .kind')" = conflict ]
+  rjob "$Q" 20261207-100001-proj-a queued /x/proj a
+  state
+  [ "$(q '.needs_you | length')" = 0 ]
 }
 
 @test "the schema check fails on a key the schema lacks, a key the document lacks and a wrong state" {
