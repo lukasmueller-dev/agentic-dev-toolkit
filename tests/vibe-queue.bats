@@ -2110,6 +2110,20 @@ two_findings() {
   printf '%s' '{"type":"result","structured_output":{"findings":[{"file":"work.txt","line":1,"summary":"empty file","failure_scenario":"reads nothing"},{"file":"x.sh","summary":"quote it","failure_scenario":"word split"}]}}' >"$STUBS/review-1.json"
 }
 
+@test "run: a stale skill in after=, in the job or queue.conf, fails the job before the agent runs" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=old-skill
+  echo after=code,old-skill >"$CONF"
+  mkjob 02-b "$r" task-b ok
+  drain
+  [ "$(cat "$Q/01-a/status")" = failed ]
+  [ "$(cat "$Q/01-a/note")" = "bad after=old-skill: old-skill: not code, app or blast-radius" ]
+  [ "$(cat "$Q/02-b/status")" = failed ]
+  grep -q '^bad after=code,old-skill: ' "$Q/02-b/note"
+  [ ! -e "$STUBS/claude.log" ]
+}
+
 @test "review: vibe-review.sh runs /code-review only, with no skill" {
   VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$REPO_ROOT/claude/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main
   [ "$status" -eq 0 ]

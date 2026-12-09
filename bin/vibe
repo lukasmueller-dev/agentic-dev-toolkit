@@ -405,6 +405,12 @@ job_prepare() {
     job_end "$d" failed "no prompt.md"
     return 0
   }
+  # A stale after= (a skill pass, before the upgrade) in the job or queue.conf ends the job, loud.
+  c="$(steps_bad "$(job_after "$d")")"
+  if [[ -n "$c" ]]; then
+    job_end "$d" failed "bad after=$(job_after "$d"): $c"
+    return 0
+  fi
   # An extension can end the job here: `end <status> <note>`.
   c="$(ext_event prepare "$d")" || {
     job_end "$d" failed "an extension failed at prepare — runner.log"
