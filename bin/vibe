@@ -133,6 +133,10 @@ open_worktree() {
     ensure_worktree "$main" "$branch" "$WT" "origin/$def"
   elif [[ -z "$(agent_git -C "$WT" status --porcelain)" ]]; then
     agent_git -C "$WT" merge -q --ff-only '@{u}' 2>/dev/null || true
+    # No own commits (a report job): start from the newest default branch.
+    if [[ -z "$(agent_git -C "$WT" rev-list "origin/$def..HEAD" 2>/dev/null || true)" ]]; then
+      agent_git -C "$WT" merge -q --ff-only "origin/$def" 2>/dev/null || true
+    fi
   fi
 }
 

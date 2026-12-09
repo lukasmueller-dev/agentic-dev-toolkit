@@ -65,6 +65,7 @@ Rules the dispatcher keeps:
 - `last-run` is written when the job is queued, by the timer or `vibe job run`: a weekly job stays on its day.
 - A job with an unfinished copy in the queue (`queued`, `running`) is not queued again; its state is `queued`.
 - One branch per job, `jobs/<job>`, reused while its PR is open; the runner replaces the PR body.
+- A reused worktree that is clean and has no commits outside `origin/<default>` moves to `origin/<default>` before each run. A report job never commits, so it reads the newest tree.
 - `after`: `review` (the default) queues a review before the PR opens (`docs/vibe-queue.md`). `after:` empty skips it; `sota-digest` does, a digest has no correctness to review.
 - A job whose PR merged or closed: the runner archives it ([archive](vibe-queue.md)).
 
