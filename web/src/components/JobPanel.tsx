@@ -48,7 +48,7 @@ function PrText({ job }: { job: Job }) {
 /** The right column: one job, read-only; a session acts on it. */
 export function JobPanel({ job, state }: { job: Job; state: State }) {
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
-  const status = statusSentence(job, needs);
+  const status = statusSentence(job, needs, state);
   const merge = mergeLines(job);
   const pr = job.pr?.startsWith("http") ? job.pr : null;
   const link = job.link && /^https?:\/\//.test(job.link) ? job.link : null;

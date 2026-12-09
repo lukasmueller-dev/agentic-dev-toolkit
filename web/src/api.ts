@@ -24,6 +24,7 @@ export type Job = {
   archived: boolean;
   merge: Merge;
   link: string | null;
+  wait: string | null;
 };
 export type Recurring = {
   repo: string;

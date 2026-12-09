@@ -325,6 +325,14 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '[.jobs[].link] | join(" ")')" = 'https://example.com/r/a ' ]
 }
 
+@test "wait: wait= of the job file, else null" {
+  rjob "$Q" 20261207-100000-proj-a queued /x/proj a wait=20261207-090000-proj-z
+  rjob "$Q" 20261207-100001-proj-b queued /x/proj b
+  state
+  [ "$(q '.jobs[] | select(.branch == "a") | .wait')" = 20261207-090000-proj-z ]
+  [ "$(q '.jobs[] | select(.branch == "b") | .wait')" = null ]
+}
+
 @test "babysit: none is null; a URL without session_ is unknown, an unknown id gone, a live pid idle" {
   local c="$BATS_TEST_TMPDIR/claude" start
   export CLAUDE_CONFIG_DIR="$c"
