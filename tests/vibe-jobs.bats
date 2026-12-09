@@ -74,9 +74,8 @@ EOF
   export VIBE_JOBS_CATALOGUE="$BATS_TEST_TMPDIR/catalogue" VIBE_ROOT="$BATS_TEST_TMPDIR"
   mkdir -p "$VIBE_JOBS_CATALOGUE" "$XDG_CONFIG_HOME/vibe"
   echo after= >"$XDG_CONFIG_HOME/vibe/queue.conf"
-  printf -- '---\nschedule: weekly\noutput: pr\ntimeout: 2h\n---\n\nCheck the code.\nMODE=ok\n' >"$VIBE_JOBS_CATALOGUE/health.md"
+  printf -- '---\nschedule: weekly\noutput: pr\n---\n\nCheck the code.\nMODE=ok\n' >"$VIBE_JOBS_CATALOGUE/health.md"
   printf -- '---\nschedule: daily\n---\n\nMODE=crash\n' >"$VIBE_JOBS_CATALOGUE/crashy.md"
-  printf -- '---\nschedule: daily\ntimeout: 2s\n---\n\nMODE=sleep\n' >"$VIBE_JOBS_CATALOGUE/slow.md"
   printf -- '---\nschedule: weekly\noutput: pr\nkind: gpu\n---\n\nMODE=eval\n' >"$VIBE_JOBS_CATALOGUE/evalreg.md"
   TODAY="$(LC_ALL=C date +%a | tr '[:upper:]' '[:lower:]')"
   Q="$XDG_STATE_HOME/vibe/queue"
@@ -127,7 +126,7 @@ rec() {
   run "$VIBE" job run "$r" badday
   [[ "$output" == *"bad day 'someday'"* ]] || false
   run "$VIBE" job run "$r" badafter
-  [[ "$output" == *"bad after:  app: not code, app, blast-radius or a skill"* ]] || false
+  [[ "$output" == *"bad after:  app: not code, app or blast-radius"* ]] || false
   run "$VIBE" job run "$BATS_TEST_TMPDIR/nowhere" health
   [[ "$output" == *"no directory"* ]] || false
 }
@@ -174,7 +173,7 @@ rec() {
   [ "$output" = "nothing to queue" ]
   d="$(qjobs jobs-health)"
   run cat "$d/job"
-  [[ "$output" == *"repo=$r"*"branch=jobs/health"*"model=sonnet"*"timeout=2h"*"recurring=health"*"output=pr"* ]] || false
+  [[ "$output" == *"repo=$r"*"branch=jobs/health"*"model=sonnet"*"recurring=health"*"output=pr"* ]] || false
   run cat "$d/prompt.md"
   [[ "$output" == *"# Recurring job: health"*"\`\$VIBE_JOB_DIR\`"*"Check the code."*"MODE=ok"* ]] || false
   [[ "$output" == *"**Context:** <context>"*"**Changed:** <changed>"*"**Context:** <context>"*"**Needs you:** <needs-you>"* ]] || false
@@ -275,18 +274,6 @@ eval_run() {
   [ "$(cat "$XDG_STATE_HOME/vibe/jobs/proj/evalreg/last-result")" = "done: success 0.79 (last 0.86)" ]
   run "$VIBE" queue report
   [[ "$output" == *"### PR ready"*"| jobs/evalreg | 2/2 |"*"success 0.79 (last 0.86), roadmap item."*"[PR]("* ]] || false
-}
-
-@test "job run: the job's own timeout stops it" {
-  { command -v timeout || command -v gtimeout; } >/dev/null 2>&1 || skip "no timeout(1)"
-  local r d
-  r="$(make_repo proj)"
-  optin "$r" slow
-  "$VIBE" job run "$r" slow >/dev/null
-  drain
-  d="$(qjobs jobs-slow)"
-  [ "$(cat "$d/status")" = timeout ]
-  [ "$(cat "$d/note")" = "stopped after 2s" ]
 }
 
 @test "unit: the dispatcher runs only with role 'server', at 01:00, not persistent" {

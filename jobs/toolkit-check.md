@@ -3,7 +3,6 @@ schedule: weekly
 day: sat
 output: report
 model: sonnet
-timeout: 30m
 ---
 
 The toolkit's own health; run it only in the toolkit repo.

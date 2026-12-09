@@ -12,7 +12,6 @@ You run unattended. Nobody reads a question until a human reviews the result.
 - **Kind:** <code | gpu>
 - **Repo / branch:** <repo> · `<branch>` — this worktree is the only place you change
 - **Job dir:** `$VIBE_JOB_DIR` (the environment variable)
-- **Time limit:** <timeout>; stop as blocked well before it
 
 ## Rules
 

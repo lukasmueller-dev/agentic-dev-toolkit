@@ -41,7 +41,7 @@ esac
 jd="\${VIBE_JOB_DIR%/agent}" # the runner's job dir: \$VIBE_JOB_DIR is its agent/
 [ -f "$STUBS/no-init" ] || echo '{"type":"system","subtype":"init","session_id":"sess-'"\${jd##*/}"'"}'
 mode="\$(printf '%s\n' "\$prompt" | sed -n 's/^MODE=//p')"
-case "\$prompt" in *"## GPU run finished"*) mode=ok && { [ -e "\${jd%-gpu}/ended" ] && echo ended || echo open; } >"$STUBS/parent-at-follow" ;; *"The time limit stopped"*) mode=handoff ;; *"A reviewer found problems"*) mode=fix ;; esac
+case "\$prompt" in *"## GPU run finished"*) mode=ok && { [ -e "\${jd%-gpu}/ended" ] && echo ended || echo open; } >"$STUBS/parent-at-follow" ;; *"The runner's check failed"*) mode=repair ;; *"A reviewer found problems"*) mode=fix ;; esac
 [ ! -f "$STUBS/claude.more" ] || . "$STUBS/claude.more"
 case "\$mode" in
   gpu)
@@ -134,10 +134,12 @@ case "\$mode" in
     if [ -f "$STUBS/fix-md" ]; then echo note >>NOTES.md && git add NOTES.md && git commit -q -m "docs: review"; fi
     sed "s/@SHA@/\$(git rev-parse --short HEAD)/" "$STUBS/verdicts" >"\$VIBE_JOB_DIR/verdicts"
     ;;
-  handoff)
-    printf '## State\n\nwip.txt is half done.\n' >HANDOFF.md
-    git add HANDOFF.md wip.txt && git commit -q -m "wip: handoff"
-    echo "failed: out of time — wip.txt" >"\$VIBE_JOB_DIR/result"
+  repair)
+    [ ! -f "$STUBS/repair-fix" ] || { echo fixed >fixed.txt && git add fixed.txt && git commit -q -m "fix: the check"; }
+    ;;
+  hang)
+    echo work >work.txt && git add work.txt && git commit -q -m "feat: work"
+    sleep 30
     ;;
 esac
 if [ -n "\$sj" ]; then echo '{"subtype":"success","type":"result"}' && cat >/dev/null; fi
@@ -151,6 +153,7 @@ case "\$1 \$2" in
   "pr list")
     case "\$*" in
       *headRefName*) cat "$STUBS/prs" 2>/dev/null ;;
+      *mergedAt*) cat "$STUBS/pr-states" 2>/dev/null ;;
       *) [ ! -f "$STUBS/pr-exists" ] || echo "https://example.com/pull/9" ;;
     esac
     ;;
@@ -181,8 +184,11 @@ mkjob() {
     for l in "$@"; do echo "$l"; done
   } >"$Q/$id/job"
 }
-# slots N — the queue runs N agents at once; the review step stays off.
-slots() { printf 'after=\nslots=%s\n' "$1" >"$CONF"; }
+# run_max N — the queue runs N agents at once; the review step stays off.
+run_max() {
+  export VIBE_RUN_MAX="$1"
+  echo after= >"$CONF"
+}
 drain() { run "$VIBE" queue run --claude --drain; }
 
 # mkprep DIR REPO BRANCH — a prepared job dir for `vibe queue add`.

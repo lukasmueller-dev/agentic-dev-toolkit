@@ -26,19 +26,16 @@ state() {
 # q FILTER — jq FILTER of the document, raw, one line per value.
 q() { jq -r "$1" "$DOC"; }
 
-@test "an empty queue: no jobs, the slots of queue.conf, paused and the usage limit" {
+@test "an empty queue: no jobs, paused and the usage limit" {
   state
   [ "$(q '.jobs | length')" = 0 ]
   [ "$(q '.recurring | length')" = 0 ]
-  [ "$(q '.slots')" = 4 ]
   [ "$(q '.paused')" = false ]
   [ "$(q '.limit')" = null ]
-  echo 'slots=2   # two' >"$HOME/.config/vibe/queue.conf"
   touch "$XDG_STATE_HOME/vibe/paused"
   echo $(($(date +%s) + 600)) >"$XDG_STATE_HOME/vibe/limit"
   state
-  [ "$(q '.slots')" = 2 ]
-  [ "$(q '.machines[0] | "\(.slots) \(.busy)"')" = "2 0" ]
+  [ "$(q '.machines[0].busy')" = 0 ]
   [ "$(q '.paused')" = true ]
   [ "$(q '.limit')" -gt "$(date +%s)" ]
   echo 1 >"$XDG_STATE_HOME/vibe/limit"
@@ -48,38 +45,39 @@ q() { jq -r "$1" "$DOC"; }
 
 @test "a job in each state; the ones that need you, with the dir to act on" {
   local s n=0
-  for s in queued running gpu "done" blocked failed timeout skipped staged; do
+  for s in queued running gpu "done" blocked failed skipped staged; do
     n=$((n + 1))
     rjob "$Q" "20261207-10000$n-proj-$s" "$s" /x/proj "$s" "context=ctx $s"
     echo "note $s" >"$Q/20261207-10000$n-proj-$s/note"
   done
   state
-  [ "$(q '.jobs | length')" = 9 ]
-  for s in queued running gpu "done" blocked failed timeout skipped staged; do
+  [ "$(q '.jobs | length')" = 8 ]
+  for s in queued running gpu "done" blocked failed skipped staged; do
     [ "$(q ".jobs[] | select(.branch == \"$s\") | .state")" = "$s" ]
   done
   [ "$(q '.jobs[] | select(.branch == "queued") | "\(.title) \(.context) \(.group) \(.kind)"')" = "queued ctx queued null null" ]
   [ "$(q '.machines[0].busy')" = 1 ]
-  [ "$(q '.needs_you[] | "\(.kind) \(.text)"' | sort | tr '\n' ,)" = "blocked note blocked,failed note failed,skipped note skipped,timeout note timeout," ]
+  [ "$(q '.needs_you[] | "\(.kind) \(.text)"' | sort | tr '\n' ,)" = "blocked note blocked,failed note failed,skipped note skipped," ]
   [ "$(q '.needs_you[] | select(.kind == "failed") | .id')" = 20261207-100006-proj-failed ]
 }
 
-@test "a done job: a step per after= entry, each with its dir; checks, a missed PR and a PR to review need you" {
+@test "a done job: a step per after= entry and check=, each with its dir; checks, a missed PR and a PR to review need you" {
   local b="$Q/20261207-100000-proj-a"
-  rjob "$Q" "${b##*/}" "done" /x/proj a after=review,lean,app
+  rjob "$Q" "${b##*/}" "done" /x/proj a after=review,app check=true
   rjob "$Q" "${b##*/}-review1" "done" /x/proj a review=1
   echo "R1: 2 fixed" >"$b-review1/note"
-  rjob "$Q" "${b##*/}-review2" "done" /x/proj a review=2 step=lean
-  echo "R2 lean: 0 findings" >"$b-review2/note"
-  rjob "$Q" "${b##*/}-verify" "done" /x/proj a review=verify
+  rjob "$Q" "${b##*/}-review2" "done" /x/proj a review=2 step=code
+  echo "R2: 0 findings" >"$b-review2/note"
+  rjob "$Q" "${b##*/}-verify" "done" /x/proj a review=verify check=true
   echo pass >"$b-verify/verify"
   echo 0 >"$b-verify/gate"
+  echo 0 >"$b-verify/check"
   echo https://github.com/o/proj/pull/7 >"$b-verify/pr"
   printf 'feat: the a\n\n**Context:** from pr.md\n' >"$b-verify/pr.md"
   state
   [ "$(q '.jobs | length')" = 1 ]
-  [ "$(q '.jobs[0].steps[] | "\(.name) \(.state) \(.text)"' | tr '\n' ,)" = "agent done ,code done 2 fixed,lean done 0 findings,app done pass,gate done ,pr done https://github.com/o/proj/pull/7," ]
-  [ "$(q '.jobs[0].steps | map(.dir | ltrimstr("20261207-100000-")) | join(",")')" = "proj-a,proj-a-review1,proj-a-review2,proj-a-verify,proj-a-verify,proj-a-verify" ]
+  [ "$(q '.jobs[0].steps[] | "\(.name) \(.state) \(.text)"' | tr '\n' ,)" = "agent done ,code done 2 fixed,code done 0 findings,app done pass,gate done ,check done ,pr done https://github.com/o/proj/pull/7," ]
+  [ "$(q '.jobs[0].steps | map(.dir | ltrimstr("20261207-100000-")) | join(",")')" = "proj-a,proj-a-review1,proj-a-review2,proj-a-verify,proj-a-verify,proj-a-verify,proj-a-verify" ]
   [ "$(q '.jobs[0] | "\(.title) · \(.pr)"')" = "feat: the a · https://github.com/o/proj/pull/7" ]
   [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "review ${b##*/} PR #7 to review" ]
   echo 2 >"$b-verify/gate"
@@ -90,12 +88,35 @@ q() { jq -r "$1" "$DOC"; }
   echo "push failed" >"$b-verify/pr"
   state
   [ "$(q '.needs_you[] | "\(.kind) \(.text)"')" = "no_pr push failed" ]
-  rjob "$Q" 20261207-090000-proj-b queued /x/proj b after=code,lean,blast-radius
-  rjob "$Q" 20261207-090000-proj-c running /x/proj c after=code,lean
-  rjob "$Q" 20261207-090000-proj-c-review1 running /x/proj c after=code,lean review=1 step=code
+  rjob "$Q" 20261207-090000-proj-b queued /x/proj b after=code,blast-radius check=true
+  rjob "$Q" 20261207-090000-proj-c running /x/proj c after=code
+  rjob "$Q" 20261207-090000-proj-c-review1 running /x/proj c after=code review=1 step=code
   state
-  [ "$(q '.jobs[] | select(.branch == "b") | .steps | map("\(.name) \(.state) \(.dir)") | join(",")')" = "agent todo 20261207-090000-proj-b,code todo null,lean todo null,blast-radius todo null,gate todo null,pr todo null" ]
-  [ "$(q '.jobs[] | select(.branch == "c") | .steps | map("\(.name) \(.state)") | join(",")')" = "agent running,code running,lean todo,gate todo,pr todo" ]
+  [ "$(q '.jobs[] | select(.branch == "b") | .steps | map("\(.name) \(.state) \(.dir)") | join(",")')" = "agent todo 20261207-090000-proj-b,code todo null,blast-radius todo null,gate todo null,check todo null,pr todo null" ]
+  [ "$(q '.jobs[] | select(.branch == "c") | .steps | map("\(.name) \(.state)") | join(",")')" = "agent running,code running,gate todo,pr todo" ]
+}
+
+@test "archived jobs: merged or closed in the last 7 days stay in jobs[] with their times; none needs you" {
+  local a="$XDG_STATE_HOME/vibe/archive/2026-12" old
+  rjob "$a" 20261207-100000-proj-m "done" /x/proj m
+  echo https://github.com/o/proj/pull/3 >"$a/20261207-100000-proj-m/pr"
+  printf '2026-12-07 10:00:00
+' >"$a/20261207-100000-proj-m/started"
+  date '+%F %T' >"$a/20261207-100000-proj-m/ended"
+  echo 1797000000 >"$a/20261207-100000-proj-m/merged"
+  rjob "$a" 20261207-100000-proj-x failed /x/proj x
+  date '+%F %T' >"$a/20261207-100000-proj-x/ended"
+  echo 1797000000 >"$a/20261207-100000-proj-x/closed"
+  rjob "$a" 20261101-100000-proj-o "done" /x/proj o
+  old="$(date -d '8 days ago' '+%F %T' 2>/dev/null || date -v-8d '+%F %T')"
+  echo "$old" >"$a/20261101-100000-proj-o/ended"
+  rjob "$a" 20261207-100000-proj-f failed /x/proj f
+  date '+%F %T' >"$a/20261207-100000-proj-f/ended"
+  state
+  [ "$(q '.jobs[] | "\(.id) \(.state) \(.merged_at)"' | tr '\n' ,)" = "20261207-100000-proj-f failed null,20261207-100000-proj-m merged 1797000000,20261207-100000-proj-x closed null," ]
+  [ "$(q '.jobs[] | select(.branch == "m") | .started_at')" = "$(date -d '2026-12-07 10:00:00' +%s 2>/dev/null || date -j -f '%Y-%m-%d %H:%M:%S' '2026-12-07 10:00:00' +%s)" ]
+  [ "$(q '.jobs[] | select(.branch == "m") | .ended_at')" -le "$(date +%s)" ]
+  [ "$(q '.needs_you | length')" = 0 ]
 }
 
 @test "a job with the old verify key: its check steps and its verify dir are steps" {
