@@ -42,40 +42,18 @@ ROUTES = {
     "run": ["vibe", "job", "run", "{repo}", "{job}"],
     "server-restart": ["systemctl", "--user", "restart", "claude-rc@{server}"],
     "server-remove": ["vibe", "server-remove", "{server}"],
-}  # and each extension's `route <act> <argv...>` (ext_routes)
+}
 ARGS = {
     "id": re.compile(r"[0-9]{8}-[0-9]{6}-[A-Za-z0-9._-]{1,200}"),
     "set": re.compile(r"[a-z_]{1,40}=[A-Za-z0-9.%_-]{0,40}"),
     "note": re.compile(r"[^\x00-\x1f\x7f]{1,2000}"),
-    "text": re.compile(r"[^\x00-\x1f\x7f]{1,2000}"),
     "line": re.compile(r"[1-9][0-9]{0,4}"),
     "option": re.compile(r"[^\x00-\x1f\x7f]{1,200}"),
     "repo": re.compile(r"(/[A-Za-z0-9_][A-Za-z0-9._-]{0,100}){1,20}"),  # absolute, no .. or option
     "pr": re.compile(r"https://github\.com/[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}/pull/[0-9]{1,10}"),
     "server": re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}"),
-    "slug": re.compile(r"[a-z0-9][a-z0-9._-]{0,100}"),
     "job": re.compile(r"[a-z0-9][a-z0-9._-]{0,100}"),
-    "name": re.compile(r"[a-z0-9][a-z0-9._-]{0,100}"),
-    "place": re.compile(r"[a-z]{1,40}"),
-    "hours": re.compile(r"[1-9][0-9]{0,3}"),
 }
-
-
-def ext_routes():
-    """Each extension's `route <act> <argv...>` line into ROUTES: a vibe argv with ARGS slots; a built-in act wins."""
-    try:
-        out = subprocess.run([VIBE, "ext", "lines", "route"], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False, timeout=TIMEOUT).stdout
-    except (subprocess.TimeoutExpired, OSError):
-        out = ""
-    for line in out.splitlines():
-        if not line.split():
-            continue
-        act, *argv = line.split()
-        keys = [a[:-1].split("{")[1].rstrip("?") for a in argv if a.endswith("}") and "{" in a]
-        if act in ROUTES or argv[:1] != ["vibe"] or any(k not in ARGS for k in keys):
-            sys.stderr.write("vibe-web: route skipped: %s\n" % line)
-            continue
-        ROUTES[act] = argv
 
 
 def log_line(line):
@@ -135,7 +113,7 @@ def qconf(key, default=""):
 
 
 # GET job/<id>/<file>; a log: its tail; out/files: a tool's folder result as a list of its files.
-FILES = ("report.md", "gate.log", "pr.md", "pr-body.md", "result", "note", "log", "tool.log", "out/report.md", "out/files")
+FILES = ("report.md", "gate.log", "pr.md", "pr-body.md", "result", "note", "log")
 TIMEOUT = int(os.environ.get("VIBE_WEB_TIMEOUT") or 120)  # s per command: a hung one must not hold WRITE for ever
 WRITE = threading.Lock()  # one write at a time; reads never wait on it
 STREAM_MAX = 3600  # s a log stream stays open; EventSource then connects again
@@ -276,29 +254,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def job_file(self, parts):
         """GET job/<id>/<file>: one of FILES of a queued job as text; a log's last 64 KB."""
-        name = "/".join(parts[2:])
-        if len(parts) < 3 or not ARGS["id"].fullmatch(parts[1]) or name not in FILES:
+        if len(parts) != 3 or not ARGS["id"].fullmatch(parts[1]) or parts[2] not in FILES:
             return self.reply(404, {"error": "no file"})
         fd = None
-        try:  # O_NOFOLLOW on each part: an agent can write the job dir; no symlink out of it
+        try:  # O_NOFOLLOW: an agent can write the job dir; no symlink out of it
             fd = job_dir_fd(parts[1])
-            for p in parts[2:-1]:
-                fd, old = os.open(p, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd), fd
-                os.close(old)
-            if name == "out/files":  # fwalk follows no link, the top one included
-                data = "".join(os.path.join(r, f)[6:] + "\n" for r, _, fs, _ in os.fwalk("files", dir_fd=fd) for f in sorted(fs)).encode(errors="replace")[:1 << 20]
-            else:
-                with os.fdopen(os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd), "rb") as f:
-                    if name in ("log", "tool.log"):  # gate.log from its start: its first lines name the command
-                        f.seek(max(0, os.fstat(f.fileno()).st_size - 65536))
-                    data = f.read(1 << 20)
+            with os.fdopen(os.open(parts[2], os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd), "rb") as f:
+                if parts[2] == "log":  # gate.log from its start: its first lines name the command
+                    f.seek(max(0, os.fstat(f.fileno()).st_size - 65536))
+                data = f.read(1 << 20)
         except OSError:
             return self.reply(404, {"error": "no file"})
         finally:
             if fd is not None:
                 os.close(fd)
-        if name == "out/files" and not data:
-            return self.reply(404, {"error": "no file"})
         return self.reply(200, data, "text/plain; charset=utf-8")
 
     def do_POST(self):
@@ -357,7 +326,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, {"code": r.returncode, "out": out})
         if argv == ROUTES["update-toolkit"] and r.returncode == 0:
             self.wfile.flush()
-            os.execv(sys.executable, [sys.executable] + sys.argv)  # the new code and extension routes; sockets close on exec
+            os.execv(sys.executable, [sys.executable] + sys.argv)  # the new code; sockets close on exec
 
     def log_message(self, fmt, *args):
         sys.stderr.write("vibe-web: %s\n" % (fmt % args))
@@ -365,7 +334,6 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     port = int(qconf("web_port", "7341"))
-    ext_routes()
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
 
 

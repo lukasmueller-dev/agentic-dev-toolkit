@@ -19,7 +19,7 @@ CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.
 FINAL = {"done", "blocked", "failed", "skipped"}
 KEEP = 7 * 86400  # an archived job stays in jobs[] this long after its end
 YOU = FINAL - {"done"}
-LIVE = {"queued", "running", "gpu"}  # not staged: it never moves by itself, so a done PR beside it needs review
+LIVE = {"queued", "running"}  # not staged: it never moves by itself, so a done PR beside it needs review
 
 
 def read(path):
@@ -111,7 +111,7 @@ def mark(d):
     s = status(d)
     if s == "running":
         return "done" if os.path.exists(os.path.join(d, "gate.log")) else "running"
-    return {"done": "done", "gpu": "running"}.get(s, "failed" if s in YOU else "todo")
+    return "done" if s == "done" else "failed" if s in YOU else "todo"
 
 
 def step(name, state, text="", d=None):
@@ -273,7 +273,7 @@ def main():
             prs = [first(d, "pr") for d in with_pr]
             groups[key] = {
                 "group": key, "kind": kind, "repo": repo, "branch": br,
-                "state": "running" if states & {"running", "gpu"} else "needs_you" if you
+                "state": "running" if "running" in states else "needs_you" if you
                 else "queued" if "queued" in states else "staged" if "staged" in states else "done",
                 "progress": {"done": boxes.count("x"), "total": len(boxes)} if boxes else {"done": done, "total": len(bases)},
                 "context": context(bases[-1], jobs_kv[bases[-1]]),

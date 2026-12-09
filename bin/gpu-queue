@@ -11,7 +11,7 @@
 #   gpu-queue cancel ID             drop a queued job or TERM a running one; --then gets GPUQ_EXIT=cancelled
 #                                   (a stop of gpu-queue run cancels its running job too)
 #
-# --then gets GPUQ_EXIT, GPUQ_LOG and GPUQ_JOB. Docs: docs/vibe-queue.md.
+# --then gets GPUQ_EXIT, GPUQ_LOG and GPUQ_JOB.
 # shellcheck disable=SC2317  # the closing exit makes shellcheck read every function as unreachable
 set -euo pipefail
 

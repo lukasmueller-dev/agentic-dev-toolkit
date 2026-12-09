@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 #
-# vibe — the engine: the job queue, recurring jobs and extensions, driven by agent sessions and the queue page.
+# vibe — the engine: the job queue and recurring jobs, driven by agent sessions and the queue page.
 #
 #   vibe update-toolkit             pull the toolkit checkout, install, doctor
 #   vibe server-remove <name>       stop and disable claude-rc@<name>, delete its unit symlink; a .service.d/ drop-in stays
-#   vibe queue status               the queue: running, queued, PRs to review, jobs with no PR; two lines per job by repo
+#   vibe queue state                the queue as one JSON document (docs/queue-state.schema.json)
 #   vibe queue add [--now] <dir>... queue prepared job dirs (job, prompt.md); --now starts them first
 #   vibe queue new [--now] [--model M] <repo> <branch> <done-when> <task>...
 #                                   queue a job rendered from dev-queue-stage's job-prompt.md
-#   vibe queue report               the report of the jobs to review, on stdout
 #   vibe queue archive <id>...      move reviewed jobs out of the queue
 #   vibe queue pause | resume       stop or allow new starts; running jobs finish
 #   vibe queue settings             the Settings tab's facts as lines: commit, toolkit, server, conf
@@ -25,13 +24,10 @@
 #                                   answer needs-you line n: fix on the branch's PR, else retry; no option clears it
 #   vibe queue run --<agent> [--drain]
 #                                   the runner (vibe-queue.service); --drain: until nothing can start
-#   vibe ext list                   the extensions vibe finds: name, path (docs/vibe-extensions.md);
-#                                   a command an extension describes runs that extension
-#   vibe ext lines <kind>           the text of each `<kind> <text>` describe line of every extension
 #   vibe job due [--dry]            queue every due recurring job (the 01:00 timer); `vibe queue state` lists them
 #   vibe job run <repo> <job>       queue one recurring job now
 #
-# Docs: docs/remote-sessions.md, docs/vibe-queue.md, docs/vibe-jobs.md, docs/vibe-extensions.md.
+# Docs: docs/remote-sessions.md, docs/vibe-queue.md, docs/vibe-jobs.md.
 # shellcheck disable=SC2317  # the closing exit makes shellcheck read every function as unreachable
 set -euo pipefail
 
@@ -148,11 +144,11 @@ cmd_update_toolkit() {
   units="claude/systemd" # each unit is linked: a changed one needs daemon-reload
   before="$(git -C "$t" rev-parse -q --verify "HEAD:$units" || true)"
   rbefore="$(git -C "$t" ls-tree HEAD -- bin/vibe skills/_lib/lib.sh)"
-  wbefore="$(git -C "$t" ls-tree -r HEAD -- bin/vibe-web extensions)"
+  wbefore="$(git -C "$t" ls-tree HEAD -- bin/vibe-web)"
   git -C "$t" pull -q --ff-only origin "$def" || die "pull failed — $t has diverged from origin/$def"
   after="$(git -C "$t" rev-parse -q --verify "HEAD:$units" || true)"
   rafter="$(git -C "$t" ls-tree HEAD -- bin/vibe skills/_lib/lib.sh)"
-  wafter="$(git -C "$t" ls-tree -r HEAD -- bin/vibe-web extensions)"
+  wafter="$(git -C "$t" ls-tree HEAD -- bin/vibe-web)"
   echo "toolkit at $(git -C "$t" log -1 --format='%h %s')"
   "$t/install.sh" || die "install.sh failed"
   "$t/install.sh" doctor || die "doctor reports problems"
@@ -174,7 +170,7 @@ cmd_update_toolkit() {
     systemctl --user restart vibe-queue.service
     echo "runner restarted: vibe-queue.service"
   fi
-  # vibe-web reads its extension routes at its start: a change to extensions/ restarts it too.
+  # A changed bin/vibe-web restarts the page endpoint.
   # From the page (VIBE_WEB) a restart kills the request: vibe-web re-execs itself after its reply.
   if [[ "$wbefore" != "$wafter" && -z "${VIBE_WEB:-}" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then
     if systemctl --user try-restart vibe-web.service; then
@@ -186,21 +182,6 @@ cmd_update_toolkit() {
 }
 
 # --- queue: unattended agent jobs, one worktree each (docs/vibe-queue.md) ---
-
-# role_gate queue|job|<extension command> SUB [ARG...] — on a client (~/.config/vibe/role: `client <host>`),
-# run a read-only SUB (EXT_RO=1: an extension's `readonly` line) on the server over ssh and stop on any other.
-role_gate() {
-  local role="" host="" cmd
-  read -r role host _ 2>/dev/null <"$HOME/.config/vibe/role" || true
-  [[ "$role" != server ]] || return 0
-  [[ -n "$host" ]] || die "no server configured: echo 'client <host>' > ~/.config/vibe/role"
-  case "$1 ${2:-}" in
-    "queue status" | "queue state" | "queue report") ;;
-    *) [[ -n "${EXT_RO:-}" ]] || die "the queue runs on the server — ssh $host" ;;
-  esac
-  printf -v cmd ' %q' "$@"
-  exec ssh "$host" "\$HOME/bin/vibe$cmd"
-}
 
 QROOT="${XDG_STATE_HOME:-$HOME/.local/state}/vibe"
 QDIR="$QROOT/queue"
@@ -220,13 +201,10 @@ qconf() {
 }
 
 # job_end JOB STATUS NOTE — final status of a job; a recurring job also
-# keeps its last result (docs/vibe-jobs.md). `gpu` never replaces
-# a final status: a fast GPU run's `queue follow` has ended the job first.
+# keeps its last result (docs/vibe-jobs.md).
 job_end() {
-  if [[ "$2" != gpu ]] || ! job_final "$1"; then
-    echo "$2" >"$1/status"
-    echo "$3" >"$1/note"
-  fi
+  echo "$2" >"$1/status"
+  echo "$3" >"$1/note"
   date '+%F %T' >"$1/ended"
   rm -f "$1/pid"
   [[ -z "$(jget "$1/job" recurring)" ]] || job_state_update "$1" "$2"
@@ -238,17 +216,15 @@ job_final() {
   return 1
 }
 
-# job_settled JOB — true when the job is final and its process no longer writes: `queue follow`
-# sets `done` while the runner still gates and publishes (a pid file, no `ended` file).
+# job_settled JOB — true when the job is final and its process no longer writes (no pid file, or an `ended` file).
 job_settled() {
   job_final "$1" || return 1
   [[ ! -e "$1/pid" || -e "$1/ended" ]]
 }
 
-# branch_ok BRANCH — a slug, jobs/<slug> (a recurring job's branch) or <prefix>/<slug>/<slug> of an extension's `branch <prefix>`.
+# branch_ok BRANCH — a slug, or jobs/<slug> (a recurring job's branch).
 branch_ok() {
   local b="${1#jobs/}"
-  if [[ "$1" =~ ^[^/]+/[^/]+/[^/]+$ && $'\n'"$(ext_lines branch)"$'\n' == *$'\n'"${1%%/*}"$'\n'* ]]; then b="${1//\//-}"; fi
   [[ "$1" != jobs/*/* && -n "$b" && "$(slug "$b")" == "$b" ]]
 }
 
@@ -314,26 +290,6 @@ steps_ok() {
   [[ -z "$e" ]] || die "$1: after=$a — $e"
 }
 
-# deadline_of JOBFILE — epoch of its deadline= (`YYYY-MM-DD HH:MM`, local time); empty with none; dies on a bad one.
-deadline_of() {
-  local v e=""
-  v="$(jget "$1" deadline)"
-  [[ -n "$v" ]] || return 0
-  if [[ "$v" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}$ ]]; then e="$(epoch_of "$v:00")"; fi
-  [[ -n "$e" ]] || die "$1: deadline=$v — YYYY-MM-DD HH:MM"
-  echo "$e"
-}
-
-# deadline_gate JOB WHAT — dies past JOB's deadline= (at VIBE_AT, else now), the hard stop of a paid job's budget:
-# WHAT, finish the task.
-deadline_gate() {
-  local dl
-  dl="$(deadline_of "$1/job")" || exit 1
-  if [[ -n "$dl" ]] && ((${VIBE_AT:-$(date +%s)} >= dl)); then
-    die "past this job's deadline ($(jget "$1/job" deadline)): $2, finish the task"
-  fi
-}
-
 # vibe queue add [--now] DIR... — queue prepared job dirs (queue_dirs).
 cmd_queue_add() {
   local now=0 dirs=() use="usage: vibe queue add [--now] <dir>..."
@@ -349,18 +305,13 @@ cmd_queue_add() {
   queue_dirs "" "$now" "${dirs[@]}"
 }
 
-# queue_dirs STATUS NOW DIR... — queue_add of each DIR, in argument order; refuses them all on a bad after=,
-# deadline= or usd=. STATUS: empty (queued) or staged. Each extension hears `add DIR` first: it can change the dir; a failure stops the add.
+# queue_dirs STATUS NOW DIR... — queue_add of each DIR, in argument order; refuses them all on a bad after=.
+# STATUS: empty (queued) or staged.
 queue_dirs() {
   local st="$1" now="$2" d
   shift 2
+  for d in "$@"; do steps_ok "$d"; done
   for d in "$@"; do
-    steps_ok "$d"
-    deadline_of "$d/job" >/dev/null
-    [[ "$(jget "$d/job" usd)" =~ ^([0-9]+([.][0-9]+)?)?$ ]] || die "$d: usd=$(jget "$d/job" usd) — a number of USD or empty"
-  done
-  for d in "$@"; do
-    ext_event add "$d" || die "$d: not queued — an extension refused it"
     d="$(queue_add "$d" "$now" "$st")"
     echo "${st:-queued} ${d##*/}"
   done
@@ -399,7 +350,7 @@ cmd_queue_start() {
 # job_prepare JOB — check the job, make or adopt its worktree. Writes
 # JOB/worktree on success, a final status otherwise. Run it in a subshell.
 job_prepare() {
-  local d="$1" repo branch main def wt c l s n
+  local d="$1" repo branch main def wt c
   repo="$(jget "$d/job" repo)" branch="$(jget "$d/job" branch)"
   [[ -f "$d/prompt.md" ]] || {
     job_end "$d" failed "no prompt.md"
@@ -411,18 +362,6 @@ job_prepare() {
     job_end "$d" failed "bad after=$(job_after "$d"): $c"
     return 0
   fi
-  # An extension can end the job here: `end <status> <note>`.
-  c="$(ext_event prepare "$d")" || {
-    job_end "$d" failed "an extension failed at prepare — runner.log"
-    return 0
-  }
-  while IFS= read -r l; do
-    if [[ "$l" == "end "* ]]; then
-      read -r _ s n <<<"$l"
-      job_end "$d" "$s" "$n"
-      return 0
-    fi
-  done <<<"$c"
   cd "$repo" 2>/dev/null || {
     job_end "$d" failed "no directory '$repo'"
     return 0
@@ -437,7 +376,7 @@ job_prepare() {
     return 0
   fi
   wt="$(worktree_of "$main" "$branch")"
-  # A GPU follow-up or a job a usage limit stopped resumes in its own dirty worktree.
+  # A follow-up or a job a usage limit stopped resumes in its own dirty worktree.
   if [[ -n "$wt" && "$(jget "$d/job" follow)" != 1 ]] && ! same_dir "$(jstate "$d" worktree)" "$wt" &&
     [[ -n "$(agent_git -C "$wt" status --porcelain)" ]]; then
     job_end "$d" skipped "$wt has uncommitted changes"
@@ -558,27 +497,6 @@ branch_jobs() {
     END { flush() }' "$QDIR"/*/job 2>/dev/null || true
 }
 
-# group_of JOB — sets GROUP, the jobs on JOB's repo and branch, and for their row
-# G_PROGRESS (done/total), G_NEXT (running or next job), G_PR, G_CTX (the latest context).
-group_of() {
-  local d s c run="" nxt="" ok=0
-  GROUP=() G_PR="" G_CTX=""
-  while IFS= read -r d; do
-    GROUP+=("$d")
-    s="$(jstate "$d" status)"
-    case "$s" in
-      "done") ok=$((ok + 1)) ;;
-      running | gpu) run="${d##*/}" ;;
-      "" | queued | staged) [[ -n "$nxt" ]] || nxt="${d##*/}" ;;
-    esac
-    c="$(jstate "$d" pr)"
-    if [[ -n "$c" ]]; then G_PR="$c"; fi
-    c="$(report_context "$d")"
-    if [[ -n "$c" ]]; then G_CTX="$c"; fi
-  done < <(branch_jobs "$(jget "$1/job" repo)" "$(jget "$1/job" branch)")
-  G_PROGRESS="$ok/${#GROUP[@]}" G_NEXT="${run:-${nxt:--}}"
-}
-
 # epoch_of 'YYYY-MM-DD HH:MM:SS' — the epoch seconds of a local time, GNU or BSD date; empty when malformed.
 epoch_of() {
   [[ -n "$1" ]] || return 0
@@ -601,19 +519,6 @@ job_stats() {
   turns="$(ev_num "$ev" num_turns)" ms="$(ev_num "$ev" duration_ms)"
   [[ -n "$turns" && -n "$ms" ]] || return 0
   awk -v t="$turns" -v ms="$ms" 'BEGIN { printf "%d turns · %.0fm\n", t, ms / 60000 }'
-}
-
-# limit_line — `limit 5h: 46%, resets 14:30` from the newest rate_limit_event in any job log; empty without one.
-limit_line() {
-  local f ev u t re='"five_hour":\{"utilization":([0-9.eE+-]+),"resetsAt":([0-9]+)'
-  while IFS= read -r f; do
-    ev="$(grep '"type":"rate_limit_event"' "$f" 2>/dev/null | tail -n 1 || true)"
-    [[ "$ev" =~ $re ]] || continue
-    u="$(awk -v u="${BASH_REMATCH[1]}" 'BEGIN { printf "%.0f", u * 100 }')"
-    t="$(at_time "${BASH_REMATCH[2]}")"
-    echo "limit 5h: $u%, resets ${t#* }"
-    return 0
-  done < <(ls -t "$QDIR"/*/log 2>/dev/null)
 }
 
 # gate_md JOB — the PR-body blocks for the job's gate and check= results; nothing for one that did not run.
@@ -684,8 +589,6 @@ job_publish() {
     if [[ -n "$LFS_REFUSED" ]]; then echo "push failed (git-lfs: push by hand)" >"$d/pr"; else echo "push failed" >"$d/pr"; fi
     return 0
   fi
-  # publish=push (an extension's job): pushed, no PR.
-  if [[ "$(jget "$d/job" publish)" == push ]]; then return 0; fi
   command -v gh >/dev/null 2>&1 || return 0
   pr_body "$d"
   url="$( (cd "$wt" && gh pr list --head "$branch" --state open --json url -q '.[0].url') 2>/dev/null || true)"
@@ -714,11 +617,10 @@ job_ready() {
 }
 
 # merge_in JOB — merge origin/<base> into the job's branch before its final gate and check=. False on a conflict:
-# the merge aborted, the branch as it was. publish=push (no PR): no merge.
+# the merge aborted, the branch as it was.
 merge_in() {
   local wt base
   wt="$(jstate "$1" worktree)" base="$(jstate "$1" base)"
-  if [[ "$(jget "$1/job" publish)" == push ]]; then return 0; fi
   agent_git -C "$wt" fetch -q origin "refs/heads/$base" 2>/dev/null || return 0
   if agent_git -C "$wt" merge -q --no-edit -m "Merge origin/$base" FETCH_HEAD; then return 0; fi
   agent_git -C "$wt" merge --abort 2>/dev/null || true
@@ -801,18 +703,18 @@ limited() {
 
 # agent_exec JOB SCRIPT ARG... — <agent>/SCRIPT in its memory scope, JOB/agent as $VIBE_JOB_DIR; its pid in
 # JOB/agent-pid: stop and the hang guard TERM it. Exit 137: killed (memory cap, oomd).
-# The sandbox writes only JOB/agent: copies of job, base, worktree, drain in, the agent's outputs (plain files)
-# back to JOB after; an extension takes its other asks at the end event.
+# The sandbox writes only JOB/agent: copies of job, base, worktree in, the agent's outputs (plain files)
+# back to JOB after.
 agent_exec() {
   local d="$1" s="$2" rc=0 x
   shift 2
-  agent_copy "$d" job base worktree drain
+  agent_copy "$d" job base worktree
   VIBE_JOB_DIR="$d/agent" "${MEM_CMD[@]+"${MEM_CMD[@]}"}" bash "$SELF_ROOT/$AGENT/$s" "$@" &
   echo "$!" >"$d/agent-pid"
   wait "$!" || rc=$?
   rm -f "$d/agent-pid"
   # A link would read host files, a FIFO blocks a read.
-  for x in result pr.md report.md verdicts gpu-cmd paste.md needs-you; do
+  for x in result pr.md report.md verdicts needs-you; do
     if [[ -f "$d/agent/$x" && ! -L "$d/agent/$x" ]]; then cp "$d/agent/$x" "$d/$x"; fi
   done
   return "$rc"
@@ -917,12 +819,7 @@ review_follow() {
   for x in prompt.md pr.md report.md result session rounds round-details.md; do
     if [[ -f "$d/$x" ]]; then cp "$d/$x" "$f/$x"; fi
   done
-  follow_job "$d" "$f" "review=$n" "step=$step" || return 1
-  # A failure queues nothing: the extension drops and copies its own keys and files (a kept tool= runs a paid tool again).
-  if ! ext_event follow "$d" "$f" review >/dev/null; then
-    rm -rf "${f:?}"
-    return 1
-  fi
+  follow_job "$d" "$f" "review=$n" "step=$step"
 }
 
 # review_agent JOB N — the reviewer of round N: its JSON result in JOB/review.json; its exit code.
@@ -1076,10 +973,7 @@ job_review() {
   if stopped "$d"; then return 0; fi
   nx="$(review_next "$d" "$n" code "$next")"
   if [[ -n "$nx" ]]; then
-    if ! review_follow "$d" "$nx"; then
-      job_end "$d" failed "$line → no review follow-up: an extension failed at follow"
-      return 0
-    fi
+    review_follow "$d" "$nx"
   else
     review_publish "$d" || return 0
   fi
@@ -1195,7 +1089,7 @@ kill_tree() {
 # limit resumes the saved session. Runs in the background; it writes the final
 # status itself, so it outlives a runner restart.
 job_run() {
-  local d="$1" rc=0 result st note="" reset r p="$1/prompt.md" x l s n e w
+  local d="$1" rc=0 result st note="" reset r
   date '+%F %T' >"$d/started"
   r="$(jget "$d/job" review)"
   if [[ "$r" == verify ]]; then
@@ -1206,24 +1100,7 @@ job_run() {
     return 0
   fi
   : >"$d/log"
-  # An extension's work before the session, uncut (its run can take hours): `prompt <file>` or `end <status> <note>`.
-  x="$(EXT_CUT=0 ext_event start "$d")" || {
-    stopped "$d" || job_end "$d" failed "an extension failed at start — runner.log"
-    return 0
-  }
-  while IFS= read -r l; do
-    case "$l" in
-      "prompt "*) p="${l#prompt }" ;;
-      "end "*)
-        read -r _ s n <<<"$l"
-        stopped "$d" || job_end "$d" "$s" "$n"
-        return 0
-        ;;
-    esac
-  done <<<"$x"
-  job_agent "$d" "$p" "$(jstate "$d" session)" || rc=$?
-  # An extension's in/ and out/ copies can be large: only its session gets them.
-  if [[ "$p" != "$d/prompt.md" ]]; then rm -rf "$d/agent/in" "$d/agent/out"; fi
+  job_agent "$d" "$d/prompt.md" "$(jstate "$d" session)" || rc=$?
   job_session "$d"
   if stopped "$d" || hung "$d"; then return 0; fi
   result="$(jstate "$d" result)"
@@ -1244,23 +1121,6 @@ job_run() {
     case "$result" in
       "done:"*) st="done" ;;
       "blocked:"*) st=blocked ;;
-      "queued:"*)
-        # An extension takes the session's run (`run`), lets the job wait with none (`wait`) or ends it (`end <status> <note>`).
-        st=gpu
-        x="$(ext_event end "$d")" || x="end failed an extension failed at end — runner.log"
-        e="" w=""
-        while IFS= read -r l; do
-          case "$l" in "end "*) e="${e:-$l}" ;; run) w=run ;; wait) w="${w:-wait}" ;; esac
-        done <<<"$x"
-        if [[ -n "$e" ]]; then
-          read -r _ st n <<<"$e"
-          result="$st: $n"
-          echo "$result" >"$d/result"
-        elif [[ "$w" != run ]] && ! gpu_submit "$d" && [[ "$w" != wait ]]; then
-          st=failed result="failed: no GPU run asked for (vibe queue gpu), or the session started past deadline="
-          echo "$result" >"$d/result"
-        fi
-        ;;
       *) st=failed note="no result line" ;;
     esac
   fi
@@ -1346,9 +1206,9 @@ RUN_MAX="${VIBE_RUN_MAX:-8}"
 
 # vibe queue run --<agent> [--drain] — the runner: polls the queue for ever and
 # starts jobs while fewer than RUN_MAX run. --drain stops
-# once nothing runs, waits on the GPU or may start.
+# once nothing runs, waits or may start.
 cmd_queue_run() {
-  local drain=0 d pid apid running waiting busy started queued=() order gpu_slot next_arch=0 use="usage: vibe queue run --<agent> [--drain], e.g. --claude"
+  local drain=0 d pid apid running waiting busy started queued=() order next_arch=0 use="usage: vibe queue run --<agent> [--drain], e.g. --claude"
   AGENT=""
   while (($#)); do
     case "$1" in
@@ -1374,9 +1234,7 @@ cmd_queue_run() {
       pr_archive || warn "the archive pass failed"
       merge_pass || warn "the merge pass failed"
     fi
-    # Before the scan: a follow-up an extension makes this pass is in it.
-    ext_event pass || true # each failure warned
-    running=0 waiting=0 busy="" queued=() gpu_slot=0
+    running=0 waiting=0 busy="" queued=()
     for d in "$QDIR"/*/; do
       d="${d%/}"
       [[ -f "$d/job" ]] || continue
@@ -1385,7 +1243,6 @@ cmd_queue_run() {
           pid="$(jstate "$d" pid)"
           if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
             running=$((running + 1)) busy+=" $(branch_key "$d")"
-            if slot_gpu "$d"; then gpu_slot=1; fi
             # vibe queue stop or the hang guard: TERM the agent, review, gate or check (a hung one: KILL on the
             # next pass); job_run then ends the job. Only a positive pid: `kill 0` TERMs the runner's own group.
             apid="$(jstate "$d" agent-pid)"
@@ -1412,13 +1269,6 @@ cmd_queue_run() {
             job_end "$d" failed "job process died twice"
           fi
           ;;
-        "done")
-          # `queue follow` marked a job that still published; its process died before `job_end`.
-          if [[ -s "$d/pid" && ! -e "$d/ended" ]] && ! kill -0 "$(jstate "$d" pid)" 2>/dev/null; then
-            job_end "$d" "done" "$(jstate "$d" note)"
-          fi
-          ;;
-        gpu) waiting=$((waiting + 1)) ;;
         "" | queued)
           if follow_ready "$d" && wait_ok "$d"; then queued+=("$d"); else waiting=$((waiting + 1)); fi
           ;;
@@ -1431,9 +1281,6 @@ cmd_queue_run() {
       [[ -n "$d" ]] || continue
       ((running < RUN_MAX)) || break
       [[ " $busy " != *" $(branch_key "$d") "* ]] || continue
-      # One job with slot=gpu at a time: the next waits queued, not in a slot inside `gpu-queue lock`.
-      # shortcut: a GPU run outside the queue still makes that one wait in its slot; cap it if that bites.
-      if ((gpu_slot)) && slot_gpu "$d"; then continue; fi
       echo running >"$d/status"
       (job_prepare "$d") >>"$d/runner.log" 2>&1 || true
       if [[ "$(jstate "$d" status)" != running || ! -s "$d/worktree" ]]; then
@@ -1443,7 +1290,6 @@ cmd_queue_run() {
       job_run "$d" >>"$d/runner.log" 2>&1 &
       echo "$!" >"$d/pid"
       running=$((running + 1)) busy+=" $(branch_key "$d")" started=1
-      if slot_gpu "$d"; then gpu_slot=1; fi
       info "started ${d##*/}"
     done <<<"$order"
     # A drain whose only startable jobs wait on a busy branch must not spin.
@@ -1456,14 +1302,14 @@ cmd_queue_run() {
 ARCHIVE_EVERY="${VIBE_ARCHIVE_EVERY:-600}" # seconds between two pr_archive passes of the runner
 
 # pr_archive — each settled job whose PR is merged or closed goes to the archive (archive_chain); one gh call per
-# repo, cut after 60 s: the runner waits on it. A card= job stays (its card archives it).
+# repo, cut after 60 s: the runner waits on it.
 # shortcut: the newest 200 agent PRs of a repo; raise the limit once an older merged PR leaves its job in the queue.
 pr_archive() {
   local d url u st at cand="" repos="" repo prs
   command -v gh >/dev/null 2>&1 || return 0
   for d in "$QDIR"/*/; do
     d="${d%/}" url="$(jstate "$d" pr)"
-    if [[ "$url" != http* ]] || ! job_settled "$d" || in_card "$d"; then continue; fi
+    if [[ "$url" != http* ]] || ! job_settled "$d"; then continue; fi
     cand+="$url"$'\t'"$d"$'\n' repos+="$(jget "$d/job" repo)"$'\n'
   done
   [[ -n "$cand" ]] || return 0
@@ -1712,10 +1558,10 @@ cmd_queue_set() {
 }
 
 # vibe queue retry ID [NOTE...] — a blocked, failed or skipped job, or a done job with no PR, again as a new job (job,
-# prompt.md, its own worktree); the old one is archived. A blocked job needs NOTE. NOTE goes to the answer event first;
-# a blocked job with a HANDOFF.md gets it in place of Next action and Blockers (commit, push), else it ends the task.
+# prompt.md, its own worktree); the old one is archived. A blocked job needs NOTE. NOTE: in place
+# of Next action and Blockers of a blocked job with a HANDOFF.md (commit, push), else at the task's end.
 cmd_queue_retry() {
-  local d tmp n st wt t ho=0 kind=retry
+  local d tmp n st wt t ho=0
   (($# >= 1)) || die "usage: vibe queue retry <id> [<note>]"
   d="$(queue_job "$1")"
   shift
@@ -1726,7 +1572,6 @@ cmd_queue_retry() {
     "done") [[ "$(jstate "$d" pr)" != http* ]] || die "${d##*/} is done with a PR — fix it: vibe queue fix <pr-url> <text>" ;;
     *) die "${d##*/} is ${st:-queued} — retry takes blocked, failed, skipped or done with no PR" ;;
   esac
-  if (($#)) && [[ "$st" != skipped ]] && answer_ext "$d" "$*"; then return 0; fi
   [[ -f "$d/prompt.md" ]] || die "no prompt.md in ${d##*/}"
   if [[ -z "$(jget "$d/job" repo)" ]] || ! branch_ok "$(jget "$d/job" branch)"; then die "bad repo or branch in ${d##*/}"; fi
   if (($#)) && [[ "$st" == blocked && -n "$wt" && -f "$wt/HANDOFF.md" ]]; then
@@ -1741,10 +1586,10 @@ cmd_queue_retry() {
       agent_git -C "$wt" commit -q -m "docs(handoff): ${d##*/} unblocked" -- HANDOFF.md || die "commit in $wt failed"
     fi
     agent_push "$wt" -q origin "HEAD:refs/heads/$(jget "$d/job" branch)" || die "push of $(jget "$d/job" branch) failed"
-    ho=1 kind=answer
+    ho=1
   fi
   # follow_dir: a failed review round comes back as an agent job.
-  tmp="$(follow_dir "$d" "$kind")"
+  tmp="$(follow_dir "$d")"
   # Its own worktree: job_prepare then takes the job's own uncommitted work.
   if [[ -f "$d/worktree" ]]; then cp "$d/worktree" "$tmp/worktree"; fi
   if (($#)) && ((!ho)); then task_append "$tmp/prompt.md" "Note: $*"; fi
@@ -1764,7 +1609,7 @@ cmd_queue_cancel() {
 }
 
 # vibe queue stop ID — the runner stops a running job on its next pass: failed, note
-# stopped; no requeue, no publish. An extension's work before the session reads the stop file itself.
+# stopped; no requeue, no publish.
 cmd_queue_stop() {
   local d
   [[ $# == 1 ]] || die "usage: vibe queue stop <id>"
@@ -1774,16 +1619,13 @@ cmd_queue_stop() {
   echo "stop asked: the runner ends ${d##*/} on its next pass"
 }
 
-# slot_gpu JOB — true for a job that holds the one GPU slot: its slot file says gpu (an extension writes it).
-slot_gpu() { [[ "$(jstate "$1" slot)" == gpu ]]; }
-
 # branch_live JOB — `<id> on <branch> is <status>` of the first queued or running job on JOB's repo and branch; empty
 # when none. A staged one waits for you, not for it.
 branch_live() {
   local j s
   while IFS= read -r j; do
     s="$(jstate "$j" status)"
-    case "$s" in "" | queued | running | gpu)
+    case "$s" in "" | queued | running)
       echo "${j##*/} on $(jget "$1/job" branch) is ${s:-queued}"
       return 0
       ;;
@@ -1798,42 +1640,15 @@ branch_idle() {
   [[ -z "$l" ]] || die "$l — wait until it ends"
 }
 
-# follow_dir JOB KIND — a fresh dir with JOB's job (no now=, wait=, follow=, review=), prompt.md and in/; echoes it.
+# follow_dir JOB — a fresh dir with JOB's job (no now=, wait=, follow=, review=) and prompt.md; echoes it.
 # A review round or the verify step comes back as an agent job, not a review.
-# Then each extension hears `follow JOB <dir> KIND` (retry or fix).
 follow_dir() {
   local tmp
   [[ -f "$1/prompt.md" ]] || die "no prompt.md in ${1##*/}"
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/vibe-job.XXXXXX")"
   grep -Ev '^(now|wait|follow|review)=' "$1/job" >"$tmp/job" || true
   cp "$1/prompt.md" "$tmp/prompt.md"
-  if [[ -d "$1/in" ]]; then cp -R "$1/in" "$tmp/in"; fi
-  # No cut, and a failure queues nothing: an extension's half-copied files can start its paid run again.
-  if ! EXT_CUT=0 ext_event follow "$1" "$tmp" "$2" >/dev/null; then
-    rm -rf "$tmp"
-    die "an extension failed at the follow-up of ${1##*/}: nothing queued"
-  fi
   echo "$tmp"
-}
-
-# answer_ext JOB TEXT — each extension hears `answer JOB TEXT`: true when one printed `handled [<message>]` (the message
-# printed). Not ext_event: a refusal exits with the extension's own stderr, and no warning line.
-answer_ext() {
-  local p o l h=1 r
-  while IFS=$'\t' read -r _ p; do
-    r=0
-    o="$(ext_call 60 "$p" event answer "$1" "$2")" || r=$?
-    if ((r == 124)); then die "answer to ${1##*/} ran past 60 s"; fi
-    ((r == 0)) || exit 1
-    while IFS= read -r l; do
-      if [[ "$l" == handled || "$l" == "handled "* ]]; then
-        if [[ "$l" == "handled "* ]]; then echo "${l#handled }"; fi
-        h=0
-      fi
-    done <<<"$o"
-    if ((!h)); then return 0; fi
-  done < <(ext_list)
-  return 1
 }
 
 # task_append PROMPT LINE... — the lines end the `## Task` section of PROMPT.
@@ -1899,7 +1714,7 @@ cmd_queue_choose() {
 # replaces JOB's key. Echoes its dir.
 fix_queue() {
   local tmp kv
-  tmp="$(follow_dir "$1" fix)"
+  tmp="$(follow_dir "$1")"
   for kv in "${@:4}"; do
     { grep -v "^${kv%%=*}=" "$tmp/job" || true; } >"$tmp/job.new"
     echo "$kv" >>"$tmp/job.new"
@@ -1909,7 +1724,7 @@ fix_queue() {
   queue_add "$tmp"
 }
 
-# pr_check URL — `checks` when the PR at URL has a failing check or SPEC.md, HANDOFF.md or an extension's `wip` file
+# pr_check URL — `checks` when the PR at URL has a failing check or SPEC.md or HANDOFF.md
 # in its diff; `pending` while a check runs or gh fails; empty when green.
 pr_check() {
   local c f w
@@ -1927,7 +1742,7 @@ pr_check() {
       echo checks
       return 0
     fi
-  done <<<"$(printf '%s\n' SPEC.md HANDOFF.md)"$'\n'"$(ext_lines wip)"
+  done <<<"$(printf '%s\n' SPEC.md HANDOFF.md)"
   if grep -qxE 'PENDING|QUEUED|IN_PROGRESS|EXPECTED|WAITING|REQUESTED' <<<"$c"; then echo pending; fi
 }
 
@@ -1980,49 +1795,8 @@ job_prompt() {
     '<the pr template, verbatim>' "$(cat "$SELF_ROOT/templates/job-pr.md")"
 }
 
-# vibe queue gpu -- CMD... — from inside a job: ask for CMD on the GPU in $VIBE_JOB_DIR/gpu-cmd; the runner
-# submits it (gpu_submit). `--place P` is an extension's command. Past the job's deadline= it asks for nothing.
-cmd_queue_gpu() {
-  local d="${VIBE_JOB_DIR:-}" u="usage: vibe queue gpu -- CMD..."
-  [[ -n "$d" && -f "$d/job" ]] || die "vibe queue gpu runs inside a queue job (VIBE_JOB_DIR)"
-  case "${1:-}" in
-    --) shift ;;
-    -*) die "$u" ;;
-  esac
-  (($#)) || die "$u"
-  deadline_gate "$d" "queue no run"
-  [[ "$(jstate "$d" drain)" != now ]] || die "this job is stopped (drain=now): queue no run, finish the task"
-  printf '%s\0' "$@" >"$d/gpu-cmd"
-  echo "asked for — now write result 'queued: <what runs>' and exit; the runner queues the run"
-}
-
-# gpu_submit JOB — after a session that ended `queued:`: queue JOB/gpu-cmd in gpu-queue (cwd: the
-# worktree), its id in JOB/gpu-job; when it ends, a follow-up job continues the task. False with no
-# gpu-cmd, or a session that started past deadline= (the hard stop of a paid job's budget).
-# The session start, not gpu-cmd's mtime: the agent can set that. The job sandbox cannot write gpu-queue.
-gpu_submit() {
-  local d="$1" id a
-  local -a argv=()
-  [[ -s "$d/gpu-cmd" ]] || return 1
-  if session_late "$d"; then return 1; fi
-  while IFS= read -r -d '' a; do argv+=("$a"); done <"$d/gpu-cmd"
-  ((${#argv[@]})) || return 1
-  id="$("$SELF_ROOT/bin/gpu-queue" submit --name "${d##*/}" --dir "$(jstate "$d" worktree)" \
-    --then "$(printf '%q ' "$SELF_ROOT/bin/vibe" queue follow "$d")" -- "${argv[@]}")" || return 1
-  echo "$id" >"$d/gpu-job"
-}
-
-# session_late JOB — true when JOB's session started past its deadline=, or the deadline does not parse.
-# The session start, not a file's mtime: the agent can set that.
-session_late() {
-  local dl s
-  dl="$(deadline_of "$1/job")" || return 0
-  s="$(epoch_of "$(jstate "$1" started)")"
-  [[ -n "$dl" ]] && ((${s:-$(date +%s)} >= dl))
-}
-
 # follow_job FROM TO [KEY=value...] — TO/job: FROM's job file with follow=1, parent=FROM and the
-# KEY=value lines (they replace FROM's). The caller sends the follow event: TO waits for FROM's end (follow_ready) or is no queue dir yet.
+# KEY=value lines (they replace FROM's). TO waits for FROM's end (follow_ready).
 follow_job() {
   local from="$1" to="$2" l keys="follow|parent"
   shift 2
@@ -2035,61 +1809,6 @@ follow_job() {
   } >"$to/job"
 }
 
-# vibe queue follow JOB — gpu-queue's --then: a follow-up job on JOB's branch
-# with the run's exit code and log (GPUQ_EXIT, GPUQ_LOG). It sorts right
-# after JOB, so it runs before later jobs. GPUQ_EXIT=cancelled: JOB ends failed, no follow-up.
-# Each extension hears `follow JOB <dir> gpu`; its `result <text>` line is the Result line of the prompt.
-cmd_queue_follow() {
-  local p="${1:?usage: vibe queue follow <job dir>}" f n=1 r="" t x l
-  p="${p%/}"
-  [[ -f "$p/job" ]] || die "no job at $p"
-  if [[ "${GPUQ_EXIT:-}" == cancelled ]]; then
-    job_end "$p" failed "GPU run cancelled"
-    return 0
-  fi
-  # A hidden dir beside JOB, then one rename: the runner never sees the follow-up before it is whole.
-  t="$(mktemp -d "$(dirname "$p")/.follow.XXXXXX")" || die "no temp dir beside $p"
-  follow_job "$p" "$t"
-  # A failure queues nothing, as in follow_dir: the extension drops and copies its own keys and files (a kept tool= runs a paid tool again).
-  if ! x="$(ext_event follow "$p" "$t" gpu)"; then
-    rm -rf "${t:?}"
-    l="GPU run exit ${GPUQ_EXIT:-?}; no follow-up: an extension failed at follow"
-    if [[ "$(jstate "$p" status)" == running && ! -e "$p/ended" ]]; then
-      echo failed >"$p/status"
-      echo "$l" >"$p/note"
-    else
-      job_end "$p" failed "$l"
-    fi
-    die "$l"
-  fi
-  while IFS= read -r l; do
-    if [[ -z "$r" && "$l" == "result "* ]]; then r="${l#result }"; fi
-  done <<<"$x"
-  {
-    cat "$p/prompt.md"
-    printf '\n## GPU run finished\n\n- Exit: %s\n- Log: %s\n' "${GPUQ_EXIT:-?}" "${GPUQ_LOG:-?}"
-    if [[ -n "$r" ]]; then printf -- '- Result: %s\n' "$r"; fi
-    if [[ -s "$p/infra" ]]; then printf -- '- Infra: %s\n' "$(head -n 1 "$p/infra")"; fi
-    echo
-    echo "An earlier session prepared and queued this run; its commits are on the branch."
-    echo "Read the log and the outputs, check the done-when, finish the task."
-  } >"$t/prompt.md"
-  f="$p-gpu"
-  while [[ -e "$f" ]]; do
-    n=$((n + 1))
-    f="$p-gpu$n"
-  done
-  mv "$t" "$f"
-  if [[ "$(jstate "$p" status)" == running && ! -e "$p/ended" ]]; then
-    # The job still publishes: its own job_end writes `ended`, and the follow-up waits for it.
-    echo "done" >"$p/status"
-    echo "GPU run exit ${GPUQ_EXIT:-?} → ${f##*/}" >"$p/note"
-  else
-    # Any other state (gpu, a requeued job) has no process left to write `ended`.
-    job_end "$p" "done" "GPU run exit ${GPUQ_EXIT:-?} → ${f##*/}"
-  fi
-}
-
 # follow_ready JOB — false while JOB is a follow-up whose parent job has no `ended` file.
 follow_ready() {
   local p
@@ -2098,7 +1817,7 @@ follow_ready() {
 }
 
 # wait_ok JOB — false while JOB's wait=<id> has not ended done with its PR merged. Job <id> counts with its
-# review rounds, verify step and GPU follow-ups (<id>-*), in the queue or archived. A wait that can no longer
+# review rounds and verify step (<id>-*), in the queue or archived. A wait that can no longer
 # hold (an end other than done, a failed push, a PR closed or archived unmerged, no such job) ends JOB blocked.
 wait_ok() {
   local w d s pr="" bad=0 found=0 arch=0
@@ -2122,319 +1841,6 @@ wait_ok() {
   fi
   job_end "$1" blocked "waits for $w, which ended without a merge"
   return 1
-}
-
-# gpu_state_dir — the state dir of bin/gpu-queue.
-gpu_state_dir() { echo "${GPU_QUEUE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/gpu-queue}"; }
-
-# gpu_outside STATE... — `STATE<TAB>ID` per gpu-queue run in the STATE dirs (running queued held parked finished)
-# that no job's `gpu-job` names (a live or an archived job), in the order given; finished: the last 3 (ids start with the submit time).
-# Files only; a missing dir (held/, parked/) gives no row.
-gpu_outside() {
-  local own=$'\n' d s id list
-  # Live and archived jobs; read, not jstate: no fork per archived job.
-  for d in "$QDIR"/*/ "$QROOT"/archive/*/*/; do
-    [[ -f "${d}gpu-job" ]] || continue
-    read -r id <"${d}gpu-job" || true
-    own+="$id"$'\n'
-  done
-  for s in "$@"; do
-    list=""
-    for d in "$(gpu_state_dir)/$s"/*/; do
-      [[ -d "$d" ]] || continue
-      d="${d%/}" id="${d##*/}"
-      [[ "$id" != *.tmp ]] || continue # shortcut: a submit under way is <id>.tmp, and so is a run named *.tmp; no run has been
-      if [[ "$own" != *$'\n'"$id"$'\n'* ]]; then list+="$id"$'\n'; fi
-    done
-    if [[ "$s" == finished ]]; then list="$(printf '%s' "$list" | tail -n 3)"; fi
-    while IFS= read -r id; do
-      if [[ -n "$id" ]]; then printf '%s\t%s\n' "$s" "$id"; fi
-    done <<<"$list"
-  done
-}
-
-# short TEXT — TEXT cut to 80 characters, `…` last when cut; iconv -c drops a half character at the cut or the start.
-# shortcut: under the C locale (the runner unit sets none) the cut counts bytes, so non-ASCII text shows shorter; upgrade: set a UTF-8 locale in the unit.
-short() {
-  local t="$1" c="" u
-  if ((${#t} > 80)); then t="${t:0:79}" c="…"; fi
-  u="$(printf '%s' "$t" | iconv -f UTF-8 -t UTF-8 -c 2>/dev/null)" || true # exit 1 when it drops a byte; no iconv: keep the text
-  printf '%s%s' "${u:-$t}" "$c"
-}
-
-# log_tail FILE — the last non-blank line of the last 4 KB of FILE, one line: ANSI codes and control
-# characters gone, a `\r` a line break (the last frame of a progress bar).
-log_tail() {
-  local esc=$'\033' t
-  t="$(tail -c 4096 "$1" 2>/dev/null | tr '\r' '\n' | sed -E "s/$esc\[[0-9;?]*[A-Za-z]//g" | tr '\001-\011\013-\037\177' ' ' |
-    awk 'NF { l = $0 } END { gsub(/^ +| +$/, "", l); print l }')" || true
-  short "$t"
-}
-
-# span_text SECONDS — `45s`, `12m`, `3h05m`.
-span_text() {
-  if (($1 < 60)); then
-    echo "$1s"
-  elif (($1 < 3600)); then
-    echo "$(($1 / 60))m"
-  else
-    printf '%dh%02dm\n' $(($1 / 3600)) $(($1 % 3600 / 60))
-  fi
-}
-
-# gpu_row STATE ID — the fields of one gpu_outside run, joined by US (a tab would merge empty ones):
-# DIR ELAPSED CMD THEN LOG WANDB EXIT ENDED. A finished run has only EXIT and ENDED; ELAPSED: running only.
-# The wandb link: the first run URL in the log (grep -m1 on the file, no pipe: SIGPIPE under pipefail).
-gpu_row() {
-  local d dir="" el="" cmd="" hook="" log="" w="" ex="" en="" t now
-  local re='https://[A-Za-z0-9.-]*wandb[A-Za-z0-9.-]*/[A-Za-z0-9_./-]+/runs/[A-Za-z0-9_-]+'
-  d="$(gpu_state_dir)/$1/$2"
-  if [[ "$1" == finished ]]; then
-    ex="$(jstate "$d" exit)" en="$(jstate "$d" ended)" en="${en%:*}"
-  else
-    dir="$(jstate "$d" dir)" cmd="$(jstate "$d" cmd)" hook="$(jstate "$d" "then")"
-    log="$(log_tail "$d/log")"
-    w="$(grep -m1 -o -E "$re" "$d/log" 2>/dev/null)" || true
-    t="$(epoch_of "$(jstate "$d" started)")" now="$(date +%s)"
-    if [[ "$1" == running && -n "$t" ]]; then el="$(span_text $((now > t ? now - t : 0)))"; fi
-  fi
-  printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n' "$dir" "$el" "$(short "${cmd% }")" "$(short "$hook")" "$log" "${w%%$'\n'*}" "$ex" "$en"
-}
-
-# queue_counts — running, on the GPU, queued, PRs to review, ended jobs with no PR.
-# On the GPU: jobs with status `gpu`, plus the running and queued gpu-queue runs no job started (gpu_outside).
-# A PR counts once by the URL in a job's `pr` file. A `done` job with no URL is covered by a URL on
-# its repo and branch (a review round) and waits while a job there is live (its review
-# round is queued). A failed or blocked job with no URL always counts. Files only: no gh, every 30 s.
-queue_counts() {
-  local d r=0 q=0 g=0 s u kind rows=""
-  for d in "$QDIR"/*/; do
-    d="${d%/}"
-    [[ -f "$d/job" ]] || continue
-    s="$(jstate "$d" status)" kind=end u=""
-    case "$s" in
-      running) r=$((r + 1)) kind=live ;;
-      gpu) g=$((g + 1)) kind=live ;;
-      "" | queued) q=$((q + 1)) kind=live ;;
-      # Staged never moves by itself: a missed PR beside it still counts.
-      staged) q=$((q + 1)) kind=staged ;;
-      *)
-        if [[ "$s" == "done" ]]; then kind="done"; fi
-        u="$(jstate "$d" pr)"
-        case "$u" in http*) ;; *) u="" ;; esac
-        # A card= job opens no PR until its card ends: the card shows it. A failed push or PR is no PR.
-        if [[ "$s" == "done" && -z "$u" ]] && in_card "$d" && ! pr_missed "$(jstate "$d" pr)"; then continue; fi
-        ;;
-    esac
-    rows+="$(jget "$d/job" repo)"$'\t'"$(jget "$d/job" branch)"$'\t'"$u"$'\t'"$kind"$'\n'
-  done
-  g=$((g + $(gpu_outside running queued | wc -l)))
-  echo "$r $g $q $(printf '%s' "$rows" | awk -F'\t' '
-    { k = $1 "\t" $2 }
-    $4 == "live" { live[k] = 1; next }
-    $4 == "staged" { next }
-    $3 != "" { has[k] = 1; u[$3] = 1 }
-    $4 == "end" { if ($3 == "") o++; next }
-    { n[k]++ }
-    END { for (x in u) p++; for (k in n) if (!(k in has) && !(k in live)) o += n[k]; print p + 0, o + 0 }')"
-}
-
-# queue_flags — PAUSED, the usage limit; each after ` · `.
-queue_flags() {
-  if [[ -e "$QROOT/paused" ]]; then printf ' · PAUSED'; fi
-  if limited; then printf ' · USAGE LIMIT until %s' "$(at_time "$(head -n 1 "$QROOT/limit")")"; fi
-  echo
-}
-
-# queue_header — one line: the counts, then the flags.
-queue_header() {
-  local r g q p o
-  read -r r g q p o <<<"$(queue_counts)"
-  echo "queue: $r running · $g on the GPU · $q queued · $p to review · $o no PR$(queue_flags)"
-}
-
-# queue_repos — the repos of the queued jobs, sorted.
-queue_repos() {
-  local d
-  for d in "$QDIR"/*/; do [[ ! -f "$d/job" ]] || jget "$d/job" repo; done | sort -u
-}
-
-# short_id JOB REPO — the job's id without <time>-<repo>-.
-short_id() {
-  local id="${1##*/}" re='^[0-9]{8}-[0-9]{6}-'
-  if [[ "$id" =~ $re ]]; then
-    id="${id#"${BASH_REMATCH[0]}"}"
-    id="${id#"${2##*/}"-}"
-  fi
-  echo "$id"
-}
-
-# phase_mark JOB — the job as a phase: ✓ done or at its gate, ▶ running, ✗ ended otherwise, ○ to come.
-phase_mark() {
-  case "$(jstate "$1" status)" in
-    "done") echo "✓" ;;
-    running) if [[ -f "$1/gate.log" ]]; then echo "✓"; else echo "▶"; fi ;;
-    gpu) echo "▶" ;;
-    blocked | failed | skipped) echo "✗" ;;
-    *) echo "○" ;;
-  esac
-}
-
-# job_phases JOB — the phases of JOB's chain (its base job, review rounds, verify step), one
-# `<mark> <phase>` line each, for the page and the status. R2 shows once queued, Verify only with
-# a check step in `after=`; Gate and PR come from the chain's last job and drop once it ended without them.
-job_phases() {
-  local b last n=1 m v k
-  b="$(review_base "$1")" last="$b"
-  echo "$(phase_mark "$b") Agent"
-  if [[ "$(jget "$b/job" output)" == report ]]; then
-    if [[ -s "$b/report.md" ]]; then echo "✓ Report"; elif job_final "$b"; then echo "✗ Report"; else echo "○ Report"; fi
-    return 0
-  fi
-  while [[ -f "$b-review$n/job" ]]; do
-    last="$b-review$n" m="$(phase_mark "$b-review$n")" v=""
-    if job_final "$last"; then
-      v="$(jstate "$last" note)" v="${v#R"$n"*: }" v="${v##*→ }"
-      if [[ "$v" == "review failed" ]]; then m="✗"; fi
-    fi
-    echo "$m R$n${v:+ $v}"
-    n=$((n + 1))
-  done
-  if ((n == 1)) && review_on "$b" && ! job_final "$b"; then echo "○ R1"; fi
-  k="$(check_steps "$b")"
-  if [[ -f "$b-verify/job" ]]; then
-    last="$b-verify" m="$(phase_mark "$b-verify")" v="$(jstate "$b-verify" verify)"
-    if [[ -z "$v" ]] && job_final "$last"; then v="$(jstate "$last" note)"; fi
-    if verify_failed "$last"; then m="✗"; fi
-    echo "$m Verify $k${v:+ $v}"
-  elif [[ -n "$k" ]] && ! job_final "$last"; then
-    echo "○ Verify $k"
-  fi
-  v="$(jstate "$last" gate)"
-  if [[ -n "$v" ]]; then
-    if [[ "$v" == 0 ]]; then echo "✓ Gate"; else echo "✗ Gate exit $v"; fi
-  elif ! job_final "$last"; then
-    if [[ -f "$last/gate.log" ]]; then echo "▶ Gate"; else echo "○ Gate"; fi
-  fi
-  v="$(jstate "$last" pr)"
-  case "$v" in
-    http*) echo "✓ PR" ;;
-    "") if ! job_final "$last"; then echo "○ PR"; fi ;;
-    *) echo "✗ PR $v" ;;
-  esac
-}
-
-# queue_jobs PRINTER — the GPU group (`PRINTER repo GPU`, `PRINTER gpu ID STATE ELAPSED DIR CMD THEN LOG WANDB EXIT ENDED`
-# per outside run (gpu_row's fields), `PRINTER end`), the extension cards (`PRINTER ext`), then per repo with a job outside
-# every card `PRINTER repo NAME`, a card per job or branch (branch_card), `PRINTER end`.
-queue_jobs() {
-  local repo d b seen head s id rows el cmd hook log w ex en
-  rows="$(gpu_outside running queued held parked finished)"
-  if [[ -n "$rows" ]]; then
-    "$1" repo GPU
-    while IFS=$'\t' read -r s id; do
-      IFS=$'\037' read -r d el cmd hook log w ex en <<<"$(gpu_row "$s" "$id")"
-      "$1" gpu "$id" "$s" "$el" "$d" "$cmd" "$hook" "$log" "$w" "$ex" "$en"
-    done <<<"$rows"
-    "$1" end
-  fi
-  "$1" ext
-  while IFS= read -r repo; do
-    [[ -n "$repo" ]] || continue
-    seen=$'\n' head=0
-    for d in "$QDIR"/*/; do
-      d="${d%/}"
-      [[ -f "$d/job" && "$(jget "$d/job" repo)" == "$repo" ]] || continue
-      b="$(jget "$d/job" branch)"
-      [[ "$seen" != *$'\n'"$b"$'\n'* ]] || continue
-      if in_card "$d"; then continue; fi
-      if ((!head)); then
-        "$1" repo "${repo##*/}" "$repo"
-        head=1
-      fi
-      branch_card "$1" "$d" "$(short_id "$d" "$repo")" "$b"
-      if ((${#GROUP[@]} > 1)); then seen+="$b"$'\n'; fi
-    done
-    if ((head)); then "$1" end; fi
-  done < <(queue_repos)
-}
-
-# branch_card PRINTER JOB JOBNAME LANENAME — JOB alone on its branch: job_card as JOBNAME, with its phases. A branch
-# with 2+ jobs (group_of): `PRINTER lane LANENAME STATUS PROGRESS NEXT PR CONTEXT DIR ITEMS ALL PHASES`.
-# ITEMS: a `NAME STATUS NOTE` line per job of the branch that needs you; DIR: its running job.
-# ALL: the branch's job directories, one per line. PHASES: job_phases of DIR, else of the latest chain.
-branch_card() {
-  local j st run=0 you=0 wait=0 stg=0 items="" dir="" all="" repo b base=""
-  group_of "$2"
-  if ((${#GROUP[@]} < 2)); then
-    job_card "$1" "$2" "$3" "$(job_phases "$2")"
-    return 0
-  fi
-  repo="$(jget "$2/job" repo)"
-  for j in "${GROUP[@]}"; do
-    # Not the last of GROUP: the glob puts <id>-gpu before <id>.
-    b="$(review_base "$j")"
-    if [[ "$b" > "$base" ]]; then base="$b"; fi
-    st="$(jstate "$j" status)"
-    all+="$j"$'\n'
-    case "$st" in
-      running | gpu) run=1 dir="$j" ;;
-      "" | queued) wait=1 ;;
-      staged) stg=1 ;;
-      blocked | failed | skipped)
-        you=1
-        items+="$(printf '%s  %-8s %s' "$(short_id "$j" "$repo")" "$st" "$(jstate "$j" note)")"$'\n'
-        ;;
-    esac
-  done
-  st="done"
-  # A staged job never moves by itself: a PR or missed PR beside it shows as done (PR to review).
-  if ((run)); then st=running; elif ((you)); then st=blocked; elif ((wait)); then st=queued; elif ((stg)) && [[ -z "$G_PR" ]]; then st=staged; fi
-  "$1" lane "$4" "$st" "$G_PROGRESS" "$G_NEXT" "$G_PR" "$G_CTX" "$dir" "${items%$'\n'}" "${all%$'\n'}" "$(job_phases "${dir:-$base}")"
-}
-
-# job_card PRINTER JOB NAME [PHASES] — `PRINTER job NAME STATUS TEXT PR JOB PHASES`; TEXT: the context, the note once final.
-job_card() {
-  local st txt
-  st="$(jstate "$2" status)" txt="$(jget "$2/job" context)"
-  if job_final "$2"; then txt="$(jstate "$2" note)"; fi
-  "$1" job "$3" "${st:-queued}" "$txt" "$(jstate "$2" pr)" "$2" "${4:-}"
-}
-
-# status_line repo|ext|gpu|job|lane|end … — queue_jobs for a narrow terminal: name and status, text and phases below;
-# ext: the extensions' `status` lines.
-status_line() {
-  case "$1" in
-    repo) printf '\n%s\n' "$2" ;;
-    gpu)
-      if [[ "$3" == finished ]]; then
-        printf '  %s  exit %s%s\n' "$2" "${10}" "${11:+ · ${11}}"
-      else
-        printf '  %s  %s%s\n' "$2" "$3" "${4:+ $4}"
-        printf '%s\n' "$5" "${8:+log: $8}" "${6:+cmd: $6}" "${7:+then: $7}" "${9:+wandb: $9}" | sed -e '/^$/d' -e 's/^/    /'
-      fi
-      ;;
-    job)
-      printf '  %s  %s\n' "$2" "$3"
-      if [[ -n "$4$5" ]]; then printf '    %s\n' "$4${5:+ $5}"; fi
-      if [[ -n "${7:-}" ]]; then printf '    %s\n' "${7//$'\n'/ · }"; fi
-      ;;
-    lane)
-      printf '  %s · %s · %s%s\n    %s\n' "$2" "$4" "$5" "${6:+ · $6}" "$7"
-      if [[ -n "${11:-}" ]]; then printf '    %s\n' "${11//$'\n'/ · }"; fi
-      if [[ -n "$9" ]]; then printf '%s\n' "$9" | sed 's/^/    /'; fi
-      ;;
-    ext) ext_event status || EXT_CARDS="" ;; # each failure warned; the card's jobs go to their repo groups
-  esac
-}
-
-# vibe queue status — the header, then per repo each job on two lines, or one row
-# per branch with 2+ jobs and a line below it for each job that needs the user.
-cmd_queue_status() {
-  local EXT_CARDS
-  EXT_CARDS="$(ext_list 2>/dev/null | cut -f1)"
-  queue_header
-  queue_jobs status_line
 }
 
 # rc_servers — each claude-rc@ instance with a unit file in the systemd user dir or a *.wants/ of it, sorted.
@@ -2467,172 +1873,6 @@ cmd_server_remove() {
   echo "removed claude-rc@$1"
 }
 
-# in_list NEEDLE WORD... — true when NEEDLE is one of the words.
-in_list() {
-  local n="$1" w
-  shift
-  for w in "$@"; do [[ "$w" != "$n" ]] || return 0; done
-  return 1
-}
-
-# md_line FILE KEY — the text after `**KEY:**` on its first line in FILE.
-md_line() {
-  local t
-  t="$(grep -m 1 "^\*\*$2:\*\*" "$1" 2>/dev/null || true)"
-  t="${t#\*\*"$2":\*\*}"
-  echo "${t# }"
-}
-
-# report_tldr JOB — the `Changed:` line of the job's pr.md, else its result.
-report_tldr() {
-  local t
-  t="$(md_line "$1/pr.md" Changed)"
-  echo "${t:-$(jstate "$1" note)}"
-}
-
-# report_context JOB — `context=` of the job file, else the `Context:` line of pr.md or report.md.
-report_context() {
-  local t
-  t="$(jget "$1/job" context)"
-  [[ -n "$t" ]] || t="$(md_line "$1/pr.md" Context)"
-  [[ -n "$t" ]] || t="$(md_line "$1/report.md" Context)"
-  echo "$t"
-}
-
-# report_row JOB TEXT — one table row: id, status, context, gate, verify and TEXT, the job's turns and minutes, links.
-report_row() {
-  local d="$1" pr ctx g v links="" txt="${2//|//}" stats
-  pr="$(jstate "$d" pr)" ctx="$(report_context "$d")" g="$(jstate "$d" gate)" v="$(jstate "$d" verify)" stats="$(job_stats "$d")"
-  case "$pr" in http*) links="[PR]($pr)" ;; esac
-  [[ ! -f "$d/report.md" ]] || links="${links:+$links · }[report](file://$d/report.md)"
-  if [[ -n "$stats" ]]; then txt="${txt:+$txt · }$stats"; fi
-  if [[ -n "$v" ]]; then txt="V: $v · $txt"; fi
-  if [[ -n "$g" ]]; then
-    links="${links:+$links · }[gate](file://$d/gate.log)"
-    if [[ "$g" == 0 ]]; then txt="gate exit 0 · $txt"; else txt="**gate exit $g** · $txt"; fi
-  fi
-  echo "| ${d##*/} | $(jstate "$d" status) | ${ctx//|//} | $txt | $links |"
-}
-
-# checks_failed JOB — true when the gate failed, or the verify step failed (verify_failed).
-checks_failed() {
-  [[ "$(jstate "$1" gate)" =~ ^[1-9] ]] && return 0
-  verify_failed "$1"
-}
-
-# verify_failed JOB — true when the verify step failed, changed the tree or gave no verdict.
-verify_failed() {
-  case "$(jstate "$1" verify)" in fail* | dirty* | "verify failed"*) return 0 ;; esac
-  return 1
-}
-
-# pr_missed TEXT — true when a job's `pr` text says that no PR carries its commits. A contract string: an extension reads it (docs/vibe-extensions.md).
-pr_missed() { [[ "$1" == "push failed"* || "$1" == "PR not created"* ]]; }
-
-# report_rows REPO TITLE CLASS... — one table of REPO's ended jobs in
-# the classes: a status, `gate` (done with a failing gate or verify step), `nopr` (done, `pr` holds
-# `push failed…` or `PR not created`), or `pr` (done with a PR URL; `done` is then done without one).
-# That `pr` note leads the row in every class. A branch with 2+ jobs is one row (group_of) in the `pr`
-# or `done` table; a job of it that needs the user keeps its own row. No rows, no table.
-report_rows() {
-  local repo="$1" title="$2" d b cls rows="" seen=$'\n' links nx note pr grp
-  shift 2
-  for d in "$QDIR"/*/; do
-    d="${d%/}"
-    [[ -f "$d/job" && "$(jget "$d/job" repo)" == "$repo" ]] || continue
-    job_settled "$d" || continue
-    cls="$(jstate "$d" status)" note=""
-    if [[ "$cls" == "done" ]] && checks_failed "$d"; then cls=gate; fi
-    # A done card= job is in its card's row; one whose push or PR failed keeps its row: the card's row has the note only.
-    if [[ "$cls" == "done" ]] && in_card "$d" && ! pr_missed "$(jstate "$d" pr)"; then continue; fi
-    group_of "$d"
-    pr="$(jstate "$d" pr)" grp=0
-    if ((${#GROUP[@]} > 1)) && [[ "$cls" == "done" ]]; then pr="$G_PR" grp=1; fi
-    if pr_missed "$pr"; then
-      note="**$pr** · "
-      if [[ "$cls" == "done" ]]; then cls="nopr"; fi
-    elif [[ "$pr" == http* && "$cls" == "done" ]]; then
-      cls="pr"
-    fi
-    in_list "$cls" "$@" || continue
-    if ((grp)); then
-      b="$(jget "$d/job" branch)"
-      [[ "$seen" != *$'\n'"$b"$'\n'* ]] || continue
-      seen+="$b"$'\n'
-      links=""
-      case "$pr" in http*) links="[PR]($pr)" ;; esac
-      nx="$G_NEXT"
-      if [[ "$nx" == - && "${G_PROGRESS%/*}" == "${G_PROGRESS#*/}" ]]; then nx="$(report_tldr "$(printf '%s\n' "${GROUP[@]}" | LC_ALL=C sort | tail -n 1)")"; fi
-      rows+="| $b | $G_PROGRESS | ${G_CTX//|//} | ${note//|//}${nx//|//} | $links |"$'\n'
-      continue
-    fi
-    rows+="$(report_row "$d" "$note$(report_tldr "$d")")"$'\n'
-  done
-  [[ -n "$rows" ]] || return 0
-  echo
-  echo "### $title"
-  echo
-  echo "| Job | Status | Context | TL;DR | Links |"
-  echo "| --- | --- | --- | --- | --- |"
-  printf '%s' "$rows"
-}
-
-# queue_report_md — the report: the header (with the 5h limit), then per repo ranked tables
-# (needs a human, PRs to read, the rest), then the next action of every job that did not finish or failed its gate.
-queue_report_md() {
-  local d st g wt repo rows="" lim EXT_CARDS
-  EXT_CARDS="$(ext_list 2>/dev/null | cut -f1)"
-  echo "# Vibe queue — $(date '+%F %H:%M')"
-  echo
-  lim="$(limit_line)"
-  echo "$(queue_header)${lim:+ · $lim}"
-  ext_event report || EXT_CARDS="" # each failure warned; the card's jobs go to their repo groups
-  while IFS= read -r repo; do
-    [[ -n "$repo" ]] || continue
-    rows="$(
-      report_rows "$repo" "Needs you" blocked failed skipped gate nopr
-      report_rows "$repo" "PR ready" pr
-      report_rows "$repo" "Done, nothing to read" "done"
-    )"
-    [[ -n "$rows" ]] || continue
-    echo
-    echo "## ${repo##*/}"
-    echo "$rows"
-  done < <(queue_repos)
-  for d in "$QDIR"/*/; do
-    d="${d%/}"
-    st="$(jstate "$d" status)" g="$(jstate "$d" gate)"
-    [[ "$g" =~ ^[1-9] ]] || g=""
-    case "$st" in blocked | failed | skipped) ;; *) [[ -n "$g" ]] || continue ;; esac
-    [[ -f "$d/job" ]] || continue
-    wt="$(jstate "$d" worktree)"
-    echo
-    echo "## ${d##*/} — $st${g:+ · gate exit $g}"
-    echo
-    echo "- Repo: $(jget "$d/job" repo) · branch \`$(jget "$d/job" branch)\`"
-    if [[ -n "$g" ]]; then
-      printf -- '- Gate: %s\n\n```\n' "$d/gate.log"
-      tail -n 20 "$d/gate.log"
-      printf '```\n'
-    fi
-    [[ -z "$wt" ]] || echo "- Worktree: $wt"
-    [[ ! -f "$d/report.md" ]] || echo "- Report: $d/report.md"
-    if [[ -n "$wt" && -f "$wt/HANDOFF.md" ]]; then
-      echo "- Next action:"
-      md_section "$wt/HANDOFF.md" "Next action" "  "
-      echo "- Blockers:"
-      md_section "$wt/HANDOFF.md" Blockers "  "
-    fi
-    if [[ "$st" == failed ]]; then echo "- Log: $d/log"; fi
-  done
-}
-
-# vibe queue report — the report of the jobs to review, on stdout.
-cmd_queue_report() {
-  [[ $# -eq 0 ]] || die "usage: vibe queue report"
-  queue_report_md
-}
-
 # vibe queue state — the queue as one JSON document (docs/queue-state.schema.json); the recurring jobs from recurring_rows.
 cmd_queue_state() {
   [[ $# -eq 0 ]] || die "usage: vibe queue state"
@@ -2658,23 +1898,12 @@ cmd_queue_settings() {
 }
 
 cmd_queue() {
-  role_gate queue "$@"
   local sub="${1:-}"
   shift || true
   case "$sub" in
-    add | stage | start | run | status | state | report | archive | pause | resume | settings | gpu | follow | conf | unlimit | set | retry | cancel | stop | fix | choose | new) "cmd_queue_$sub" "$@" ;;
-    *) die "usage: vibe queue add|stage|start|new|run|status|state|report|archive|pause|resume|settings|conf|unlimit|set|retry|cancel|stop|fix|choose" ;;
+    add | stage | start | run | state | archive | pause | resume | settings | conf | unlimit | set | retry | cancel | stop | fix | choose | new) "cmd_queue_$sub" "$@" ;;
+    *) die "usage: vibe queue add|stage|start|new|run|state|archive|pause|resume|settings|conf|unlimit|set|retry|cancel|stop|fix|choose" ;;
   esac
-}
-
-# in_card JOB — true when JOB's card= names an extension whose card works: one of EXT_CARDS (a render's local;
-# unset: ext_list). A missing extension, or a failed status or report event, leaves its jobs in their repo groups.
-in_card() {
-  local c n="${EXT_CARDS-}"
-  c="$(jget "$1/job" card)"
-  [[ -n "$c" ]] || return 1
-  if [[ -z "${EXT_CARDS+x}" ]]; then n="$(ext_list 2>/dev/null | cut -f1)"; fi
-  [[ $'\n'"$n"$'\n' == *$'\n'"$c"$'\n'* ]]
 }
 
 # --- job: recurring jobs, added to the queue by the 01:00 timer (docs/vibe-jobs.md)
@@ -2769,11 +1998,10 @@ job_check() {
 # job_state REPO JOB FILE — a state file's first line (last-run epoch, last-result).
 job_state() { head -n 1 "$JOBS_STATE/$(basename "$1")/$2/$3" 2>/dev/null || true; }
 
-# job_state_update JOB-DIR STATUS — done with a `done:` result: keep it as last-result. A job that queued a
-# GPU run (`gpu-job`) is not done until its follow-up is.
+# job_state_update JOB-DIR STATUS — done with a `done:` result: keep it as last-result.
 job_state_update() {
   local dir
-  if [[ "$2" != "done" || -f "$1/gpu-job" ]]; then return 0; fi
+  if [[ "$2" != "done" ]]; then return 0; fi
   case "$(jstate "$1" result)" in
     "done:"*)
       dir="$JOBS_STATE/$(basename "$(jget "$1/job" repo)")/$(jget "$1/job" recurring)"
@@ -2902,49 +2130,12 @@ cmd_job_run() {
 }
 
 cmd_job() {
-  role_gate job "$@"
   local sub="${1:-}"
   shift || true
   case "$sub" in
     due | run) "cmd_job_$sub" "$@" ;;
     *) die "usage: vibe job due|run" ;;
   esac
-}
-
-# --- ext: executables that own commands and hear queue events (docs/vibe-extensions.md) ---
-
-# ext_list — `<name><TAB><path>` per extension: each line of $QCONF/extensions, then each
-# extensions/<name>/<name> of this checkout; the first of a name wins, a path that is no executable warns.
-ext_list() {
-  local f n seen=$'\n'
-  local -a c=()
-  if [[ -f "$QCONF/extensions" ]]; then
-    while read -r f || [[ -n "$f" ]]; do # read trims the spaces at both ends
-      case "$f" in "" | "#"*) continue ;; \~/*) f="$HOME/${f:2}" ;; esac
-      c+=("$f")
-    done <"$QCONF/extensions"
-  fi
-  for f in "$SELF_ROOT"/extensions/*/; do
-    f="${f%/}"
-    if [[ -d "$f" ]]; then c+=("$f/${f##*/}"); fi
-  done
-  for f in "${c[@]+"${c[@]}"}"; do
-    n="${f##*/}"
-    [[ "$seen" != *$'\n'"$n"$'\n'* ]] || continue
-    if [[ ! -f "$f" || ! -x "$f" ]]; then
-      warn "extension $f is no executable file"
-      continue
-    fi
-    seen+="$n"$'\n'
-    printf '%s\t%s\n' "$n" "$f"
-  done
-}
-
-# ext_call SECS PATH ARG... — PATH ARG... with the contract's environment, cut after SECS (no timeout(1): no cut); stdin: none.
-ext_call() {
-  local s="$1" p="$2"
-  shift 2
-  VIBE_BIN="$SELF_ROOT/bin/vibe" VIBE_STATE="$QROOT" VIBE_TOOLKIT="$SELF_ROOT" bounded "$s" "$p" "$@" </dev/null
 }
 
 # bounded SECS CMD... — CMD cut after SECS (exit 124) by timeout(1) or gtimeout; neither: no cut.
@@ -2960,77 +2151,9 @@ bounded() {
   fi
 }
 
-# ext_route ARG... — exec the extension whose describe has a `command <words>` line that starts ARG...
-# (an argument `--x=v` matches the word `--x`); returns when none has. On a client, role_gate first.
-# Each output is read whole first: a loop that leaves early on a pipe kills a writer still writing (SIGPIPE, 141).
-ext_route() {
-  local n p l own="" ro="" i x d
-  local -a w a=("$@")
-  x="$(ext_list)"
-  while IFS=$'\t' read -r n p; do
-    [[ -n "$p" ]] || continue
-    d="$(ext_call 10 "$p" describe)" || warn "extension $n: describe exit $? (124: past 10 s)"
-    while IFS= read -r l; do
-      [[ "$l" == "command "* || "$l" == "readonly "* ]] || continue
-      read -r -a w <<<"${l#* }"
-      ((${#w[@]} && ${#w[@]} <= $#)) || continue
-      for ((i = 0; i < ${#w[@]}; i++)); do
-        [[ "${a[i]%%=*}" == "${w[i]}" ]] || continue 2
-      done
-      if [[ "$l" == "readonly "* ]]; then ro=1; else own="$p"; fi
-    done <<<"$d"
-    if [[ -n "$own" ]]; then break; fi
-    ro=""
-  done <<<"$x"
-  [[ -n "$own" ]] || return 0
-  EXT_RO="$ro" role_gate "$@"
-  VIBE_BIN="$SELF_ROOT/bin/vibe" VIBE_STATE="$QROOT" VIBE_TOOLKIT="$SELF_ROOT" exec "$own" cmd "$@"
-}
-
-# ext_event NAME ARG... — `<ext> event NAME ARG...` of every extension, cut after EXT_CUT s (60; 0: no cut); stdout passes through.
-# A failure warns with the extension's name; the status is the first non-zero exit.
-ext_event() {
-  local n p r=0 x
-  while IFS=$'\t' read -r n p; do
-    x=0
-    ext_call "${EXT_CUT:-60}" "$p" event "$@" || x=$?
-    if ((x)); then
-      warn "extension $n: event $1 exit $x"
-      if ((!r)); then r="$x"; fi
-    fi
-  done < <(ext_list)
-  return "$r"
-}
-
-# ext_lines KIND — the text of each `KIND <text>` describe line of every extension.
-# A describe that fails warns, and its lines count, as in ext_route: a crash must not drop a wip guard unseen.
-ext_lines() {
-  local n p d l
-  while IFS=$'\t' read -r n p; do
-    d="$(ext_call 10 "$p" describe)" || warn "extension $n: describe exit $? (124: past 10 s)"
-    while IFS= read -r l; do
-      if [[ "$l" == "$1 "* ]]; then printf '%s\n' "${l#"$1" }"; fi
-    done <<<"$d"
-  done < <(ext_list)
-}
-
-# vibe ext list|lines KIND — the extensions vibe finds: `<name><TAB><path>`; the text of their `KIND` describe lines.
-cmd_ext() {
-  case "${1:-}" in
-    list) ext_list ;;
-    lines) if (($# == 2)); then ext_lines "$2"; else die "usage: vibe ext lines <kind>"; fi ;;
-    *) die "usage: vibe ext list|lines <kind>" ;;
-  esac
-}
-
 # One group ending in exit: bash never reads this file again after the command (an edit mid-run made vibe exit 2).
 {
-  ext_route "$@"
   case "${1:-}" in
-    ext)
-      shift
-      cmd_ext "$@"
-      ;;
     queue)
       shift
       cmd_queue "$@"
@@ -3047,7 +2170,7 @@ cmd_ext() {
       shift
       cmd_server_remove "$@"
       ;;
-    *) die "unknown command '${1:-}' — usage: vibe ext|queue|job|update-toolkit|server-remove" ;;
+    *) die "unknown command '${1:-}' — usage: vibe queue|job|update-toolkit|server-remove" ;;
   esac
   exit
 }

@@ -45,20 +45,20 @@ q() { jq -r "$1" "$DOC"; }
 
 @test "a job in each state; the ones that need you, with the dir to act on" {
   local s n=0
-  for s in queued running gpu "done" blocked failed skipped staged; do
+  for s in queued running "done" blocked failed skipped staged; do
     n=$((n + 1))
     rjob "$Q" "20261207-10000$n-proj-$s" "$s" /x/proj "$s" "context=ctx $s"
     echo "note $s" >"$Q/20261207-10000$n-proj-$s/note"
   done
   state
-  [ "$(q '.jobs | length')" = 8 ]
-  for s in queued running gpu "done" blocked failed skipped staged; do
+  [ "$(q '.jobs | length')" = 7 ]
+  for s in queued running "done" blocked failed skipped staged; do
     [ "$(q ".jobs[] | select(.branch == \"$s\") | .state")" = "$s" ]
   done
   [ "$(q '.jobs[] | select(.branch == "queued") | "\(.title) \(.context) \(.group) \(.kind)"')" = "queued ctx queued null null" ]
   [ "$(q '.machines[0].busy')" = 1 ]
   [ "$(q '.needs_you[] | "\(.kind) \(.text)"' | sort | tr '\n' ,)" = "failed note blocked,failed note failed,failed note skipped," ]
-  [ "$(q '.needs_you[] | select(.text == "note failed") | .id')" = 20261207-100006-proj-failed ]
+  [ "$(q '.needs_you[] | select(.text == "note failed") | .id')" = 20261207-100005-proj-failed ]
 }
 
 @test "a job that ended timeout before the upgrade reads failed and needs you" {

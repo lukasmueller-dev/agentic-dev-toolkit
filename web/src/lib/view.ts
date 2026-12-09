@@ -52,7 +52,7 @@ const startOfDay = (now: number) => {
 
 /** The 3 summary lines: jobs that run and wait; PRs merged and jobs failed today; the next recurring run. */
 export function summary(state: State, now: number): string[] {
-  const run = state.jobs.filter((j) => j.state === "running" || j.state === "gpu").length;
+  const run = state.jobs.filter((j) => j.state === "running").length;
   const wait = state.jobs.filter((j) => j.state === "queued" || j.state === "staged").length;
   const today = startOfDay(now);
   const merged = state.jobs.filter((j) => (j.merged_at ?? 0) >= today).length;
@@ -88,8 +88,6 @@ export function stateWord(s: JobState): { word: string; tone: Tone } {
   switch (s) {
     case "running":
       return { word: "Running", tone: "run" };
-    case "gpu":
-      return { word: "On the GPU", tone: "run" };
     case "done":
       return { word: "Done", tone: "pass" };
     case "blocked":
@@ -157,8 +155,6 @@ export function statusSentence(job: Job, needs: Need[]): { text: string; fail: b
       const step = job.steps.find((s) => s.state === "running");
       return { text: `Running${step ? `: ${step.name}` : ""}.`, fail: false };
     }
-    case "gpu":
-      return { text: "Waits for its GPU run.", fail: false };
     case "queued":
       return { text: "Queued. Waits for a free slot.", fail: false };
     case "staged":

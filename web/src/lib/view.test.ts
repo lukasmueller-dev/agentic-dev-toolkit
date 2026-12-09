@@ -74,7 +74,7 @@ describe("repos and the panel", () => {
   it("give the merge lines and the Drop route", () => {
     expect(mergeLines(job("intro"))).toEqual(["manual · order 1 · no conflict", "Waits for your merge."]);
     expect(mergeLines(job("docs"))).toBeNull();
-    expect(["staged", "running", "failed", "gpu", "merged"].map((s) => dropVerb(s as never))).toEqual(["cancel", "stop", "archive", null, null]);
+    expect(["staged", "running", "failed", "merged"].map((s) => dropVerb(s as never))).toEqual(["cancel", "stop", "archive", null]);
   });
 
   it("split the PR text into Changed, Why, Trust and the details", () => {

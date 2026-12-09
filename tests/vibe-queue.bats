@@ -486,7 +486,7 @@ died_job() {
   [ ! -e "$STUBS/claude.log" ]
 }
 
-@test "gate: origin's default branch declares it; it runs in the worktree; red after the repair: failed, exit code in the PR body and report" {
+@test "gate: origin's default branch declares it; it runs in the worktree; red after the repair: failed, exit code in the PR body" {
   local r f
   r="$(make_repo proj)"
   mkdir -p "$r/.vibe-jobs"
@@ -502,10 +502,6 @@ died_job() {
   grep -q '^docker stage red in task-a$' "$Q/01-a/gate.log"
   grep -qF '**Gate:** exit 3' "$Q/01-a/pr-body.md"
   grep -q '^docker stage red in task-a$' "$Q/01-a/pr-body.md"
-  run "$VIBE" queue report
-  [[ "$output" == *"### Needs you"*"| 01-a | failed | The repo lacks work.txt. | **gate exit 3** · work.txt added. |"*"[gate](file://$Q/01-a/gate.log) |"* ]] || false
-  [[ "$output" != *"### PR ready"* ]] || false
-  [[ "$output" == *"## 01-a — failed · gate exit 3"*"docker stage red in task-a"* ]] || false
 }
 
 @test "gate: a gate on the job branch alone is ignored; no gate on origin runs as today" {
@@ -521,9 +517,6 @@ died_job() {
   [ ! -e "$Q/02-b/gate" ]
   run grep -c 'Gate' "$Q/01-a/pr-body.md" "$Q/02-b/pr-body.md"
   [ "$output" = "$(printf '%s:0\n%s:0' "$Q/01-a/pr-body.md" "$Q/02-b/pr-body.md")" ]
-  run "$VIBE" queue report
-  [[ "$output" == *"### PR ready"*"| 02-b | done | The repo lacks work.txt. | work.txt added. | [PR](https://example.com/pull/1) |"* ]] || false
-  [[ "$output" != *"gate exit"* && "$output" != *"gate.log"* ]] || false
 }
 
 @test "run: --now jobs start first" {
@@ -558,8 +551,7 @@ died_job() {
   [ "$status" -eq 0 ]
   drain
   [ ! -e "$Q/01-a/status" ]
-  run "$VIBE" queue status
-  [[ "$output" == *"PAUSED"* ]] || false
+  [ "$("$VIBE" queue state | jq .paused)" = true ]
   "$VIBE" queue resume >/dev/null
   drain
   [ "$(cat "$Q/01-a/status")" = "done" ]
@@ -579,8 +571,7 @@ died_job() {
   [ "$(cat "$r/.claude/worktrees/task-a/wip.txt")" = half ]
   run git -C "$BATS_TEST_TMPDIR/proj.git" rev-parse -q --verify refs/heads/task-a
   [ "$status" -ne 0 ]
-  run "$VIBE" queue status
-  [[ "$output" == *"USAGE LIMIT until"* ]] || false
+  [ "$("$VIBE" queue state | jq '.limit != null')" = true ]
   [ "$(grep -c -- '--resume' "$STUBS/claude.log")" = 0 ]
   date +%s >"$XDG_STATE_HOME/vibe/limit"
   touch "$STUBS/limit-reset"
@@ -931,19 +922,6 @@ died_job() {
   [[ "$output" == "queued "* ]] || false
 }
 
-@test "stage: a staged job beside a done push failed still counts 1 no PR" {
-  local r
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-l ok
-  echo "done" >"$Q/01-a/status"
-  echo "push failed" >"$Q/01-a/pr"
-  mkjob 02-b "$r" task-l ok
-  echo staged >"$Q/02-b/status"
-  run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  [[ "$output" == "queue: 0 running · 0 on the GPU · 1 queued · 0 to review · 1 no PR"* ]] || false
-}
-
 @test "stop: the runner ends a running job failed, note stopped; no requeue, no push, no WIP commit" {
   local r runner
   r="$(make_repo proj)"
@@ -1089,34 +1067,6 @@ died_job() {
   [ "$status" -eq 1 ]
 }
 
-@test "report: a done job whose push failed or whose PR was not created is under Needs you with its note, not under Done" {
-  local r
-  r="$(make_repo proj)"
-  endjob 01-a "$r" task-a "push failed (git-lfs: push by hand)"
-  endjob 02-b "$r" task-b "push failed"
-  endjob 03-c "$r" task-c
-  endjob 04-d "$r" task-d "PR not created"
-  endjob 05-e "$r" task-e "push failed"
-  echo 1 >"$Q/05-e/gate" && echo red >"$Q/05-e/gate.log"
-  run "$VIBE" queue report
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"### Needs you"*"| 01-a | done |"*"**push failed (git-lfs: push by hand)** · "*"| 02-b | done |"*"**push failed** · "*"| 04-d | done |"*"**PR not created** · "*"| 05-e | done |"*"**gate exit 1** · **push failed** · "*"### Done, nothing to read"*"| 03-c | done |"* ]] || false
-  [ "$(grep -cE '^\| 0[1245]-[a-e] ' <<<"$output")" = 4 ]
-}
-
-@test "report: a branch of jobs whose push failed or whose PR was not created is one row under Needs you with the note" {
-  local r
-  r="$(make_repo proj)"
-  endjob 01-a "$r" lane-x "push failed" "context=Fix health"
-  endjob 02-b "$r" lane-x "push failed (git-lfs: push by hand)" "context=Fix health"
-  endjob 03-c "$r" lane-y "PR not created" "context=Fix wiring"
-  endjob 04-d "$r" lane-y "PR not created" "context=Fix wiring"
-  run "$VIBE" queue report
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"### Needs you"*"| lane-x | 2/2 | Fix health | **push failed (git-lfs: push by hand)** · "*"| lane-y | 2/2 | Fix wiring | **PR not created** · "* ]] || false
-  [[ "$output" != *"### Done, nothing to read"* ]] || false
-}
-
 @test "archive: moves only ended jobs" {
   local r
   r="$(make_repo proj)"
@@ -1132,156 +1082,9 @@ died_job() {
   [ "$status" -eq 0 ]
   [ -d "$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)/01-a" ]
   [ ! -e "$Q/01-a" ]
-  run "$VIBE" queue status
-  [[ "$output" == "queue: 0 running · 0 on the GPU · 1 queued · 0 to review · 1 no PR"* ]] || false
-  [[ "$output" == *"proj"*"02-b"*"blocked"*"04-d"*"queued"* ]] || false
+  [ "$(cat "$Q/02-b/status")" = blocked ]
   run "$VIBE" queue archive nosuch
   [ "$status" -ne 0 ]
-}
-
-@test "status: short names, a line per job, then its text and its phases; no text line without text" {
-  local r
-  r="$(make_repo proj)"
-  mkjob 20261029-081414-proj-task-a "$r" task-a ok "context=Do task a."
-  mkjob 02-b "$r" task-b ok
-  run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 0 on the GPU · 2 queued · 0 to review · 0 no PR" ]
-  grep -qx '  task-a  queued' <<<"$output"
-  grep -qx '    Do task a.' <<<"$output"
-  grep -qx '  02-b  queued' <<<"$output"
-  [ "$(grep -cx '    ○ Agent · ○ Gate · ○ PR' <<<"$output")" = 2 ]
-  [ "$(wc -l <<<"$output")" -eq 8 ]
-}
-
-# gpuq_end N EXIT — the finished run `2026111N-120000-1-rN` (ids sort by submit time), ended 2026-11-1N 12:0N:30 with EXIT. Prints its id.
-gpuq_end() {
-  local gq="${GPU_QUEUE_DIR:-$XDG_STATE_HOME/gpu-queue}" id="2026111$1-120000-1-r$1"
-  mv "$gq/finished/$(gpuq finished "r$1" "$BATS_TEST_TMPDIR")" "$gq/finished/$id"
-  echo "$2" >"$gq/finished/$id/exit"
-  echo "2026-11-1$1 12:0$1:30" >"$gq/finished/$id/ended"
-  echo "$id"
-}
-
-@test "status: a gpu-queue run no vibe job started counts on the GPU, in a GPU block with its id and dir" {
-  local id dir="$BATS_TEST_TMPDIR/sc-962d4a2"
-  unset GPU_QUEUE_DIR # the default state dir of gpu-queue and of vibe must agree
-  mkdir "$dir"
-  id="$(gpuq running t43 "$dir")"
-  run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 1 on the GPU · 0 queued · 0 to review · 0 no PR" ]
-  [ "$(sed -n 3p <<<"$output")" = "GPU" ]
-  [ "$(sed -n 4p <<<"$output")" = "  $id  running" ]
-  [ "$(sed -n 5p <<<"$output")" = "    $(cd "$dir" && pwd)" ]
-}
-
-@test "status: a gpu-queue run a vibe job's gpu-job names counts once; an outside queued run is added" {
-  local r own other
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok
-  echo gpu >"$Q/01-a/status"
-  own="$(gpuq running own "$r")"
-  echo "$own" >"$Q/01-a/gpu-job"
-  other="$(gpuq queued other "$r")"
-  run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 2 on the GPU · 0 queued · 0 to review · 0 no PR" ]
-  grep -qx "  $other  queued" <<<"$output"
-  [ "$(grep -c "$own" <<<"$output")" -eq 0 ]
-}
-
-@test "status: the <id>.tmp dir of a gpu-queue submit under way is no GPU run" {
-  local id
-  id="$(gpuq queued t43 "$BATS_TEST_TMPDIR")"
-  mkdir "$GPU_QUEUE_DIR/queued/$id.tmp"
-  run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 1 on the GPU · 0 queued · 0 to review · 0 no PR" ]
-  [ "$(grep -c '\.tmp' <<<"$output")" -eq 0 ]
-}
-
-@test "status: an outside running gpu-queue run shows elapsed time, dir, last log line, command, then hook and wandb link" {
-  local id dir="$BATS_TEST_TMPDIR/run-dir" t rd
-  mkdir "$dir"
-  id="$(gpuq running train "$dir")"
-  rd="$GPU_QUEUE_DIR/running/$id"
-  t=$(($(date +%s) - 720))
-  { date -d "@$t" '+%F %T' 2>/dev/null || date -r "$t" '+%F %T'; } >"$rd/started"
-  echo "notify-me" >"$rd/then"
-  # An ANSI-coloured link, then a progress bar that redraws itself with \r and an erase code.
-  printf 'old line\n\033[34mwandb: run at \033[4mhttps://wandb.ai/me/proj/runs/abc123\033[0m\n  5%%|#  | 5/100\r 10%%|## | 10/100\r\033[2K 15%%|### | 15/100\r' >"$rd/log"
-  run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  [ "$(sed -n 4,9p <<<"$output")" = "  $id  running 12m
-    $(cd "$dir" && pwd)
-    log: 15%|### | 15/100
-    cmd: true
-    then: notify-me
-    wandb: https://wandb.ai/me/proj/runs/abc123" ]
-  [ "$(grep -c $'\033' <<<"$output")" -eq 0 ]
-  [ "$(grep -c $'\r' <<<"$output")" -eq 0 ]
-}
-
-@test "status: a long log line and a long command are cut to one line; no then or wandb line without data" {
-  local id long rd
-  long="$(printf '%0200d' 0)"
-  id="$(gpuq running long "$BATS_TEST_TMPDIR")"
-  rd="$GPU_QUEUE_DIR/running/$id"
-  echo "$long" >"$rd/cmd"
-  printf 'begin\n%s\n\n  \n' "$long" >"$rd/log"
-  run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  grep -qxF "    log: $(printf '%079d' 0)…" <<<"$output"
-  grep -qxF "    cmd: $(printf '%079d' 0)…" <<<"$output"
-  [ "$(grep -cE '^ +(then|wandb):' <<<"$output")" -eq 0 ]
-}
-
-@test "status: a multi-byte log line is cut to valid UTF-8 under the C locale (the cut falls inside a character)" {
-  local id bar
-  bar="$(printf '%0100d' 0 | sed 's/0/█/g')"
-  id="$(gpuq running bar "$BATS_TEST_TMPDIR")"
-  printf '  5%%|%s| 5/100 [00:03<00:17, 4.9it/s]\n' "$bar" >"$GPU_QUEUE_DIR/running/$id/log"
-  LC_ALL=C run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  grep -qE '^    log: 5%\|█+…$' <<<"$output"
-  iconv -f UTF-8 -t UTF-8 <<<"$output" >/dev/null
-}
-
-@test "status: queued, held and parked outside runs show state, dir and command; only the queued one counts on the GPU" {
-  local q h p dir="$BATS_TEST_TMPDIR/q-dir"
-  mkdir "$dir"
-  q="$(gpuq queued a "$dir")" h="$(gpuq held b "$dir")" p="$(gpuq parked c "$dir")"
-  run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 1 on the GPU · 0 queued · 0 to review · 0 no PR" ]
-  grep -qxF "  $q  queued" <<<"$output"
-  grep -qxF "  $h  held" <<<"$output"
-  grep -qxF "  $p  parked" <<<"$output"
-  [ "$(grep -cxF "    $(cd "$dir" && pwd)" <<<"$output")" -eq 3 ]
-  [ "$(grep -cxF '    cmd: true' <<<"$output")" -eq 3 ]
-  [ "$(grep -cE '^ +(log|then|wandb):' <<<"$output")" -eq 0 ]
-}
-
-@test "status: the 3 latest finished outside runs show exit code and end time and do not count on the GPU; the run of a live or an archived job stays out" {
-  local r id1 id2 id3 id4 own arch
-  r="$(make_repo proj)"
-  id1="$(gpuq_end 1 5)" id2="$(gpuq_end 2 0)" id3="$(gpuq_end 3 1)" id4="$(gpuq_end 4 cancelled)" own="$(gpuq_end 5 0)" arch="$(gpuq_end 6 0)"
-  mkjob 01-a "$r" task-a ok
-  echo "$own" >"$Q/01-a/gpu-job"
-  endjob 02-b "$r" task-b
-  echo "$arch" >"$Q/02-b/gpu-job"
-  run "$VIBE" queue archive 02-b
-  [ "$status" -eq 0 ]
-  [ -f "$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)/02-b/gpu-job" ]
-  run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 0 on the GPU · 1 queued · 0 to review · 0 no PR" ]
-  [ "$(sed -n 3,6p <<<"$output")" = "GPU
-  $id2  exit 0 · 2026-11-12 12:02
-  $id3  exit 1 · 2026-11-13 12:03
-  $id4  exit cancelled · 2026-11-14 12:04" ]
-  [ "$(grep -cE "$id1|$own|$arch" <<<"$output")" -eq 0 ]
 }
 
 # endjob ID REPO BRANCH [PR] [KEY=value...] — a job that ended `done`; PR is the text of its `pr` file.
@@ -1293,358 +1096,17 @@ endjob() {
   if [ -n "$pr" ]; then echo "$pr" >"$Q/$id/pr"; fi
 }
 
-@test "counts: one PR with 3 jobs counts 1, and its jobs without a pr file do not count as no PR" {
-  local r
-  r="$(make_repo proj)"
-  endjob 01-a "$r" task-a
-  endjob 01-a-review1 "$r" task-a
-  endjob 01-a-review2 "$r" task-a https://example.com/pull/7
-  endjob 02-b "$r" task-b https://example.com/pull/8
-  run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 0 on the GPU · 0 queued · 2 to review · 0 no PR" ]
-}
-
-@test "counts: review jobs that each write the PR URL count the PR once" {
-  local r
-  r="$(make_repo proj)"
-  endjob 01-a "$r" task-a https://example.com/pull/7
-  endjob 01-a-review1 "$r" task-a https://example.com/pull/7
-  endjob 01-a-review2 "$r" task-a https://example.com/pull/7
-  run "$VIBE" queue status
-  [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 0 on the GPU · 0 queued · 1 to review · 0 no PR" ]
-}
-
-@test "counts: an ended job with no PR counts in no PR" {
-  local r
-  r="$(make_repo proj)"
-  endjob 01-a "$r" task-a "PR not created"
-  endjob 02-b "$r" task-b "push failed"
-  endjob 03-c "$r" task-c
-  endjob 04-d "$r" task-d https://example.com/pull/4
-  run "$VIBE" queue status
-  [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 0 on the GPU · 0 queued · 1 to review · 3 no PR" ]
-}
-
-@test "counts: a done job whose review round is queued or running is not no PR; its PR counts when it opens" {
-  local r
-  r="$(make_repo proj)"
-  endjob 01-a "$r" task-a
-  mkjob 01-a-review1 "$r" task-a ok review=1
-  run "$VIBE" queue status
-  [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 0 on the GPU · 1 queued · 0 to review · 0 no PR" ]
-  echo running >"$Q/01-a-review1/status"
-  run "$VIBE" queue status
-  [ "$(sed -n 1p <<<"$output")" = "queue: 1 running · 0 on the GPU · 0 queued · 0 to review · 0 no PR" ]
-  echo "done" >"$Q/01-a-review1/status"
-  echo https://example.com/pull/7 >"$Q/01-a-review1/pr"
-  run "$VIBE" queue status
-  [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 0 on the GPU · 0 queued · 1 to review · 0 no PR" ]
-}
-
-@test "counts: a live job on another branch does not hide a no PR job" {
-  local r
-  r="$(make_repo proj)"
-  endjob 01-a "$r" task-a
-  mkjob 02-b "$r" task-b ok
-  run "$VIBE" queue status
-  [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 0 on the GPU · 1 queued · 0 to review · 1 no PR" ]
-}
-
-@test "counts: a failed or blocked job counts in no PR although a job on its branch has a PR; a live job does not hide it" {
-  local r
-  r="$(make_repo proj)"
-  endjob 01-a "$r" lane-x https://example.com/pull/3
-  endjob 02-b "$r" lane-x ""
-  echo failed >"$Q/02-b/status"
-  endjob 03-c "$r" lane-x ""
-  echo blocked >"$Q/03-c/status"
-  run "$VIBE" queue status
-  [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 0 on the GPU · 0 queued · 1 to review · 2 no PR" ]
-  mkjob 04-d "$r" lane-x ok
-  run "$VIBE" queue status
-  [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 0 on the GPU · 1 queued · 1 to review · 2 no PR" ]
-}
-
-@test "counts: a branch of jobs counts 1; running and queued jobs are not in the PR numbers" {
-  local r
-  r="$(make_repo proj)"
-  endjob 01-a "$r" lane-x https://example.com/pull/3
-  endjob 02-b "$r" lane-x https://example.com/pull/3
-  endjob 03-c "$r" lane-x https://example.com/pull/3
-  mkjob 04-d "$r" task-d ok
-  mkjob 05-e "$r" task-e ok
-  echo running >"$Q/05-e/status"
-  run "$VIBE" queue status
-  [ "$(sed -n 1p <<<"$output")" = "queue: 1 running · 0 on the GPU · 1 queued · 1 to review · 0 no PR" ]
-}
-
-@test "report: header, per repo tables, next actions; writes no file" {
-  local r before
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok
-  mkjob 02-b "$r" task-b blocked
-  mkjob 03-c "$r" task-c crash 'context=Task c needs a | fix.'
-  drain
-  printf '## Next action\n\nAsk the supervisor.\n\n## Blockers\n\nNeeds a | decision.\n' \
-    >"$r/.claude/worktrees/task-b/HANDOFF.md"
-  echo findings >"$Q/03-c/report.md"
-  before="$(find "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" | sort)"
-  run "$VIBE" queue report
-  [ "$status" -eq 0 ]
-  [ "$(find "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" | sort)" = "$before" ]
-  [[ "$output" == "# Vibe queue — "* ]] || false
-  [[ "$output" == *"queue: 0 running"*"1 to review · 2 no PR"* ]] || false
-  [[ "$output" == *"## proj"*"### Needs you"*"| 02-b | blocked |  | blocked: needs a decision |  |"*"| 03-c | failed | Task c needs a / fix. |"*"| [report](file://$Q/03-c/report.md) |"*"### PR ready"* ]] || false
-  [[ "$output" == *"### PR ready"*"| 01-a | done | The repo lacks work.txt. | work.txt added. | [PR](https://example.com/pull/1) |"* ]] || false
-  [[ "$output" == *"## 02-b — blocked"*"Ask the supervisor."*"Needs a | decision."* ]] || false
-  [[ "$output" == *"## 03-c — failed"*"- Report: $Q/03-c/report.md"*"- Log: $Q/03-c/log"* ]] || false
-}
-
-@test "cost: the PR footer and the report row show turns and minutes, no price" {
+@test "cost: the PR footer shows turns and minutes, no price" {
   local r
   r="$(make_repo proj)"
   mkjob 01-a "$r" task-a cost
   drain
   [ "$status" -eq 0 ]
   grep -qF -- "_agent job 01-a: done: costed · 40 turns · 11m_" "$Q/01-a/pr-body.md"
-  run "$VIBE" queue report
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"| 01-a | done |"*"done: costed · 40 turns · 11m |"* ]] || false
-}
-
-@test "cost: the report header shows the 5h limit from the newest rate_limit_event" {
-  local r at
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a cost
-  drain
-  run "$VIBE" queue report
-  at="$(date -d @1793269800 +%H:%M 2>/dev/null || date -r 1793269800 +%H:%M)"
-  [[ "$(sed -n 3p <<<"$output")" == "queue: "*" · limit 5h: 46%, resets $at" ]] || false
-  rm "$Q/01-a/log"
-  run "$VIBE" queue report
-  [[ "$output" != *"limit 5h"* ]] || false
 }
 
 @test "docs: the --bare trap is in docs/vibe-queue.md" {
   grep -q -- '--bare' "$REPO_ROOT/docs/vibe-queue.md"
-}
-
-@test "report: takes no argument" {
-  run "$VIBE" queue report --week
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"usage: vibe queue report"* ]] || false
-}
-
-@test "gpu: the job queues its run, the queue runs it, a follow-up job finishes the task" {
-  local r pid
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a gpu
-  "$VIBE" queue run --claude --drain >"$BATS_TEST_TMPDIR/run.out" 2>&1 &
-  pid=$!
-  for _ in $(seq 1 100); do
-    [ "$(cat "$Q/01-a/status" 2>/dev/null)" != gpu ] || break
-    sleep 0.1
-  done
-  [ "$(cat "$Q/01-a/status")" = gpu ]
-  [ "$(cat "$Q/01-a/pr")" = "https://example.com/pull/1" ]
-  [ ! -s "$STUBS/gpu-in-session" ] # vibe queue gpu only asks; the runner submits after the session
-  [ "$(cat "$GPU_QUEUE_DIR/queued/$(cat "$Q/01-a/gpu-job")/dir")" = "$(cd "$r/.claude/worktrees/task-a" && pwd)" ]
-  "$REPO_ROOT/bin/gpu-queue" run --once
-  wait "$pid"
-  [ "$(cat "$Q/01-a/status")" = "done" ]
-  [ "$(cat "$Q/01-a/note")" = "GPU run exit 0 → 01-a-gpu" ]
-  [ "$(cat "$r/.claude/worktrees/task-a/out.txt")" = trained ]
-  grep -q '^follow=1$' "$Q/01-a-gpu/job"
-  grep -q -- '- Exit: 0' "$Q/01-a-gpu/prompt.md"
-  [ "$(cat "$Q/01-a-gpu/status")" = "done" ]
-}
-
-# gpurace — a job whose GPU run ends while the job still runs: `queue follow` ends the job first.
-gpurace() {
-  local r
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a gpurace
-  timeout 60 "$VIBE" queue run --claude --drain >/dev/null 2>&1
-}
-
-@test "gpu: a follow-up that ended its parent first leaves the parent done" {
-  gpurace
-  [ "$(cat "$Q/01-a/status")" = "done" ]
-  [ "$(cat "$Q/01-a/note")" = "GPU run exit 0 → 01-a-gpu" ]
-  [ "$(cat "$Q/01-a-gpu/status")" = "done" ]
-}
-
-@test "gpu: the follow-up starts after its parent has an ended file" {
-  gpurace
-  [ "$(cat "$STUBS/parent-at-follow")" = ended ]
-}
-
-@test "gpu: a parent that died after its follow-up marked it done gets an ended file, and the follow-up runs" {
-  local r
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok
-  mkdir -p "$Q/01-a" && echo "queued: training" >"$Q/01-a/result"
-  echo running >"$Q/01-a/status"
-  GPUQ_EXIT=0 "$VIBE" queue follow "$Q/01-a" >/dev/null
-  echo 999999 >"$Q/01-a/pid"
-  [ ! -e "$Q/01-a/ended" ]
-  run timeout 60 "$VIBE" queue run --claude --drain
-  [ "$status" -eq 0 ]
-  [ -s "$Q/01-a/ended" ]
-  [ ! -e "$Q/01-a/pid" ]
-  [ "$(cat "$Q/01-a/status")" = "done" ]
-  [ "$(cat "$Q/01-a-gpu/status")" = "done" ]
-}
-
-@test "gpu: a requeued parent (usage limit) gets an ended file from queue follow, and the follow-up runs" {
-  local r
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok
-  echo queued >"$Q/01-a/status"
-  GPUQ_EXIT=0 "$VIBE" queue follow "$Q/01-a" >/dev/null
-  [ -s "$Q/01-a/ended" ]
-  [ "$(cat "$Q/01-a/status")" = "done" ]
-  run timeout 60 "$VIBE" queue run --claude --drain
-  [ "$status" -eq 0 ]
-  [ "$(cat "$Q/01-a-gpu/status")" = "done" ]
-}
-
-@test "gpu: a parent that queue follow marked done while its process still runs is not archived or briefed" {
-  local r f
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok
-  echo running >"$Q/01-a/status"
-  GPUQ_EXIT=0 "$VIBE" queue follow "$Q/01-a" >/dev/null
-  echo $$ >"$Q/01-a/pid"
-  [ "$(cat "$Q/01-a/status")" = "done" ]
-  run "$VIBE" queue archive 01-a
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"has not ended"* ]] || false
-  [ -d "$Q/01-a" ]
-  run "$VIBE" queue report
-  [[ "$output" != *"task-a"* ]] || false
-  rm -f "$Q/01-a/pid"
-  date '+%F %T' >"$Q/01-a/ended"
-  run "$VIBE" queue archive 01-a
-  [ "$status" -eq 0 ]
-  [ -d "$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)/01-a" ]
-}
-
-@test "gpu cancel: a queued or a running run ends the job failed, with no follow-up" {
-  local r pid g
-  r="$(make_repo proj)"
-  touch "$STUBS/gpu-sleep"
-  mkjob 01-a "$r" task-a gpu
-  mkjob 02-b "$r" task-b gpu
-  "$VIBE" queue run --claude --drain >"$BATS_TEST_TMPDIR/run.out" 2>&1 &
-  pid=$!
-  for _ in $(seq 1 100); do
-    [ "$(cat "$Q/01-a/status" "$Q/02-b/status" 2>/dev/null)" != "$(printf 'gpu\ngpu')" ] || break
-    sleep 0.1
-  done
-  run "$REPO_ROOT/bin/gpu-queue" cancel "$(cat "$Q/01-a/gpu-job")"
-  [ "$status" -eq 0 ]
-  [ "$(cat "$Q/01-a/status")" = failed ]
-  [ "$(cat "$Q/01-a/note")" = "GPU run cancelled" ]
-  g="$GPU_QUEUE_DIR/running/$(cat "$Q/02-b/gpu-job")"
-  "$REPO_ROOT/bin/gpu-queue" run --once 2>/dev/null &
-  for _ in $(seq 1 50); do
-    [ ! -s "$g/pid" ] || break
-    sleep 0.1
-  done
-  run "$REPO_ROOT/bin/gpu-queue" cancel "${g##*/}"
-  [ "$status" -eq 0 ]
-  wait "$pid"
-  [ "$(cat "$Q/02-b/status")" = failed ]
-  [ ! -e "$Q/01-a-gpu" ]
-  [ ! -e "$Q/02-b-gpu" ]
-}
-
-@test "gpu: only inside a queue job; --help stops with the usage line and queues nothing" {
-  local r
-  run env -u VIBE_JOB_DIR "$VIBE" queue gpu -- true
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"inside a queue job"* ]] || false
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok
-  VIBE_JOB_DIR="$Q/01-a" run "$VIBE" queue gpu --help
-  [ "$status" -eq 1 ]
-  [ "$output" = "vibe: usage: vibe queue gpu -- CMD..." ]
-  [ ! -e "$Q/01-a/gpu-cmd" ]
-}
-
-@test "gpu: past the job's deadline= it asks for no run; before it the run is asked for" {
-  local r
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok "deadline=2000-01-01 08:00"
-  VIBE_JOB_DIR="$Q/01-a" run "$VIBE" queue gpu -- true
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"past this job's deadline (2000-01-01 08:00)"* ]] || false
-  [ ! -e "$Q/01-a/gpu-cmd" ]
-  mkjob 02-b "$r" task-b ok "deadline=2999-01-01 08:00"
-  VIBE_JOB_DIR="$Q/02-b" run "$VIBE" queue gpu -- echo "a b"
-  [ "$status" -eq 0 ]
-  [ "$(tr '\0' '|' <"$Q/02-b/gpu-cmd")" = "echo|a b|" ]
-  [ -z "$(ls "$GPU_QUEUE_DIR/queued" 2>/dev/null)" ]
-}
-
-@test "gpu: past the job's deadline= the runner queues no run a job asked for by hand; the job fails" {
-  local r
-  r="$(make_repo proj)"
-  touch "$STUBS/gpu-forge"
-  mkjob 01-a "$r" task-a gpu "deadline=2000-01-01 08:00"
-  drain
-  [ "$status" -eq 0 ]
-  [ "$(cat "$Q/01-a/status")" = failed ]
-  [[ "$(cat "$Q/01-a/note")" == "failed: no GPU run asked for"* ]] || false
-  [ "$(cat "$Q/01-a/result")" = "$(cat "$Q/01-a/note")" ]
-  [ ! -e "$Q/01-a/gpu-job" ]
-  [ -z "$(ls "$GPU_QUEUE_DIR/queued" 2>/dev/null)" ]
-}
-
-@test "gpu: a run asked for in a session that started before deadline= is queued, though the session ends past it" {
-  local r pid
-  r="$(make_repo proj)"
-  touch "$STUBS/gpu-forge"                         # the ask the session made before the deadline
-  echo "2000-01-01 07:55:00" >"$STUBS/gpu-started" # the stub plays the clock: the session started at 07:55
-  mkjob 01-a "$r" task-a gpu "deadline=2000-01-01 08:00"
-  "$VIBE" queue run --claude --drain >"$BATS_TEST_TMPDIR/run.out" 2>&1 3>&- &
-  pid=$!
-  for _ in $(seq 1 100); do
-    [ "$(cat "$Q/01-a/status" 2>/dev/null)" != gpu ] || break
-    sleep 0.1
-  done
-  [ "$(cat "$Q/01-a/status")" = gpu ]
-  [ -d "$GPU_QUEUE_DIR/queued/$(cat "$Q/01-a/gpu-job")" ]
-  "$REPO_ROOT/bin/gpu-queue" cancel "$(cat "$Q/01-a/gpu-job")" 2>/dev/null
-  wait "$pid"
-  [ "$(cat "$Q/01-a/note")" = "GPU run cancelled" ]
-}
-
-@test "add, gpu: a deadline= that is not YYYY-MM-DD HH:MM is refused; add refuses a usd= that is no number" {
-  local r a
-  r="$(make_repo proj)"
-  a="$BATS_TEST_TMPDIR/a"
-  mkdir -p "$a"
-  echo task >"$a/prompt.md"
-  printf 'repo=%s\nbranch=x\ndeadline=monday\n' "$r" >"$a/job"
-  run "$VIBE" queue add "$a"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"deadline=monday — YYYY-MM-DD HH:MM"* ]] || false
-  [ -z "$(ls "$Q")" ]
-  mkjob 01-a "$r" task-a ok "deadline=2999-13-45 08:00"
-  VIBE_JOB_DIR="$Q/01-a" run "$VIBE" queue gpu -- true
-  [ "$status" -ne 0 ]
-  [ ! -e "$Q/01-a/gpu-job" ]
-  printf 'repo=%s\nbranch=x\nusd=abc\n' "$r" >"$a/job"
-  run "$VIBE" queue add "$a"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"usd=abc — a number of USD or empty"* ]] || false
-  [ "$(ls "$Q")" = 01-a ]
-  printf 'repo=%s\nbranch=x\ndeadline=2999-01-01 08:00\nusd=2.5\n' "$r" >"$a/job"
-  run "$VIBE" queue add "$a"
-  [ "$status" -eq 0 ]
 }
 
 # two_findings — the stub reviewer's first answer: two findings.
@@ -1688,8 +1150,6 @@ two_findings() {
   [ ! -e "$Q/01-a/pr" ]
   [ "$(grep -c 'pr create' "$STUBS/gh.log")" = 1 ]
   [ "$(cat "$Q/01-a-review2/pr")" = "https://example.com/pull/1" ]
-  run "$VIBE" queue status
-  [[ "$output" == "queue: 0 running · 0 on the GPU · 0 queued · 1 to review · 0 no PR"* ]] || false
   [ "$(grep -c '^-p ' "$STUBS/claude.log")" = 4 ]
   [ "$(grep -c '^Run /code-review high origin/main\.\.\.HEAD\. ' "$STUBS/claude.log")" = 2 ]
   grep -q -- '--disallowedTools Edit,Write,NotebookEdit' "$STUBS/claude.log"
@@ -1947,10 +1407,7 @@ verify_skill() {
   drain
   [ "$(cat "$Q/02-b-verify/note")" = "V: verify failed" ]
   [ "$(cat "$Q/03-c-verify/note")" = "V: no verify skill" ]
-  run "$VIBE" queue report
-  [[ "$output" == *"### Needs you"*"| 01-a-verify | done | The repo lacks work.txt. | V: fail · work.txt added. |"* ]] || false
-  [[ "$output" == *"### Needs you"*"| 02-b-verify | done |"*"V: verify failed · "* ]] || false
-  [[ "$output" != *"| 03-c-verify |"* ]] || false
+  [ "$("$VIBE" queue state | jq -r '[.needs_you[].id] | sort | join(" ")')" = "01-a-verify 02-b-verify" ]
 }
 
 @test "verify: a job queued with the old verify= key before the upgrade still gets its check step" {
@@ -1976,8 +1433,7 @@ verify_skill() {
   drain
   [ "$status" -eq 0 ]
   [ "$(cat "$Q/01-a-verify/note")" = "V: verify failed: no check step in after=" ]
-  run "$VIBE" queue report
-  [[ "$output" == *"### Needs you"*"| 01-a-verify | done |"* ]] || false
+  [ "$("$VIBE" queue state | jq -r '[.needs_you[].id] | join(" ")')" = 01-a-verify ]
 }
 
 @test "verify: a changed tracked file or a new commit → 'V: dirty' under Needs you; the runner leaves both and pushes nothing" {
@@ -2007,8 +1463,7 @@ verify_skill() {
     [ ! -e "$Q/$d/pr" ]
     grep -q '^\*\*V\*\* — dirty' "$Q/$d/pr.md"
   done
-  run "$VIBE" queue report
-  [[ "$output" == *"### Needs you"*"| 01-a-verify | done |"*"V: dirty · "* ]] || false
+  [ "$("$VIBE" queue state | jq -r '[.needs_you[].id] | sort | join(" ")')" = "01-a-verify 02-b-verify" ]
 }
 
 @test "add: refuses an unknown step, a step twice, a fix step after a check; queues none of the dirs" {
@@ -2067,133 +1522,9 @@ verify_skill() {
   done
   grep -q '^ExecStart=%h/bin/vibe queue run --claude$' "$REPO_ROOT/claude/systemd/vibe-queue.service"
   grep -q '^ExecStart=%h/bin/gpu-queue run$' "$REPO_ROOT/claude/systemd/gpu-queue.service"
+  run grep -q gpu-queue "$REPO_ROOT/claude/systemd/vibe-queue.service"
+  [ "$status" -eq 1 ]
   [ -z "$(ls "$REPO_ROOT"/claude/systemd/*report* 2>/dev/null)" ]
-}
-
-# phase_jobs REPO — one chain per phase state: done, running, to come, failed; a report job.
-phase_jobs() {
-  local r="$1"
-  endjob 01-a "$r" task-a "" after=review,app
-  endjob 01-a-review1 "$r" task-a "" after=review,app review=1
-  echo "R1: 2 findings → 2 fixed" >"$Q/01-a-review1/note"
-  mkjob 01-a-review2 "$r" task-a ok after=review,app review=2
-  echo running >"$Q/01-a-review2/status"
-  mkjob 02-b "$r" task-b ok after=review
-  endjob 03-c "$r" task-c "" after=review,app
-  endjob 03-c-review1 "$r" task-c "" after=review,app review=1
-  echo "R1: review failed" >"$Q/03-c-review1/note"
-  endjob 03-c-verify "$r" task-c "push failed" after=review,app review=verify
-  echo fail >"$Q/03-c-verify/verify"
-  echo 1 >"$Q/03-c-verify/gate"
-  mkjob 04-d "$r" task-d blocked
-  echo blocked >"$Q/04-d/status"
-  endjob 05-e "$r" task-e https://example.com/pull/5
-  echo 0 >"$Q/05-e/gate"
-  mkjob 06-f "$r" task-f ok
-  echo running >"$Q/06-f/status"
-  touch "$Q/06-f/gate.log"
-  endjob 07-g "$r" task-g "" output=report
-  echo "# report" >"$Q/07-g/report.md"
-  mkjob 08-h "$r" task-h ok output=report
-}
-
-@test "phases: the status shows each chain's phases: ✓ done, ▶ running, ○ to come, ✗ failed; R2 once queued, Verify only with a check step" {
-  local r
-  r="$(make_repo proj)"
-  phase_jobs "$r"
-  run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  grep -qxF '    ✓ Agent · ✓ R1 2 fixed · ▶ R2 · ○ Verify app · ○ Gate · ○ PR' <<<"$output"
-  grep -qxF '    ○ Agent · ○ R1 · ○ Gate · ○ PR' <<<"$output"
-  grep -qxF '    ✓ Agent · ✗ R1 review failed · ✗ Verify app fail · ✗ Gate exit 1 · ✗ PR push failed' <<<"$output"
-  grep -qxF '    ✗ Agent' <<<"$output"
-  grep -qxF '    ✓ Agent · ✓ Gate · ✓ PR' <<<"$output"
-  grep -qxF '    ✓ Agent · ▶ Gate · ○ PR' <<<"$output"
-  grep -qxF '    ✓ Agent · ✓ Report' <<<"$output"
-  grep -qxF '    ○ Agent · ○ Report' <<<"$output"
-}
-
-# xstub — the extension $STUBS/x/x, first in the config. Per event it logs `<event> <job id>`; per job id it sleeps
-# $STUBS/x/<id>.<event>.sleep s, prints $STUBS/x/<id>.<event>.out and exits with $STUBS/x/<id>.<event>.exit.
-# Its pass logs `gpu <id>` and ends each gpu job done: else a drain waits for it.
-xstub() {
-  mkdir -p "$STUBS/x" "$XDG_CONFIG_HOME/vibe"
-  cat >"$STUBS/x/x" <<'EOF'
-#!/usr/bin/env bash
-[ "$1" = event ] || exit 0
-x="${0%/*}" e="$2" id="${3##*/}"
-echo "$e $id" >>"$x/log"
-if [ "$e" = pass ]; then
-  for d in "$VIBE_STATE"/queue/*/; do
-    if [ "$(cat "${d}status" 2>/dev/null)" = gpu ]; then
-      basename "$d" | sed 's/^/gpu /' >>"$x/log"
-      echo done >"${d}status"
-    fi
-  done
-fi
-[ ! -f "$x/$id.$e.sleep" ] || sleep "$(cat "$x/$id.$e.sleep")"
-[ ! -f "$x/$id.$e.out" ] || cat "$x/$id.$e.out"
-exit "$(cat "$x/$id.$e.exit" 2>/dev/null || echo 0)"
-EOF
-  chmod +x "$STUBS/x/x"
-  echo "$STUBS/x/x" >"$XDG_CONFIG_HOME/vibe/extensions"
-}
-
-# st JOB — `<status> <note>` of a queue job.
-st() { echo "$(cat "$Q/$1/status") $(cat "$Q/$1/note")"; }
-
-@test "extension: add refuses; prepare and start end a job by their end line, fail it on a crash or a cut; prompt runs the session on its file" {
-  local r a
-  r="$(make_repo proj)"
-  xstub
-  a="$BATS_TEST_TMPDIR/a"
-  mkprep "$a" "$r" x
-  echo 1 >"$STUBS/x/a.add.exit"
-  run "$VIBE" queue add "$a"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"$a: not queued — an extension refused it"* ]] || false
-  [ -z "$(ls "$Q")" ]
-  mkjob 01-a "$r" task-a ok && echo 1 >"$STUBS/x/01-a.prepare.exit"
-  mkjob 02-b "$r" task-b ok && echo 'end skipped not today' >"$STUBS/x/02-b.prepare.out"
-  mkjob 03-c "$r" task-c ok && echo 1 >"$STUBS/x/03-c.start.exit"
-  mkjob 04-d "$r" task-d ok && echo 'end blocked held' >"$STUBS/x/04-d.start.out"
-  # Its own prompt.md would end queued: with no run, so a done job ran on the extension's file.
-  mkjob 05-e "$r" task-e wait && printf 'Do the task.\nMODE=ok\n' >"$STUBS/x/p.md" && echo "prompt $STUBS/x/p.md" >"$STUBS/x/05-e.start.out"
-  drain
-  [ "$status" -eq 0 ]
-  [ "$(st 01-a)" = "failed an extension failed at prepare — runner.log" ]
-  [ "$(st 02-b)" = "skipped not today" ]
-  [ "$(st 03-c)" = "failed an extension failed at start — runner.log" ]
-  [ "$(st 04-d)" = "blocked held" ]
-  [ "$(cat "$Q/05-e/status")" = "done" ]
-  # An event past its cut (EXT_CUT s, 60 by default) fails the job with a warning.
-  mkjob 06-f "$r" task-f ok && echo 10 >"$STUBS/x/06-f.prepare.sleep"
-  EXT_CUT=2 run "$VIBE" queue run --claude --drain
-  [ "$status" -eq 0 ]
-  [ "$(st 06-f)" = "failed an extension failed at prepare — runner.log" ]
-  grep -qF 'warning: extension x: event prepare exit 124' "$Q/06-f/runner.log" || [[ "$output" == *'warning: extension x: event prepare exit 124'* ]] || false
-}
-
-@test "extension: after a queued: session, end ends the job, run takes the run, wait waits; a crash or no run fails it" {
-  local r
-  r="$(make_repo proj)"
-  xstub
-  mkjob 01-a "$r" task-a wait && echo 1 >"$STUBS/x/01-a.end.exit"
-  mkjob 02-b "$r" task-b wait && echo 'end blocked waits for x' >"$STUBS/x/02-b.end.out"
-  mkjob 03-c "$r" task-c wait && echo wait >"$STUBS/x/03-c.end.out"
-  # run beats the session's vibe queue gpu ask: the queue submits nothing.
-  mkjob 04-d "$r" task-d gpu && echo run >"$STUBS/x/04-d.end.out"
-  mkjob 05-e "$r" task-e wait
-  drain
-  [ "$status" -eq 0 ]
-  [ "$(st 01-a)" = "failed failed: an extension failed at end — runner.log" ]
-  [ "$(st 02-b)" = "blocked blocked: waits for x" ]
-  grep -qx 'gpu 03-c' "$STUBS/x/log"
-  grep -qx 'gpu 04-d' "$STUBS/x/log"
-  [ ! -e "$Q/04-d/gpu-job" ]
-  [ -s "$Q/04-d/gpu-cmd" ]
-  [ "$(st 05-e)" = "failed failed: no GPU run asked for (vibe queue gpu), or the session started past deadline=" ]
-  [ "$(grep -c '^end ' "$STUBS/x/log")" -eq 5 ]
 }
 
 # prjob ID REPO BRANCH N FILE TEXT [JOB-LINE...] — a done job whose pushed BRANCH writes TEXT to FILE; its PR #N is ready.

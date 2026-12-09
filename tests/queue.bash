@@ -9,7 +9,7 @@
 VIBE="$REPO_ROOT/bin/vibe"
 
 queue_setup() {
-  unset VIBE_JOB_DIR # this suite may run inside a queue job: vibe queue gpu writes there
+  unset VIBE_JOB_DIR # this suite may run inside a queue job
   git_env
   STUBS="$BATS_TEST_TMPDIR/stubs"
   mkdir -p "$STUBS"
@@ -42,18 +42,9 @@ esac
 jd="\${VIBE_JOB_DIR%/agent}" # the runner's job dir: \$VIBE_JOB_DIR is its agent/
 [ -f "$STUBS/no-init" ] || echo '{"type":"system","subtype":"init","session_id":"sess-'"\${jd##*/}"'"}'
 mode="\$(printf '%s\n' "\$prompt" | sed -n 's/^MODE=//p')"
-case "\$prompt" in *"## GPU run finished"*) mode=ok && { [ -e "\${jd%-gpu}/ended" ] && echo ended || echo open; } >"$STUBS/parent-at-follow" ;; *"The runner's check failed"*) mode=repair ;; *"A reviewer found problems"*) mode=fix ;; esac
+case "\$prompt" in *"The runner's check failed"*) mode=repair ;; *"A reviewer found problems"*) mode=fix ;; esac
 [ ! -f "$STUBS/claude.more" ] || . "$STUBS/claude.more"
 case "\$mode" in
-  gpu)
-    echo code >code.txt && git add code.txt && git commit -q -m "feat: train script"
-    "$VIBE" queue gpu -- sh -c '[ ! -f $STUBS/gpu-sleep ] || sleep 30; echo trained >out.txt; cat $STUBS/gpu-result 2>/dev/null; true'
-    [ ! -f "$STUBS/gpu-forge" ] || printf 'true\0' >"\$VIBE_JOB_DIR/gpu-cmd"
-    [ ! -f "$STUBS/gpu-started" ] || cp "$STUBS/gpu-started" "\$jd/started"
-    ls "\$GPU_QUEUE_DIR/queued" >"$STUBS/gpu-in-session" 2>/dev/null || true
-    echo "queued: training" >"\$VIBE_JOB_DIR/result"
-    ;;
-  wait) echo "queued: workers run" >"\$VIBE_JOB_DIR/result" ;;
   leak)
     echo work >work.txt && git add work.txt && git commit -q -m "feat: work"
     ln -s "$STUBS/secret" "\$VIBE_JOB_DIR/pr.md"
@@ -64,13 +55,6 @@ case "\$mode" in
     if [ -f "$STUBS/forge-sleep" ]; then touch "$STUBS/forged" && sleep 30; fi
     echo work >work.txt && git add work.txt && git commit -q -m "feat: work"
     echo "done: work.txt added" >"\$VIBE_JOB_DIR/result"
-    ;;
-  gpurace)
-    echo code >code.txt && git add code.txt && git commit -q -m "feat: train script"
-    "$VIBE" queue gpu -- true
-    GPUQ_EXIT=0 "$VIBE" queue follow "\$jd"
-    sleep 1
-    echo "queued: training" >"\$VIBE_JOB_DIR/result"
     ;;
   ok)
     echo work >work.txt && git add work.txt && git commit -q -m "feat: work"
@@ -167,7 +151,6 @@ EOF
   stub_systemd_run "$STUBS"
   PATH="$STUBS:$PATH"
   export VIBE_TOOLKIT="$BATS_TEST_TMPDIR/no-toolkit" VIBE_QUEUE_POLL=0.2
-  export GPU_QUEUE_DIR="$BATS_TEST_TMPDIR/gpu-queue" GPUQ_POLL=0.1
   export XDG_STATE_HOME="$BATS_TEST_TMPDIR/state" XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config"
   mkdir -p "$HOME/.config/vibe" && echo server >"$HOME/.config/vibe/role"
   Q="$XDG_STATE_HOME/vibe/queue"
@@ -199,16 +182,4 @@ mkprep() {
   mkdir -p "$1"
   printf 'repo=%s\nbranch=%s\nmodel=sonnet\ncontext=night work\n' "$2" "$3" >"$1/job"
   printf 'Do the task.\nMODE=ok\n' >"$1/prompt.md"
-}
-
-# gpuq STATE NAME DIR — a run made by `gpu-queue submit`, so a change of its layout turns the test red;
-# STATE running or finished moves it where `gpu-queue run` puts it. held and parked: `gpu-queue` writes no such dir yet, the test makes it. Prints the run's id.
-gpuq() {
-  local gq="${GPU_QUEUE_DIR:-$XDG_STATE_HOME/gpu-queue}" id
-  id="$("$REPO_ROOT/bin/gpu-queue" submit --name "$2" --dir "$3" -- true)"
-  if [ "$1" != queued ]; then
-    mkdir -p "$gq/$1"
-    mv "$gq/queued/$id" "$gq/$1/$id"
-  fi
-  echo "$id"
 }
