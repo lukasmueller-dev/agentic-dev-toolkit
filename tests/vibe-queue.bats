@@ -347,6 +347,20 @@ mkwt() { git -C "$1" worktree add -q --no-track -b "$2" "$1/.claude/worktrees/$2
   [ "$(cat "$Q/01-a/gate")" = 4 ]
 }
 
+@test "run: a job that ended timeout before the upgrade becomes failed, in the queue and the archive; retry takes it" {
+  local r a="$XDG_STATE_HOME/vibe/archive/2026-12"
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  echo timeout >"$Q/01-a/status" && echo "stopped after 2h" >"$Q/01-a/note" && date '+%F %T' >"$Q/01-a/ended"
+  mkdir -p "$a" && mkjob 00-z "$r" task-z ok && mv "$Q/00-z" "$a/" && echo timeout >"$a/00-z/status"
+  drain
+  [ "$(cat "$Q/01-a/status")" = failed ]
+  [ "$(cat "$Q/01-a/note")" = "timeout: stopped after 2h" ]
+  [ "$(cat "$a/00-z/status")" = failed ]
+  run "$VIBE" queue retry 01-a
+  [ "$status" -eq 0 ]
+}
+
 @test "archive: the runner archives a settled job whose PR merged or closed, its review rounds too; state shows merged" {
   local r a
   r="$(make_repo proj)"

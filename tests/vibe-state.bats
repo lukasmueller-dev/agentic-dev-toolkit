@@ -61,6 +61,14 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.needs_you[] | select(.kind == "failed") | .id')" = 20261207-100006-proj-failed ]
 }
 
+@test "a job that ended timeout before the upgrade reads failed and needs you" {
+  rjob "$Q" 20261207-100001-proj-t timeout /x/proj t
+  echo "stopped after 2h" >"$Q/20261207-100001-proj-t/note"
+  state
+  [ "$(q '.jobs[0].state')" = failed ]
+  [ "$(q '.needs_you[] | "\(.kind) \(.text)"')" = "failed stopped after 2h" ]
+}
+
 @test "a done job: a step per after= entry and check=, each with its dir; checks, a missed PR and a PR to review need you" {
   local b="$Q/20261207-100000-proj-a"
   rjob "$Q" "${b##*/}" "done" /x/proj a after=review,app check=true

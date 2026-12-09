@@ -60,7 +60,9 @@ def conf(key, default):
 
 
 def status(d):
-    return first(d, "status") or "queued"
+    # shortcut: a job that ended timeout before the hang guard reads failed until the runner migrates it (timeout_migrate)
+    s = first(d, "status") or "queued"
+    return "failed" if s == "timeout" else s
 
 
 def verify_failed(d):

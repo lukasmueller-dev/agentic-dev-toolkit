@@ -1207,6 +1207,18 @@ mem_setup() {
   fi
 }
 
+# timeout_migrate — a job that ended `timeout` (the state before the hang guard) becomes `failed`, note `timeout: <note>`.
+# shortcut: runs at each runner start; delete once no queue or archive holds a `timeout` job.
+timeout_migrate() {
+  local f
+  for f in "$QDIR"/*/status "$QROOT"/archive/*/*/status; do
+    if [[ "$(head -n 1 "$f" 2>/dev/null || true)" == timeout ]]; then
+      echo "timeout: $(head -n 1 "${f%/status}/note" 2>/dev/null || true)" >"${f%/status}/note"
+      echo failed >"$f"
+    fi
+  done
+}
+
 # shortcut: a fixed cap of running jobs (VIBE_RUN_MAX for the tests); make it a setting once a machine needs another number.
 RUN_MAX="${VIBE_RUN_MAX:-8}"
 
@@ -1231,6 +1243,7 @@ cmd_queue_run() {
   [[ -n "$AGENT" ]] || die "$use"
   agent_check "$AGENT"
   mkdir -p "$QDIR"
+  timeout_migrate
   mem_setup
   info "queue $QDIR: up to $RUN_MAX jobs at once"
   while :; do
