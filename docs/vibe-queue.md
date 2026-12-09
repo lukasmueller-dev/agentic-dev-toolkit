@@ -79,7 +79,7 @@ The page is a monitor with one-click decisions. Its labels: [Page words](#page-w
 | Jobs | Needs you and Running open; Queued, On hold, PR problems (`triage.md`) and Done folded in one card, each only with a row |
 | Row | lamp, title, progress, one line (the reason, or the repo and the running step), run time, one primary button |
 | Job panel | the block of the row the URL names (`#job-<key>`): state, title, repo · branch · run time; steps; one result line; buttons; task (3 lines, then a fold); files; activity |
-| Recurring | per repo: job, schedule, last run, state, Run; Skip for a due or not-due job, Undo while it skips its next run, Reset only when stopped |
+| Recurring | per repo: job, schedule, last run, next run, state, Run (the `recurring` rows of `vibe queue state`) |
 | Settings | Slots, Claude usage limit (Clear usage limit while reached), any other `key=value`; Restart queue runner; a Restart and a Remove (two taps) per `claude-rc@` unit file |
 
 - Needs you: a job blocked, failed, timed out or skipped; a done job with a failed gate or verify, `push failed`, `PR not created` or a PR to review; a lane with such an item; a feature that needs you, in `your test` or in `merge`.
