@@ -58,9 +58,9 @@ describe("the panel", () => {
   });
 
   it("says what a queued job waits for: a free slot, a job's merge, or a job that ended without a merge", () => {
-    const waits = (wait: string | null, waited?: Job["state"], pr: string | null = null) => {
+    const waits = (wait: string | null, waited?: Job["state"], pr: string | null = null, archived = false) => {
       const queued = { ...job("hooks"), wait };
-      const jobs = waited ? STATE.jobs.map((j) => (j.id === wait ? { ...j, state: waited, pr } : j)) : STATE.jobs;
+      const jobs = waited ? STATE.jobs.map((j) => (j.id === wait ? { ...j, state: waited, pr, archived } : j)) : STATE.jobs;
       return statusSentence(queued, [], { ...STATE, jobs });
     };
     const docs = job("docs").id;
@@ -69,6 +69,7 @@ describe("the panel", () => {
     expect(waits(docs)).toEqual({ text: "Queued. Waits for docs to merge.", fail: false });
     expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1").text).toBe("Queued. Waits for docs to merge.");
     expect(waits(docs, "done").text).toBe("Queued. Waits for a free slot.");
+    expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1", true)).toEqual(ended);
     expect(waits(docs, "done", "push failed")).toEqual(ended);
     for (const s of ["failed", "skipped", "blocked", "closed"] as const) expect(waits(docs, s)).toEqual(ended);
     expect(waits(docs, "merged").text).toBe("Queued. Waits for a free slot.");
