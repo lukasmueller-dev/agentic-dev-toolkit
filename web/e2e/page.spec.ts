@@ -134,6 +134,30 @@ test.describe("a phone, 390x844", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => history.state)).toBeNull();
+      await page.goForward();
+    await expect(page.getByRole("dialog", { name: "docs: trim the README" })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.goForward(); // a reload with the sheet open whose job then left the state
+    await page.route("**/queue/api/state", (r) => r.fulfill({ json: { ...STATE, jobs: STATE.jobs.filter((j) => !j.id.endsWith("-docs")) } }));
+    await page.reload();
+    await expect(page.getByLabel("Summary")).toContainText("1 job runs");
+    await expect.poll(() => page.evaluate(() => history.state)).toBeNull();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("closing the sheet gives the focus back to its row", async ({ page }) => {
+    await open(page);
+    const row = page.getByRole("button", { name: /Train the small model/ });
+    await row.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(row).toBeFocused();
+    await row.press("Enter");
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await expect(row).toBeFocused();
   });
 
   test("Recurring: a list per repo; Settings: its lines in boxes", async ({ page }) => {

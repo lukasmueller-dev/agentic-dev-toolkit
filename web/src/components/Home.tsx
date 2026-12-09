@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Job, State } from "@/api";
 import { Icon } from "@/components/Icon";
 import { JobPanel } from "@/components/JobPanel";
@@ -33,25 +33,16 @@ function Row({ row, onOpen }: { row: PhoneRow; onOpen: (id: string) => void }) {
 }
 
 /** The job over the list: a modal dialog; the x and the back gesture close it. */
-function Sheet({ job, state, onClose }: { job: Job; state: State; onClose: () => void }) {
+function Sheet({ job, state }: { job: Job; state: State }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const pushed = useRef(false); // StrictMode runs the effect twice
-  const live = useRef(false);
+  useLayoutEffect(() => {
+    const d = ref.current!;
+    d.showModal();
+    return () => d.close(); // before React removes it: focus goes back to the row that opened it
+  }, []);
   useEffect(() => {
-    live.current = true;
-    if (!ref.current!.open) ref.current!.showModal();
-    if (!pushed.current && history.state?.sheet !== job.id) history.pushState({ sheet: job.id }, ""); // back closes the sheet, not the page
-    pushed.current = true;
-    addEventListener("popstate", onClose);
-    return () => {
-      live.current = false;
-      removeEventListener("popstate", onClose);
-      // Gone without a back (the job left the state, the page got wide): drop its entry, or the next back does nothing.
-      setTimeout(() => {
-        if (!live.current && history.state?.sheet === job.id) history.back();
-      });
-    };
-  }, [job.id, onClose]);
+    if (history.state?.sheet !== job.id) history.pushState({ sheet: job.id }, ""); // back closes the sheet, not the page
+  }, [job.id]);
   return (
     <dialog
       ref={ref}
@@ -74,11 +65,28 @@ function Sheet({ job, state, onClose }: { job: Job; state: State; onClose: () =>
 
 /** The phone Home: the summary line, the open jobs by state, then a row that shows the finished jobs. */
 function PhoneHome({ state }: { state: State }) {
-  const [open, setOpen] = useState<string | null>(() => history.state?.sheet ?? null); // a reload keeps the sheet
+  // The open sheet follows the history entry: back, forward and a reload open or close it.
+  const [open, setOpen] = useState<string | null>(() => history.state?.sheet ?? null);
   const [showFinished, setShowFinished] = useState(false);
-  const close = useCallback(() => setOpen(null), []);
   const { groups, finished } = stateGroups(state);
   const job = state.jobs.find((j) => j.id === open);
+  const live = useRef(false);
+  useEffect(() => {
+    live.current = true;
+    const on = () => setOpen(history.state?.sheet ?? null);
+    addEventListener("popstate", on);
+    return () => {
+      live.current = false;
+      removeEventListener("popstate", on);
+      // The page got wide with the sheet open: drop its entry. The timeout skips StrictMode's remount.
+      setTimeout(() => {
+        if (!live.current && history.state?.sheet) history.back();
+      });
+    };
+  }, []);
+  useEffect(() => {
+    if (open && !job && history.state?.sheet === open) history.back(); // its job left the state: drop the entry
+  }, [open, job]);
   return (
     <div className="flex flex-col gap-5">
       <section aria-label="Summary">
@@ -114,7 +122,7 @@ function PhoneHome({ state }: { state: State }) {
           </div>
         )}
       </section>
-      {job && <Sheet key={job.id} job={job} state={state} onClose={close} />}
+      {job && <Sheet key={job.id} job={job} state={state} />}
     </div>
   );
 }
