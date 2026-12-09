@@ -765,8 +765,6 @@ run_doctor() {
   fi
 }
 
-# ---------------------------------------------------------------------------
-# Main
 # install_web — on a server (~/.config/vibe/role): web/ built into the folder tailscale serves at /queue.
 # No npm or a failed build with no page in place: a page that says how to build it.
 install_web() {
@@ -780,12 +778,15 @@ install_web() {
   fi
   if ! command -v npm >/dev/null 2>&1; then
     warn "  npm not found: the queue page is not built"
-  elif (cd "$REPO/web" && npm ci --no-audit --no-fund --loglevel=error && npm run build) >/dev/null; then
-    rm -rf "$out.new" && mkdir -p "${out%/*}" && cp -R "$REPO/web/dist" "$out.new" && rm -rf "$out" && mv "$out.new" "$out"
+  elif ! (cd "$REPO/web" && npm ci --no-audit --no-fund --loglevel=error && npm run build) >/dev/null; then
+    warn "  the queue page build failed: cd $REPO/web && npm ci && npm run build"
+  elif rm -rf "$out.new" "$out.old" && mkdir -p "${out%/*}" && cp -R "$REPO/web/dist" "$out.new" &&
+    { [[ ! -e "$out" ]] || mv "$out" "$out.old"; } && mv "$out.new" "$out"; then
+    rm -rf "$out.old"
     ok "  built $out"
     return 0
   else
-    warn "  the queue page build failed: cd $REPO/web && npm ci && npm run build"
+    warn "  could not copy web/dist to $out"
   fi
   if [[ ! -d "$out/assets" ]]; then
     mkdir -p "$out"
@@ -793,6 +794,8 @@ install_web() {
   fi
 }
 
+# ---------------------------------------------------------------------------
+# Main
 # ---------------------------------------------------------------------------
 if ((DOCTOR)); then
   run_doctor
