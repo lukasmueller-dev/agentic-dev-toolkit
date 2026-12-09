@@ -123,17 +123,13 @@ CMD = {"app": "verify-* skill", "report": "report.md", "pr": "gh pr create --dra
 
 
 def gate_cmd(d):
-    """The gate's command from gate.log (`$ <.vibe-jobs/gate>`, then its output); its first 4 KiB only: the log is uncapped."""
+    """Line 1 of gate.log: `$ <command>`, or `$ .vibe-jobs/gate` above a multi-line script (job_gate in bin/vibe); the log is uncapped, so one bounded line."""
     try:
         with open(os.path.join(d, "gate.log"), encoding="utf-8", errors="replace") as f:
-            head = f.read(4096)
+            line = f.readline(4096)
     except OSError:
-        head = ""
-    # shortcut: a multi-line gate shows its first line that is no shebang, comment, blank or set; the log marks no script end
-    for line in head[2:].split("\n") if head.startswith("$ ") else []:
-        if line.strip() and not line.lstrip().startswith(("#", "set ")):
-            return line.strip()
-    return ".vibe-jobs/gate"
+        line = ""
+    return line[2:].strip() if line.startswith("$ ") else ".vibe-jobs/gate"
 
 
 def command(name, job, d):

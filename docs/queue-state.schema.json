@@ -86,7 +86,7 @@
                 "state": { "enum": ["todo", "running", "done", "failed"] },
                 "text": { "type": "string" },
                 "dir": { "type": ["string", "null"], "description": "the queue dir of the step: <id>, <id>-review<N>, <id>-verify; null while todo" },
-                "cmd": { "type": "string", "description": "what ran or will run: agent <model>[ · <effort>]; code /code-review <review_level> (<review_model>), the level from the current queue.conf (the job file has none), the model from the job file, else queue.conf; app verify-* skill; blast-radius blast-radius skill; gate .vibe-jobs/gate until it ran, then the first line of its script in gate.log that is no shebang, comment, blank or set; check the check= line; report report.md; pr gh pr create --draft" }
+                "cmd": { "type": "string", "description": "what ran or will run: agent <model>[ · <effort>]; code /code-review <review_level> (<review_model>), the level from the current queue.conf (the job file has none), the model from the job file, else queue.conf; app verify-* skill; blast-radius blast-radius skill; gate .vibe-jobs/gate until it ran, then line 1 of gate.log (`$ <command>`, or `$ .vibe-jobs/gate` for a multi-line script); check the check= line; report report.md; pr gh pr create --draft" }
               }
             }
           },
