@@ -36,7 +36,7 @@ vibe job run <repo> <job>                # one job now
 systemctl --user list-timers vibe-jobs.timer
 ```
 
-The page's Recurring tab shows the same rows, with Run.
+The page's Recurring tab shows the same rows, read-only. A session runs `vibe job run`.
 
 ## Catalogue
 

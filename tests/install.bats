@@ -1044,7 +1044,7 @@ plugin update vastai@vast-ai" ]
   run "$copy/install.sh" bin
   [ "$status" -eq 0 ]
   grep -q 'Run ./install.sh to build the page.' "$out/index.html"
-  [[ "$output" == *"npm is not on the PATH of vibe-queue and vibe-web"*"/stub/{node,npm,npx} ~/.local/bin/"* ]] || false
+  [[ "$output" == *"npm is not on the PATH of vibe-queue: a check= with npm fails"*"/stub/{node,npm,npx} ~/.local/bin/"* ]] || false
   rm "$HOME/npm-fails"
   mkdir -p "$out/fonts" && touch "$out/page.js"
   run "$copy/install.sh" bin
