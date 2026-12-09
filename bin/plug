@@ -6,8 +6,6 @@
 #   plug sync            make vendor/ match plugins.conf + plugins.lock
 #   plug sync --check    verify vendor/ against the lock, offline; exit 1 on drift
 #   plug update [src]    re-resolve refs (every source, or one), then sync
-#   plug list            sources, pins and skills
-#   plug doctor          the --check verdict, item by item, plus cache state
 #   plug help            this text
 #
 # plugins.conf: 'source <name> <git-url> <ref>', 'skill <source> <path> [<name>]' ('.' = repo root, name required).
@@ -70,8 +68,6 @@ usage() {
     '  sync --check    verify vendor/ against the lock, offline; exit 1 on drift' \
     '  verify          sync --check, plus each lock tree against its pinned commit (network on cache miss)' \
     '  update [src]    re-resolve refs (every source, or one), then sync' \
-    '  list            sources, pins and skills' \
-    '  doctor          the --check verdict, item by item, plus cache state' \
     '  help            this text' \
     '' \
     '  Env: PLUG_REPO_ROOT (repo to operate on), PLUG_CACHE_DIR (bare-clone cache).'
@@ -573,18 +569,16 @@ advisory_lint() {
 }
 
 # ---------------------------------------------------------------------------
-# check / doctor
+# check / verify
 # ---------------------------------------------------------------------------
-# verify VERBOSE — print one line per finding ("ok …" or "FAIL …"); sets FAILS.
+# verify — print one "FAIL …" line per finding; sets FAILS.
 FAILS=0
-ok_line() { if ((VERBOSE)); then printf '  ok    %s\n' "$*"; fi; }
 fail_line() {
   printf '  FAIL  %s\n' "$*"
   FAILS=$((FAILS + 1))
 }
 
 verify() {
-  VERBOSE="$1"
   local i n locked lname ltree have p d b
   parse_conf
   parse_lock
@@ -596,9 +590,7 @@ verify() {
     fail_line "plugins.conf lists ${#SK_NAME[@]} skill(s) but there is no plugins.lock — run: plug sync"
   fi
   for ((i = 0; i < ${#SRC_NAME[@]}; i++)); do
-    if locked="$(lock_src "${SRC_NAME[$i]}")"; then
-      ok_line "source ${SRC_NAME[$i]} pinned at ${locked:0:12}"
-    elif [[ -f "$LOCK" ]]; then
+    if [[ -f "$LOCK" ]] && ! lock_src "${SRC_NAME[$i]}" >/dev/null; then
       fail_line "source ${SRC_NAME[$i]} is not in plugins.lock — run: plug sync"
     fi
   done
@@ -623,8 +615,6 @@ verify() {
       fail_line "vendor/skills/$n is missing — run: plug sync"
     elif [[ "$have" != "$ltree" ]]; then
       fail_line "vendor/skills/$n differs from plugins.lock (hand edit or half-committed sync) — run: plug sync to restore"
-    else
-      ok_line "vendor/skills/$n matches ${ltree:0:12}"
     fi
   done
   for ((i = 0; i < ${#L_SK_NAME[@]}; i++)); do
@@ -644,7 +634,7 @@ verify() {
 }
 
 cmd_check() {
-  verify 0
+  verify
   if ((FAILS)); then
     printf 'plug: vendor/ does not match plugins.conf + plugins.lock (%d problem(s))\n' "$FAILS" >&2
     exit 1
@@ -655,7 +645,7 @@ cmd_check() {
 # cmd_verify — --check, plus: every lock tree really is its path at the pinned commit (fetches on a cache miss).
 cmd_verify() {
   local j si sha c up
-  verify 0
+  verify
   for ((j = 0; j < ${#L_SK_NAME[@]}; j++)); do
     si="$(src_index "${L_SK_SRC[$j]}")" || continue # already reported by verify
     sha="$(lock_src "${L_SK_SRC[$j]}" || true)"
@@ -675,64 +665,6 @@ cmd_verify() {
     exit 1
   fi
   say "vendor/ matches plugins.lock and the pinned upstream commits (${#SK_NAME[@]} skill(s))"
-}
-
-cmd_doctor() {
-  local i c locked
-  printf 'Vendored skills (%s)\n' "$ROOT"
-  verify 1
-  printf 'Cache (%s)\n' "$CACHE"
-  for ((i = 0; i < ${#SRC_NAME[@]}; i++)); do
-    c="$(cache_of "${SRC_NAME[$i]}")"
-    locked="$(lock_src "${SRC_NAME[$i]}" || true)"
-    if [[ ! -d "$c" ]]; then
-      printf '  --    %s not cached (fetched on the next sync that needs it)\n' "${SRC_NAME[$i]}"
-    elif [[ -n "$locked" ]] && git -C "$c" cat-file -e "${locked%% *}^{commit}" 2>/dev/null; then
-      printf '  ok    %s cached, holds the pinned commit\n' "${SRC_NAME[$i]}"
-    else
-      printf '  --    %s cached, pinned commit not in it (fetched on the next sync)\n' "${SRC_NAME[$i]}"
-    fi
-  done
-  if ((FAILS)); then
-    printf 'plug doctor: %d problem(s)\n' "$FAILS" >&2
-    exit 1
-  fi
-  say "doctor: healthy"
-}
-
-# ---------------------------------------------------------------------------
-# list
-# ---------------------------------------------------------------------------
-cmd_list() {
-  local i n locked state ltree p
-  parse_conf
-  parse_lock
-  setup_work
-  if ((${#SRC_NAME[@]} == 0)); then
-    say "no sources in $CONF"
-    return 0
-  fi
-  for ((i = 0; i < ${#SRC_NAME[@]}; i++)); do
-    locked="$(lock_src "${SRC_NAME[$i]}" || true)"
-    if [[ -n "$locked" ]]; then
-      printf 'source %s  %s @ %s  pinned %s (%s)\n' "${SRC_NAME[$i]}" "${SRC_URL[$i]}" \
-        "${SRC_REF[$i]}" "${locked:0:12}" "${locked#* }"
-    else
-      printf 'source %s  %s @ %s  not locked\n' "${SRC_NAME[$i]}" "${SRC_URL[$i]}" "${SRC_REF[$i]}"
-    fi
-  done
-  for ((i = 0; i < ${#SK_NAME[@]}; i++)); do
-    n="${SK_NAME[$i]}"
-    state="not synced"
-    if locked="$(lock_skill "${SK_SRC[$i]}" "${SK_PATH[$i]}")"; then
-      ltree="${locked#* }"
-      if [[ "$(vendor_hash "$n" || true)" == "$ltree" ]]; then state="vendored"; else state="differs from lock"; fi
-    fi
-    printf 'skill  %-24s %s:%s  %s\n' "$n" "${SK_SRC[$i]}" "${SK_PATH[$i]}" "$state"
-  done
-  while IFS= read -r p; do
-    if [[ -n "$p" ]]; then printf 'warn   %s\n' "$p"; fi
-  done < <(conf_problems)
 }
 
 # ---------------------------------------------------------------------------
@@ -766,8 +698,6 @@ case "${1:-help}" in
     }
     cmd_verify
     ;;
-  list) cmd_list ;;
-  doctor) cmd_doctor ;;
   help | -h | --help) usage ;;
   *)
     usage >&2

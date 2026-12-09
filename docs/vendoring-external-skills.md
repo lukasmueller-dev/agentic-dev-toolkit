@@ -16,8 +16,6 @@ This is content coming **in**. Shipping the toolkit **out** as a plugin is
 | `plug sync --check` | Offline verdict: conf, lock and `vendor/` agree. Exit 1 on drift. |
 | `plug verify` | `--check`, plus each lock tree against its pinned commit (fetches on a cache miss). CI runs this. |
 | `plug update [src]` | Re-resolve refs (all sources, or one), re-vendor, rewrite the lock. Review the `git diff`. |
-| `plug list` | Sources, pins, per-skill state, collision warnings. |
-| `plug doctor` | `--check` item by item, plus cache state. |
 
 After a sync that adds or removes a skill: `./install.sh skills`.
 
