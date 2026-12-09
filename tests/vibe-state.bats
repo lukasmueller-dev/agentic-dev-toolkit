@@ -112,10 +112,10 @@ q() { jq -r "$1" "$DOC"; }
 @test "cmd: what each step ran or will run; the gate's command once gate.log holds it" {
   local b="$Q/20261207-100000-proj-a"
   rjob "$Q" "${b##*/}" "done" /x/proj a model=opus effort=high after=code,app "check=make test" review_model=haiku
-  rjob "$Q" "${b##*/}-review1" running /x/proj a model=opus review=1 step=code "check=make test"
+  rjob "$Q" "${b##*/}-review1" running /x/proj a model=opus review=1 step=code "check=make test" review_model=haiku
   echo "review_level=max # deep" >"$HOME/.config/vibe/queue.conf"
   state
-  [ "$(q '.jobs[0].steps | map("\(.name)=\(.cmd)") | join(",")')" = "agent=opus · high,code=/code-review max (sonnet),app=verify-* skill,gate=.vibe-jobs/gate,check=make test,pr=gh pr create --draft" ]
+  [ "$(q '.jobs[0].steps | map("\(.name)=\(.cmd)") | join(",")')" = "agent=opus · high,code=/code-review max (haiku),app=verify-* skill,gate=.vibe-jobs/gate,check=make test,pr=gh pr create --draft" ]
   printf '$ bats tests/\nok 1\n' >"$b-review1/gate.log"
   rjob "$Q" 20261207-090000-proj-r running /x/proj r model=sonnet output=report
   state
