@@ -334,11 +334,16 @@ q() { jq -r "$1" "$DOC"; }
   state
   [ "$(q '.babysit | "\(.url) \(.state)"')" = "https://example.com/x unknown" ]
   mkdir -p "$c/sessions"
+  if [ ! -d /proc ]; then
+    echo https://claude.ai/code/session_01abc >"$XDG_STATE_HOME/vibe/babysit"
+    state
+    [ "$(q '.babysit.state')" = unknown ]
+    skip "no /proc: the state is unknown"
+  fi
   echo https://claude.ai/code/session_01abc >"$XDG_STATE_HOME/vibe/babysit"
   printf '{"pid": %d, "procStart": "1", "status": "idle", "bridgeSessionId": "session_other"}\n' $$ >"$c/sessions/1.json"
   state
   [ "$(q '.babysit.state')" = gone ]
-  [ -r "/proc/$$/stat" ] || skip "no /proc: the pid check reads gone"
   start="$(sed 's/.*) //' /proc/$$/stat | awk '{ print $20 }')"
   printf '{"pid": %d, "procStart": "%s", "status": "idle", "bridgeSessionId": "session_01abc"}\n' $$ "$start" >"$c/sessions/2.json"
   state

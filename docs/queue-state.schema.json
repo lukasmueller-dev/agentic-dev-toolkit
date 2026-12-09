@@ -137,7 +137,7 @@
       "additionalProperties": false,
       "properties": {
         "url": { "type": "string", "description": "https://claude.ai/code/session_<id>" },
-        "state": { "enum": ["busy", "idle", "gone", "unknown"], "description": "gone: no live session with that id; unknown: no session_ id or no sessions dir" }
+        "state": { "enum": ["busy", "idle", "gone", "unknown"], "description": "gone: no live session with that id; unknown: no session_ id, no sessions dir or no /proc" }
       }
     }
   },

@@ -198,10 +198,10 @@ def recurring():
 
 def session_state(url):
     """busy, idle, gone or unknown: the live agent session whose bridgeSessionId is the URL's session_<id>."""
-    # shortcut: it reads the agent's own process files (sessions/*.json, /proc); a new file form reads gone or unknown
+    # shortcut: it reads the agent's own process files (sessions/*.json, /proc); a new file form or no /proc (macOS) reads gone or unknown
     m = re.search(r"session_[A-Za-z0-9]+", url)
     sdir = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "sessions")
-    if not m or not os.path.isdir(sdir):
+    if not m or not os.path.isdir(sdir) or not os.path.isdir("/proc"):
         return "unknown"
     for p in glob.glob(os.path.join(sdir, "*.json")):
         try:

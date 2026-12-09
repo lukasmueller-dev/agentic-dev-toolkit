@@ -18,7 +18,7 @@ A start prompt with "Babysit" runs the `## Babysit` loop; it uses the phases bel
 - **Never start a staged job the user did not approve.**
 - **Never change code or a job's files.** The user's words go through `vibe queue retry` or `fix`.
 - **Never archive a row you did not carry out.** A skipped row stays for the next review.
-- **Change the queue and the PRs only with `vibe` commands.**
+- **Change the queue and the PRs only with `vibe` commands.** One exception: a merge on the user's word uses `gh pr merge` (no `vibe` command merges).
 
 ## Phase 1 — Read
 
@@ -93,6 +93,8 @@ Start prompt: `Babysit the vibe queue: use the dev-queue-review skill.`
 2. An id: run `vibe queue babysit https://claude.ai/code/<id>` outside the sandbox. The page links this session.
    No id: this is a terminal session. Tell the user that the page shows no link to it.
 3. Name the session `Babysit: vibe queue` if the agent can rename it.
+4. Run `vibe queue state`. Write one short message: what needs the user now (`needs_you[]`), and the one step for the user.
+   The first `wait` records the current state as seen and reports only what changes after it.
 
 ### Loop
 
@@ -108,7 +110,8 @@ Start prompt: `Babysit the vibe queue: use the dev-queue-review skill.`
 ### What it does alone
 
 - Read only: the state, the PR, its diff, a clone of the PR head in `mktemp -d`, the PR's check line.
-- On the user's word only: merge (`gh pr merge <n> -R <repo URL> --merge --delete-branch`), `retry`, `choose`, `start`, `cancel`.
+- On the user's word only: merge (`gh pr merge <n> -R <repo URL> --merge --delete-branch`, the one non-`vibe` write), `retry`, `choose`, `start`, `cancel`.
+  The user's word for one row is its approval; carry out that row only.
   The runner still merges a PR with no `merge.blocks` by itself.
 - Before each answer, run `vibe queue state` again. The state is the truth, not the chat.
 - A review the user asks for: Phases 1–3 above.
