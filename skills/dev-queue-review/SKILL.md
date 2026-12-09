@@ -14,12 +14,17 @@ A start prompt with "Babysit" runs the `## Babysit` loop; it uses the phases bel
 ## How to ask
 
 Ask each decision below as a multiple-choice question when the agent has a tool for it; else as a typed reply.
-Put the recommended option first and mark it "(Recommended)".
+A box answers one row or one step, and approves that row or step only.
 
-- A merge approval: the options "Merge" and "Not now".
+- A merge approval: the options "Not now", then "Merge". Mark neither "(Recommended)".
 - A needs-you line with options (`[a] [b]`): one option per bracket; the text of the line is the question.
 - The babysit's one step for the user: the step is the question.
   A step with one action gets that action and "Not now".
+- Put the recommended option first and mark it "(Recommended)", except for a merge.
+- More than 4 options, or a label too long for a box: use the typed reply.
+- Only a chosen option is the user's word. Any other result is not: free text, an empty answer, a cancel, an error.
+  Do nothing for that row; ask again.
+- Phase 3 step 3 (approval of a repo's rows) and step 6 ("Next: `<repo>`?") stay typed replies.
 
 ## Hard boundaries — never do these
 
