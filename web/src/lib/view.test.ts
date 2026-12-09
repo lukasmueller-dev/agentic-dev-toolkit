@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Job } from "@/api";
 import { NOW, PR_BODY, STATE } from "@/lib/fixture";
-import { BABYSIT_PROMPT, babysitLink, evidenceFile, evidenceText, filterCount, finished, mergeLines, prParts, repos, statusSentence, summary } from "@/lib/view";
+import { BABYSIT_PROMPT, babysitLink, evidenceFile, evidenceText, filterCount, finished, mergeLines, prParts, repos, stateGroups, statusSentence, summary, summaryLine } from "@/lib/view";
 
 const job = (id: string) => STATE.jobs.find((j) => j.id.endsWith(id))!;
 const ids = (f: Parameters<typeof repos>[1]) => repos(STATE, f).flatMap((g) => g.rows.map((r) => r.job.id.replace(/^\d{8}-\d{6}-/, "")));
@@ -46,6 +46,37 @@ describe("filters", () => {
     expect(g[1].rows[4].meta).toBe("queue-ui · PR #250 · merge 1 of 2");
     const mixed: Job[] = (["done", "queued", "blocked", "running", "skipped"] as const).map((state, i) => ({ ...job("docs"), id: `2026120${i}-000000-toolkit-${state}`, state }));
     expect(repos({ ...STATE, jobs: mixed }, "open")[0].rows.map((r) => r.job.state)).toEqual(["skipped", "blocked", "running", "queued", "done"]);
+  });
+});
+
+describe("the phone", () => {
+  it("says the summary in one line", () => {
+    expect(summaryLine(STATE, NOW)).toBe("2 jobs run · 2 wait · 1 PR merged today");
+  });
+
+  it("groups the open jobs by state: Needs you first; then the finished jobs", () => {
+    const { groups, finished } = stateGroups(STATE);
+    const short = (rows: { job: Job }[]) => rows.map((r) => r.job.id.replace(/^\d{8}-\d{6}-/, ""));
+    expect(groups.map((g) => [g.name, short(g.rows)])).toEqual([
+      ["Needs you", ["lab-sweep", "toolkit-lint", "toolkit-queue-ui", "thesis-intro"]],
+      ["Running", ["toolkit-docs", "lab-train"]],
+      ["Waits", ["toolkit-ideas", "toolkit-hooks"]],
+    ]);
+    expect(groups[0].rows.map((r) => [r.mark, r.tone, r.meta])).toEqual([
+      ["x", "fail", "lab · Failed"],
+      ["x", "fail", "toolkit · PR #251 · Checks failed (exit 1)"],
+      ["help", "fail", "toolkit · PR #250 · Has a question"],
+      ["check", "pass", "thesis · PR #31 · Done"],
+    ]);
+    expect(groups[2].rows.map((r) => r.mark)).toEqual(["dashed", "clock"]);
+    expect(short(finished)).toEqual(["toolkit-old", "toolkit-stale"]);
+    const calm = { ...STATE, needs_you: [] };
+    expect(stateGroups(calm).groups.map((g) => [g.name, g.rows.length])).toEqual([
+      ["Needs you", 1],
+      ["Running", 2],
+      ["Waits", 2],
+      ["Done", 3],
+    ]);
   });
 });
 
