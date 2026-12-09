@@ -13,8 +13,7 @@ description: Finds documentation that has drifted out of sync with the code (doc
 ## 1. Resolve scope
 
 - Scope: the path the user gives; default the whole repo.
-- State file: `${XDG_STATE_HOME:-~/.local/state}/codebase-health/<repo name>/state.json`, holds `{"last_scanned_commit": "<sha>", "last_run": "<ISO date>"}`.
-- State file present: the targets are the files changed since that SHA (`git diff --name-only <sha>..HEAD`). Check every doc surface in a target (docstrings, comments, usage text) and every doc that names a target or its flags, keys or commands. Absent: full scan.
+- Targets: the files in scope changed in the last 7 days (`git log --since='7 days ago' --name-only --pretty=format: -- <scope>`; skip deleted files). Check every doc surface in a target (docstrings, comments, usage text) and every doc that names a target or its flags, keys or commands.
 
 ## 2. Scan
 
@@ -61,13 +60,9 @@ A fix that touched printed text: run the repo's test command (from its instructi
 
 Push the branch and open one PR. The body follows the toolkit's `templates/job-pr.md`. Inside `<details>`: the fixed findings in the step 3 format, reverted attempts, and "Known, not addressed" (declined and report-only findings).
 
-## 8. Update state
-
-Write the scanned SHA to the state file of step 1 after the PR is open (unattended: after the commits). A crashed run leaves the old SHA, so the next run scans again.
-
 ## Unattended: as a recurring job
 
-The job prompt (`dev-recurring-jobs` catalogue entry `codebase-health`) is the approval. Run steps 1, 2, 3, 5, 6 and 8; skip 4 and 7.
+The job prompt (`dev-recurring-jobs` catalogue entry `codebase-health`) is the approval. Run steps 1, 2, 3, 5 and 6; skip 4 and 7.
 
 - Step 3: the report goes to the job dir's `report.md` (template in the prompt), one line per finding, at most 25 lines.
 - Step 5: commit on the job's branch, not a `health/` branch.
