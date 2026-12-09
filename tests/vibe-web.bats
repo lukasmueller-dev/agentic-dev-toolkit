@@ -447,13 +447,13 @@ optin() {
   [ ! -s "$STUBS/systemctl.log" ]
 }
 
-@test "GET job/<id>/<file>: only the listed files, as plain text; the log's tail; no ../, other file or symlink" {
+@test "GET job/<id>/<file>: only the listed files, as plain text; no log, ../, other file or symlink" {
   local d="$Q/queue/$ID"
   qjob "$ID" "done"
   echo "# the report" >"$d/report.md"
   echo "gate ok" >"$d/gate.log"
   ln -s "$d/job" "$d/pr.md"
-  python3 -c 'import sys; [print("line %06d %s" % (i, "x" * 90)) for i in range(2000)]' >"$d/log"
+  echo '{"type":"system"}' >"$d/log"
   run get "/queue/api/job/$ID/report.md"
   [ "${lines[0]}" = "# the report" ]
   [ "${lines[1]}" = 200 ]
@@ -461,11 +461,7 @@ optin() {
   [ "$(get "/queue/api/job/$ID/pr-body.md" | sed -n 1p)" = "**Changed:** x" ]
   run curl -s -D - -o /dev/null -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/job/$ID/gate.log"
   [[ "$output" == *"Content-Type: text/plain; charset=utf-8"*"X-Content-Type-Options: nosniff"* ]] || false
-  run get "/job/$ID/log"
-  [ "${lines[2000 - 1]-}" = "" ] # the tail only
-  [[ "$output" == *$'\nline 001999 '*$'\n200' ]] || false
-  [ "${#output}" -le 65540 ]
-  for p in "job/$ID/job" "job/$ID/pr.md" "job/$ID/../$ID/note" "job/$ID/.." "job/../queue/$ID/note" "job/$ID/missing/note"; do
+  for p in "job/$ID/log" "job/$ID/job" "job/$ID/pr.md" "job/$ID/../$ID/note" "job/$ID/.." "job/../queue/$ID/note" "job/$ID/missing/note"; do
     run get "/queue/api/$p" --path-as-is
     [[ "$output" == *$'\n404' ]] || false
   done
@@ -473,7 +469,7 @@ optin() {
   [ "${lines[1]}" = 403 ]
 }
 
-@test "GET job/<id>/gate.log: from its start, not a log tail; a nested path is 404" {
+@test "GET job/<id>/gate.log: from its start; a nested path is 404" {
   local d="$Q/queue/$ID"
   qjob "$ID" running
   { echo '$ make test' && python3 -c 'print("x" * 100000)'; } >"$d/gate.log"

@@ -60,8 +60,8 @@ def qconf(key, default=""):
     return default
 
 
-# GET job/<id>/<file>: one of FILES; a log: its tail.
-FILES = ("report.md", "gate.log", "pr.md", "pr-body.md", "result", "note", "log")
+# GET job/<id>/<file>: one of FILES.
+FILES = ("report.md", "gate.log", "pr.md", "pr-body.md", "result", "note")
 TIMEOUT = int(os.environ.get("VIBE_WEB_TIMEOUT") or 120)  # s per `vibe queue` read
 STREAM_MAX = 3600  # s a log stream stays open; EventSource then connects again
 
@@ -187,15 +187,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def job_file(self, parts):
-        """GET job/<id>/<file>: one of FILES of a queued job as text; a log's last 64 KB."""
+        """GET job/<id>/<file>: one of FILES of a queued job as text."""
         if len(parts) != 3 or not JOB_ID.fullmatch(parts[1]) or parts[2] not in FILES:
             return self.reply(404, {"error": "no file"})
         fd = None
         try:  # O_NOFOLLOW: an agent can write the job dir; no symlink out of it
             fd = job_dir_fd(parts[1])
             with os.fdopen(os.open(parts[2], os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd), "rb") as f:
-                if parts[2] == "log":  # gate.log from its start: its first lines name the command
-                    f.seek(max(0, os.fstat(f.fileno()).st_size - 65536))
                 data = f.read(1 << 20)
         except OSError:
             return self.reply(404, {"error": "no file"})
