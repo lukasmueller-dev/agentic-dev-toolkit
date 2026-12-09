@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # gemini/vibe-job.sh — the flags and the fence it gives agy, the prompt as one stream-json
-# message, and the steer FIFO. A stub `agy` logs its arguments and each stdin line.
+# message. A stub `agy` logs its arguments and each stdin line.
 
 load helper
 
@@ -48,17 +48,4 @@ settings() { grep -x -A1 -- '--settings' "$S/args" | tail -n 1; }
   run grep -E -- '--(model|effort|conversation)' "$S/args"
   [ "$status" -ne 0 ]
   settings | jq -e --arg s "$S" '.permissions.allow == ["write_file(\($s)/job)"]'
-}
-
-@test "gemini job: a text in the steer FIFO is one more user message; the result row ends the input" {
-  mkfifo "$S/steer"
-  exec 9<>"$S/steer" # a text that waits in the FIFO: it comes before the empty text of the first result row
-  printf 'try a "smaller" step\0' >&9
-  VIBE_STEER="$S/steer" VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/wt" proj-task m-1 "$S/prompt.md"
-  exec 9>&-
-  [ "$status" -eq 0 ]
-  [ "$(jq -r '.message.content' "$S/stdin" | tail -n 1)" = 'try a "smaller" step' ]
-  [ "$(grep -c '' "$S/stdin")" = 2 ]
-  [ "$(grep -c '"event":"result"' <<<"$output")" = 2 ]
-  [ ! -e "$S/steer" ]
 }

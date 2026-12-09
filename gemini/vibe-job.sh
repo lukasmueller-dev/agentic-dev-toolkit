@@ -4,14 +4,13 @@
 # (Antigravity CLI) session in WORKTREE, prompt from the file PROMPT; SESSION resumes that conversation.
 # agy has no flag for NAME or for a turn limit. Nothing answers a permission prompt: a command runs in
 # the agy sandbox, with no network; writes reach WORKTREE and $VIBE_JOB_DIR only; each folder in
-# $VIBE_JOB_READ (`:`-joined) is read-only. A FIFO at $VIBE_STEER: each NUL-ended text in it is one more user message.
+# $VIBE_JOB_READ (`:`-joined) is read-only.
 # Trap: a turn stops with exit 0 at the first action outside that fence → read `denied_actions` in its result row.
 # Trap: the agy sandbox keeps /tmp writable → under /tmp only a $VIBE_JOB_READ folder is fenced.
 # shortcut: the sandbox hides the main `.git` of a linked worktree, so git fails there; allow it once a queue job must commit.
 set -euo pipefail
 
 dir="$1" model="${3:-}" prompt="$4" effort="${5:-}" session="${6:-}"
-fifo="${VIBE_STEER:-}"
 
 cd "$dir"
 # accept-edits + proceed-in-sandbox: the pair that runs a command with no prompt and still fences the file tools.
@@ -29,20 +28,4 @@ if [[ -n "$session" ]]; then args+=(--conversation "$session"); fi
 
 # user — stdin as one stream-json user message.
 user() { jq -Rsc '{event: "user", message: {content: .}}'; }
-if [[ ! -p "$fifo" ]]; then exec agy "${args[@]}" < <(user <"$prompt"); fi
-
-# The prompt, then each text from the FIFO. An empty text ends the input: each result event writes one,
-# and so does the end of the output. agy runs a text that came before it as one more turn.
-# shortcut: without timeout(1) a stop TERMs this shell, not agy; trap TERM once a runner lacks timeout(1).
-exec 3<>"$fifo"
-{
-  user <"$prompt"
-  while IFS= read -r -d '' t <&3 && [[ -n "$t" ]]; do printf '%s' "$t" | user; done
-  rm -f "$fifo"
-} | agy "${args[@]}" 3<&- | {
-  while IFS= read -r l || [[ -n "$l" ]]; do
-    printf '%s\n' "$l"
-    if [[ "$l" == *'"event":"result"'* ]]; then printf '\0' >&3; fi
-  done
-  printf '\0' >&3
-}
+exec agy "${args[@]}" < <(user <"$prompt")

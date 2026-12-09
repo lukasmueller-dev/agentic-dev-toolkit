@@ -120,7 +120,7 @@ EOF
   stub hello "command hello" >"$HOME/.config/vibe/extensions"
   run "$VIBE" nosuch
   [ "$status" -eq 1 ]
-  [ "$output" = "vibe: unknown command 'nosuch' — usage: vibe ext|queue|job|feature|update-toolkit|server-remove" ]
+  [ "$output" = "vibe: unknown command 'nosuch' — usage: vibe ext|queue|job|update-toolkit|server-remove" ]
 }
 
 @test "a describe that hangs is cut after 10 s with a warning; vibe goes on" {
@@ -162,7 +162,7 @@ EOF
 @test "with no extension, each research command prints one error line" {
   run "$VIBE" ws list
   [ "$status" -eq 1 ]
-  [ "$output" = "vibe: unknown command 'ws' — usage: vibe ext|queue|job|feature|update-toolkit|server-remove" ]
+  [ "$output" = "vibe: unknown command 'ws' — usage: vibe ext|queue|job|update-toolkit|server-remove" ]
   mkdir -p "$BATS_TEST_TMPDIR/job" && touch "$BATS_TEST_TMPDIR/job/job"
   VIBE_JOB_DIR="$BATS_TEST_TMPDIR/job" run "$VIBE" queue gpu --place vast -- train
   [ "$status" -eq 1 ]
@@ -175,7 +175,7 @@ EOF
   [ "${#lines[@]}" -eq 1 ]
 }
 
-@test "an extension's handled line ends vibe queue answer; its result line is the Result line of a GPU follow-up" {
+@test "an extension's handled line ends vibe queue retry with a note; its result line is the Result line of a GPU follow-up" {
   local q="$XDG_STATE_HOME/vibe/queue" f="$BATS_TEST_TMPDIR/ext/lines/lines"
   mkdir -p "$q/01-a" "${f%/*}"
   printf 'repo=%s\nbranch=a\ntool=t\n' "$BATS_TEST_TMPDIR" >"$q/01-a/job"
@@ -186,7 +186,7 @@ EOF
     '  "event answer") echo "handled took $4" ;;' '  "event follow") echo "result 42" ;;' 'esac' >"$f"
   chmod +x "$f"
   echo "$f" >"$HOME/.config/vibe/extensions"
-  run "$VIBE" queue answer 01-a my text
+  run "$VIBE" queue retry 01-a my text
   [ "$status" -eq 0 ]
   [ "$output" = "took my text" ]
   [ "$(ls "$q")" = 01-a ]
