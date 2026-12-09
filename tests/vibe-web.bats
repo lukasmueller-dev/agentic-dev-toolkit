@@ -8,6 +8,8 @@ load web
 
 setup() {
   web_env
+  # A hung command waits out the timeout: 5 s here. 3 s killed a pause or render under load.
+  case "$BATS_TEST_DESCRIPTION" in *hung* | *"GET writes"*) export VIBE_WEB_TIMEOUT=5 ;; esac
   web_start
 }
 

@@ -28,7 +28,7 @@ EOF
   chmod +x "$STUBS/systemctl" "$STUBS/gh" "$STUBS/git"
   PATH="$STUBS:$PATH"
   git_env
-  export VIBE_WEB_TIMEOUT=3 VIBE_ROOT="$BATS_TEST_TMPDIR"
+  export VIBE_WEB_TIMEOUT=15 VIBE_ROOT="$BATS_TEST_TMPDIR"
 }
 
 # web_start — the server on $PORT, with the current environment; its pid in web.pid.
