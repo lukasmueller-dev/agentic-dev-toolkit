@@ -78,7 +78,7 @@ The page is a monitor with one-click decisions. Its labels: [Page words](#page-w
 | Recurring | per repo: job, schedule, last run, next run, state, Run (the `recurring` rows of `vibe queue state`) |
 | Settings | Slots, Claude usage limit (Clear usage limit while reached), any other `key=value`; Restart queue runner; a Restart and a Remove (two taps) per `claude-rc@` unit file |
 
-- Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed. The job panel shows the open lines as text.
+- Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed. This page keeps its own Needs-you rows (a blocked, failed or skipped job, a failed gate or verify, `push failed`, `PR not created`, a PR to review) and shows the open lines as text in the job panel.
 - A branch with 2+ jobs and an outside GPU run are one row each. The block folds a card per job of the branch.
 - The primary button, first match: Answer, Run again, Open PR ↗, Test passed, Archive. Answer opens the block at its note field. The other buttons are in the panel.
 - The phase line, in `vibe queue status`: `✓ Agent · ✓ R1 2 fixed · ▶ R2 · ○ Verify app · ○ Gate · ○ PR`.
