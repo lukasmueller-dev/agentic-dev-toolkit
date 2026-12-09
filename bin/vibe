@@ -223,7 +223,7 @@ role_gate() {
   [[ "$role" != server ]] || return 0
   [[ -n "$host" ]] || die "no server configured: echo 'client <host>' > ~/.config/vibe/role"
   case "$1 ${2:-}" in
-    "queue status" | "queue report" | "job list") ;;
+    "queue status" | "queue state" | "queue report" | "job list") ;;
     *) [[ -n "${EXT_RO:-}" ]] || die "the queue runs on the server — ssh $host" ;;
   esac
   printf -v cmd ' %q' "$@"

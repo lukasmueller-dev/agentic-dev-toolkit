@@ -57,7 +57,7 @@ systemctl --user enable --now vibe-queue.service gpu-queue.service
 ```
 
 Every other machine: `echo 'client <host>' > ~/.config/vibe/role` (`<host>` takes `ssh <host>`).
-There `vibe queue status|report`, `vibe job list` and an extension's `readonly` commands run on the server; other `queue`, `job` and extension commands stop.
+There `vibe queue status|state|report`, `vibe job list` and an extension's `readonly` commands run on the server; other `queue`, `job` and extension commands stop.
 
 ## 3. Page
 

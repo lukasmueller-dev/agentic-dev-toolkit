@@ -198,7 +198,7 @@ make_kit() {
   grep -q '^ExecCondition=.*grep -qx server %h/.config/vibe/role' "$unit"
 }
 
-@test "client: queue status, report and job list run on the server over ssh" {
+@test "client: queue status, state, report and job list run on the server over ssh" {
   printf '#!/bin/sh\necho "$@" >>"%s/ssh.log"\necho "from server"\n' "$STUBS" >"$STUBS/ssh"
   chmod +x "$STUBS/ssh"
   mkdir -p "$HOME/.config/vibe"
@@ -208,8 +208,10 @@ make_kit() {
   [ "$output" = "from server" ]
   "$VIBE" queue report
   "$VIBE" job list --all proj
+  "$VIBE" queue state
   [ "$(sed -n 1p "$STUBS/ssh.log")" = "turing \$HOME/bin/vibe queue status" ]
   [ "$(sed -n 3p "$STUBS/ssh.log")" = "turing \$HOME/bin/vibe job list --all proj" ]
+  [ "$(sed -n 4p "$STUBS/ssh.log")" = "turing \$HOME/bin/vibe queue state" ]
 }
 
 @test "client: queue and job commands that change state stop, ssh not called" {
