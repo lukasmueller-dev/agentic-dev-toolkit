@@ -43,10 +43,9 @@ teardown() {
   kill "$(cat "$BATS_TEST_TMPDIR/web.pid")" 2>/dev/null || true
 }
 
-# eventually CMD... — CMD succeeds within 30 s: the server renders the page after it answers a write.
-# A render under a load of 12 (other queue jobs) took over 10 s: test 18 failed in a job's check=.
+# eventually CMD... — CMD succeeds within 10 s: the server renders the page after it answers a write.
 eventually() {
-  for _ in $(seq 300); do
+  for _ in $(seq 100); do
     if "$@"; then return 0; fi
     sleep 0.1
   done
