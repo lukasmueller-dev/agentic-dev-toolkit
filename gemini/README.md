@@ -21,7 +21,6 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 | Variable | Holds |
 | --- | --- |
 | `VIBE_JOB_DIR` | the job dir; required |
-| `VIBE_STEER` | a FIFO; each NUL-ended text in it is one more user message |
 | `VIBE_JOB_READ` | `:`-joined folders, read-only |
 
 ## Traps

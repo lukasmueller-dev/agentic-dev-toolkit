@@ -514,7 +514,7 @@ ended() {
   echo "https://github.com/o/proj/pull/$4" >"$Q/$1/pr"
 }
 
-@test "job triage: archives each ended job whose PR is merged or closed, one gh call per PR; open, held, running, feature member and other repo stay" {
+@test "job triage: archives each ended job whose PR is merged or closed, one gh call per PR; open, running and other repo stay" {
   local r a d
   r="$(make_repo proj)" a="$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)"
   echo '[]' >"$STUBS/prs.json"
@@ -523,12 +523,7 @@ ended() {
   ended 20261117-010001-proj-b lane "done" 1
   ended 20261117-010002-proj-c c failed 2
   ended 20261117-010003-proj-d d "done" 3
-  ended 20261117-010004-proj-e e "done" 1
-  echo "test it on the robot" >"$Q/20261117-010004-proj-e/held"
   ended 20261117-010005-proj-f f running 1
-  ended 20261117-010006-proj-g g "done" 1
-  mkdir -p "$XDG_STATE_HOME/vibe/features"
-  printf '# Feature\n\n## Members\n\n- %s g https://github.com/o/proj/pull/1\n' "$r" >"$XDG_STATE_HOME/vibe/features/teleop.md"
   ended 20261117-010007-other-h h "done" 1 "$BATS_TEST_TMPDIR/other"
   run "$VIBE" job triage "$r"
   echo "$output"
@@ -536,7 +531,7 @@ ended() {
   [[ "$output" == *"archived 20261117-010000-proj-a: PR merged"*"archived 20261117-010001-proj-b: PR merged"* ]] || false
   [[ "$output" == *"archived 20261117-010002-proj-c: PR closed"* ]] || false
   for d in a b c; do [ -d "$a/20261117-01000$(printf '%s' "$d" | tr abc 012)-proj-$d" ]; done
-  for d in 20261117-010003-proj-d 20261117-010004-proj-e 20261117-010005-proj-f 20261117-010006-proj-g 20261117-010007-other-h; do [ -d "$Q/$d" ]; done
+  for d in 20261117-010003-proj-d 20261117-010005-proj-f 20261117-010007-other-h; do [ -d "$Q/$d" ]; done
   [ "$(grep -c '^pr view https://github.com/o/proj/pull/1 ' "$STUBS/gh.log")" = 1 ]
   # No repo named: the queue's other repos too.
   run "$VIBE" job triage

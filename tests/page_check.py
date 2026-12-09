@@ -27,13 +27,13 @@ signal.alarm(80)  # a hung browser fails the test instead of the suite
 
 root = tempfile.mkdtemp()
 os.symlink(WEB, os.path.join(root, "queue"))
-ANSWERS = {"archive": (8, {"code": 0, "out": "archived"}), "hold": (1.5, {"code": 1, "out": "no such job"})}  # route: s, answer; none: no answer
+ANSWERS = {"archive": (8, {"code": 0, "out": "archived"}), "retry": (1.5, {"code": 1, "out": "no such job"})}  # route: s, answer; none, or a write of job B: no answer
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
-        self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        delay, a = ANSWERS.get(self.path.rsplit("/", 1)[-1], (1.5, None))
+        b = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        delay, a = (1.5, None) if b.get("id") == B else ANSWERS.get(self.path.rsplit("/", 1)[-1], (1.5, None))
         time.sleep(delay)
         if a is None:
             self.close_connection = True
@@ -282,10 +282,10 @@ try:
     check("its button stays off with its verb while the card is the same", js("%s.disabled && %s.textContent === 'Archiving…'" % (BTN % (A, "archive"), BTN % (A, "archive"))))
     edit(state(A, "archived"))
     check("a change in its card brings the button back", until("!%s.disabled && %s.textContent === 'Archive'" % (BTN % (A, "archive"), BTN % (A, "archive")), 4))
-    js("document.querySelector('#job-%s textarea').value = 'why'; %s.click()" % (A, BTN % (A, "hold")))
-    check("a write that failed says Failed (exit N), with the output; its button is back", until("%s === 'Failed (exit 1)' && !%s.disabled" % (MSG, BTN % (A, "hold")), 4) and js("document.querySelector('.pbody pre').textContent") == "no such job")
-    js("%s.click()" % (BTN % (A, "retry")))
-    check("a write with no answer says the command can still run; its button stays off", until("%s === 'No answer. The command can still run.'" % MSG, 4) and js("%s.disabled && %s.textContent === 'Starting…'" % (BTN % (A, "retry"), BTN % (A, "retry"))))
+    js("document.querySelector('#job-%s textarea').value = 'why'; %s.click()" % (A, BTN % (A, "retry")))
+    check("a write that failed says Failed (exit N), with the output; its button is back", until("%s === 'Failed (exit 1)' && !%s.disabled" % (MSG, BTN % (A, "retry")), 4) and js("document.querySelector('.pbody pre').textContent") == "no such job")
+    js("document.querySelector('#job-%s textarea').value = 'why'; %s.click()" % (B, BTN % (B, "retry")))
+    check("a write with no answer says the command can still run; its button stays off", until("%s === 'No answer. The command can still run.'" % MSG, 4) and js("%s.disabled && %s.textContent === 'Starting…'" % (BTN % (B, "retry"), BTN % (B, "retry"))))
     SHOTS = os.environ.get("PAGE_SHOTS")
     if SHOTS:
         os.makedirs(SHOTS, exist_ok=True)

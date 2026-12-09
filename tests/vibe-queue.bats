@@ -9,207 +9,6 @@ setup() { queue_setup; }
 
 # mkwt REPO BRANCH — REPO/.claude/worktrees/BRANCH on a new BRANCH off origin/main, as the runner makes it.
 mkwt() { git -C "$1" worktree add -q --no-track -b "$2" "$1/.claude/worktrees/$2" origin/main >/dev/null 2>&1; }
-# mkfeature NAME MEMBER... — the feature file $BATS_TEST_TMPDIR/NAME.md; MEMBER: "<repo> <branch> [<pr>]".
-mkfeature() {
-  local name="$1" m
-  shift
-  {
-    printf '# Feature — %s\n\n**Context:** The gamepad drives the robot.\n**Human test:** drive it on the gantry\n\n## Members\n\n_One line per member._\n\n' "$name"
-    for m in "$@"; do echo "- $m"; done
-    printf '\n## Decisions\n\n- Sticks as [lx, ly, rx, ry]: one order in every repo.\n\n'
-    printf '## Contract\n\n| Interface | Owner | Copies |\n| --- | --- | --- |\n| /robot_sim/sticks | bridge | bridge:node.py, cmdr:ros.py |\n'
-  } >"$BATS_TEST_TMPDIR/$name.md"
-  echo "$BATS_TEST_TMPDIR/$name.md"
-}
-# addfeature NAME MEMBER... — mkfeature, then `vibe feature add`.
-addfeature() { "$VIBE" feature add "$(mkfeature "$@")" >/dev/null; }
-# putfeature NAME MEMBER... — mkfeature, straight into the features dir: no branch checks.
-putfeature() {
-  mkdir -p "$XDG_STATE_HOME/vibe/features"
-  cp "$(mkfeature "$@")" "$XDG_STATE_HOME/vibe/features/$1.md"
-}
-
-@test "feature: a member job's prompt ends with the feature block, once along a SPEC chain; another branch gets none" {
-  local r w
-  r="$(make_repo bridge)"
-  mkwt "$r" sticks
-  w="$r/.claude/worktrees/sticks"
-  printf '# Spec\n\n- [ ] one\n- [ ] two\n' >"$w/SPEC.md"
-  git -C "$w" add SPEC.md
-  git -C "$w" commit -q -m "docs(spec): x"
-  putfeature teleop "$r sticks" "$BATS_TEST_TMPDIR/cmdr gamepad"
-  mkjob 01-a "$r" sticks milestone
-  mkjob 02-b "$r" solo ok
-  drain
-  [ "$status" -eq 0 ]
-  [ "$(cat "$Q/01-a/status")" = "done" ]
-  grep -qx '## Feature' "$Q/01-a/prompt.md"
-  # shellcheck disable=SC2016  # literal backticks in the expected text
-  grep -qF 'member of the feature `teleop`: The gamepad drives the robot.' "$Q/01-a/prompt.md"
-  grep -qF "Read the feature file first: $XDG_STATE_HOME/vibe/features/teleop.md." "$Q/01-a/prompt.md"
-  grep -qF 'blocked: contract <interface>: <the change you propose>' "$Q/01-a/prompt.md"
-  local next
-  next="$(find "$Q" -mindepth 1 -maxdepth 1 -name '*-bridge-sticks')"
-  [ -n "$next" ]
-  [ "$(grep -c '^## Feature$' "$next/prompt.md")" = 1 ]
-  run grep -c '^## Feature$' "$Q/02-b/prompt.md"
-  [ "$output" = 0 ]
-}
-
-# par_set_pr DIR — DIR/f.md has 8 members; 8 parallel feature_set_pr calls each give one a PR URL.
-par_set_pr() {
-  local i pid pids=()
-  eval "$(sed -n '/^mkdir_lock() {/,/^}/p; /^feature_set_pr() {/,/^}/p' "$VIBE")"
-  {
-    printf '## Members\n\n'
-    for i in 1 2 3 4 5 6 7 8; do echo "- r$i b$i"; done
-  } >"$1/f.md"
-  [ ! -e "$1/f.md.lock" ] || touch -t 200001010000 "$1/f.md.lock"
-  for i in 1 2 3 4 5 6 7 8; do
-    feature_set_pr "$1/f.md" "r$i" "b$i" "https://example.com/pull/$i" &
-    pids+=($!)
-  done
-  for pid in "${pids[@]}"; do wait "$pid"; done
-  [ "$(ls "$1")" = f.md ]
-  for i in 1 2 3 4 5 6 7 8; do grep -qxF -- "- r$i b$i https://example.com/pull/$i" "$1/f.md"; done
-}
-
-@test "feature: parallel feature_set_pr calls all succeed, keep every PR and leave no temp file or lock" {
-  mkdir "$BATS_TEST_TMPDIR/par"
-  par_set_pr "$BATS_TEST_TMPDIR/par"
-}
-
-# locked_out ARGS — feature_set_pr where mkdir always fails (a read-only directory, a stuck FILE.reap), in a subshell.
-# shellcheck disable=SC2317  # the stubs run inside the eval'd feature_set_pr
-locked_out() (
-  eval "$(sed -n '/^mkdir_lock() {/,/^}/p; /^feature_set_pr() {/,/^}/p' "$VIBE")"
-  mkdir() { return 1; }
-  find() { :; }
-  sleep() { :; }
-  feature_set_pr "$@"
-)
-
-@test "feature: feature_set_pr gives up with a message when it cannot take the lock" {
-  run locked_out "$BATS_TEST_TMPDIR/f.md" r b https://example.com/pull/1
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"no lock on $BATS_TEST_TMPDIR/f.md after 3 min"* ]] || false
-}
-
-@test "feature: a stale lock from a killed job is removed once; parallel feature_set_pr calls still keep every PR" {
-  mkdir -p "$BATS_TEST_TMPDIR/par/f.md.lock"
-  par_set_pr "$BATS_TEST_TMPDIR/par"
-}
-
-@test "feature: a member PR body has the Feature line below its TL;DR and the decisions and contract above its footer; the file gets the PR" {
-  local r F="$XDG_STATE_HOME/vibe/features"
-  r="$(make_repo bridge)"
-  putfeature teleop "$r sticks" "$BATS_TEST_TMPDIR/cmdr gamepad https://example.com/pull/24" "$BATS_TEST_TMPDIR/vla node"
-  mkjob 01-a "$r" sticks item "lane=Sticks in the sim" item=alpha
-  mkjob 02-b "$r" solo ok
-  drain
-  [ "$status" -eq 0 ]
-  run cat "$Q/01-a/pr-body.md"
-  [[ "$output" == *$'**Decisions/risks:** none\n**Feature:** teleop — merges together with [cmdr#24](https://example.com/pull/24), vla:node\n'* ]] || false
-  [[ "$output" == *$'<summary>Feature teleop: decisions and contract</summary>\n\n- Sticks as [lx, ly, rx, ry]: one order in every repo.\n\n| Interface | Owner | Copies |'* ]] || false
-  [[ "$output" == *$'| /robot_sim/sticks | bridge | bridge:node.py, cmdr:ros.py |\n\n</details>\n\n---\n_agent lane: 1/1 done_'* ]] || false
-  [ "$(awk '/^<details>$/ { exit } { n++ } END { print n }' "$Q/01-a/pr-body.md")" -le 12 ]
-  grep -qx -- "- $r sticks https://example.com/pull/1" "$F/teleop.md"
-  grep -qx -- "- $BATS_TEST_TMPDIR/vla node" "$F/teleop.md"
-  run grep -c 'Feature' "$Q/02-b/pr-body.md"
-  [ "$output" = 0 ]
-}
-
-@test "feature: a body without a Decisions/risks line gets the Feature line on top" {
-  local r
-  r="$(make_repo bridge)"
-  putfeature teleop "$r sticks" "$BATS_TEST_TMPDIR/cmdr gamepad"
-  mkjob 01-a "$r" sticks ok
-  drain
-  [ "$status" -eq 0 ]
-  [ "$(grep -m 1 . "$Q/01-a/pr-body.md")" = "**Feature:** teleop — merges together with cmdr:gamepad" ]
-  [ "$(grep -A 2 '^\*\*Feature:\*\*' "$Q/01-a/pr-body.md" | sed -n 3p)" = "**Context:** The repo lacks work.txt." ]
-  grep -qx '</details>' "$Q/01-a/pr-body.md"
-}
-
-@test "feature: status shows the Features group first, a line per member; member jobs leave their repo groups" {
-  local r1 r2
-  r1="$(make_repo bridge)" r2="$(make_repo cmdr)"
-  putfeature teleop "$r1 sticks" "$r2 gamepad https://example.com/pull/24" "$BATS_TEST_TMPDIR/vla node"
-  mkjob 01-a "$r1" sticks ok
-  mkjob 02-b "$r2" gamepad blocked
-  mkjob 03-c "$r1" solo ok
-  drain
-  [ "$status" -eq 0 ]
-  run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  [[ "$output" == *$'\nFeatures\n  teleop · 1/3 · needs you\n    The gamepad drives the robot.\n    bridge · sticks  done  https://example.com/pull/1\n    cmdr · gamepad  blocked  blocked: needs a decision\n    vla · node  no PR\n\nbridge\n  03-c  done\n'* ]] || false
-  [ "$(grep -c '01-a\|02-b\|^cmdr$' <<<"$output")" = 0 ]
-}
-
-@test "feature: the pill is needs you, then running, queued, your test, merge" {
-  local F="$XDG_STATE_HOME/vibe/features"
-  putfeature teleop "$BATS_TEST_TMPDIR/bridge sticks" "$BATS_TEST_TMPDIR/cmdr gamepad"
-  mkjob 01-a "$BATS_TEST_TMPDIR/bridge" sticks ok
-  mkjob 02-b "$BATS_TEST_TMPDIR/cmdr" gamepad ok
-  echo running >"$Q/01-a/status"
-  echo failed >"$Q/02-b/status"
-  [ "$("$VIBE" queue status | grep -c '^  teleop · 0/2 · needs you$')" = 1 ]
-  echo "done" >"$Q/02-b/status"
-  echo https://example.com/pull/2 >"$Q/02-b/pr"
-  [ "$("$VIBE" queue status | grep -c '^  teleop · 1/2 · running$')" = 1 ]
-  echo queued >"$Q/01-a/status"
-  [ "$("$VIBE" queue status | grep -c '^  teleop · 1/2 · queued$')" = 1 ]
-  echo "done" >"$Q/01-a/status"
-  [ "$("$VIBE" queue status | grep -c '^  teleop · 1/2 · needs you$')" = 1 ]
-  echo https://example.com/pull/1 >"$Q/01-a/pr"
-  [ "$("$VIBE" queue status | grep -c '^  teleop · 2/2 · your test$')" = 1 ]
-  "$VIBE" feature ready teleop >/dev/null
-  [ "$("$VIBE" queue status | grep -c '^  teleop · 2/2 · merge$')" = 1 ]
-  "$VIBE" queue hold 01-a test it on the gantry >/dev/null
-  [ "$("$VIBE" queue status | grep -c '^    bridge · sticks  held  test it on the gantry$')" = 1 ]
-  [ -f "$F/teleop.ready" ]
-}
-
-@test "feature: a done member job with a failed gate needs you" {
-  putfeature teleop "$BATS_TEST_TMPDIR/bridge sticks" "$BATS_TEST_TMPDIR/cmdr gamepad"
-  mkjob 01-a "$BATS_TEST_TMPDIR/bridge" sticks ok
-  mkjob 02-b "$BATS_TEST_TMPDIR/cmdr" gamepad ok
-  echo "done" >"$Q/01-a/status"
-  echo "done" >"$Q/02-b/status"
-  echo https://example.com/pull/1 >"$Q/01-a/pr"
-  echo https://example.com/pull/2 >"$Q/02-b/pr"
-  echo 3 >"$Q/01-a/gate"
-  run "$VIBE" queue status
-  [[ "$output" == *$'\n  teleop · 1/2 · needs you\n'*$'\n    bridge · sticks  gate  gate exit 3\n'* ]] || false
-  echo 0 >"$Q/01-a/gate"
-  [ "$("$VIBE" queue status | grep -c '^  teleop · 2/2 · your test$')" = 1 ]
-}
-
-@test "page: a feature is one row in Needs you; its block unpacks a lane card, a job card and a card with no job" {
-  local r1 r2 f="$XDG_STATE_HOME/vibe/web/index.html"
-  r1="$(make_repo bridge)" r2="$(make_repo cmdr)"
-  pandoc_stub OK
-  putfeature teleop "$r1 lane-x" "$r2 gamepad" "$BATS_TEST_TMPDIR/vla node https://example.com/pull/7"
-  mkjob 01-a "$r1" lane-x item "lane=Sticks" item=alpha
-  mkjob 02-b "$r1" lane-x item "lane=Sticks" item=beta
-  mkjob 03-c "$r2" gamepad ok
-  drain
-  "$VIBE" queue pause >/dev/null
-  drain
-  [ "$status" -eq 0 ]
-  grep -qF '<div class="row" data-k="feature/teleop"><i class="lamp l-you"></i><a class="t" href="#job-feature/teleop"><b>teleop <span class="n">3 of 3 items</span></b><span class="why">Test it yourself · The gamepad drives the robot. · Feature</span></a><span class="jacts p" data-feature="teleop"><button data-act="feature-ready" data-confirm title="Your human test passed: mark every member PR ready">Test passed</button></span></div>' "$f"
-  [ "$(grep -o '<div class="row"' "$f" | wc -l)" -eq 1 ]
-  grep -qF '<div class="blk" id="job-feature/teleop" hidden><div class="bh"><i class="lamp l-you"></i><span class="st" title="Every member PR passed its checks: test the feature, then Test passed.">Test it yourself</span><h2>teleop <span class="n">3 of 3 items</span></h2><code class="meta">Feature</code></div><div class="job lane feature s-held">' "$f"
-  grep -qF '<div class="job lane feature s-held"><div class="top"><b>teleop · 3 of 3 items</b><span class="pill">Test it yourself</span></div><p>The gamepad drives the robot.</p><div class="jacts" data-feature="teleop"><button data-act="feature-ready" data-confirm title="Your human test passed: mark every member PR ready">Test passed</button></div><details class="stack"><summary>3 branches</summary>' "$f"
-  grep -qF '<div class="job lane s-done"><div class="top"><b>bridge · lane-x</b><span class="pill">2 of 2 items</span></div><p class="steps">' "$f"
-  grep -qF '<p>Sticks <a href="https://example.com/pull/1">PR</a></p>' "$f"
-  grep -qF '<div class="job s-done"><div class="top"><b>cmdr · gamepad</b><span class="pill">Done</span></div><p class="steps">' "$f"
-  grep -qF '<p>work.txt added <a href="https://example.com/pull/1">PR</a></p>' "$f"
-  grep -qF '<div class="job s-done"><div class="top"><b>vla · node</b><span class="pill">No job</span></div><p> <a href="https://example.com/pull/7">PR</a></p></div></details></div>' "$f"
-  run grep -c '<h2>bridge</h2>\|<h2>cmdr</h2>' "$f"
-  [ "$output" = 0 ]
-}
-
 @test "run: a bin/vibe edited in place while the runner runs does not change its exit status" {
   local r tk="$BATS_TEST_TMPDIR/toolkit" pid i
   r="$(make_repo proj)"
@@ -226,117 +25,6 @@ locked_out() (
   cat "$BATS_TEST_TMPDIR/vibe.new" >"$tk/bin/vibe"
   wait "$pid" || { cat "$BATS_TEST_TMPDIR/run.out" && false; }
   [ "$(cat "$Q/01-a/status")" = "done" ]
-}
-
-@test "report: a Features table before the repos; a done member job leaves the repo tables, a blocked one stays" {
-  local r1 r2 F="$XDG_STATE_HOME/vibe/features"
-  r1="$(make_repo bridge)" r2="$(make_repo cmdr)"
-  putfeature teleop "$r1 sticks" "$r2 gamepad https://example.com/pull/24" "$BATS_TEST_TMPDIR/vla node"
-  mkjob 01-a "$r1" sticks ok
-  mkjob 02-b "$r2" gamepad blocked
-  mkjob 03-c "$r1" solo ok
-  drain
-  [ "$status" -eq 0 ]
-  run "$VIBE" queue report
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"## Features"*"| teleop | needs you | 1/3 | The gamepad drives the robot. | [bridge#1](https://example.com/pull/1) done · [cmdr#24](https://example.com/pull/24) blocked · vla:node no PR | [file](file://$F/teleop.md) |"*"## bridge"* ]] || false
-  [[ "$output" == *"## cmdr"*"### Needs you"*"| 02-b | blocked |"* ]] || false
-  [ "$(grep -c '| 01-a ' <<<"$output")" = 0 ]
-  [ "$(grep -c '| 03-c ' <<<"$output")" = 1 ]
-}
-
-@test "feature add: copies the file, fills in the open PRs, refuses a second add" {
-  local r1 r2 f F="$XDG_STATE_HOME/vibe/features"
-  r1="$(make_repo bridge)" r2="$(make_repo cmdr)"
-  git -C "$r1" branch sticks
-  git -C "$r2" push -q origin main:gamepad
-  git -C "$r2" fetch -q origin
-  printf 'gamepad\thttps://example.com/pull/24\n' >"$STUBS/prs"
-  f="$(mkfeature teleop "$r1 sticks" "$r2 gamepad")"
-  run "$VIBE" feature add "$f"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"cmdr · gamepad · https://example.com/pull/24"* ]] || false
-  [[ "$output" == *"feature teleop: 2 members → $F/teleop.md" ]] || false
-  grep -qx -- "- $r1 sticks" "$F/teleop.md"
-  grep -qx -- "- $r2 gamepad https://example.com/pull/24" "$F/teleop.md"
-  grep -qx '| /robot_sim/sticks | bridge | bridge:node.py, cmdr:ros.py |' "$F/teleop.md"
-  [ -f "$f" ]
-  run "$VIBE" feature add "$f"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"feature 'teleop' exists"* ]] || false
-}
-
-@test "feature add: refuses a missing branch, one member, a member of another feature, a twice-listed member, a name that is no slug" {
-  local r1 r2 F="$XDG_STATE_HOME/vibe/features"
-  r1="$(make_repo bridge)" r2="$(make_repo cmdr)"
-  git -C "$r1" branch sticks
-  git -C "$r2" branch gamepad
-  run "$VIBE" feature add "$(mkfeature nope "$r1 sticks" "$r2 missing")"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"no branch 'missing' in $r2"* ]] || false
-  run "$VIBE" feature add "$(mkfeature solo "$r1 sticks")"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"2 or more"* ]] || false
-  run "$VIBE" feature add "$(mkfeature twice "$r1 sticks" "$r1/ sticks")"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"listed twice"* ]] || false
-  addfeature teleop "$r1 sticks" "$r2 gamepad"
-  run "$VIBE" feature add "$(mkfeature other "$r1 main" "$r2/ gamepad")"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"cmdr gamepad is a member of feature 'teleop'"* ]] || false
-  cp "$(mkfeature x "$r1 main" "$r2 main")" "$BATS_TEST_TMPDIR/Tele Op.md"
-  run "$VIBE" feature add "$BATS_TEST_TMPDIR/Tele Op.md"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"is not a slug"* ]] || false
-  [ "$(find "$F" -type f | wc -l | tr -d ' ')" = 1 ]
-}
-
-@test "feature add: refuses a relative member path and names it" {
-  local r1 r2 F="$XDG_STATE_HOME/vibe/features"
-  r1="$(make_repo bridge)" r2="$(make_repo cmdr)"
-  git -C "$r1" branch sticks
-  git -C "$r2" branch gamepad
-  cd "$BATS_TEST_TMPDIR"
-  run "$VIBE" feature add "$(mkfeature rel "./bridge sticks" "$r2 gamepad")"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"./bridge is not an absolute path"* ]] || false
-  [ ! -e "$F/rel.md" ]
-}
-
-@test "feature add: refuses a member path that is not canonical and names the one to write" {
-  local r1 r2 p
-  r1="$(make_repo bridge)" r2="$(make_repo cmdr)"
-  git -C "$r1" branch sticks
-  git -C "$r2" branch gamepad
-  for p in "$r1/../bridge" "$(dirname "$r1")//bridge"; do
-    run "$VIBE" feature add "$(mkfeature dots "$p sticks" "$r2 gamepad")"
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"$p is not the path jobs store as their repo — write $r1"* ]] || false
-    [ ! -e "$XDG_STATE_HOME/vibe/features/dots.md" ]
-  done
-}
-
-@test "feature ready and archive: the marker, then both files under archive/<YYYY-MM>/features; a client refuses both" {
-  local r1 r2 F="$XDG_STATE_HOME/vibe/features" A
-  A="$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)/features"
-  r1="$(make_repo bridge)" r2="$(make_repo cmdr)"
-  git -C "$r1" branch sticks
-  git -C "$r2" branch gamepad
-  addfeature teleop "$r1 sticks" "$r2 gamepad"
-  run "$VIBE" feature ready nope
-  [ "$status" -ne 0 ]
-  run "$VIBE" feature ready teleop
-  [ "$status" -eq 0 ]
-  [ -s "$F/teleop.ready" ]
-  run "$VIBE" feature archive teleop
-  [ "$status" -eq 0 ]
-  [ -f "$A/teleop.md" ]
-  [ -f "$A/teleop.ready" ]
-  [ ! -e "$F/teleop.md" ]
-  echo 'client nohost' >"$HOME/.config/vibe/role"
-  run "$VIBE" feature ready teleop
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"the queue runs on the server"* ]] || false
 }
 
 @test "run: jobs in id order, commits pushed, draft PR from pr.md" {
@@ -556,76 +244,6 @@ locked_out() (
   [ "$output" = 0 ]
 }
 
-@test "lane: 2 done jobs on one branch give one PR with the title and TL;DR of the latest item" {
-  local r
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" lane-x item "lane=Fix two health items" item=alpha
-  mkjob 02-b "$r" lane-x item "lane=Fix two health items" item=beta
-  drain
-  [ "$status" -eq 0 ]
-  grep -q -- 'pr create --draft --base main --head lane-x --title feat: beta' "$STUBS/gh.log"
-  [ "$(grep -c '^\*\*Context:\*\* Fix two health items$' "$Q/02-b/pr-body.md")" = 1 ]
-  grep -q '^\*\*Changed:\*\* beta.txt added.$' "$Q/02-b/pr-body.md"
-  run grep -c 'alpha.txt added' "$Q/02-b/pr-body.md"
-  [ "$output" = 0 ]
-  grep -q '^\*\*Verify:\*\* cat \*.txt$' "$Q/02-b/pr-body.md"
-  grep -q '^\*\*Decisions/risks:\*\* none$' "$Q/02-b/pr-body.md"
-  [ "$(grep -c '^<details>$' "$Q/02-b/pr-body.md")" = 2 ]
-  grep -q '^more alpha$' "$Q/02-b/pr-body.md"
-  grep -q '^_agent lane: 2/2 done_$' "$Q/02-b/pr-body.md"
-}
-
-@test "lane: a 3-item lane body has the TL;DR of the last done item, one <details> per item, 12 lines above the first" {
-  local r
-  r="$(make_repo proj)"
-  slots 1
-  touch "$STUBS/pr-exists"
-  mkjob 01-a "$r" lane-x item "lane=Fix health" item=alpha
-  mkjob 02-b "$r" lane-x blocked "lane=Fix health" item=beta
-  mkjob 03-c "$r" lane-x item "lane=Fix health" item=gamma
-  drain
-  [ "$status" -eq 0 ]
-  # the third item was handed the lane so far: alpha's TL;DR and beta out of the lane
-  grep -q '^\*\*Changed:\*\* alpha.txt added.$' "$Q/03-c/agent/seen-lane-pr.md"
-  grep -q '^- beta → lane-x-beta$' "$Q/03-c/agent/seen-lane-pr.md"
-  grep -q '^\*\*Changed:\*\* gamma.txt added.$' "$Q/03-c/pr-body.md"
-  grep -q '^- beta → lane-x-beta$' "$Q/03-c/pr-body.md"
-  run grep -c 'alpha.txt added' "$Q/03-c/pr-body.md"
-  [ "$output" = 0 ]
-  [ "$(grep -c '^<details>$' "$Q/03-c/pr-body.md")" = 3 ]
-  [ "$(awk '/^<details>$/ { exit } { n++ } END { print n }' "$Q/03-c/pr-body.md")" -le 12 ]
-  grep -q '^_agent lane: 2/3 done_$' "$Q/03-c/pr-body.md"
-  grep -qF -- "-F body=@$Q/03-c/pr-body.md -f title=feat: gamma" "$STUBS/gh.log"
-}
-
-@test "lane: a blocked item with work leaves the lane on <branch>-<item>; the lane branch stays at its start and the next item runs" {
-  local r o="$BATS_TEST_TMPDIR/proj.git" start
-  r="$(make_repo proj)"
-  touch "$STUBS/pr-exists"
-  mkjob 01-a "$r" lane-x item "lane=Fix health" item=alpha
-  mkjob 02-b "$r" lane-x itemwip "lane=Fix health" item=beta
-  mkjob 03-c "$r" lane-x item "lane=Fix health" item=gamma
-  drain
-  [ "$status" -eq 0 ]
-  [ "$(cat "$Q/02-b/status")" = blocked ]
-  [ "$(cat "$Q/03-c/status")" = "done" ]
-  start="$(git -C "$o" rev-parse lane-x~1)"
-  [ "$(cat "$Q/02-b/start")" = "$start" ]
-  [ "$(cat "$Q/02-b/side")" = lane-x-beta ]
-  # the lane branch holds alpha and gamma, in a straight line
-  [ "$(git -C "$o" log --format=%s lane-x | head -n 2 | tr '\n' ' ')" = "feat: gamma feat: alpha " ]
-  run git -C "$o" cat-file -e lane-x:beta.txt
-  [ "$status" -ne 0 ]
-  # beta's work, with the WIP commit, sits on the side branch at the lane tip it started from
-  [ "$(git -C "$o" rev-parse lane-x-beta~2)" = "$start" ]
-  [ "$(git -C "$o" log -n 1 --format=%s lane-x-beta)" = "wip: beta (blocked)" ]
-  git -C "$o" cat-file -e lane-x-beta:beta.txt
-  git -C "$o" cat-file -e lane-x-beta:beta.wip
-  run grep -c -- '--head lane-x-beta' "$STUBS/gh.log"
-  [ "$output" = 0 ]
-  grep -q '^- beta → lane-x-beta$' "$Q/03-c/pr-body.md"
-}
-
 @test "run: a relative core.hooksPath runs no post-checkout hook when a job resumes a branch whose worktree is gone" {
   local r m="$BATS_TEST_TMPDIR/hooked"
   r="$(make_repo proj)"
@@ -640,64 +258,6 @@ locked_out() (
   [ "$(cat "$Q/01-a/status")" = "done" ]
   [ "$(cat "$Q/02-b/status")" = "done" ]
   [ ! -e "$m" ]
-}
-
-@test "lane: a relative core.hooksPath runs no hook of the job's tree when a blocked item leaves the lane" {
-  local r m="$BATS_TEST_TMPDIR/hooked"
-  r="$(make_repo proj)"
-  hook_files "$r" "$m" pre-push
-  git -C "$r" config core.hooksPath .githooks
-  mkjob 01-a "$r" lane-x itemwip "lane=Fix health" item=beta
-  drain
-  [ "$(cat "$Q/01-a/status")" = blocked ]
-  [ -n "$(git -C "$r" ls-remote origin refs/heads/lane-x-beta)" ]
-  [ ! -e "$m" ]
-}
-
-@test "lane: an item that is blocked shows as <item> → <branch>-<item>; a job without lane= keeps its own body" {
-  local r
-  r="$(make_repo proj)"
-  slots 1
-  mkjob 01-a "$r" lane-x item "lane=Fix health" item=alpha
-  mkjob 02-b "$r" lane-x blocked "lane=Fix health" item=beta
-  mkjob 03-c "$r" solo ok
-  drain
-  [ "$status" -eq 0 ]
-  grep -q '^\*\*Changed:\*\* alpha.txt added.$' "$Q/02-b/pr-body.md"
-  grep -q '^- beta → lane-x-beta$' "$Q/02-b/pr-body.md"
-  grep -q '^_agent lane: 1/2 done_$' "$Q/02-b/pr-body.md"
-  grep -q '^\*\*Changed:\*\* work.txt added.$' "$Q/03-c/pr-body.md"
-}
-
-@test "lane: status prints one row per lane with its progress, and a row only for the item out of the lane" {
-  local r
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" lane-x item "lane=Fix health" item=alpha
-  mkjob 02-b "$r" lane-x itemwip "lane=Fix health" item=beta
-  drain
-  mkjob 03-c "$r" lane-x item "lane=Fix health" item=gamma
-  mkjob 04-d "$r" solo ok
-  run "$VIBE" queue status
-  [ "$status" -eq 0 ]
-  [ "$(grep -c 'lane-x · ' <<<"$output")" = 1 ]
-  [[ "$output" == *"  lane-x · 1/3 · gamma · https://example.com/pull/1"$'\n'"    Fix health"$'\n'* ]] || false
-  [[ "$output" == *"    02-b  blocked  blocked: beta needs a decision → lane-x-beta"* ]] || false
-  [ "$(grep -c '01-a\|03-c' <<<"$output")" = 0 ]
-  [ "$(grep -c '04-d  queued' <<<"$output")" = 1 ]
-}
-
-@test "lane: the report holds the lane in one row, and the item out of the lane under Needs you" {
-  local r
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" lane-x item "lane=Fix health" item=alpha
-  mkjob 02-b "$r" lane-x itemwip "lane=Fix health" item=beta
-  mkjob 03-c "$r" lane-x item "lane=Fix health" item=gamma
-  drain
-  [ "$status" -eq 0 ]
-  run "$VIBE" queue report
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"### Needs you"*"| 02-b | blocked |  | blocked: beta needs a decision → lane-x-beta | [PR](https://example.com/pull/1) |"*"### PR ready"*"| lane-x | 2/3 | Fix health | - | [PR](https://example.com/pull/1) |"* ]] || false
-  [ "$(grep -c '| 01-a \|| 03-c ' <<<"$output")" = 0 ]
 }
 
 @test "run: blocked without commits pushes nothing; crash and silence fail" {
@@ -965,67 +525,69 @@ died_job() {
   [ "$status" -ne 0 ]
 }
 
-@test "run: a job with a future at= does not start before its time, starts after it; status and page show the start" {
-  local r a j pid at
+@test "wait: a job with wait=<id> starts only after job <id> is done and its PR merged" {
+  local r pid
   r="$(make_repo proj)"
-  a="$BATS_TEST_TMPDIR/a"
-  mkprep "$a" "$r" task-a
-  echo "at=2999-01-01 03:30" >>"$a/job"
-  "$VIBE" queue add "$a"
-  j="$(echo "$Q"/*-proj-task-a)"
-  at="$(sed -n 's/^at=//p' "$j/job")"
-  [[ "$at" == *" 03:30" ]] || false
-  run "$VIBE" queue status
-  [[ "$output" == *"starts $at · night work"* ]] || false
-  "$VIBE" queue page >/dev/null
-  grep -qF "<span class=\"why\">starts $at · night work · proj</span>" "$XDG_STATE_HOME/vibe/web/index.html"
-  grep -qF "<p>Starts $at.</p>" "$XDG_STATE_HOME/vibe/web/index.html"
-  # A job with no at= is the clock: once it is done, the runner has scanned the waiting one.
-  mkjob 01-ctl "$r" ctl ok
+  mkjob 01-a "$r" task-a ok
+  mkjob 02-b "$r" task-b ok wait=01-a
+  echo OPEN >"$STUBS/pr-state"
   timeout 60 "$VIBE" queue run --claude --drain >"$BATS_TEST_TMPDIR/run.out" 2>&1 3>&- &
   pid=$!
   for _ in $(seq 1 150); do
-    [ "$(cat "$Q/01-ctl/status" 2>/dev/null)" != "done" ] || break
+    [ ! -e "$Q/01-a/ended" ] || break
     sleep 0.1
   done
-  [ "$(cat "$Q/01-ctl/status")" = "done" ]
-  sleep 1
-  [ ! -e "$j/status" ]
-  [ "$(grep -c proj-task-a "$STUBS/claude.log")" = 0 ]
-  # The time has come: at= is in the past.
-  sed 's/^at=.*/at=2000-01-01 03:30/' "$j/job" >"$j/job.tmp" && mv "$j/job.tmp" "$j/job"
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  [ "$(cat "$Q/01-a/pr")" = https://example.com/pull/1 ]
+  # Done, its PR open: the runner asks gh, and 02-b waits.
+  for _ in $(seq 1 300); do
+    ! grep -q '^pr view https://example.com/pull/1 --json state' "$STUBS/gh.log" || break
+    sleep 0.1
+  done
+  grep -q '^pr view https://example.com/pull/1 --json state' "$STUBS/gh.log"
+  [ ! -e "$Q/02-b/status" ]
+  [ "$(grep -c proj-task-b "$STUBS/claude.log")" = 0 ]
+  echo MERGED >"$STUBS/pr-state"
   wait "$pid"
-  [ "$(cat "$j/status")" = "done" ]
-  [ "$(grep -c proj-task-a "$STUBS/claude.log")" = 1 ]
-  run "$VIBE" queue status
-  [[ "$output" != *"starts "* ]] || false
+  [ "$(cat "$Q/02-b/status")" = "done" ]
+  [ "$(grep -n -m1 proj-task-a "$STUBS/claude.log" | cut -d: -f1)" -lt "$(grep -n -m1 proj-task-b "$STUBS/claude.log" | cut -d: -f1)" ]
 }
 
-@test "run: a job with now=1 starts although its at= is ahead" {
-  local r
+@test "wait: a waited job that failed, a closed PR or no such job ends the waiting job blocked" {
+  local r j
   r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok "at=2999-01-01 03:30" now=1
+  mkjob 01-a "$r" task-a crash
+  mkjob 02-b "$r" task-b ok wait=01-a
+  endjob 03-c "$r" task-c https://example.com/pull/3
+  mkjob 04-d "$r" task-d ok wait=03-c
+  mkjob 05-e "$r" task-e ok wait=20000101-000000-gone
+  echo CLOSED >"$STUBS/pr-state"
   drain
   [ "$status" -eq 0 ]
-  [ "$(cat "$Q/01-a/status")" = "done" ]
+  [ "$(cat "$Q/01-a/status")" = failed ]
+  for j in 02-b:01-a 04-d:03-c 05-e:20000101-000000-gone; do
+    [ "$(cat "$Q/${j%:*}/status")" = blocked ]
+    [ "$(cat "$Q/${j%:*}/note")" = "waits for ${j#*:}, which ended without a merge" ]
+  done
+  [ "$(grep -c 'proj-task-[bde]' "$STUBS/claude.log")" = 0 ]
 }
 
-@test "retry: a cancelled job that waited on at= comes back without it, and starts" {
+@test "retry: a cancelled job with wait= comes back without it, and starts" {
   local r a j id new
   r="$(make_repo proj)"
   a="$BATS_TEST_TMPDIR/a"
   mkprep "$a" "$r" task-a
-  echo "at=2999-01-01 03:30" >>"$a/job"
+  echo "wait=20000101-000000-gone" >>"$a/job"
   "$VIBE" queue add "$a"
   j="$(echo "$Q"/*-proj-task-a)"
   id="${j##*/}"
-  grep -q '^at=' "$j/job"
+  grep -q '^wait=' "$j/job"
   "$VIBE" queue cancel "$id"
   run "$VIBE" queue retry "$id"
   [ "$status" -eq 0 ]
   new="$(echo "$Q"/*-proj-task-a)"
   [ "$new" != "$j" ]
-  [ "$(grep -c '^at=' "$new/job")" = 0 ]
+  [ "$(grep -c '^wait=' "$new/job")" = 0 ]
   drain
   [ "$status" -eq 0 ]
   [ "$(cat "$new/status")" = "done" ]
@@ -1050,23 +612,6 @@ died_job() {
   [ "$(find "$Q" -mindepth 1 -maxdepth 1 | wc -l)" -eq 3 ]
 }
 
-@test "milestones: a job started by now=1 over a future at= queues the next milestone without at=, and it starts" {
-  local r d n
-  r="$(make_repo proj)"
-  mkwt "$r" spec
-  printf '# Spec\n\n- [ ] one\n- [ ] two\n' >"$r/.claude/worktrees/spec/SPEC.md"
-  git -C "$r/.claude/worktrees/spec" add SPEC.md
-  git -C "$r/.claude/worktrees/spec" commit -q -m "docs(spec): x"
-  mkjob 01-a "$r" spec milestone "at=2999-01-01 03:30" now=1
-  run timeout 60 "$VIBE" queue run --claude --drain
-  [ "$status" -eq 0 ]
-  [ "$(find "$Q" -mindepth 1 -maxdepth 1 | wc -l)" -eq 2 ]
-  for d in "$Q"/*/; do [ "$(cat "$d/status")" = "done" ]; done
-  n="$(find "$Q" -mindepth 1 -maxdepth 1 -name '*-proj-spec')"
-  [ -n "$n" ]
-  [ "$(grep -c '^at=' "$n/job")" = 0 ]
-}
-
 @test "conf: sets one key in queue.conf; refuses an unknown key and a bad value" {
   run "$VIBE" queue conf slots=2
   [ "$status" -eq 0 ]
@@ -1078,7 +623,7 @@ died_job() {
   run "$VIBE" queue conf web_login=evil@example.com
   [ "$status" -ne 0 ]
   [[ "$output" == *"unknown key 'web_login'"* ]] || false
-  for v in slots=0 slots=x after=maybe after=app,code review_level=huge memory_max=-1 steer=yes slots; do
+  for v in slots=0 slots=x after=maybe after=app,code review_level=huge memory_max=-1 steer=1 slots; do
     run "$VIBE" queue conf "$v"
     [ "$status" -ne 0 ]
   done
@@ -1312,14 +857,13 @@ died_job() {
   [[ "$output" == "queued "* ]] || false
 }
 
-@test "stage: a lane of staged items and a feature with a staged member show Staged with its tooltip" {
+@test "stage: a branch of staged jobs and a staged job show Staged with its tooltip" {
   local r f="$XDG_STATE_HOME/vibe/web/index.html"
   r="$(make_repo proj)"
-  mkjob 01-a "$r" lane-l ok lane=two items item=one
-  mkjob 02-b "$r" lane-l ok lane=two items item=two
+  mkjob 01-a "$r" lane-l ok
+  mkjob 02-b "$r" lane-l ok
   mkjob 03-c "$r" feat-f ok
   echo staged | tee "$Q/01-a/status" "$Q/02-b/status" "$Q/03-c/status" >/dev/null
-  putfeature teleop "$r feat-f"
   run "$VIBE" queue page
   [ "$status" -eq 0 ]
   [ "$(grep -o 'class="st" title="It waits for you: Start queues it.">Staged<' "$f" | wc -l | tr -d ' ')" = 2 ]
@@ -1399,29 +943,6 @@ died_job() {
   [ "$status" -ne 0 ]
   run grep -c 'pr create' "$STUBS/gh.log"
   [ "$output" = 0 ] || [ "$status" -eq 2 ]
-}
-
-@test "stop: a stopped lane item leaves the lane on <branch>-<item>; the next item runs from a clean worktree" {
-  local r o="$BATS_TEST_TMPDIR/proj.git" i runner
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" lane-x slow "lane=Fix health" item=beta
-  mkjob 02-b "$r" lane-x item "lane=Fix health" item=gamma
-  "$VIBE" queue run --claude --drain >"$BATS_TEST_TMPDIR/runner.log" 2>&1 3>&- &
-  runner=$!
-  for i in $(seq 100); do
-    if [ -s "$Q/01-a/agent-pid" ] && [ -e "$r/.claude/worktrees/lane-x/wip.txt" ]; then break; fi
-    sleep 0.1
-  done
-  "$VIBE" queue stop 01-a >/dev/null
-  wait "$runner"
-  [ "$(cat "$Q/01-a/status")" = failed ]
-  [ "$(cat "$Q/01-a/note")" = stopped ]
-  [ "$(cat "$Q/01-a/side")" = lane-x-beta ]
-  [ "$(git -C "$o" log -n 1 --format=%s lane-x-beta)" = "wip: beta (stopped)" ]
-  [ "$(cat "$Q/02-b/status")" = "done" ]
-  [ "$(git -C "$o" log -n 1 --format=%s lane-x)" = "feat: gamma" ]
-  run git -C "$o" cat-file -e lane-x:wip.txt
-  [ "$status" -ne 0 ]
 }
 
 @test "stop: a stopped recurring job does not count as a fail" {
@@ -1548,33 +1069,20 @@ died_job() {
   [ "$(grep -cE '^\| 0[1245]-[a-e] ' <<<"$output")" = 4 ]
 }
 
-@test "report: a feature member whose last round failed to push needs you although an earlier job holds a PR; a later PR clears it" {
-  local r1 r2
-  r1="$(make_repo bridge)" r2="$(make_repo cmdr)"
-  putfeature teleop "$r1 sticks" "$r2 gamepad"
-  endjob 01-a "$r1" sticks https://example.com/pull/1
-  endjob 01-a-review1 "$r1" sticks "push failed (git-lfs: push by hand)"
-  endjob 02-b "$r2" gamepad "push failed"
-  endjob 02-b-review1 "$r2" gamepad https://example.com/pull/2
-  run "$VIBE" queue report
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"| teleop | needs you | 1/2 |"*"| [bridge#1](https://example.com/pull/1) push failed (git-lfs: push by hand) · [cmdr#2](https://example.com/pull/2) done |"* ]] || false
-}
-
-@test "report: a lane whose push failed or whose PR was not created is one row under Needs you with the note" {
+@test "report: a branch of jobs whose push failed or whose PR was not created is one row under Needs you with the note" {
   local r
   r="$(make_repo proj)"
-  endjob 01-a "$r" lane-x "push failed" "lane=Fix health" item=alpha
-  endjob 02-b "$r" lane-x "push failed (git-lfs: push by hand)" "lane=Fix health" item=beta
-  endjob 03-c "$r" lane-y "PR not created" "lane=Fix wiring" item=gamma
-  endjob 04-d "$r" lane-y "PR not created" "lane=Fix wiring" item=delta
+  endjob 01-a "$r" lane-x "push failed" "context=Fix health"
+  endjob 02-b "$r" lane-x "push failed (git-lfs: push by hand)" "context=Fix health"
+  endjob 03-c "$r" lane-y "PR not created" "context=Fix wiring"
+  endjob 04-d "$r" lane-y "PR not created" "context=Fix wiring"
   run "$VIBE" queue report
   [ "$status" -eq 0 ]
   [[ "$output" == *"### Needs you"*"| lane-x | 2/2 | Fix health | **push failed (git-lfs: push by hand)** · "*"| lane-y | 2/2 | Fix wiring | **PR not created** · "* ]] || false
   [[ "$output" != *"### Done, nothing to read"* ]] || false
 }
 
-@test "hold and archive: a held job stays; archive moves only ended jobs" {
+@test "archive: moves only ended jobs" {
   local r
   r="$(make_repo proj)"
   mkjob 01-a "$r" task-a ok
@@ -1585,15 +1093,13 @@ died_job() {
   run "$VIBE" queue archive 04-d
   [ "$status" -ne 0 ]
   [[ "$output" == *"has not ended"* ]] || false
-  run "$VIBE" queue hold 02-b test it on the robot
-  [ "$status" -eq 0 ]
   run "$VIBE" queue archive 01-a 03-c
   [ "$status" -eq 0 ]
   [ -d "$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)/01-a" ]
   [ ! -e "$Q/01-a" ]
   run "$VIBE" queue status
   [[ "$output" == "queue: 0 running · 0 on the GPU · 1 queued · 0 to review · 1 no PR"* ]] || false
-  [[ "$output" == *"proj"*"02-b"*"held"*"04-d"*"queued"* ]] || false
+  [[ "$output" == *"proj"*"02-b"*"blocked"*"04-d"*"queued"* ]] || false
   run "$VIBE" queue archive nosuch
   [ "$status" -ne 0 ]
 }
@@ -1840,24 +1346,24 @@ endjob() {
 @test "counts: a failed or blocked job counts in no PR although a job on its branch has a PR; a live job does not hide it" {
   local r
   r="$(make_repo proj)"
-  endjob 01-a "$r" lane-x https://example.com/pull/3 lane=x
-  endjob 02-b "$r" lane-x "" lane=x
+  endjob 01-a "$r" lane-x https://example.com/pull/3
+  endjob 02-b "$r" lane-x ""
   echo failed >"$Q/02-b/status"
-  endjob 03-c "$r" lane-x "" lane=x
+  endjob 03-c "$r" lane-x ""
   echo blocked >"$Q/03-c/status"
   run "$VIBE" queue status
   [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 0 on the GPU · 0 queued · 1 to review · 2 no PR · 4 slots" ]
-  mkjob 04-d "$r" lane-x ok lane=x
+  mkjob 04-d "$r" lane-x ok
   run "$VIBE" queue status
   [ "$(sed -n 1p <<<"$output")" = "queue: 0 running · 0 on the GPU · 1 queued · 1 to review · 2 no PR · 4 slots" ]
 }
 
-@test "counts: a lane counts 1; running and queued jobs are not in the PR numbers" {
+@test "counts: a branch of jobs counts 1; running and queued jobs are not in the PR numbers" {
   local r
   r="$(make_repo proj)"
-  endjob 01-a "$r" lane-x https://example.com/pull/3 lane=x
-  endjob 02-b "$r" lane-x https://example.com/pull/3 lane=x
-  endjob 03-c "$r" lane-x https://example.com/pull/3 lane=x
+  endjob 01-a "$r" lane-x https://example.com/pull/3
+  endjob 02-b "$r" lane-x https://example.com/pull/3
+  endjob 03-c "$r" lane-x https://example.com/pull/3
   mkjob 04-d "$r" task-d ok
   mkjob 05-e "$r" task-e ok
   echo running >"$Q/05-e/status"
@@ -1894,17 +1400,17 @@ pandoc_stub() {
   [ ! -e "$f.tmp" ]
 }
 
-@test "page: raw HTML in a held job's note shows as text, in a triage line as code" {
+@test "page: raw HTML in a blocked job's note shows as text, in a triage line as code" {
   command -v pandoc >/dev/null || skip "pandoc not installed"
   local r f="$XDG_STATE_HOME/vibe/web/index.html"
   r="$(make_repo proj)"
   mkjob 20261029-081414-proj-task-a "$r" task-a blocked
   drain
   [ "$status" -eq 0 ]
-  "$VIBE" queue hold 20261029-081414-proj-task-a '<img src=x onerror=alert(1)> and <script>alert(2)</script>' >/dev/null
+  echo 'blocked: <img src=x onerror=alert(1)> and <script>alert(2)</script>' >"$Q/20261029-081414-proj-task-a/note"
   printf -- '- see <img src=y onerror=alert(3)>\n' >"$XDG_STATE_HOME/vibe/triage.md"
   "$VIBE" queue page
-  grep -qF '<span class="why">&lt;img src=x onerror=alert(1)&gt; and &lt;script&gt;alert(2)&lt;/script&gt; · proj</span>' "$f"
+  grep -qF '<span class="why">Has a question: &lt;img src=x onerror=alert(1)&gt; and &lt;script&gt;alert(2)&lt;/script&gt; · proj</span>' "$f"
   grep -qF '<code>&lt;img src=y onerror=alert(3)&gt;</code>' "$f"
   run grep -c '<img\|<script>alert' "$f"
   [ "$output" = 0 ]
@@ -1921,7 +1427,7 @@ pandoc_stub() {
   [ "$output" = 0 ]
 }
 
-@test "page: triage lines are escaped Markdown in <pre> with no working pandoc, file links as text; a held row shows its note" {
+@test "page: triage lines are escaped Markdown in <pre> with no working pandoc, file links as text" {
   local r f="$XDG_STATE_HOME/vibe/web/index.html"
   r="$(make_repo proj)"
   pandoc_stub FAIL
@@ -1933,10 +1439,8 @@ pandoc_stub() {
   mkdir -p "$Q/01-a" && echo report >"$Q/01-a/report.md"
   drain
   [ "$status" -eq 0 ]
-  "$VIBE" queue hold 01-a look at it >/dev/null
   printf '## Triage — now\n\n- proj [#1](https://example.com/pull/1): CI red: test\n' >"$XDG_STATE_HOME/vibe/triage.md"
   "$VIBE" queue page
-  grep -qF '<span class="why">look at it · proj</span>' "$f"
   grep -qF -- '- proj [#1](https://example.com/pull/1): CI red: test' "$f"
   grep -qF '<tr><td>health</td><td>weekly · sun</td><td>never</td><td>' "$f"
   run grep -c 'file:' "$f"
@@ -1956,31 +1460,6 @@ pandoc_stub() {
   [ "$(grep -c 'class="act"' "$f")" = 1 ]
   run grep -c '&lt;y&gt;\|<y>' "$f"
   [ "$output" = 0 ]
-}
-
-@test "page: a lane is one row with its progress; its block holds the next item, the item out of the lane and a job card per job; a done job shows its turns and minutes" {
-  local r f="$XDG_STATE_HOME/vibe/web/index.html"
-  r="$(make_repo proj)"
-  pandoc_stub OK
-  mkjob 01-a "$r" lane-x item "lane=Fix health" item=alpha
-  mkjob 02-b "$r" lane-x itemwip "lane=Fix health" item=beta
-  mkjob 05-e "$r" solo ok
-  drain
-  mkjob 03-c "$r" lane-x item "lane=Fix health" item=gamma
-  printf '{"type":"result","total_cost_usd":1.5,"num_turns":7,"duration_ms":120000}\n' >"$Q/05-e/log"
-  "$VIBE" queue pause >/dev/null
-  drain
-  [ "$status" -eq 0 ]
-  grep -qF '<div class="job lane s-blocked"><div class="top"><b>lane-x</b><span class="pill">1 of 3 items</span></div><p class="steps">' "$f"
-  grep -qF '<p>Fix health <a href="https://example.com/pull/1">PR</a></p><p>next: gamma</p><p>02-b · Has a question: beta needs a decision → lane-x-beta</p>' "$f"
-  run grep -c '<b>01-a</b>\|<b>03-c</b>' "$f"
-  [ "$output" = 0 ]
-  grep -qF '<details class="stack"><summary>3 jobs</summary><div class="job s-done"><div class="top"><b>alpha</b><span class="pill">Done</span></div><p>alpha.txt added' "$f"
-  grep -qF '<div class="job s-blocked"><div class="top"><b>beta</b><span class="pill">Has a question</span></div><p>beta needs a decision → lane-x-beta' "$f"
-  grep -qF '<div class="job s-queued"><div class="top"><b>gamma</b><span class="pill">Queued</span></div><p>Waits for a free slot.</p><div class="jacts" data-id="03-c"><button data-act="now">Start next</button><hr><button data-act="cancel" data-confirm>Cancel</button></div></div></details></div>' "$f"
-  grep -qF '<p class="stats">7 turns · 2m</p>' "$f"
-  grep -qF '<div class="row" data-k="proj/lane-x"><i class="lamp l-bad"></i><a class="t" href="#job-proj/lane-x"><b>lane-x <span class="n">1 of 3 items</span></b><span class="why">02-b · Has a question: beta needs a decision → lane-x-beta · proj</span></a></div>' "$f"
-  grep -qF '<div class="blk" id="job-proj/lane-x" hidden><div class="bh"><i class="lamp l-bad"></i><span class="st" title="One of its items needs your answer or your check.">Needs you</span><h2>lane-x <span class="n">1 of 3 items</span></h2><code class="meta">proj</code></div><div class="job lane s-blocked">' "$f"
 }
 
 # acts_of LINE — the buttons, empty rows, labels and file lines of one button group, in page order.
@@ -2004,7 +1483,7 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
   card="$(grep 'data-id="01-a"' "$f")"
   [ "$(acts_of "${card#*<div class=\"jacts\" data-id=\"01-a\"}")" = 'now <hr> cancel' ]
   card="$(grep 'data-id="02-b"' "$f")"
-  [ "$(acts_of "${card#*<div class=\"jacts\" data-id=\"02-b\"}")" = 'retry hold archive files' ]
+  [ "$(acts_of "${card#*<div class=\"jacts\" data-id=\"02-b\"}")" = 'retry archive files' ]
   grep -qF '<button data-act="archive" data-confirm>Archive</button></div><div class="files" data-id="02-b"><h3>Files</h3><p><a href="/queue/api/job/02-b/report.md">Report</a><a href="/queue/api/job/02-b/log">Full log</a></p></div>' "$f"
   # A recurring job's row has its own .jacts: page.js sends data-repo and data-job from the nearest one.
   grep -qF "<td><div class=\"jacts\" data-repo=\"$r\" data-job=\"codebase-health\"><button data-act=\"run\">Run</button><button data-act=\"reset\">Reset</button></div></td></tr></table></div></section>" "$f"
@@ -2021,8 +1500,8 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
     [ "$(grep -c "^<div class=\"blk\" id=\"job-$k\" hidden>" "$f")" = 1 ]
     n=$((n + 1))
   done < <(grep -o '<div class="row" data-k="[^"]*">' "$f" | sed 's/.*data-k="//; s/">//')
-  [ "$n" -eq 15 ]
-  [ "$(grep -c '^<div class="blk" id="job-' "$f")" = 15 ]
+  [ "$n" -eq 12 ]
+  [ "$(grep -c '^<div class="blk" id="job-' "$f")" = 12 ]
   # The blocks sit in the panel, the last part of main.
   [ "$(grep -n '^<div class="blk" id="job-' "$f" | head -1 | cut -d: -f1)" -gt "$(grep -n '^<dialog id="panel"' "$f" | cut -d: -f1)" ]
   [ "$(grep -n '^<div class="blk" id="job-' "$f" | tail -1 | cut -d: -f1)" -lt "$(grep -n '^</main>' "$f" | cut -d: -f1)" ]
@@ -2031,10 +1510,10 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
   # The head: lamp, state, title, meta line; the reason a done job needs you is its state.
   grep -qF '<div class="blk" id="job-09-rev" hidden><div class="bh"><i class="lamp l-you"></i><span class="st" title="It opened a draft PR: review it on GitHub.">PR #9 to review</span><h2>09-rev</h2><code class="meta">proj · b09</code></div>' "$f"
   grep -qF '<div class="blk" id="job-07-pus" hidden><div class="bh"><i class="lamp l-bad"></i><span class="st" title="The runner could not push the branch or open the PR.">push failed</span>' "$f"
-  # Put on hold shares the note field of a failed, timed-out, skipped or blocked job; a done or a held job has none.
-  grep -qF '<div class="jacts" data-id="02-fai"><span class="ask note"><label>Note: optional for Run again, needed for Put on hold<textarea name="note" rows="3" data-opt></textarea></label><button data-act="retry">Run again</button><button data-act="hold" data-need>Put on hold</button></span>' "$f"
+  # A failed, timed-out, skipped or blocked job has a note field; a done job has none.
+  grep -qF '<div class="jacts" data-id="02-fai"><span class="ask note"><label>Note: optional for Run again<textarea name="note" rows="3" data-opt></textarea></label><button data-act="retry">Run again</button></span>' "$f"
   grep -qF '<div class="jacts" data-id="01-blk"><span class="ask note"><label>Note: your answer to its question<textarea name="note" rows="3"></textarea></label>' "$f"
-  [ "$(grep -o 'data-act="hold"' "$f" | wc -l)" -eq 4 ]
+  [ "$(grep -c 'data-act="hold"' "$f")" -eq 0 ]
   grep -qF '<div class="jacts" data-id="10-don"><button data-act="archive" data-confirm>Archive</button></div>' "$f"
   run grep -c 'data-ask=' "$f"
   [ "$output" = 0 ]
@@ -2099,7 +1578,7 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
   [ "$(cat "$Q/01-a/status")" = "done" ]
 }
 
-# you_jobs REPO — one item per Needs-you rule, and one each for Done, Running, Queued and Held.
+# you_jobs REPO — one item per Needs-you rule, and one each for Done, Running and Queued.
 you_jobs() {
   local r="$1" id
   for id in 01-blk:blocked 02-fai:failed 03-tim:timeout 04-ski:skipped 11-run:running; do
@@ -2115,11 +1594,6 @@ you_jobs() {
   endjob 09-rev "$r" b09 https://example.com/pull/9
   endjob 10-don "$r" b10
   mkjob 12-que "$r" b12 ok
-  endjob 13-hel "$r" b13
-  "$VIBE" queue hold 13-hel "my note" >/dev/null
-  putfeature ft "$BATS_TEST_TMPDIR/vla node https://example.com/pull/7"
-  putfeature fm "$BATS_TEST_TMPDIR/vlb node https://example.com/pull/8"
-  touch "$XDG_STATE_HOME/vibe/features/fm.ready"
 }
 
 # sec SECTION — the page's line of one section: you run queued held triage done.
@@ -2131,37 +1605,35 @@ prim() {
     grep -o 'data-act="[a-z-]*"\|>Open PR\|>Answer<\|>Fix<' | sed 's/data-act=//; s/"//g; s/[<>]//g' | paste -sd' ' - || true
 }
 
-@test "page: six sections, no repo groups; each item in one, by the Needs-you rules; tab title and Jobs count" {
+@test "page: the sections, no repo groups; each item in one, by the Needs-you rules; tab title and Jobs count" {
   local r f="$XDG_STATE_HOME/vibe/web/index.html" id
   r="$(make_repo proj)"
   you_jobs "$r"
   "$VIBE" queue page >/dev/null
-  for id in 01-blk 02-fai 03-tim 04-ski 05-gat 06-ver 07-pus 08-npr 09-rev feature/ft feature/fm; do
+  for id in 01-blk 02-fai 03-tim 04-ski 05-gat 06-ver 07-pus 08-npr 09-rev; do
     [[ "$(sec you)" == *"<div class=\"row\" data-k=\"$id\">"* ]] || false
   done
-  [ "$(sec you | grep -o '<div class="row"' | wc -l)" -eq 11 ]
-  grep -qF '<section class="sec" data-k="you"><h2>Needs you <span class="n">11</span></h2>' "$f"
+  [ "$(sec you | grep -o '<div class="row"' | wc -l)" -eq 9 ]
+  grep -qF '<section class="sec" data-k="you"><h2>Needs you <span class="n">9</span></h2>' "$f"
   grep -qF '<section class="sec" data-k="run"><h2>Running <span class="n">1</span></h2><div class="card"><div class="row" data-k="11-run">' "$f"
   grep -qF '<details class="sec" data-k="queued"><summary>Queued <span class="n">1</span></summary><div class="row" data-k="12-que">' "$f"
-  grep -qF '<details class="sec" data-k="held"><summary>On hold <span class="n">1</span></summary><div class="row" data-k="13-hel"><i class="lamp l-held"></i><a class="t" href="#job-13-hel"><b>13-hel</b><span class="why">my note · proj</span>' "$f"
   grep -qF '<details class="sec" data-k="done"><summary>Done <span class="n">1</span></summary><div class="row" data-k="10-don">' "$f"
   # The reason under the title, then the repo; no repo group.
   grep -qF '<div class="row" data-k="05-gat"><i class="lamp l-bad"></i><a class="t" href="#job-05-gat"><b>05-gat</b><span class="why">Checks failed (exit 2) · proj</span></a>' "$f"
   grep -qF '<span class="why">Verify: fail · proj</span>' "$f"
   grep -qF '<span class="why">push failed · proj</span>' "$f"
   grep -qF '<i class="lamp l-you"></i><a class="t" href="#job-09-rev"><b>09-rev</b><span class="why">PR #9 to review · proj</span>' "$f"
-  grep -qF '<b>ft <span class="n">1 of 1 items</span></b><span class="why">Test it yourself · The gamepad drives the robot. · Feature</span></a>' "$f"
   run grep -c '<div class="repo">\|class="chips"\|class="filter"' "$f"
   [ "$output" = 0 ]
-  grep -qF '<title>(11) vibe</title>' "$f"
-  grep -qF '<a class="tj" href="#jobs">Jobs<span class="n">11</span></a>' "$f"
+  grep -qF '<title>(9) vibe</title>' "$f"
+  grep -qF '<a class="tj" href="#jobs">Jobs<span class="n">9</span></a>' "$f"
   # PR problems: folded, only with triage.md.
   [ -z "$(sec triage)" ]
   printf '## Triage — now\n\n- proj #1: CI red\n- proj #2: merged\n' >"$XDG_STATE_HOME/vibe/triage.md"
   "$VIBE" queue page >/dev/null
   [ -n "$(sec triage)" ]
   grep -qF '<details class="sec" data-k="triage"><summary>PR problems <span class="n">2</span></summary><div class="md">' "$f"
-  [ "$(grep -oE '^<[a-z]+ class="sec" data-k="[a-z]+"' "$f" | sed 's/.*data-k=//; s/"//g' | paste -sd' ' -)" = 'you run queued held triage done' ]
+  [ "$(grep -oE '^<[a-z]+ class="sec" data-k="[a-z]+"' "$f" | sed 's/.*data-k=//; s/"//g' | paste -sd' ' -)" = 'you run queued triage done' ]
 }
 
 @test "page: with nothing to do, Needs you and Running say so, the folded sections go and the tab title has no count" {
@@ -2175,7 +1647,7 @@ prim() {
   [ "$(grep -c 'class="folds' "$f")" = 0 ]
 }
 
-@test "page: one primary button per row: Answer, Run again, Open PR, Test passed, Archive, else none; Answer opens the block; the rest in the block" {
+@test "page: one primary button per row: Answer, Run again, Open PR, Archive, else none; Answer opens the block; the rest in the block" {
   local r f="$XDG_STATE_HOME/vibe/web/index.html" x
   r="$(make_repo proj)"
   you_jobs "$r"
@@ -2191,22 +1663,18 @@ prim() {
   [ "$(prim 10-don)" = archive ]
   [ "$(prim 11-run)" = "" ]
   [ "$(prim 12-que)" = "" ]
-  [ "$(prim 13-hel)" = "" ]
-  [ "$(prim feature/ft)" = feature-ready ]
-  [ "$(prim feature/fm)" = feature-archive ]
   # Answer needs text: the row links to the block, whose field holds it. No Fix: a /fix comment on the PR starts one.
   run grep -c 'data-act="fix"\|>Fix<' "$f"
   [ "$output" = 0 ]
   grep -qF '<div class="jacts" data-id="01-blk"><span class="ask note"><label>Note: your answer to its question<textarea name="note" rows="3"></textarea></label><button data-act="retry">Run again</button>' "$f"
   grep -qF '<a class="btn" href="https://example.com/pull/9" target="_blank" rel="noopener">Open PR ↗</a></div>' "$f"
-  grep -qF '<span class="jacts p" data-feature="ft"><button data-act="feature-ready" data-confirm' "$f"
   # The block keeps the card's buttons; no Merge order.
-  grep -qF '<div class="blk" id="job-12-que" hidden><div class="bh"><i class="lamp l-off"></i><span class="st" title="It waits for a free slot or for its start time.">Queued</span><h2>12-que</h2><code class="meta">proj · b12</code></div><div class="job s-queued"><div class="top"><b>12-que</b><span class="pill">Queued</span></div><p class="steps">' "$f"
+  grep -qF '<div class="blk" id="job-12-que" hidden><div class="bh"><i class="lamp l-off"></i><span class="st" title="It waits for a free slot or for the job it waits for.">Queued</span><h2>12-que</h2><code class="meta">proj · b12</code></div><div class="job s-queued"><div class="top"><b>12-que</b><span class="pill">Queued</span></div><p class="steps">' "$f"
   grep -qF '○ PR</span></p><p>Waits for a free slot.</p><div class="jacts" data-id="12-que"><button data-act="now">' "$f"
   run grep -c 'merge-order' "$f"
   [ "$output" = 0 ]
   # A row's button and its block's button share one markup.
-  for x in retry archive feature-ready; do
+  for x in retry archive; do
     [ "$(grep -o "<button data-act=\"$x\"[^>]*>[^<]*</button>" "$f" | sort -u | wc -l)" -eq 1 ]
   done
   # A done job and its review round are a lane with no running job.
@@ -2216,7 +1684,7 @@ prim() {
   [ "$(prim proj/b14)" = "Open PR" ]
 }
 
-@test "page: a branch of jobs shows the first open milestone of its newest job's SPEC.md, else N of M jobs; a lane counts items" {
+@test "page: a branch of jobs shows the first open milestone of its newest job's SPEC.md, else N of M jobs" {
   local r f="$XDG_STATE_HOME/vibe/web/index.html" w0="$BATS_TEST_TMPDIR/w0" w1="$BATS_TEST_TMPDIR/w1"
   r="$(make_repo proj)"
   mkdir -p "$w0" "$w1"
@@ -2229,67 +1697,51 @@ prim() {
   echo "$w1" >"$Q/01-a-review1/worktree"
   endjob 02-b "$r" b02
   endjob 02-b-review1 "$r" b02
-  endjob 03-c "$r" b03 "" "lane=Ports" item=alpha
-  mkjob 03-d "$r" b03 ok "lane=Ports" item=beta
-  echo "$w1" >"$Q/03-d/worktree"
   "$VIBE" queue page >/dev/null
   grep -qF '<b>b01 <span class="n">Milestone 2 of 3</span></b>' "$f"
   grep -qF '<b>b02 <span class="n">2 of 2 jobs</span></b>' "$f"
-  grep -qF '<b>b03 <span class="n">1 of 2 items</span></b>' "$f"
   # Every box ticked: the last one.
   printf -- '- [x] a\n- [x] b\n' >"$w1/SPEC.md"
   "$VIBE" queue page >/dev/null
   grep -qF '<b>b01 <span class="n">Milestone 2 of 2</span></b>' "$f"
 }
 
-@test "page: a lane or feature that needs you names the item that blocks it; a done lane job with a failed gate needs you, with Open PR" {
-  local r r2 f="$XDG_STATE_HOME/vibe/web/index.html"
-  r="$(make_repo proj)" r2="$(make_repo cmdr)"
+@test "page: a branch of jobs that needs you names the job that blocks it; a done job with a failed gate needs you, with Open PR" {
+  local r f="$XDG_STATE_HOME/vibe/web/index.html"
+  r="$(make_repo proj)"
   # A done job with a failed gate and a PR, then its done review round: one lane row with no running job.
   endjob 15-gat "$r" b15 https://example.com/pull/15
   echo 2 >"$Q/15-gat/gate"
   endjob 15-gat-review1 "$r" b15
-  # A lane item that failed: its id, status and note are the reason, not the lane's context.
-  endjob 16-a "$r" b16 "" "lane=Fix health" item=alpha
-  endjob 16-b "$r" b16 "" "lane=Fix health" item=beta
+  # A job that failed: its id, status and note are the reason, not the branch's context.
+  endjob 16-a "$r" b16
+  endjob 16-b "$r" b16
   echo failed >"$Q/16-b/status"
   echo "tests red" >"$Q/16-b/note"
-  mkjob 17-c "$r2" b17 ok
-  echo blocked >"$Q/17-c/status"
-  echo "blocked: which port?" >"$Q/17-c/note"
-  putfeature fx "$r2 b17"
   "$VIBE" queue page >/dev/null
   grep -qF '<div class="row" data-k="proj/b15"><i class="lamp l-bad"></i><a class="t" href="#job-proj/b15"><b>b15 <span class="n">2 of 2 jobs</span></b><span class="why">15-gat: Checks failed (exit 2) · proj</span></a><a class="btn" href="https://example.com/pull/15" target="_blank" rel="noopener">Open PR ↗</a></div>' "$f"
   grep -qF '<div class="blk" id="job-proj/b15" hidden><div class="bh"><i class="lamp l-bad"></i><span class="st" title="The checks of the repo (.vibe-jobs/gate) failed: read the Checks log.">15-gat: Checks failed (exit 2)</span><h2>b15 <span class="n">2 of 2 jobs</span></h2><code class="meta">proj</code></div><div class="job lane' "$f"
   [[ "$(sec you)" == *'data-k="proj/b15"'* ]] || false
-  grep -qF '<div class="row" data-k="proj/b16"><i class="lamp l-bad"></i><a class="t" href="#job-proj/b16"><b>b16 <span class="n">1 of 2 items</span></b><span class="why">16-b · Failed: tests red · proj</span>' "$f"
-  grep -qF '<div class="row" data-k="feature/fx"><i class="lamp l-bad"></i><a class="t" href="#job-feature/fx"><b>fx <span class="n">0 of 1 items</span></b><span class="why">cmdr · b17 · Has a question: which port? · Feature</span>' "$f"
+  grep -qF '<div class="row" data-k="proj/b16"><i class="lamp l-bad"></i><a class="t" href="#job-proj/b16"><b>b16 <span class="n">1 of 2 jobs</span></b><span class="why">16-b · Failed: tests red · proj</span>' "$f"
 }
 
-@test "page: a running lane needs you while an item is blocked or a done item's gate failed; a held item leaves it in Running" {
+@test "page: a running branch of jobs needs you while a job is blocked or a done job's gate failed" {
   local r f="$XDG_STATE_HOME/vibe/web/index.html"
   r="$(make_repo proj)"
-  endjob 18-a "$r" b18 "" "lane=Ports" item=alpha
+  endjob 18-a "$r" b18
   echo blocked >"$Q/18-a/status"
   echo "blocked: which port?" >"$Q/18-a/note"
-  mkjob 18-b "$r" b18 ok "lane=Ports" item=beta
+  mkjob 18-b "$r" b18 ok
   echo running >"$Q/18-b/status"
   "$VIBE" queue page >/dev/null
   [[ "$(sec you)" == *'<div class="row" data-k="proj/b18"><i class="lamp l-bad"></i><a class="t" href="#job-proj/b18"><b>b18 <span class="n">'*'</span></b><span class="why">18-a · Has a question: which port? · proj</span></a>'* ]] || false
   [[ "$(sec run)" != *'data-k="proj/b18"'* ]] || false
   grep -qF '<title>(1) vibe</title>' "$f"
-  # A done item whose gate failed, while the next item runs.
+  # A done job whose gate failed, while the next job runs.
   echo "done" >"$Q/18-a/status"
   echo 2 >"$Q/18-a/gate"
   "$VIBE" queue page >/dev/null
   [[ "$(sec you)" == *'data-k="proj/b18"'*'<span class="why">18-a: Checks failed (exit 2) · proj</span>'* ]] || false
-  # A held item is yours already: the lane stays in Running.
-  rm "$Q/18-a/gate"
-  echo blocked >"$Q/18-a/status"
-  "$VIBE" queue hold 18-a "ask the robot team" >/dev/null
-  "$VIBE" queue page >/dev/null
-  [[ "$(sec run)" == *'<div class="row" data-k="proj/b18"><i class="lamp l-ok"></i>'* ]] || false
-  grep -qF '<h2>Needs you <span class="n">0</span></h2>' "$f"
 }
 
 @test "page: a running row names its repo, its running step and its extension chip, and shows its run time; no row has a phase bar" {
@@ -2356,15 +1808,13 @@ prim() {
   grep -qF "Claude usage limit, resets $(date -d "@$lim" '+%F %H:%M' 2>/dev/null || date -r "$lim" '+%F %H:%M')</span></span><span class=\"updated\"" "$f"
 }
 
-@test "report: header, held jobs under Yours, per repo tables, next actions; writes no file" {
+@test "report: header, per repo tables, next actions; writes no file" {
   local r before
   r="$(make_repo proj)"
   mkjob 01-a "$r" task-a ok
   mkjob 02-b "$r" task-b blocked
   mkjob 03-c "$r" task-c crash 'context=Task c needs a | fix.'
-  mkjob 04-d "$r" task-d blocked
   drain
-  "$VIBE" queue hold 04-d test it on the robot >/dev/null
   printf '## Next action\n\nAsk the supervisor.\n\n## Blockers\n\nNeeds a | decision.\n' \
     >"$r/.claude/worktrees/task-b/HANDOFF.md"
   echo findings >"$Q/03-c/report.md"
@@ -2373,13 +1823,11 @@ prim() {
   [ "$status" -eq 0 ]
   [ "$(find "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" | sort)" = "$before" ]
   [[ "$output" == "# Vibe queue — "* ]] || false
-  [[ "$output" == *"queue: 0 running"*"1 to review · 3 no PR"* ]] || false
-  [[ "$output" == *"## Yours"*"| 04-d | blocked |  | test it on the robot |  |"*"## proj"* ]] || false
+  [[ "$output" == *"queue: 0 running"*"1 to review · 2 no PR"* ]] || false
   [[ "$output" == *"## proj"*"### Needs you"*"| 02-b | blocked |  | blocked: needs a decision |  |"*"| 03-c | failed | Task c needs a / fix. |"*"| [report](file://$Q/03-c/report.md) |"*"### PR ready"* ]] || false
   [[ "$output" == *"### PR ready"*"| 01-a | done | The repo lacks work.txt. | work.txt added. | [PR](https://example.com/pull/1) |"* ]] || false
   [[ "$output" == *"## 02-b — blocked"*"Ask the supervisor."*"Needs a | decision."* ]] || false
   [[ "$output" == *"## 03-c — failed"*"- Report: $Q/03-c/report.md"*"- Log: $Q/03-c/log"* ]] || false
-  [[ "$output" != *"## 04-d — "* ]] || false
 }
 
 @test "cost: the PR footer and the report row show turns and minutes, no price" {
@@ -3038,7 +2486,7 @@ verify_skill() {
   [[ "$output" == *"### Needs you"*"| 01-a-verify | done |"*"V: dirty · "* ]] || false
 }
 
-@test "add: refuses a check step on a lane job, an unknown step, a step twice, a fix step after a check; queues none of the dirs" {
+@test "add: refuses an unknown step, a step twice, a fix step after a check; queues none of the dirs" {
   local r a b
   r="$(make_repo proj)"
   a="$BATS_TEST_TMPDIR/a" b="$BATS_TEST_TMPDIR/b"
@@ -3046,14 +2494,11 @@ verify_skill() {
   echo task >"$a/prompt.md"
   echo task >"$b/prompt.md"
   printf 'repo=%s\nbranch=x\nafter=review,app\n' "$r" >"$a/job"
-  printf 'repo=%s\nbranch=y\nafter=review,app\nlane=ctx\nitem=one\n' "$r" >"$b/job"
+  printf 'repo=%s\nbranch=y\nafter=cod\n' "$r" >"$b/job"
   run "$VIBE" queue add "$a" "$b"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"a check step on a lane job"* ]] || false
-  [ -z "$(ls "$Q")" ]
-  printf 'repo=%s\nbranch=y\nafter=cod\n' "$r" >"$b/job"
-  run "$VIBE" queue add "$b"
   [[ "$output" == *"after=cod — cod: not code, app, blast-radius or a skill"* ]] || false
+  [ -z "$(ls "$Q")" ]
   printf 'repo=%s\nbranch=y\nafter=_template\n' "$r" >"$b/job"
   run "$VIBE" queue add "$b"
   [[ "$output" == *"_template: not code"* ]] || false
@@ -3172,65 +2617,21 @@ steps() { grep -o "<div class=\"blk\" id=\"job-$1\" .*" "$XDG_STATE_HOME/vibe/we
   grep -qF '<span tabindex="0" data-tip="A second agent reviews the diff with /code-review; a finding sends the job back to Work.">○ Review 1</span>' "$f"
 }
 
-@test "phases: a lane card gets one steps line, of its running item; each feature member card keeps its own" {
-  local r1 r2 f="$XDG_STATE_HOME/vibe/web/index.html"
-  r1="$(make_repo proj)" r2="$(make_repo cmdr)"
-  endjob 01-a "$r1" lane-x https://example.com/pull/1 "lane=Fix health" item=alpha
-  mkjob 02-b "$r1" lane-x item "lane=Fix health" item=beta
+@test "phases: a branch card gets one steps line, of its running job" {
+  local r1 f="$XDG_STATE_HOME/vibe/web/index.html"
+  r1="$(make_repo proj)"
+  endjob 01-a "$r1" lane-x https://example.com/pull/1 "context=Fix health"
+  mkjob 02-b "$r1" lane-x ok "context=Fix health"
   echo running >"$Q/02-b/status"
-  mkjob 03-c "$r1" lane-x item "lane=Fix health" item=gamma
+  mkjob 03-c "$r1" lane-x ok "context=Fix health"
   run "$VIBE" queue status
   [ "$status" -eq 0 ]
   [ "$(grep -c '· ○ Gate\|· ✓ Gate' <<<"$output")" = 1 ]
-  [[ "$output" == *$'  lane-x · 1/3 · beta · https://example.com/pull/1\n    Fix health\n    ▶ Agent · ○ Gate · ○ PR'* ]] || false
+  [[ "$output" == *$'  lane-x · 1/3 · 02-b · https://example.com/pull/1\n    Fix health\n    ▶ Agent · ○ Gate · ○ PR'* ]] || false
   "$VIBE" queue page >/dev/null
   [ "$(grep -o 'class="steps"' "$f" | wc -l)" -eq 1 ]
   [ "$(steps proj/lane-x)" = '● Work · ○ Checks · ○ PR' ]
-  grep -qF '○ PR</span></p><p>Fix health <a href="https://example.com/pull/1">PR</a></p><p>next: beta</p>' "$f"
-  putfeature teleop "$r1 lane-x" "$r2 gamepad"
-  endjob 04-d "$r2" gamepad https://example.com/pull/4
-  "$VIBE" queue page >/dev/null
-  [ "$(grep -o 'class="steps"' "$f" | wc -l)" -eq 2 ]
-  grep -qF '<b>cmdr · gamepad</b><span class="pill">Done</span></div><p class="steps">' "$f"
-  grep -qF '✓ PR</span></p><p> <a href="https://example.com/pull/4">PR</a></p>' "$f"
-}
-
-@test "steer: steer= unset leaves the agent's argv as it was and makes no FIFO; a plain job takes no steer" {
-  local r
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok
-  run "$VIBE" queue steer 01-a "go on"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"01-a takes no steer now"* ]] || false
-  drain
-  [ "$status" -eq 0 ]
-  [ "$(cat "$STUBS/claude.log")" = "-p --model sonnet --name proj-task-a --permission-mode auto --permission-prompts none --settings $REPO_ROOT/claude/vibe-job-settings.json --add-dir $Q/01-a/agent --output-format stream-json --verbose" ]
-  [ ! -e "$Q/01-a/steer" ]
-}
-
-@test "steer: steer=1 hands the text of vibe queue steer to the running agent; a crash ends the input too" {
-  local r rpid i
-  r="$(make_repo proj)"
-  printf 'after=\nsteer=1\n' >"$CONF"
-  mkjob 01-a "$r" task-a steer
-  mkjob 02-b "$r" task-b crash
-  "$VIBE" queue run --claude --drain >"$BATS_TEST_TMPDIR/runner.log" 2>&1 3>&- &
-  rpid=$!
-  for i in $(seq 100); do
-    if [ -e "$STUBS/steer-up" ]; then break; fi
-    sleep 0.1
-  done
-  run "$VIBE" queue steer 01-a $'try a "smaller" step\\\nthen stop'
-  [ "$status" -eq 0 ]
-  [ "$output" = "steered 01-a" ]
-  wait "$rpid"
-  [ "$(cat "$STUBS/steered")" = $'try a "smaller" step\\\nthen stop' ]
-  [ "$(cat "$Q/01-a/status")" = "done" ]
-  [ "$(cat "$Q/02-b/status")" = "failed" ]
-  [ "$(grep -c -- '--verbose --input-format stream-json$' "$STUBS/claude.log")" = 2 ]
-  [ ! -e "$Q/01-a/steer" ]
-  run "$VIBE" queue steer 01-a "too late"
-  [ "$status" -ne 0 ]
+  grep -qF '○ PR</span></p><p>Fix health <a href="https://example.com/pull/1">PR</a></p><p>next: 02-b</p>' "$f"
 }
 
 # xstub — the extension $STUBS/x/x, first in the config. Per event it logs `<event> <job id>`; per job id it sleeps

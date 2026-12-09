@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 #
-# vibe queue state — the read model (bin/vibe-state): one JSON document from queue/ and features/,
+# vibe queue state — the read model (bin/vibe-state): one JSON document from queue/,
 # checked against docs/queue-state.schema.json in every test.
 
 load helper
@@ -13,8 +13,7 @@ setup() {
   mkdir -p "$HOME/.config/vibe"
   echo server >"$HOME/.config/vibe/role"
   Q="$XDG_STATE_HOME/vibe/queue"
-  F="$XDG_STATE_HOME/vibe/features"
-  mkdir -p "$Q" "$F"
+  mkdir -p "$Q"
 }
 
 # state — run `vibe queue state` into $DOC; fail unless it exits 0 and matches the schema.
@@ -53,14 +52,11 @@ q() { jq -r "$1" "$DOC"; }
     rjob "$Q" "20261207-10000$n-proj-$s" "$s" /x/proj "$s" "context=ctx $s"
     echo "note $s" >"$Q/20261207-10000$n-proj-$s/note"
   done
-  rjob "$Q" 20261207-110000-proj-hold failed /x/proj hold
-  echo "wait for me" >"$Q/20261207-110000-proj-hold/held"
   state
-  [ "$(q '.jobs | length')" = 10 ]
+  [ "$(q '.jobs | length')" = 9 ]
   for s in queued running gpu "done" blocked failed timeout skipped staged; do
     [ "$(q ".jobs[] | select(.branch == \"$s\") | .state")" = "$s" ]
   done
-  [ "$(q '.jobs[] | select(.branch == "hold") | .state')" = held ]
   [ "$(q '.jobs[] | select(.branch == "queued") | "\(.title) \(.context) \(.group) \(.kind)"')" = "queued ctx queued null null" ]
   [ "$(q '.machines[0].busy')" = 1 ]
   [ "$(q '.needs_you[] | "\(.kind) \(.text)"' | sort | tr '\n' ,)" = "blocked note blocked,failed note failed,skipped note skipped,timeout note timeout," ]
@@ -111,28 +107,6 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.jobs[0].steps | map("\(.name) \(.dir | ltrimstr("20261207-100000-"))") | join(",")')" = "agent proj-v,code proj-v-review1,app proj-v-verify" ]
 }
 
-@test "a lane: one group of its items, its progress and state; a PR to review once no item runs" {
-  rjob "$Q" 20261207-100000-proj-l "done" /x/proj l "lane=two light items" item=one
-  rjob "$Q" 20261207-100001-proj-l running /x/proj l "lane=two light items" item=two
-  echo https://github.com/o/proj/pull/9 >"$Q/20261207-100000-proj-l/pr"
-  state
-  [ "$(q '.groups | length')" = 1 ]
-  [ "$(q '.groups[0] | "\(.group) \(.kind) \(.state) \(.progress.done)/\(.progress.total) \(.context) \(.jobs | join(","))"')" = \
-    "/x/proj#l lane running 1/2 two light items 20261207-100000-proj-l,20261207-100001-proj-l" ]
-  [ "$(q '.jobs[] | "\(.title) \(.group) \(.kind)"' | tr '\n' ,)" = "one /x/proj#l lane,two /x/proj#l lane," ]
-  [ "$(q '.needs_you | length')" = 0 ]
-  echo "done" >"$Q/20261207-100001-proj-l/status"
-  echo https://github.com/o/proj/pull/9 >"$Q/20261207-100001-proj-l/pr"
-  state
-  [ "$(q '.groups[0] | "\(.state) \(.progress.done)/\(.progress.total) \(.pr)"')" = "done 2/2 https://github.com/o/proj/pull/9" ]
-  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "review /x/proj#l PR #9 to review" ]
-  rjob "$Q" 20261207-100002-proj-l failed /x/proj l "lane=two light items" item=three
-  echo "later" >"$Q/20261207-100002-proj-l/held"
-  state
-  [ "$(q '.groups[0].state')" = held ]
-  [ "$(q '[.needs_you[] | select(.kind == "review")] | length')" = 0 ]
-}
-
 @test "a SPEC.md chain: one group, progress from the ticked milestones of its worktree" {
   local wt="$BATS_TEST_TMPDIR/wt"
   mkdir -p "$wt"
@@ -174,41 +148,17 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.needs_you[] | "\(.kind) \(.id)"')" = "failed 20261207-100000-proj-a-review2" ]
 }
 
-@test "a staged lane item: the job and the lane are staged; the done item's PR needs review" {
-  rjob "$Q" 20261207-100000-proj-l "done" /x/proj l lane=x item=one
+@test "a staged job beside a done job with a PR: the job is staged; the PR needs review" {
+  rjob "$Q" 20261207-100000-proj-l "done" /x/proj l
   echo https://github.com/o/proj/pull/9 >"$Q/20261207-100000-proj-l/pr"
-  rjob "$Q" 20261207-100001-proj-l staged /x/proj l lane=x item=two
+  rjob "$Q" 20261207-100001-proj-l staged /x/proj l
   state
-  [ "$(q '.jobs[] | "\(.title) \(.state)"' | tr '\n' ,)" = "one done,two staged," ]
-  [ "$(q '.groups[0].state')" = staged ]
-  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "review /x/proj#l PR #9 to review" ]
+  [ "$(q '.jobs[] | "\(.id) \(.state)"' | tr '\n' ,)" = "20261207-100000-proj-l done,20261207-100001-proj-l staged," ]
+  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "review 20261207-100000-proj-l PR #9 to review" ]
 }
 
-@test "a feature with a staged member: the member and the feature are staged" {
-  printf '%s\n' '# Feature — f' '' '## Members' '' '- /x/proj fa' >"$F/f.md"
-  rjob "$Q" 20261207-100000-proj-fa staged /x/proj fa
-  state
-  [ "$(q '.features[0] | "\(.state) \(.members[0].state)"')" = "staged staged" ]
-  [ "$(q '.needs_you | length')" = 0 ]
-}
-
-@test "a feature member's failed push needs you although a later job on its branch is staged" {
-  printf '%s\n' '# Feature — f' '' '## Members' '' '- /x/proj fa' >"$F/f.md"
-  rjob "$Q" 20261207-100000-proj-fa "done" /x/proj fa
-  echo "push failed" >"$Q/20261207-100000-proj-fa/pr"
-  rjob "$Q" 20261207-100001-proj-fa staged /x/proj fa
-  state
-  [ "$(q '.features[0].members[0].state')" = no_pr ]
-  [ "$(q '.needs_you | length')" = 1 ]
-}
-
-@test "a lane item that left its lane names its side branch; a SPEC.md that is no regular file is skipped" {
+@test "a SPEC.md that is no regular file is skipped" {
   local wt="$BATS_TEST_TMPDIR/wt"
-  rjob "$Q" 20261207-100000-proj-l blocked /x/proj l lane=x item=one
-  echo "blocked: need a key" >"$Q/20261207-100000-proj-l/note"
-  echo l-one >"$Q/20261207-100000-proj-l/side"
-  state
-  [ "$(q '.needs_you[] | .text')" = "blocked: need a key → l-one" ]
   rjob "$Q" 20261207-100000-proj-c running /x/proj c
   echo 3 >"$Q/20261207-100000-proj-c/milestones"
   mkdir -p "$wt" && mkfifo "$wt/SPEC.md"
@@ -217,44 +167,15 @@ q() { jq -r "$1" "$DOC"; }
   timeout 10 "$VIBE" queue state >/dev/null
 }
 
-@test "an item's failed push needs you only while no later job on the branch holds a PR" {
-  rjob "$Q" 20261207-100000-proj-l "done" /x/proj l lane=x item=one
+@test "a failed push needs you only while no later job on the branch holds a PR" {
+  rjob "$Q" 20261207-100000-proj-l "done" /x/proj l
   echo "push failed" >"$Q/20261207-100000-proj-l/pr"
   state
   [ "$(q '.needs_you[] | "\(.kind) \(.text)"')" = "no_pr push failed" ]
-  rjob "$Q" 20261207-100001-proj-l "done" /x/proj l lane=x item=two
+  rjob "$Q" 20261207-100001-proj-l "done" /x/proj l
   echo https://github.com/o/proj/pull/9 >"$Q/20261207-100001-proj-l/pr"
   state
   [ "$(q '.needs_you[] | "\(.kind) \(.text)"')" = "review PR #9 to review" ]
-}
-
-@test "a feature: its members, its state, the member with no job and no PR; then the human test and the merge" {
-  printf '%s\n' '# Feature — f' '' '**Context:** two repos at once' '' '## Members' '' '- /x/proj fa' '- /x/other fb' '' '## Goal' '- /x/no not-a-member' >"$F/f.md"
-  rjob "$Q" 20261207-100000-proj-fa "done" /x/proj fa
-  echo https://github.com/o/proj/pull/3 >"$Q/20261207-100000-proj-fa/pr"
-  state
-  [ "$(q '.features[0] | "\(.group) \(.state) \(.progress.done)/\(.progress.total) \(.context)"')" = "f needs_you 1/2 two repos at once" ]
-  [ "$(q '.features[0].members[] | "\(.repo) \(.branch) \(.state) \(.pr)"' | tr '\n' ,)" = "/x/proj fa done https://github.com/o/proj/pull/3,/x/other fb no_pr null," ]
-  [ "$(q '.jobs[0] | "\(.group) \(.kind)"')" = "f feature" ]
-  [ "$(q '.groups | length')" = 0 ]
-  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "no_pr f other · fb: no job runs and no PR is open" ]
-  sed -i.bak 's|^- /x/other fb$|- /x/other fb https://github.com/o/other/pull/4|' "$F/f.md"
-  state
-  [ "$(q '.features[0] | "\(.state) \(.progress.done)/\(.progress.total)"')" = "your_test 2/2" ]
-  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "test f two repos at once" ]
-  touch "$F/f.ready"
-  state
-  [ "$(q '.needs_you[] | "\(.kind) \(.id)"')" = "merge f" ]
-  echo "push failed" >"$Q/20261207-100000-proj-fa/pr"
-  printf '%s\n' '- ' >>"$F/f.md"
-  sed -i.bak 's|^- /x/proj fa.*|- /x/proj fa|' "$F/f.md"
-  state
-  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "no_pr f proj · fa: push failed" ]
-  echo https://github.com/o/proj/pull/3 >"$Q/20261207-100000-proj-fa/pr"
-  echo "wait for me" >"$Q/20261207-100000-proj-fa/held"
-  state
-  [ "$(q '.features[0].state')" = needs_you ]
-  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "held f proj · fa: wait for me" ]
 }
 
 @test "the schema check fails on a key the schema lacks, a key the document lacks and a wrong state" {

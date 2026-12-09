@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # gemini/vibe-job.sh — the flags and the fence it gives agy, the prompt as one stream-json
-# message, and the steer FIFO. A stub `agy` logs its arguments and each stdin line.
+# message. A stub `agy` logs its arguments and each stdin line.
 
 load helper
 
@@ -11,7 +11,7 @@ setup() {
   S="$BATS_TEST_TMPDIR"
   mkdir -p "$S/bin" "$S/job"
   git init -q "$S/wt"
-  unset VIBE_JOB_READ VIBE_STEER # inside a queue job the runner sets them
+  unset VIBE_JOB_READ # inside a queue job the runner sets it
   cat >"$S/bin/agy" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$@" >"$S/args"
@@ -86,39 +86,9 @@ value() { grep -x -A1 -- "$1" "$S/args" | tail -n 1; }
   [ "$status" -eq 0 ]
   run grep -- '--dangerously' "$S/args"
   [ "$status" -ne 0 ]
-
-  mkfifo "$S/steer"
-  VIBE_STEER="$S/steer" VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/wt" proj-task m-1 "$S/prompt.md"
-  [ "$status" -eq 0 ]
-  run grep -- '--dangerously' "$S/args"
-  [ "$status" -ne 0 ]
 }
 
-@test "gemini job: a text in the steer FIFO is one more user message; the result row ends the input" {
-  mkfifo "$S/steer"
-  exec 9<>"$S/steer" # a text that waits in the FIFO: it comes before the empty text of the first result row
-  printf 'try a "smaller"\\\nstep\0' >&9
-  VIBE_STEER="$S/steer" VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/wt" proj-task m-1 "$S/prompt.md"
-  exec 9>&-
-  [ "$status" -eq 0 ]
-  [ "$(grep -c '' "$S/stdin")" = 2 ]
-  jq -es '.[1] == {event: "user", message: {content: "try a \"smaller\"\\\nstep"}}' "$S/stdin"
-  [ "$(grep -c '"event":"result"' <<<"$output")" = 2 ]
-  [ ! -e "$S/steer" ]
-}
-
-@test "gemini job: an agy that ends with no result row ends the run with its status" {
-  local t
-  t="$(command -v timeout || command -v gtimeout)" || skip "no timeout(1)"
-  # It reads the prompt first: the input loop then waits on the FIFO.
-  printf '#!/usr/bin/env bash\nIFS= read -r m\nexit 1\n' >"$S/bin/agy"
-  mkfifo "$S/steer"
-  VIBE_STEER="$S/steer" VIBE_JOB_DIR="$S/job" run "$t" 20 bash "$JOB" "$S/wt" proj-task m-1 "$S/prompt.md"
-  [ "$status" -eq 1 ]
-  [ ! -e "$S/steer" ]
-}
-
-@test "gemini job: with no steer FIFO, agy takes the adapter's process, so a stop reaches it" {
+@test "gemini job: agy takes the adapter's process, so a stop reaches it" {
   local p
   printf '#!/usr/bin/env bash\necho $$ >"%s"\n' "$S/pid" >"$S/bin/agy"
   VIBE_JOB_DIR="$S/job" bash "$JOB" "$S/wt" proj-task m-1 "$S/prompt.md" 3>&- &
