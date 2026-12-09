@@ -314,13 +314,13 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.jobs[] | select(.branch == "b") | .merge | "\(.mode) \(.blocks | length) \(.order)"')" = 'auto 0 1' ]
 }
 
-@test "last_visit: the last-visit file as epoch s, null without it; link: link= of the job file, else null" {
-  rjob "$Q" 20261207-100000-proj-a "done" /x/proj a link=https://example.com/r/a
-  rjob "$Q" 20261207-100001-proj-b "done" /x/proj b
+@test "archived: true for a job whose last dir is in the archive, false for a queued one; no last_visit; link: link= of the job file, else null" {
+  local a="$XDG_STATE_HOME/vibe/archive/2026-12"
+  rjob "$Q" 20261207-100000-proj-a queued /x/proj a link=https://example.com/r/a
+  rjob "$a" 20261207-100001-proj-b "done" /x/proj b
+  date '+%F %T' >"$a/20261207-100001-proj-b/ended"
   state
-  [ "$(q '.last_visit')" = null ]
+  [ "$(q '.jobs[] | "\(.branch) \(.state) \(.archived)"' | tr '\n' ,)" = "a queued false,b done true," ]
+  [ "$(q 'has("last_visit")')" = false ]
   [ "$(q '[.jobs[].link] | join(" ")')" = 'https://example.com/r/a ' ]
-  echo 1765000000 >"$XDG_STATE_HOME/vibe/last-visit"
-  state
-  [ "$(q '.last_visit')" = 1765000000 ]
 }
