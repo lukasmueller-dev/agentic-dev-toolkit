@@ -1321,7 +1321,7 @@ cmd_queue_run() {
 ARCHIVE_EVERY="${VIBE_ARCHIVE_EVERY:-600}" # seconds between two pr_archive passes of the runner
 
 # pr_archive — each settled job whose PR is merged or closed goes to the archive (archive_chain); one gh call per
-# repo. A card= job stays (its card archives it).
+# repo, cut after 60 s: the runner waits on it. A card= job stays (its card archives it).
 # shortcut: the newest 200 agent PRs of a repo; raise the limit once an older merged PR leaves its job in the queue.
 pr_archive() {
   local d url u st at cand="" repos="" repo prs
@@ -1334,7 +1334,7 @@ pr_archive() {
   [[ -n "$cand" ]] || return 0
   while IFS= read -r repo; do
     [[ -d "$repo" ]] || continue
-    prs="$( (cd "$repo" && gh pr list --state all --label agent --limit 200 --json url,state,mergedAt,closedAt \
+    prs="$( (cd "$repo" && bounded 60 gh pr list --state all --label agent --limit 200 --json url,state,mergedAt,closedAt \
       -q '.[] | select(.state == "MERGED" or .state == "CLOSED") | [.url, (.state | ascii_downcase), ((.mergedAt // .closedAt) | fromdateiso8601)] | @tsv') 2>/dev/null || true)"
     while IFS=$'\t' read -r u st at; do
       [[ -n "$u" ]] || continue
@@ -3223,14 +3223,21 @@ ext_list() {
 # ext_call SECS PATH ARG... — PATH ARG... with the contract's environment, cut after SECS (no timeout(1): no cut); stdin: none.
 ext_call() {
   local s="$1" p="$2"
-  local -a t=()
   shift 2
+  VIBE_BIN="$SELF_ROOT/bin/vibe" VIBE_STATE="$QROOT" VIBE_TOOLKIT="$SELF_ROOT" bounded "$s" "$p" "$@" </dev/null
+}
+
+# bounded SECS CMD... — CMD cut after SECS (exit 124) by timeout(1) or gtimeout; neither: no cut.
+bounded() {
+  local s="$1"
+  shift
   if command -v timeout >/dev/null 2>&1; then
-    t=(timeout -k 5 "$s")
+    timeout -k 5 "$s" "$@"
   elif command -v gtimeout >/dev/null 2>&1; then
-    t=(gtimeout -k 5 "$s")
+    gtimeout -k 5 "$s" "$@"
+  else
+    "$@"
   fi
-  VIBE_BIN="$SELF_ROOT/bin/vibe" VIBE_STATE="$QROOT" VIBE_TOOLKIT="$SELF_ROOT" "${t[@]+"${t[@]}"}" "$p" "$@" </dev/null
 }
 
 # ext_route ARG... — exec the extension whose describe has a `command <words>` line that starts ARG...
