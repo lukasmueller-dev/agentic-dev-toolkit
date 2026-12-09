@@ -241,6 +241,8 @@ def main():
                 continue
             if state in YOU:
                 need("failed", last, first(last, "note"))
+            elif state == "done" and verify_failed(last):  # V: dirty pushed nothing; V: fail blocks the merge
+                need("failed", last, "V: " + first(last, "verify"))
             elif state == "done" and pr_missed(pr) and with_pr[-1] in (last, b):
                 need("failed", last, pr)
         cur = [d for d in all_ if d not in archived]

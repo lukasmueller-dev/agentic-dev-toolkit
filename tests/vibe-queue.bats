@@ -2808,7 +2808,7 @@ EOF
   git -C "$r" checkout -q main
   mkdir -p "$r/.vibe-jobs" && printf 'claude/hooks/\n# a comment\n' >"$r/.vibe-jobs/protect"
   git -C "$r" add .vibe-jobs && git -C "$r" commit -q -m "chore: protect" && git -C "$r" push -q origin main
-  for k in failed line findings unreviewed protect manual checks handoff pending; do
+  for k in failed line findings unreviewed vfail protect manual checks handoff pending; do
     rm -rf "${Q:?}"/* "$STUBS/ready-prs" "$STUBS/pr-state" "$STUBS/pr-files" "$STUBS/gh.log"
     case "$k" in
       protect) prjob 01-a "$r" "b-$k" 1 claude/hooks/x.sh x ;;
@@ -2821,6 +2821,7 @@ EOF
       line) echo "a question" >"$Q/01-a-review1/needs-you" ;;
       findings) echo "R1: 2 findings → 1 fixed, 1 open" >"$Q/01-a-review1/rounds" ;;
       unreviewed) echo "R1: review failed" >"$Q/01-a-review1/rounds" ;;
+      vfail) echo "R1: 0 findings · V: fail" >"$Q/01-a-review1/rounds" ;;
       checks) printf 'SUCCESS\nFAILURE\n' >"$STUBS/pr-state" ;;
       handoff) printf 'a.txt\nHANDOFF.md\n' >"$STUBS/pr-files" ;;
       pending) printf 'SUCCESS\nIN_PROGRESS\n' >"$STUBS/pr-state" ;;
@@ -2833,7 +2834,7 @@ EOF
       handoff) [ "$(jget "$Q/01-a/merge" blocks)" = checks ] ;;
       pending) [ "$(jget "$Q/01-a/merge" blocks)" = "" ] ;;
       failed) [ ! -e "$Q/01-a/merge" ] ;;
-      unreviewed) [ "$(jget "$Q/01-a/merge" blocks)" = findings ] ;;
+      unreviewed | vfail) [ "$(jget "$Q/01-a/merge" blocks)" = findings ] ;;
       *) [ "$(jget "$Q/01-a/merge" blocks)" = "$k" ] ;;
     esac
     [ "$k" = failed ] || [ "$(jget "$Q/01-a/merge" order)" = 1 ]

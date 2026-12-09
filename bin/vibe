@@ -1521,9 +1521,10 @@ open_lines() {
 }
 
 # review_blocks JOB — " line" and/or " findings" over every job on JOB's branch: the PR's job, its review rounds,
-# verify step and fixes. line: an open needs-you line (open_lines). findings: the last review round left one open or failed.
+# verify step and fixes. line: an open needs-you line (open_lines). findings: the last review round left one open or
+# failed, or the verify step failed (V: fail, dirty, verify failed).
 review_blocks() {
-  local j rd="" line="" last
+  local j rd="" line="" last v
   while IFS= read -r j; do
     [[ -n "$j" ]] || continue
     if [[ -n "$(open_lines "$j")" ]]; then line=" line"; fi
@@ -1533,7 +1534,8 @@ review_blocks() {
   printf '%s' "$line"
   [[ -n "$rd" ]] || return 0
   last="$(awk -F ' · ' '{ for (i = 1; i <= NF; i++) if ($i ~ /^R[0-9]+:/) r = $i } END { print r }' "$rd/rounds")"
-  case "$last" in *open | *"review failed") printf ' findings' ;; esac
+  v="$(awk -F ' · ' '{ for (i = 1; i <= NF; i++) if ($i ~ /^V: /) r = $i } END { print r }' "$rd/rounds")"
+  case "$last|$v" in *open\|* | *"review failed|"* | *"|V: fail"* | *"|V: dirty"* | *"|V: verify failed"*) printf ' findings' ;; esac
 }
 
 # repo_merge REPO — REPO's ready agent PRs whose newest job ended done and whose branch has no live job, oldest job

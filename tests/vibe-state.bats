@@ -91,6 +91,10 @@ q() { jq -r "$1" "$DOC"; }
   echo 2 >"$b-verify/gate"
   state
   [ "$(q '.jobs[0].steps[4] | "\(.state) \(.text)"')" = "failed exit 2" ]
+  echo dirty >"$b-verify/verify"
+  state
+  [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "failed ${b##*/}-verify V: dirty" ]
+  echo pass >"$b-verify/verify"
   echo 0 >"$b-verify/gate"
   echo "push failed" >"$b-verify/pr"
   state
