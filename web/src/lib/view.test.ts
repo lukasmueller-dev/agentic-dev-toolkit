@@ -51,10 +51,25 @@ describe("filters", () => {
 
 describe("the panel", () => {
   it("says one status sentence; red on failure", () => {
-    expect(statusSentence(job("queue-ui"), [])).toEqual({ text: "Done. Checks passed. Merges after your answer.", fail: false });
-    expect(statusSentence(job("lint"), STATE.needs_you.slice(1, 2))).toEqual({ text: "Done. Checks failed. Waits for a red check.", fail: true });
-    expect(statusSentence(job("sweep"), []).fail).toBe(true);
-    expect(statusSentence(job("intro"), []).text).toBe("Done. Waits for your merge.");
+    expect(statusSentence(job("queue-ui"), [], STATE)).toEqual({ text: "Done. Checks passed. Merges after your answer.", fail: false });
+    expect(statusSentence(job("lint"), STATE.needs_you.slice(1, 2), STATE)).toEqual({ text: "Done. Checks failed. Waits for a red check.", fail: true });
+    expect(statusSentence(job("sweep"), [], STATE).fail).toBe(true);
+    expect(statusSentence(job("intro"), [], STATE).text).toBe("Done. Waits for your merge.");
+  });
+
+  it("says what a queued job waits for: a free slot, a job's merge, or a job that failed", () => {
+    const waits = (wait: string | null, waited?: Job["state"]) => {
+      const queued = { ...job("hooks"), wait };
+      const jobs = waited ? STATE.jobs.map((j) => (j.id === wait ? { ...j, state: waited } : j)) : STATE.jobs;
+      return statusSentence(queued, [], { ...STATE, jobs });
+    };
+    const docs = job("docs").id;
+    expect(waits(null)).toEqual({ text: "Queued. Waits for a free slot.", fail: false });
+    expect(waits(docs)).toEqual({ text: "Queued. Waits for docs to merge.", fail: false });
+    expect(waits(docs, "done").text).toBe("Queued. Waits for docs to merge.");
+    for (const s of ["failed", "skipped", "blocked"] as const) expect(waits(docs, s)).toEqual({ text: "Queued. Waits for docs, which failed.", fail: true });
+    expect(waits(docs, "merged").text).toBe("Queued. Waits for a free slot.");
+    expect(waits("20261101-000000-toolkit-archived").text).toBe("Queued. Waits for a free slot.");
   });
 
   it("gives the merge lines", () => {

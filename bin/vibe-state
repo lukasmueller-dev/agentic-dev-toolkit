@@ -295,7 +295,7 @@ def main():
                          "context": context(b, job), "pr": pr or None, "steps": st, "group": key, "kind": kind,
                          "started_at": epoch(b, "started"), "ended_at": epoch(last, "ended"), "merged_at": merged, "archived": last in archived,
                          "merge": merge(last if os.path.exists(os.path.join(last, "merge")) else b, job),
-                         "link": job.get("link") or None})
+                         "link": job.get("link") or None, "wait": job.get("wait") or None})
             if last in archived:
                 continue
             if state in YOU:

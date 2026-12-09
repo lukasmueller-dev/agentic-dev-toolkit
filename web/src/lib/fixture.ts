@@ -19,6 +19,7 @@ const job = (j: Partial<Job> & Pick<Job, "id" | "state" | "title">): Job => ({
   archived: false,
   merge: { mode: "auto", blocks: [], order: null, conflicts: [] },
   link: null,
+  wait: null,
   ...j,
 });
 

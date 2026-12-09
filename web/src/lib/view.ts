@@ -125,7 +125,7 @@ export function waitsFor(job: Job) {
 }
 
 /** The panel's one status sentence; fail: it shows red. */
-export function statusSentence(job: Job, needs: Need[]): { text: string; fail: boolean } {
+export function statusSentence(job: Job, needs: Need[], state: State): { text: string; fail: boolean } {
   const need = needs.find((n) => n.kind === "failed")?.text;
   const checks = job.steps.filter((s) => s.name === "gate" || s.name === "check");
   const checksFailed = checks.some((s) => s.state === "failed");
@@ -135,8 +135,12 @@ export function statusSentence(job: Job, needs: Need[]): { text: string; fail: b
       const step = job.steps.find((s) => s.state === "running");
       return { text: `Running${step ? `: ${step.name}` : ""}.`, fail: false };
     }
-    case "queued":
-      return { text: "Queued. Waits for a free slot.", fail: false };
+    case "queued": {
+      const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // gone from state: archived over 7 days ago
+      if (!waited || waited.state === "merged") return { text: "Queued. Waits for a free slot.", fail: false };
+      if (FAILED.includes(waited.state) || waited.state === "blocked") return { text: `Queued. Waits for ${shortId(waited)}, which failed.`, fail: true };
+      return { text: `Queued. Waits for ${shortId(waited)} to merge.`, fail: false };
+    }
     case "staged":
       return { text: "Staged. A session starts it.", fail: false };
     case "blocked":
