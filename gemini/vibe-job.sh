@@ -5,7 +5,7 @@
 # agy has no flag for NAME or for a turn limit. Nothing answers a permission prompt: a command runs in
 # the agy sandbox, with no network; writes reach WORKTREE (not its .git file), its git dirs (not their config,
 # hooks, worktrees/, commondir or gitdir file) and $VIBE_JOB_DIR only; each folder in $VIBE_JOB_READ (`:`-joined)
-# is read-only.
+# is read-only, but WORKTREE and $VIBE_JOB_DIR stay writable inside one.
 # Traps: gemini/README.md.
 set -euo pipefail
 
@@ -22,7 +22,8 @@ common="$(cd -P "$(git rev-parse --git-common-dir)" && pwd)"
 gitdir="$(cd -P "$(git rev-parse --git-dir)" && pwd)"
 mkdir -p "$common/hooks" # agy drops a deny rule whose path is missing
 # accept-edits + proceed-in-sandbox: the pair that runs a command with no prompt and still fences the file tools.
-# The longer path wins: the own gitdir is writable inside the denied worktrees/.
+# The longer path wins: the own gitdir is writable inside the denied worktrees/. Not for a file tool:
+# any deny over a path wins, so a read folder that holds WORKTREE or $VIBE_JOB_DIR gets no deny.
 settings="$(jq -nc --arg w "${VIBE_JOB_DIR:?}" --arg r "${VIBE_JOB_READ:-}" --arg t "$(pwd -P)" \
   --arg c "$common" --arg g "$gitdir" '
   ($r | split(":") | map(select(. != ""))) as $ro
@@ -31,7 +32,7 @@ settings="$(jq -nc --arg w "${VIBE_JOB_DIR:?}" --arg r "${VIBE_JOB_READ:-}" --ar
       deny: (["write_file(\($t)/.git)"]
         + (["config", "config.worktree", "hooks", "worktrees"] | map("write_file(\($c)/\(.))"))
         + (["commondir", "gitdir", "config.worktree"] | map("write_file(\($g)/\(.))"))
-        + ($ro | map("write_file(\(.))"))
+        + ($ro | map(select(. as $p | [$t, $w] | any(startswith($p + "/")) | not) | "write_file(\(.))"))
         + ["command(sudo)", "command(gh pr merge)", "command(gh pr ready)", "command(runpodctl)", "command(vastai)"])}}')"
 args=(--mode accept-edits --sandbox --settings "$settings"
   --input-format stream-json --output-format stream-json)
