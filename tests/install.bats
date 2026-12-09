@@ -1056,4 +1056,14 @@ plugin update vastai@vast-ai" ]
   touch "$HOME/npm-fails"
   run "$copy/install.sh" bin
   [ "$(cat "$out/index.html")" = built ] # a failed build keeps the last page
+  rm "$HOME/npm-fails"
+  git -C "$copy" init -q && git -C "$copy" add -A && git -C "$copy" -c user.name=t -c user.email=t@t commit -qm init
+  run "$copy/install.sh" bin
+  : >"$HOME/npm.log"
+  run "$copy/install.sh" bin
+  [ "$status" -eq 0 ]
+  [ ! -s "$HOME/npm.log" ] # web/ unchanged: no build
+  echo '// changed' >>"$copy/web/src/main.tsx"
+  run "$copy/install.sh" bin
+  [ -s "$HOME/npm.log" ]
 }

@@ -766,7 +766,7 @@ run_doctor() {
 }
 
 # install_web — on a server (~/.config/vibe/role): web/ built into the folder tailscale serves at /queue.
-# No npm or a failed build with no page in place: a page that says how to build it.
+# No npm or a failed build with no page in place: a page that says how to build it. An unchanged committed web/ skips the build.
 install_web() {
   local out="${XDG_STATE_HOME:-$HOME/.local/state}/vibe/web"
   grep -qx server "$HOME/.config/vibe/role" 2>/dev/null || return 0
@@ -776,6 +776,12 @@ install_web() {
     warn "  npm is not on the PATH of vibe-queue and vibe-web: a check= with npm and Update toolkit fail"
     warn "    ln -s $(dirname "$(command -v npm)")/{node,npm,npx} ~/.local/bin/"
   fi
+  local tree="" stamp="${out%/*}/web.tree" # the web/ tree the page in $out was built from
+  if git -C "$REPO" diff --quiet HEAD -- web 2>/dev/null; then tree="$(git -C "$REPO" rev-parse HEAD:web 2>/dev/null || true)"; fi
+  if [[ -n "$tree" && -d "$out/assets" && "$(cat "$stamp" 2>/dev/null)" == "$tree" ]]; then
+    ok "  queue page up to date"
+    return 0
+  fi
   if ! command -v npm >/dev/null 2>&1; then
     warn "  npm not found: the queue page is not built"
   elif ! (cd "$REPO/web" && npm ci --no-audit --no-fund --loglevel=error && npm run build) >/dev/null; then
@@ -783,6 +789,7 @@ install_web() {
   elif rm -rf "$out.new" "$out.old" && mkdir -p "${out%/*}" && cp -R "$REPO/web/dist" "$out.new" &&
     { [[ ! -e "$out" ]] || mv "$out" "$out.old"; } && mv "$out.new" "$out"; then
     rm -rf "$out.old"
+    printf '%s\n' "$tree" >"$stamp"
     ok "  built $out"
     return 0
   else

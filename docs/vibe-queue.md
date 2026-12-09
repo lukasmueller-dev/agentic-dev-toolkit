@@ -58,7 +58,7 @@ There `vibe queue status|state|report` and an extension's `readonly` commands ru
 
 ## 3. Page
 
-The page is the React build in `~/.local/state/vibe/web/`; `install.sh` builds it from `web/`.
+The page is the React build in `~/.local/state/vibe/web/`; `install.sh` builds it from `web/` when the committed `web/` changed (`web.tree` beside it).
 Build by hand: `cd web && npm ci && npm run build`, then copy `web/dist/` there. Tests: `npm test` (Vitest), `npx playwright test`.
 Serve it on the tailnet once:
 
