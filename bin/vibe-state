@@ -126,7 +126,7 @@ def command(name, job, d):
     """What step NAME ran or will run; job: the job file of its dir d (None while todo)."""
     if name == "agent":
         return job.get("model", "") + (" · " + job["effort"] if job.get("effort") else "")
-    if name == "code":
+    if name == "code":  # shortcut: the job file has no review_level, so a past round shows the current one; record it at round start once a level changes
         return "/code-review %s (%s)" % (conf("review_level", "high"), job.get("review_model") or conf("review_model", "sonnet"))
     if name == "gate":
         line = first(d, "gate.log") if d else ""
