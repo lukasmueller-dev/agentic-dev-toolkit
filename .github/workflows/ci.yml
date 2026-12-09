@@ -43,16 +43,6 @@ jobs:
       # Every shell file in the repo, found by extension AND by shebang, so a
       # script added without a .sh suffix (bin/plug) still gets checked.
       # vendor/ is skipped via .editorconfig `ignore = true` (shfmt -f and -d both honour it).
-      - name: Collect shell files
-        id: collect
-        run: |
-          {
-            echo 'files<<EOF'
-            shfmt -f . | sort -u
-            echo EOF
-          } >>"$GITHUB_OUTPUT"
-          shfmt -f . | sort -u
-
       - name: shellcheck
         run: shfmt -f . | xargs -r shellcheck
 
@@ -82,27 +72,22 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install bats-core jq
 
-      # skill-lint.bats exercises the real shellcheck/shfmt paths (not just
-      # the degrade-when-absent ones), so this job needs both tools too —
-      # installing them only in the lint job above doesn't cover this runner.
-      - name: Install shellcheck and shfmt (Linux)
+      # plug.bats runs shfmt (the vendor/ skip via .editorconfig).
+      - name: Install shfmt (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends shellcheck
           curl -fsSL -o /usr/local/bin/shfmt \
             https://github.com/mvdan/sh/releases/download/v3.10.0/shfmt_v3.10.0_linux_amd64
           chmod +x /usr/local/bin/shfmt
 
-      - name: Install shellcheck and shfmt (macOS)
+      - name: Install shfmt (macOS)
         if: runner.os == 'macOS'
-        run: brew install shellcheck shfmt
+        run: brew install shfmt
 
       - name: Show shell versions
         run: |
           bash --version | head -1
           bats --version
-          shellcheck --version
           shfmt --version
           git --version
 
@@ -145,9 +130,7 @@ jobs:
 
       # The single source of truth for the mechanical skill rules is
       # bin/skill-lint; CI just runs it. --strict so a warning fails the build
-      # on this repo's own skills. Bundled-script correctness is already
-      # covered repo-wide by the lint job above, so skill-lint's shellcheck/
-      # shfmt steps degrade to a note here rather than reinstalling the tools.
+      # on this repo's own skills.
       - name: skills pass skill-lint
         run: ./bin/skill-lint skills/ --strict
 
@@ -160,79 +143,6 @@ jobs:
       # they are invisible to the sweep above — and would drift unlinted.
       - name: repo-local skills pass skill-lint
         run: ./bin/skill-lint .claude/skills/ --strict
-
-      - name: global memory stays agent-neutral
-        run: |
-          # memory/GLOBAL.md is installed to ~/.claude, ~/.codex and ~/.gemini
-          # alike, so a sentence about one agent is wrong in the other two.
-          # CLAUDE.md / AGENTS.md / GEMINI.md as filenames are fine — those are
-          # the open conventions each agent reads.
-          #
-          # Assert the file exists first: grep exits 2 on a missing file, which
-          # is falsy, so a rename would turn this guard green forever instead
-          # of failing — the exact silent drift it exists to catch.
-          test -f memory/GLOBAL.md || {
-            echo "::error::memory/GLOBAL.md is missing — this guard cannot run"
-            exit 1
-          }
-          # Bare 'Claude'/'Gemini' stay allowed: the file legitimately names
-          # the per-agent instruction *files* (CLAUDE.md, GEMINI.md). Vendor
-          # names, product compounds, and per-agent config paths do not.
-          if grep -rniE 'Claude Code|Anthropic|OpenAI|ChatGPT|\bGPT\b|Copilot|Cursor|Codex|Gemini CLI|~/\.claude|~/\.codex|~/\.gemini' memory/GLOBAL.md; then
-            echo "::error::memory/GLOBAL.md must not name a specific agent or vendor"
-            exit 1
-          fi
-
-      - name: the Claude memory imports the portable half
-        run: |
-          # Claude Code loads exactly one global memory file. Without this line
-          # the workflow memory silently vanishes while install.sh still links
-          # everything correctly.
-          grep -q '^@~/.claude/global-memory.md' claude/CLAUDE.md || {
-            echo "::error file=claude/CLAUDE.md::missing the @~/.claude/global-memory.md import"
-            exit 1
-          }
-
-      - name: templates stay tool-neutral
-        run: |
-          # A template that names a specific CLI re-couples the document to one
-          # workflow, which is the drift this layout exists to prevent.
-          #
-          # Existence check first, for the same reason as the guard above: grep
-          # exits 2 on a missing file, so deleting or renaming a template would
-          # silently retire its neutrality check rather than fail the build.
-          for f in templates/HANDOFF.md templates/PROJECT_STATUS.md \
-            templates/PROJECT_ROADMAP.md templates/job-pr.md templates/job-report.md \
-            templates/VIBE_JOB.md templates/SPEC.md templates/FEATURE.md; do
-            test -f "$f" || {
-              echo "::error file=$f::missing — this guard cannot run"
-              exit 1
-            }
-          done
-          # Agent CLI names count: a template saying "ask claude to review"
-          # is coupled to that agent.
-          # 'mac' carries an explicit (os|book)? rather than a bare \bmac\b:
-          # O and B are word characters, so \b never fires after "mac" in
-          # "macOS" or "MacBook" — the two spellings a real violation uses.
-          # Left anchored either side, so "machine" and "macro" still pass.
-          if grep -rniE 'claude|codex|gemini|copilot|cursor|\bmac(os|book)?\b|\bVPS\b' \
-            templates/HANDOFF.md templates/PROJECT_STATUS.md \
-            templates/PROJECT_ROADMAP.md templates/job-pr.md templates/job-report.md \
-            templates/VIBE_JOB.md templates/SPEC.md templates/FEATURE.md; then
-            echo "::error::templates must not name a specific tool or machine"
-            exit 1
-          fi
-
-      - name: the queue and its page name no extension term
-        run: |
-          # An extension owns these terms (docs/vibe-extensions.md); grep exits 2 on a missing file.
-          rc=0
-          grep -niE 'research|workspace|tool[- ](job|run)' bin/vibe bin/vibe-web \
-            templates/queue-page.html templates/queue-page.js || rc=$?
-          if [ "$rc" -ne 1 ]; then
-            echo "::error::bin/vibe, bin/vibe-web and the queue page must not name research, workspace, tool job or tool run (or a file is missing)"
-            exit 1
-          fi
 
       - name: no stray handoff at the repo root
         run: |

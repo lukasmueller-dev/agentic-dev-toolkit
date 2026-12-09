@@ -151,4 +151,4 @@ promote and clear before wrapping up, and CI catches a handoff that reached the 
 | Handoff baton semantics                     | `templates/HANDOFF.md` + `memory/GLOBAL.md` |
 | Handoff gone at task end                    | job prompt + CI stray-file check         |
 | Commit body is one-line facts, PR is skim+`<details>` | `memory/GLOBAL.md`, `templates/job-pr.md` |
-| Templates stay tool-neutral                 | CI (`.github/workflows/ci.yml`)          |
+| Templates stay tool-neutral                 | `tests/install.bats`                     |

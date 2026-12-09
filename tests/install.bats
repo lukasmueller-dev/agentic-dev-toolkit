@@ -601,23 +601,20 @@ fake_repo() {
 @test "memory: names no specific agent or vendor" {
   # The whole point of the split: this file is installed for every agent, so a
   # sentence about one of them is wrong in two homes out of three.
-  # Mirrors ci.yml's guard — update both together. Bare 'Claude'/'Gemini'
-  # stay allowed (the file names the instruction files CLAUDE.md/GEMINI.md);
-  # vendor names, product compounds, and per-agent config paths do not.
+  # Bare 'Claude'/'Gemini' stay allowed (the file names the instruction files
+  # CLAUDE.md/GEMINI.md); vendor names, product compounds, and per-agent
+  # config paths do not.
   #
-  # Existence check first, mirroring ci.yml: grep exits 2 on a missing file,
-  # which '-ne 0' accepts just as happily as "no match". Without this, renaming
-  # or deleting memory/GLOBAL.md turns the guard green forever instead of
-  # failing — the exact silent drift it exists to catch.
+  # Existence check first: grep exits 2 on a missing file, which '-ne 0'
+  # accepts just as happily as "no match". Without this, renaming or deleting
+  # memory/GLOBAL.md turns the guard green forever instead of failing.
   [ -f "$REPO_ROOT/memory/GLOBAL.md" ]
   run grep -niE 'Claude Code|Anthropic|OpenAI|ChatGPT|\bGPT\b|Copilot|Cursor|Codex|Gemini CLI|~/\.claude|~/\.codex|~/\.gemini' "$REPO_ROOT/memory/GLOBAL.md"
   [ "$status" -ne 0 ]
 }
 
 @test "templates stay tool-neutral" {
-  # Mirrors ci.yml's "templates stay tool-neutral" guard — update both
-  # together. CI is opt-in per PR here, so the bats suite is the real gate; a
-  # template that names a CLI, agent or machine re-couples the emitted document
+  # A template that names a CLI, agent or machine re-couples the emitted document
   # to one workflow.
   local f
   for f in templates/HANDOFF.md templates/PROJECT_STATUS.md \

@@ -33,7 +33,7 @@ directory. Before adding a file, ask which side it belongs on. A skill that
 names Claude Code in its trigger description has been put on the wrong side.
 
 `bin/vibe`, `bin/vibe-web` and the queue page name no research, workspace,
-tool job or tool run term: that code goes in an extension. CI and `tests/vibe-ext.bats` fail on one.
+tool job or tool run term: that code goes in an extension. `tests/vibe-ext.bats` fails on one.
 
 `bin/` and `skills/` must stay where they are — live symlinks in `~/bin` and
 `~/.claude/skills` point at those paths.
@@ -52,8 +52,8 @@ Never embed a document in a heredoc, and never paste one into a `SKILL.md` as
 an example. That is precisely how the three divergent copies of `HANDOFF.md`
 came about. If a tool needs to emit a document, it reads `templates/`.
 
-Templates must not name a specific CLI, machine, or agent. CI fails the build
-if `templates/HANDOFF.md`, `templates/PROJECT_STATUS.md`,
+Templates must not name a specific CLI, machine, or agent. `tests/install.bats`
+fails if `templates/HANDOFF.md`, `templates/PROJECT_STATUS.md`,
 `templates/PROJECT_ROADMAP.md`, `templates/VIBE_JOB.md`, `templates/SPEC.md`, `templates/FEATURE.md`
 or `templates/job-*.md` mentions one.
 
@@ -64,7 +64,7 @@ value, not the template, so its `<…>` text is safe.
 ## Global memory lives in `memory/`
 
 `memory/GLOBAL.md` is installed to three different paths, one per agent, so it
-must not name any of them — CI and `tests/install.bats` both check. Anything
+must not name any of them — `tests/install.bats` checks. Anything
 agent-coupled (response style, model choice, tool-use habits) goes in that
 agent's directory instead.
 
@@ -364,11 +364,6 @@ vendored code.
 `doctor` is only meaningful from the checkout the symlinks point at
 (normally the main clone). Run from a worktree it reports every link as
 "not ours" — that is the ownership check working, not breakage.
-
-**Pass `skills` to `skill-lint` explicitly.** With no argument it prefers
-`./.claude/skills` over `./skills`, so a bare run at this repo's root
-checks the one skill in *this repo's own* Claude config and reports
-success — green, having linted none of the skills you shipped.
 
 **Inside a sandboxed agent job, `.claude/` placeholder files in the worktree root
 fail 3 `install.bats` tests, `shfmt -f .` and `git add -A`.** Run the lint and that

@@ -199,8 +199,9 @@ run_clean() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"collides with local skills/alpha"* ]] || false
   [ ! -e "$TK/vendor" ]
-  run "$PLUG" list
-  [[ "$output" == *"warn"*"collides"* ]] || false
+  run "$PLUG" sync --check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"collides"* ]] || false
 }
 
 @test "plug: a path missing at the pinned SHA fails clearly and leaves vendor/ alone" {
@@ -220,20 +221,17 @@ run_clean() {
   [ "$(snapshot)" = "$before" ]
 }
 
-@test "plug: doctor and --check catch a hand edit; sync restores it" {
+@test "plug: --check catches a hand edit; sync restores it" {
   std_conf
   "$PLUG" sync >/dev/null
   printf 'tampered\n' >>"$TK/vendor/skills/alpha/SKILL.md"
-  run "$PLUG" doctor
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"FAIL  vendor/skills/alpha differs"* ]] || false
-  [[ "$output" == *"ok    vendor/skills/beta"* ]] || false
   run "$PLUG" sync --check
   [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL  vendor/skills/alpha differs"* ]] || false
   "$PLUG" sync >/dev/null
   run grep -q tampered "$TK/vendor/skills/alpha/SKILL.md"
   [ "$status" -ne 0 ]
-  run "$PLUG" doctor
+  run "$PLUG" sync --check
   [ "$status" -eq 0 ]
 }
 
@@ -310,17 +308,6 @@ run_clean() {
   [[ "$output" == *"up to date"* ]] || false
 }
 
-@test "plug: list shows pins and per-skill state" {
-  std_conf
-  run "$PLUG" list
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"not locked"* ]] || false
-  "$PLUG" sync >/dev/null
-  run "$PLUG" list
-  [[ "$output" == *"pinned $(git -C "$UP" rev-parse --short=12 HEAD)"* ]] || false
-  [[ "$output" == *"alpha"*"vendored"* ]] || false
-}
-
 @test "plug: rejects a malformed conf with its line number" {
   conf "source up file://$UP main" "skill nosrc skills/alpha"
   run "$PLUG" sync
@@ -344,10 +331,10 @@ run_clean() {
   mkdir -p "$BATS_TEST_TMPDIR/bin"
   ln -s "$PLUG" "$BATS_TEST_TMPDIR/bin/plug"
   unset PLUG_REPO_ROOT
-  run "$BATS_TEST_TMPDIR/bin/plug" list
+  run "$BATS_TEST_TMPDIR/bin/plug" sync --check
   [ "$status" -eq 0 ]
   # it found the real repo's conf without being told where it is
-  [[ "$output" == *"source mattpocock"* ]] || false
+  [[ "$output" == *"vendor/ matches plugins.lock ("* ]] || false
 }
 
 @test "plug: shfmt discovery skips vendor/ via .editorconfig" {
@@ -560,14 +547,12 @@ make_root_upstream() {
   [ "$status" -eq 1 ]
 }
 
-@test "plug: a comments-only conf with nothing vendored syncs, checks and lists cleanly" {
+@test "plug: a comments-only conf with nothing vendored syncs and checks cleanly" {
   conf "# nothing yet"
   run_clean "$PLUG" sync
   [ ! -e "$TK/vendor" ]
   [ ! -e "$TK/plugins.lock" ]
   run_clean "$PLUG" sync --check
-  run_clean "$PLUG" doctor
-  run_clean "$PLUG" list
 }
 
 @test "plug: the whole flow runs under /bin/bash 3.2 with set -u and empty arrays" {
@@ -576,7 +561,6 @@ make_root_upstream() {
   conf "# empty"
   run_clean /bin/bash "$PLUG" sync
   run_clean /bin/bash "$PLUG" sync --check
-  run_clean /bin/bash "$PLUG" doctor
   std_conf
   run_clean /bin/bash "$PLUG" sync
   run_clean /bin/bash "$PLUG" update
@@ -584,7 +568,6 @@ make_root_upstream() {
   run_clean /bin/bash "$PLUG" sync
   [ ! -e "$TK/vendor/skills/alpha" ]
   run_clean /bin/bash "$PLUG" sync --check
-  run_clean /bin/bash "$PLUG" list
 }
 
 @test "plug ref: an annotated tag pins the commit it peels to; update follows a moved tag" {
@@ -737,12 +720,12 @@ make_root_upstream() {
 @test "plug: an unbound-variable abort exits non-zero, under bash 3.2 too" {
   mkdir -p "$BATS_TEST_TMPDIR/bin"
   # shellcheck disable=SC2016  # the injected unset expansion
-  sed 's/^  list) cmd_list ;;$/  list) echo "$plug_test_unset" ;;/' "$PLUG" >"$BATS_TEST_TMPDIR/bin/plug"
+  sed 's/^  help | -h | --help) usage ;;$/  help | -h | --help) echo "$plug_test_unset" ;;/' "$PLUG" >"$BATS_TEST_TMPDIR/bin/plug"
   grep -q plug_test_unset "$BATS_TEST_TMPDIR/bin/plug"
-  run bash "$BATS_TEST_TMPDIR/bin/plug" list
+  run bash "$BATS_TEST_TMPDIR/bin/plug" help
   [ "$status" -ne 0 ]
   if [ -x /bin/bash ]; then
-    run /bin/bash "$BATS_TEST_TMPDIR/bin/plug" list
+    run /bin/bash "$BATS_TEST_TMPDIR/bin/plug" help
     [ "$status" -ne 0 ]
   fi
 }
