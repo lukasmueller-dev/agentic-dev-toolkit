@@ -1521,17 +1521,12 @@ verify_skill() {
   [[ "$output" == *"vibe-job.sh is missing"* ]] || false
 }
 
-@test "unit: runner and GPU queue run only with role 'server', survive restarts; no report timers" {
-  local u
-  for u in vibe-queue gpu-queue; do
-    grep -q '^ExecCondition=.*grep -qx server %h/.config/vibe/role' "$REPO_ROOT/claude/systemd/$u.service"
-    grep -q '^KillMode=process$' "$REPO_ROOT/claude/systemd/$u.service"
-    grep -q '^Restart=always$' "$REPO_ROOT/claude/systemd/$u.service"
-  done
-  grep -q '^ExecStart=%h/bin/vibe queue run --claude$' "$REPO_ROOT/claude/systemd/vibe-queue.service"
-  grep -q '^ExecStart=%h/bin/gpu-queue run$' "$REPO_ROOT/claude/systemd/gpu-queue.service"
-  run grep -q gpu-queue "$REPO_ROOT/claude/systemd/vibe-queue.service"
-  [ "$status" -eq 1 ]
+@test "unit: runner runs only with role 'server', survives restarts; no report timers" {
+  local u="$REPO_ROOT/claude/systemd/vibe-queue.service"
+  grep -q '^ExecCondition=.*grep -qx server %h/.config/vibe/role' "$u"
+  grep -q '^KillMode=process$' "$u"
+  grep -q '^Restart=always$' "$u"
+  grep -q '^ExecStart=%h/bin/vibe queue run --claude$' "$u"
   [ -z "$(ls "$REPO_ROOT"/claude/systemd/*report* 2>/dev/null)" ]
 }
 
