@@ -401,3 +401,5 @@ That makes the four commands above the real gate, not CI: an unlabeled PR
 shows no checks at all, and GitHub's merge box reads a skipped job as passing.
 Required checks cannot compensate — they are not configurable on a private
 Free-plan repo.
+
+**`.vibe-jobs/gate` is the check before an agent PR merges:** shellcheck and `shfmt -d` on the changed shell files, then each `tests/*.bats` that names a changed path.
