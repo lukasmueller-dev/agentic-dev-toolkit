@@ -2698,7 +2698,7 @@ page_status() {
     t+=" · Claude usage ${lim#limit 5h: }"
   fi
   if [[ "$2" == busy ]]; then t+=" · GPU busy"; elif [[ -n "$2" ]]; then t+=" · GPU busy: $2"; fi
-  printf '<i class="lamp l-%s"></i><span>%s jobs run<span class="more">%s</span></span><span class="updated" data-t="%s">Runner stopped</span>' \
+  printf '<i class="lamp l-%s"></i><span>%s running<span class="more">%s</span></span><span class="updated" data-t="%s">Runner stopped</span>' \
     "$lamp" "$1" "$(esc "$t")" "$(date +%s)"
 }
 

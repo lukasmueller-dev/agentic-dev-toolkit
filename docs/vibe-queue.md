@@ -189,7 +189,7 @@ Each state and step has its one-sentence tooltip on the page: `st_tip` and `page
 | Milestone K of T | a branch of jobs with a `SPEC.md`: K the first open box |
 | N of M jobs | a branch of jobs without `SPEC.md` |
 | GPU run · `<name>` | an outside `gpu-queue` run `<YYYYMMDD-HHMMSS-n>-<name>` |
-| N jobs run | running jobs |
+| N running | running jobs |
 | Claude usage N%, resets HH:MM | `limit 5h: N%, resets HH:MM` |
 | Claude usage limit, resets HH:MM | the `limit` file: no job starts before it |
 | GPU busy: `<holder>` | the `gpu-queue` lock holder |

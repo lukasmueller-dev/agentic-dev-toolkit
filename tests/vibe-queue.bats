@@ -1507,8 +1507,8 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
     [ "$(grep -c "^<div class=\"blk\" id=\"job-$k\" hidden>" "$f")" = 1 ]
     n=$((n + 1))
   done < <(grep -o '<div class="row" data-k="[^"]*">' "$f" | sed 's/.*data-k="//; s/">//')
-  [ "$n" -eq 12 ]
-  [ "$(grep -c '^<div class="blk" id="job-' "$f")" = 12 ]
+  [ "$n" -eq 11 ]
+  [ "$(grep -c '^<div class="blk" id="job-' "$f")" = 11 ]
   # The blocks sit in the panel, the last part of main.
   [ "$(grep -n '^<div class="blk" id="job-' "$f" | head -1 | cut -d: -f1)" -gt "$(grep -n '^<dialog id="panel"' "$f" | cut -d: -f1)" ]
   [ "$(grep -n '^<div class="blk" id="job-' "$f" | tail -1 | cut -d: -f1)" -lt "$(grep -n '^</main>' "$f" | cut -d: -f1)" ]
@@ -1543,7 +1543,7 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
   grep -qF "is on 'side', not main" "$f"
 }
 
-@test "page: Settings holds Slots, the usage limit, any key=value and the restarts; Recurring per repo its jobs with Run; no page actions" {
+@test "page: Settings holds the usage limit, any key=value and the restarts; Recurring per repo its jobs with Run; no page actions" {
   local r f="$XDG_STATE_HOME/vibe/web/index.html" i today
   r="$(make_repo proj)"
   today="$(LC_ALL=C date +%a | tr '[:upper:]' '[:lower:]')"
@@ -1554,8 +1554,8 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
   echo proj >"${CONF%/*}/repos"
   VIBE_ROOT="$BATS_TEST_TMPDIR" "$VIBE" queue page >/dev/null
   [ "$(grep -oE '^<section class="sec"><h2>[A-Za-z ]+</h2>' "$f" | sed 's/.*<h2>//; s#</h2>##' | paste -sd, -)" = 'proj,Queue,Toolkit,Rescue,Session servers' ]
-  # Slots: page.js sends slots=<n> to route conf.
-  grep -qF '<b>Slots</b><p>Jobs that run at the same time.</p></div><div class="jacts"><span class="ask"><input name="set" data-pre="slots=" type="number" min="1" value="4" aria-label="Slots"><button data-act="conf">Set</button></span></div>' "$f"
+  run grep -c '<b>Slots</b>' "$f"
+  [ "$output" = 0 ]
   grep -qF '<b>Other setting</b><p>A key=value line in ' "$f"
   grep -qF '<input name="set" placeholder="key=value" aria-label="Setting"><button data-act="conf">Set</button>' "$f"
   grep -qF '<button data-act="restart" data-confirm>Restart queue runner</button>' "$f"
@@ -1617,11 +1617,11 @@ prim() {
   r="$(make_repo proj)"
   you_jobs "$r"
   "$VIBE" queue page >/dev/null
-  for id in 01-blk 02-fai 03-tim 04-ski 05-gat 06-ver 07-pus 08-npr 09-rev; do
+  for id in 01-blk 02-fai 04-ski 05-gat 06-ver 07-pus 08-npr 09-rev; do
     [[ "$(sec you)" == *"<div class=\"row\" data-k=\"$id\">"* ]] || false
   done
-  [ "$(sec you | grep -o '<div class="row"' | wc -l)" -eq 9 ]
-  grep -qF '<section class="sec" data-k="you"><h2>Needs you <span class="n">9</span></h2>' "$f"
+  [ "$(sec you | grep -o '<div class="row"' | wc -l)" -eq 8 ]
+  grep -qF '<section class="sec" data-k="you"><h2>Needs you <span class="n">8</span></h2>' "$f"
   grep -qF '<section class="sec" data-k="run"><h2>Running <span class="n">1</span></h2><div class="card"><div class="row" data-k="11-run">' "$f"
   grep -qF '<details class="sec" data-k="queued"><summary>Queued <span class="n">1</span></summary><div class="row" data-k="12-que">' "$f"
   grep -qF '<details class="sec" data-k="done"><summary>Done <span class="n">1</span></summary><div class="row" data-k="10-don">' "$f"
@@ -1632,8 +1632,8 @@ prim() {
   grep -qF '<i class="lamp l-you"></i><a class="t" href="#job-09-rev"><b>09-rev</b><span class="why">PR #9 to review · proj</span>' "$f"
   run grep -c '<div class="repo">\|class="chips"\|class="filter"' "$f"
   [ "$output" = 0 ]
-  grep -qF '<title>(9) vibe</title>' "$f"
-  grep -qF '<a class="tj" href="#jobs">Jobs<span class="n">9</span></a>' "$f"
+  grep -qF '<title>(8) vibe</title>' "$f"
+  grep -qF '<a class="tj" href="#jobs">Jobs<span class="n">8</span></a>' "$f"
   [ "$(grep -oE '^<[a-z]+ class="sec" data-k="[a-z]+"' "$f" | sed 's/.*data-k=//; s/"//g' | paste -sd' ' -)" = 'you run queued done' ]
 }
 
@@ -1655,7 +1655,6 @@ prim() {
   "$VIBE" queue page >/dev/null
   [ "$(prim 01-blk)" = Answer ]
   [ "$(prim 02-fai)" = retry ]
-  [ "$(prim 03-tim)" = retry ]
   [ "$(prim 04-ski)" = retry ]
   [ "$(prim 05-gat)" = "Open PR" ]
   [ "$(prim 06-ver)" = "" ]
@@ -1787,19 +1786,19 @@ prim() {
   [ "$(grep 'var(--red)' "$f" | grep -vc '^\.brand svg ')" = 0 ]
 }
 
-@test "page: the header holds the lamp, jobs that run of the slots, the limit and Runner stopped; Pause or Resume; Clear usage limit in Settings only while limited" {
+@test "page: the header holds the lamp, the running jobs, the limit and Runner stopped; Pause or Resume; Clear usage limit in Settings only while limited" {
   local r f="$XDG_STATE_HOME/vibe/web/index.html" lim
   r="$(make_repo proj)"
   mkjob 01-a "$r" task-a ok
   echo running >"$Q/01-a/status"
   "$VIBE" queue page >/dev/null
-  grep -qE '<span class="stat"><i class="lamp l-ok"></i><span>1 of 4 jobs run<span class="more"></span></span><span class="updated" data-t="[0-9]+">Runner stopped</span></span><span class="jacts"><button data-act="pause">Pause</button></span></div></header>' "$f"
+  grep -qE '<span class="stat"><i class="lamp l-ok"></i><span>1 running<span class="more"></span></span><span class="updated" data-t="[0-9]+">Runner stopped</span></span><span class="jacts"><button data-act="pause">Pause</button></span></div></header>' "$f"
   grep -qF '<b>Claude usage limit</b><p>None now.</p></div></div>' "$f"
   [ "$(grep -c 'data-act="unlimit"' "$f")" = 0 ]
   "$VIBE" queue pause >/dev/null
   echo $(($(date +%s) + 60)) >"$XDG_STATE_HOME/vibe/limit"
   "$VIBE" queue page >/dev/null
-  grep -qE '<i class="lamp l-bad"></i><span>1 of 4 jobs run<span class="more"> · paused · Claude usage limit, resets [0-9]{2}:[0-9]{2}</span></span><span class="updated"' "$f"
+  grep -qE '<i class="lamp l-bad"></i><span>1 running<span class="more"> · paused · Claude usage limit, resets [0-9]{2}:[0-9]{2}</span></span><span class="updated"' "$f"
   grep -qF '<span class="jacts"><button data-act="resume">Resume</button></span></div></header>' "$f"
   grep -qE '<b>Claude usage limit</b><p>Reached: resets [0-9-]+ [0-9:]+\.</p></div><div class="jacts"><button data-act="unlimit">Clear usage limit</button></div>' "$f"
   # A weekly limit resets days later: the header keeps the date.
