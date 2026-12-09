@@ -110,7 +110,7 @@ def base_of(d, job):
 def mark(d):
     s = status(d)
     if s == "running":
-        return "done" if os.path.exists(os.path.join(d, "gate.log")) else "running"
+        return "done" if any(os.path.exists(os.path.join(d, f)) for f in ("gate.log", "check.log")) else "running"  # a repo with no gate writes no gate.log (job_gate in bin/vibe)
     return "done" if s == "done" else "failed" if s in YOU else "todo"
 
 
@@ -146,11 +146,11 @@ def command(name, job, d):
 
 
 def with_cmd(out, chain, kv):
-    """out with the cmd of each step (command)."""
+    """out with the cmd of each step (command); a round's name is `<step> <n>`, its cmd the step's."""
     path = {os.path.basename(d): d for d in chain}
     for s in out:
         d = path.get(s["dir"])
-        s["cmd"] = command(s["name"], kv.get(d) or kv[chain[0]], d)
+        s["cmd"] = command(s["name"].split(" ")[0], kv.get(d) or kv[chain[0]], d)
     return out
 
 
@@ -175,7 +175,7 @@ def steps(b, chain, kv):
             v = re.sub(r"^R%s[^:]*: " % n, "", first(d, "note")).rsplit("→ ", 1)[-1]
             if v in ("timeout", "review failed"):
                 m = "failed"
-        out.append(step(kv[d].get("step") or "code", m, v, d))
+        out.append(step("%s %s" % (kv[d].get("step") or "code", n), m, v, d))
     vdir = [d for d in chain if kv[d].get("review") == "verify"]
     if status(last) not in FINAL and not vdir:
         done = kv[rounds[-1]].get("step") or "code" if rounds else None
@@ -187,15 +187,16 @@ def steps(b, chain, kv):
     elif checks and status(last) not in FINAL:
         out += [step(k, "todo") for k in checks]
     g, open_ = first(last, "gate"), status(last) not in FINAL
+    gate_log, check_log = (os.path.exists(os.path.join(last, f)) for f in ("gate.log", "check.log"))
     if g:
         out.append(step("gate", "done", "", last) if g == "0" else step("gate", "failed", "exit " + g, last))
-    elif open_:
-        out.append(step("gate", "running", "", last) if os.path.exists(os.path.join(last, "gate.log")) else step("gate", "todo"))
+    elif open_ and (gate_log or not check_log):  # check.log without gate.log: the runner skipped the gate
+        out.append(step("gate", "running", "", last) if gate_log else step("gate", "todo"))
     c = first(last, "check")
     if c:
         out.append(step("check", "done", "", last) if c == "0" else step("check", "failed", "exit " + c, last))
     elif open_ and job.get("check"):
-        out.append(step("check", "running", "", last) if os.path.exists(os.path.join(last, "check.log")) else step("check", "todo"))
+        out.append(step("check", "running", "", last) if check_log else step("check", "todo"))
     p = first(last, "pr")
     if p.startswith("http"):
         out.append(step("pr", "done", p, last))
