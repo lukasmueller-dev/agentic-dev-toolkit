@@ -62,6 +62,8 @@ def qconf(key, default=""):
 
 # GET job/<id>/<file>: one of FILES.
 FILES = ("report.md", "gate.log", "check.log", "round-details.md", "pr.md", "pr-body.md", "result", "note")
+LOGS = ("gate.log", "check.log")  # uncapped: served as the last LOG_TAIL bytes from a line start
+LOG_TAIL = 1 << 16
 TIMEOUT = int(os.environ.get("VIBE_WEB_TIMEOUT") or 120)  # s per `vibe queue` read
 STREAM_MAX = 3600  # s a log stream stays open; EventSource then connects again
 
@@ -187,14 +189,22 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def job_file(self, parts):
-        """GET job/<id>/<file>: one of FILES of a queued job as text."""
+        """GET job/<id>/<file>: one of FILES of a queued job as text; a log: its last LOG_TAIL bytes."""
         if len(parts) != 3 or not JOB_ID.fullmatch(parts[1]) or parts[2] not in FILES:
             return self.reply(404, {"error": "no file"})
         fd = None
         try:  # O_NOFOLLOW: an agent can write the job dir; no symlink out of it
             fd = job_dir_fd(parts[1])
             with os.fdopen(os.open(parts[2], os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd), "rb") as f:
-                data = f.read(1 << 20)
+                if parts[2] in LOGS:
+                    size = os.fstat(f.fileno()).st_size
+                    f.seek(max(0, size - LOG_TAIL))
+                    data = f.read(LOG_TAIL)
+                    _, nl, rest = data.partition(b"\n")
+                    if size > LOG_TAIL and nl and rest:  # a cut first line goes; one cut line stays
+                        data = rest
+                else:
+                    data = f.read(1 << 20)
         except OSError:
             return self.reply(404, {"error": "no file"})
         finally:

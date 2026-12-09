@@ -473,12 +473,20 @@ optin() {
   [ "${lines[1]}" = 403 ]
 }
 
-@test "GET job/<id>/gate.log: from its start; a nested path is 404" {
+@test "GET job/<id>/gate.log and check.log: a small log whole; a big one its last 64 KiB from a line start; a nested path is 404" {
   local d="$Q/queue/$ID"
   qjob "$ID" running
-  { echo '$ make test' && python3 -c 'print("x" * 100000)'; } >"$d/gate.log"
+  printf '$ make test\nok 1\n' >"$d/gate.log"
   run get "/queue/api/job/$ID/gate.log"
   [ "${lines[0]}" = '$ make test' ]
+  { echo '$ make test' && seq 1 60000 && echo 'not ok 1 the end'; } >"$d/check.log"
+  run get "/queue/api/job/$ID/check.log"
+  [ "${lines[${#lines[@]} - 2]}" = 'not ok 1 the end' ]
+  [[ "${lines[0]}" =~ ^[0-9]+$ ]] || false
+  [ "${#output}" -lt 70000 ]
+  { echo '$ make test' && python3 -c 'print("x" * 100000)'; } >"$d/gate.log"
+  run get "/queue/api/job/$ID/gate.log"
+  [ "${#lines[0]}" -gt 60000 ]
   mkdir -p "$d/out" && echo x >"$d/out/report.md"
   run get "/queue/api/job/$ID/out/report.md"
   [[ "$output" == *$'\n404' ]] || false
