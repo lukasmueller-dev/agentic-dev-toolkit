@@ -3,18 +3,18 @@ import { useSettings, type State } from "@/api";
 
 function Line({ name, text }: { name: ReactNode; text?: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col border-t border-line py-3 first:border-t-0">
-      <span className="font-semibold">{name}</span>
-      {text && <span className="text-muted">{text}</span>}
+    <div className="flex min-w-0 flex-col border-t border-line py-3 first:border-t-0 max-lg:min-h-11 max-lg:px-3.5">
+      <span className="font-semibold max-lg:text-[17px] max-lg:leading-6">{name}</span>
+      {text && <span className="text-muted max-lg:text-[15px] max-lg:leading-[21px]">{text}</span>}
     </div>
   );
 }
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className="flex flex-col gap-1">
+    <section aria-label={title} className="flex flex-col gap-1 max-lg:gap-2">
       <h2 className="m-0 font-mono text-label font-semibold text-muted uppercase">{title}</h2>
-      <div className="flex flex-col">{children}</div>
+      <div className="flex flex-col max-lg:rounded-sm max-lg:border max-lg:border-line max-lg:bg-white">{children}</div>
     </section>
   );
 }
@@ -26,8 +26,8 @@ export function Settings({ state }: { state: State }) {
     ? `At ${settings.commit}${settings.toolkit.length ? `: ${settings.toolkit.join("; ")}` : ", up to date with origin"}.`
     : undefined;
   return (
-    <div className="flex max-w-3xl flex-col gap-10">
-      <h1 className="m-0 text-2xl font-semibold">Settings</h1>
+    <div className="flex max-w-3xl flex-col gap-10 max-lg:gap-5">
+      <h1 className="m-0 text-2xl font-semibold max-lg:pt-4 max-lg:text-[32px] max-lg:leading-[38px]">Settings</h1>
       <Group title="Queue">
         <Line name="Claude usage limit" text={state.limit ? `Reached: resets ${new Date(state.limit * 1000).toLocaleString()}.` : "None now."} />
         <Line name="Config" text={`Key=value lines in ${settings?.conf ?? "~/.config/vibe"}/queue.conf.`} />
@@ -37,7 +37,7 @@ export function Settings({ state }: { state: State }) {
       </Group>
       <Group title="Session servers">
         {settings?.servers.map((s) => <Line key={s} name={<code className="font-mono">{s}</code>} />)}
-        {settings && settings.servers.length === 0 && <p className="m-0 py-3 text-muted">No claude-rc@ unit file.</p>}
+        {settings && settings.servers.length === 0 && <p className="m-0 py-3 text-muted max-lg:px-3.5">No claude-rc@ unit file.</p>}
       </Group>
     </div>
   );
