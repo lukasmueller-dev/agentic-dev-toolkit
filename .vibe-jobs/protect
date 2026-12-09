@@ -1,5 +1,11 @@
 claude/settings.json
 claude/hooks/
+claude/vibe-job-settings.json
+claude/vibe-job.sh
+claude/vibe-review.sh
+claude/vibe-verify.sh
+.claude-plugin/
+.vibe-jobs/
 install.sh
 .githooks/
 .github/
