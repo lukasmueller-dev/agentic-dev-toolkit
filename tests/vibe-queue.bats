@@ -1313,7 +1313,25 @@ two_findings() {
   grep -q '^\*\*R3\*\* — 2 findings → 2 fixed$' "$b"
 }
 
-@test "review: on by default; no structured_output → the PR opens with 'R1: review failed'" {
+@test "review: an open finding of either step blocks the merge; a later clean round of the other step does not clear it" {
+  local r
+  r="$(make_repo proj)"
+  run_max 1
+  echo after=code,unslop >"$CONF"
+  mkjob 01-a "$r" task-a ok
+  two_findings
+  printf '%s' '{"type":"result","structured_output":{"findings":[]}}' >"$STUBS/review-2.json"
+  printf '1=fixed @SHA@\n2=open\n' >"$STUBS/verdicts"
+  drain
+  grep -q '^\*\*Trust:\*\* R1: 2 findings → 1 fixed, 1 open · R2 unslop: 0 findings · blocks: findings$' "$Q/01-a-review2/pr-body.md"
+  cp "$STUBS/review-2.json" "$STUBS/review-3.json"
+  cp "$STUBS/review-1.json" "$STUBS/review-4.json"
+  mkjob 02-b "$r" task-b ok
+  drain
+  grep -q '^\*\*Trust:\*\* R1: 0 findings · R2 unslop: 2 findings → 1 fixed, 1 open · blocks: findings$' "$Q/02-b-review2/pr-body.md"
+}
+
+@test "review: on by default, code then unslop; no structured_output → the PR opens with both rounds failed" {
   local r b
   r="$(make_repo proj)"
   : >"$CONF"
@@ -1321,11 +1339,13 @@ two_findings() {
   drain
   [ "$status" -eq 0 ]
   [ "$(cat "$Q/01-a-review1/note")" = "R1: review failed" ]
-  [ "$(grep -c '^-p ' "$STUBS/claude.log")" = 2 ]
-  [ "$(cat "$Q/01-a-review1/pr")" = "https://example.com/pull/1" ]
+  [ "$(cat "$Q/01-a-review2/note")" = "R2 unslop: review failed" ]
+  [ "$(grep -c '^-p ' "$STUBS/claude.log")" = 3 ]
+  [ "$(grep -E -o '^(Run /code-review|Apply the unslop skill)' "$STUBS/claude.log" | paste -sd, -)" = "Run /code-review,Apply the unslop skill" ]
+  [ "$(cat "$Q/01-a-review2/pr")" = "https://example.com/pull/1" ]
   grep -q -- 'pr create --draft --base main --head task-a --title feat: queue work' "$STUBS/gh.log"
-  b="$(cat "$Q/01-a-review1/pr-body.md")"
-  [[ "$b" == *"**Trust:** R1: review failed · blocks: findings"*"<details>"*"**R1** — review failed"*"</details>"* ]] || false
+  b="$(cat "$Q/01-a-review2/pr-body.md")"
+  [[ "$b" == *"**Trust:** R1: review failed · R2 unslop: review failed · blocks: findings"*"<details>"*"**R1** — review failed"*"**R2** — review failed"*"</details>"* ]] || false
   git -C "$BATS_TEST_TMPDIR/proj.git" rev-parse -q --verify refs/heads/task-a
 }
 

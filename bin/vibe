@@ -741,14 +741,14 @@ job_agent() {
 }
 
 # job_after JOB — the steps after the job's commits (steps_bad): `after=` in the job file,
-# else in queue.conf, else `code`. Present but empty means no step.
+# else in queue.conf, else `code,unslop`. Present but empty means no step.
 job_after() {
   if grep -q '^after=' "$1/job" 2>/dev/null; then
     jget "$1/job" after
   elif grep -q '^after=' "$QCONF/queue.conf" 2>/dev/null; then
     qconf after "" # qconf drops a trailing # comment
   else
-    echo code
+    echo code,unslop
   fi
 }
 
@@ -1388,8 +1388,8 @@ open_lines() {
 }
 
 # review_blocks JOB — " line" and/or " findings" over every job on JOB's branch: the PR's job, its review rounds,
-# verify step and fixes. line: an open needs-you line (open_lines). findings: the last review round left one open or
-# failed, or the verify step failed (V: fail, dirty, verify failed).
+# verify step and fixes. line: an open needs-you line (open_lines). findings: the last review round of a fix step left
+# one open or failed, or the verify step failed (V: fail, dirty, verify failed).
 review_blocks() {
   local j rd="" line="" last v
   while IFS= read -r j; do
@@ -1400,7 +1400,9 @@ review_blocks() {
   done < <(branch_jobs "$(jget "$1/job" repo)" "$(jget "$1/job" branch)")
   printf '%s' "$line"
   [[ -n "$rd" ]] || return 0
-  last="$(awk -F ' · ' '{ for (i = 1; i <= NF; i++) if ($i ~ /^R[0-9]+:/) r = $i } END { print r }' "$rd/rounds")"
+  # The last round per step (`R1:` code, `R2 unslop:`): a clean unslop round does not clear an open code finding.
+  last="$(awk -F ' · ' '{ for (i = 1; i <= NF; i++) if ($i ~ /^R[0-9]+( unslop)?:/) { s = $i; sub(/:.*/, "", s); sub(/^R[0-9]+/, "", s); r[s] = $i } }
+    END { for (s in r) printf "%s|", r[s] }' "$rd/rounds")"
   v="$(awk -F ' · ' '{ for (i = 1; i <= NF; i++) if ($i ~ /^V: /) r = $i } END { print r }' "$rd/rounds")"
   case "$last|$v" in *open\|* | *"review failed|"* | *"|V: fail"* | *"|V: dirty"* | *"|V: verify failed"*) printf ' findings' ;; esac
 }

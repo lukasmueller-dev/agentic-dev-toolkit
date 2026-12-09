@@ -157,14 +157,14 @@ def with_cmd(out, chain, kv):
 def steps(b, chain, kv):
     """The steps of one job and its last dir. b: the base dir, archived when not in kv;
     chain: the dirs of b in the queue, b first when there, then its review rounds and verify step.
-    A step per after= entry: each round of a fix step (code, a skill), each check step (app, blast-radius)."""
+    A step per after= entry: each round of a fix step (code, unslop), each check step (app, blast-radius)."""
     out, last, job = [], chain[0], kv[chain[0]]
     if b in kv:
         out.append(step("agent", mark(b), "", b))
         if job.get("output") == "report":
             st = "done" if read(os.path.join(b, "report.md")) else "failed" if status(b) in FINAL else "todo"
             return with_cmd(out + [step("report", st, "", b)], chain, kv), last
-    after = job["after"] if "after" in job else conf("after", "") if "after" in CONF_KEYS else "code"
+    after = job["after"] if "after" in job else conf("after", "") if "after" in CONF_KEYS else "code,unslop"
     # shortcut: the old verify key of a job queued before the upgrade adds its check steps (job_steps in bin/vibe)
     entries = list(dict.fromkeys("code" if e == "review" else e for e in (after + "," + job.get("verify", "")).split(",") if e))
     fixes, checks = [e for e in entries if e not in CHECKS], [e for e in entries if e in CHECKS]

@@ -201,7 +201,20 @@ q() { jq -r "$1" "$DOC"; }
   echo "done" >"$Q/20261207-100000-proj-a-review1/status"
   state
   [ "$(q '.jobs | length')" = 1 ]
-  [ "$(q '.jobs[0].steps | map("\(.name) \(.state)") | join(",")')" = "code done,code running,gate todo,pr todo" ]
+  [ "$(q '.jobs[0].steps | map("\(.name) \(.state)") | join(",")')" = "code done,code running,unslop todo,gate todo,pr todo" ]
+}
+
+@test "unslop: a step of the default list; its round shows the step, its result and the skill as cmd" {
+  local b="$Q/20261207-100000-proj-a"
+  rjob "$Q" "${b##*/}" queued /x/proj a
+  state
+  [ "$(q '.jobs[0].steps | map(.name) | join(",")')" = "agent,code,unslop,gate,pr" ]
+  echo "done" >"$b/status"
+  rjob "$Q" "${b##*/}-review1" "done" /x/proj a review=1 step=code
+  rjob "$Q" "${b##*/}-review2" "done" /x/proj a review=2 step=unslop
+  echo "R2 unslop: 2 findings → 2 fixed" >"$b-review2/note"
+  state
+  [ "$(q '.jobs[0].steps[2] | "\(.name) \(.state) \(.text) · \(.cmd)"')" = "unslop done 2 fixed · unslop skill" ]
 }
 
 @test "archived review round 1: round 2 stays a step of its job and needs you" {
