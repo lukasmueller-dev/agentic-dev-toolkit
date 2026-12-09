@@ -20,6 +20,9 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-09: **no human CLI**: the user never runs `vibe` by hand; `start`, `sync`,
+  `status` and `--help` are gone. The server makes the worktrees; Settings shows the toolkit state.
+  Decisions: PR for `drop-human-cli`.
 - 2026-12-08: **`codebase-health` checks docs drift only**: dedup, complexity
   and structure go to `thermo-nuclear-code-quality-review`. Comparison: PR for
   `lean-codebase-health`.
@@ -93,7 +96,7 @@ contract and the installer's auto-discovery rules.
   Design: PRs #99 and the `feat/recurring-jobs` PR.
 - 2026-10-26: **unattended jobs**: headless Sonnet jobs under a fail-closed
   sandbox; the runner, not the agent, pushes and opens draft PRs. Design: PR body.
-- 2026-10-25: **vibe returns, small**: `start`, `sync`, `status --<agent>`;
+- 2026-10-25: **vibe returns, small**: `start`, `sync`, `status --<agent>` (removed 2026-12-09);
   work moves between machines through git, so the usage-audit line "no
   machine-to-machine git travel" no longer holds. Servers run only where
   `~/.config/vibe/role` says `server`. PR for `feat/vibe-sync`.

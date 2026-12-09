@@ -61,7 +61,7 @@ browser. Setup and traps: `~/github/agentic-dev-toolkit/docs/remote-sessions.md`
   `<repo>/.claude/worktrees/`; the server removes it when the session ends
   clean. The `worktree-cleanup` skill removes the merged ones that are left.
 - The main checkout stays on the default branch: never commit there; work in
-  a worktree (`vibe start <task>`).
+  a worktree.
 - The day: one vibe queue runs all the time, 4 jobs at once. A session
   stages a job with the `queue-stage` skill; I start it in the queue page.
   The page or the `queue-review` skill reviews finished jobs at any time.

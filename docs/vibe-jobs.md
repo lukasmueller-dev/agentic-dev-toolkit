@@ -37,7 +37,7 @@ Each `vibe update-toolkit` links and enables `vibe-triage.timer` on a server wit
 vibe job list                            # repo × job: schedule, last run, due / queued / skips next run / stopped / invalid
 vibe job list --all                      # also the catalogue jobs each repo has not opted into
 vibe job due --dry                       # what the next 01:00 run queues
-vibe job run <repo> <job>                # one job now; then: vibe queue status
+vibe job run <repo> <job>                # one job now; then: vibe queue state
 vibe job reset <repo> <job>              # a stopped job: forget its failures
 vibe job skip <repo> <job> [--undo]      # the next due tick queues nothing; --undo takes it back
 vibe job triage [<repo>...]              # agent PRs now; lines also in ~/.local/state/vibe/triage.md
