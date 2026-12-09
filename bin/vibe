@@ -8,6 +8,9 @@
 #   vibe queue add [--now] <dir>... queue prepared job dirs (job, prompt.md); --now starts them first
 #   vibe queue new [--now] [--model M] <repo> <branch> <done-when> <task>...
 #                                   queue a job rendered from dev-queue-add's job-prompt.md
+#   vibe queue stage [--start] <dir>...
+#                                   queue prepared job dirs as staged (the runner starts none); --start queues them as add does
+#   vibe queue start <id>...        staged jobs become queued
 #   vibe queue archive <id>...      move reviewed jobs out of the queue
 #   vibe queue pause | resume       stop or allow new starts; running jobs finish
 #   vibe queue settings             the Settings tab's facts as lines: commit, toolkit, server, conf
