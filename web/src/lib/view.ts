@@ -1,4 +1,4 @@
-import type { Job, JobState, Need, State, Step } from "@/api";
+import type { Babysit, Job, JobState, Need, State, Step } from "@/api";
 
 const FAILED: JobState[] = ["failed", "skipped"]; // blocked: a question, not a failure
 const GONE: JobState[] = ["merged", "closed"];
@@ -201,4 +201,16 @@ export function evidenceText(s: Step, text: string): string {
   if (from < 0) return ""; // a cut-off or failed round: the file holds only earlier rounds
   const to = lines.findIndex((l, i) => i > from && /^\*\*(R\d+|V)\*\* — /.test(l));
   return lines.slice(from, to < 0 ? undefined : to).join("\n").trim();
+}
+
+export const BABYSIT_PROMPT = "Babysit the vibe queue: use the dev-queue-review skill.";
+
+/** The header link: the babysit session (live: a green dot), else a new one; a desk opens the app, a phone the web. */
+export function babysitLink(b: Babysit | null, phone: boolean): { text: string; href: string; live?: boolean; copy?: string } {
+  if (!b || b.state === "gone") {
+    return phone ? { text: "New babysit session", href: "https://claude.ai/code", copy: BABYSIT_PROMPT } : { text: "New babysit session", href: `claude://code/new?q=${encodeURIComponent(BABYSIT_PROMPT)}` };
+  }
+  const id = b.url.match(/session_[A-Za-z0-9]+/)?.[0];
+  const href = !id ? b.url : phone ? `https://claude.ai/code/${id}` : `claude://claude.ai/code/${id}`;
+  return { text: "Babysit session", href, live: b.state === "busy" || b.state === "idle" };
 }

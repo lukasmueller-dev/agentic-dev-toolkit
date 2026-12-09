@@ -90,6 +90,7 @@ export const STATE: State = {
     { repo: "/home/me/github/toolkit", job: "codebase-health", schedule: "weekly", day: "sat", output: "pr", last_run: "2026-12-05", next_run: "2026-12-12", state: "not due" },
     { repo: "/home/me/github/thesis", job: "proofread", schedule: "daily", day: null, output: "report", last_run: null, next_run: "2026-12-10", state: "due" },
   ],
+  babysit: { url: "https://claude.ai/code/session_01abc", state: "idle" },
 };
 
 export const PR_BODY = `**Changed:** The queue page is a React page.

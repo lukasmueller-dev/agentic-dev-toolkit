@@ -341,3 +341,31 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q 'has("last_visit")')" = false ]
   [ "$(q '[.jobs[].link] | join(" ")')" = 'https://example.com/r/a ' ]
 }
+
+@test "babysit: none is null; a URL without session_ is unknown, an unknown id gone, a live pid idle" {
+  local c="$BATS_TEST_TMPDIR/claude" start
+  export CLAUDE_CONFIG_DIR="$c"
+  state
+  [ "$(q '.babysit')" = null ]
+  echo https://example.com/x >"$XDG_STATE_HOME/vibe/babysit"
+  state
+  [ "$(q '.babysit | "\(.url) \(.state)"')" = "https://example.com/x unknown" ]
+  mkdir -p "$c/sessions"
+  if [ ! -d /proc ]; then
+    echo https://claude.ai/code/session_01abc >"$XDG_STATE_HOME/vibe/babysit"
+    state
+    [ "$(q '.babysit.state')" = unknown ]
+    skip "no /proc: the state is unknown"
+  fi
+  echo https://claude.ai/code/session_01abc >"$XDG_STATE_HOME/vibe/babysit"
+  printf '{"pid": %d, "procStart": "1", "status": "idle", "bridgeSessionId": "session_other"}\n' $$ >"$c/sessions/1.json"
+  state
+  [ "$(q '.babysit.state')" = gone ]
+  start="$(sed 's/.*) //' /proc/$$/stat | awk '{ print $20 }')"
+  printf '{"pid": %d, "procStart": "%s", "status": "idle", "bridgeSessionId": "session_01abc"}\n' $$ "$start" >"$c/sessions/2.json"
+  state
+  [ "$(q '.babysit.state')" = idle ]
+  printf '{"pid": %d, "procStart": "%s", "status": "idle", "bridgeSessionId": "session_01abc"}\n' $$ 99 >"$c/sessions/2.json"
+  state
+  [ "$(q '.babysit.state')" = gone ]
+}

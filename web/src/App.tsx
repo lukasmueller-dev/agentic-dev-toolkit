@@ -4,6 +4,7 @@ import { Home } from "@/components/Home";
 import { Recurring } from "@/components/Recurring";
 import { Settings } from "@/components/Settings";
 import { cn } from "@/lib/utils";
+import { babysitLink } from "@/lib/view";
 
 const TABS = [
   ["", "Home"],
@@ -11,10 +12,26 @@ const TABS = [
   ["settings", "Settings"],
 ] as const;
 
+const PHONE = "(max-width: 1023px)";
+
+/** True while the page is one column (a phone). */
+function usePhone() {
+  const [phone, setPhone] = useState(() => matchMedia(PHONE).matches);
+  useEffect(() => {
+    const m = matchMedia(PHONE);
+    const on = () => setPhone(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return phone;
+}
+
 const tabOf = () => (location.hash.replace(/^#\/?/, "") === "recurring" ? "recurring" : location.hash.replace(/^#\/?/, "") === "settings" ? "settings" : "");
 
 export function App() {
   const state = useQueueState();
+  const phone = usePhone();
+  const babysit = state.data && babysitLink(state.data.babysit, phone);
   const [tab, setTab] = useState(tabOf);
   const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => {
@@ -43,7 +60,24 @@ export function App() {
             </a>
           ))}
         </nav>
-        {state.data?.paused && <span className="ml-auto text-muted">Paused</span>}
+        <div className="ml-auto flex items-center gap-6">
+          {state.data?.paused && <span className="text-muted">Paused</span>}
+          {babysit && (
+            <a
+              href={babysit.href}
+              target={babysit.copy ? "_blank" : undefined}
+              rel={babysit.copy ? "noreferrer" : undefined}
+              onClick={babysit.copy ? () => void navigator.clipboard?.writeText(babysit.copy!).catch(() => {}) : undefined}
+              title={babysit.copy ? "Copies the start prompt" : undefined}
+              className="flex items-center gap-2"
+            >
+              {babysit.live !== undefined && (
+                <span data-testid="babysit-dot" role="img" aria-label={babysit.live ? "live" : "not live"} className={cn("size-2 rounded-full", babysit.live ? "bg-pass" : "bg-edge")} />
+              )}
+              {babysit.text}
+            </a>
+          )}
+        </div>
       </header>
       <main>
         {state.error && !state.data && (

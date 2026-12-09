@@ -111,3 +111,14 @@ test("Steps: a row per step with its cmd and result; a row with a dir opens on i
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: "test-results/steps-390.png", fullPage: true });
 });
+
+test("header: the babysit session link with a green dot; with none, a link to start one", async ({ page }) => {
+  const writes = await open(page);
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("link", { name: /Babysit session/ })).toHaveAttribute("href", "claude://claude.ai/code/session_01abc");
+  await expect(header.getByTestId("babysit-dot")).toHaveClass(/bg-pass/);
+  await open(page, { ...STATE, babysit: null });
+  await expect(header.getByRole("link", { name: "New babysit session" })).toHaveAttribute("href", /^claude:\/\/code\/new\?q=Babysit%20the%20vibe%20queue/);
+  await expect(header.getByTestId("babysit-dot")).toHaveCount(0);
+  expect(writes).toEqual([]);
+});

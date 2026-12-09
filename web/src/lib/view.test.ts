@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Job } from "@/api";
 import { NOW, PR_BODY, STATE } from "@/lib/fixture";
-import { evidenceFile, evidenceText, filterCount, finished, mergeLines, prParts, repos, statusSentence, summary } from "@/lib/view";
+import { BABYSIT_PROMPT, babysitLink, evidenceFile, evidenceText, filterCount, finished, mergeLines, prParts, repos, statusSentence, summary } from "@/lib/view";
 
 const job = (id: string) => STATE.jobs.find((j) => j.id.endsWith(id))!;
 const ids = (f: Parameters<typeof repos>[1]) => repos(STATE, f).flatMap((g) => g.rows.map((r) => r.job.id.replace(/^\d{8}-\d{6}-/, "")));
@@ -78,5 +78,19 @@ describe("the panel", () => {
     expect(evidenceText(code, details)).toBe("**R1** — 2 findings → 2 fixed\n\na.ts:3 bug → fixed");
     expect(evidenceText({ ...code, name: "app", dir: "x-verify" }, details)).toBe("**V** — pass\n\n    $ npm test");
     expect(evidenceText({ ...code, dir: "x-review3" }, details)).toBe(""); // R3 cut off: R1's findings are not its evidence
+  });
+});
+
+describe("babysitLink", () => {
+  const url = "https://claude.ai/code/session_01abc";
+  it("links a live session: the app on a desk, the web on a phone", () => {
+    expect(babysitLink({ url, state: "idle" }, false)).toEqual({ text: "Babysit session", href: "claude://claude.ai/code/session_01abc", live: true });
+    expect(babysitLink({ url, state: "busy" }, true)).toEqual({ text: "Babysit session", href: url, live: true });
+    expect(babysitLink({ url, state: "unknown" }, false).live).toBe(false);
+  });
+
+  it("offers a new session when none is recorded or it is gone; a phone copies the start prompt", () => {
+    expect(babysitLink(null, false)).toEqual({ text: "New babysit session", href: `claude://code/new?q=${encodeURIComponent(BABYSIT_PROMPT)}` });
+    expect(babysitLink({ url, state: "gone" }, true)).toEqual({ text: "New babysit session", href: "https://claude.ai/code", copy: BABYSIT_PROMPT });
   });
 });
