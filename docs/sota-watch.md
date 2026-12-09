@@ -29,7 +29,3 @@ recommendations, each a task + done-when. Repo-local: the skill lives in
 | --- | --- |
 | Sources and search angles | `.claude/skills/sota-digest/references/sources.md` |
 | Recommendation bar, digest structure | `.claude/skills/sota-digest/SKILL.md` |
-
-## What breaks it
-
-- The skill still reads `PROJECT_ROADMAP.md` and names `dev-add-roadmap-item` → edit `.claude/skills/sota-digest/SKILL.md` in a session; the job sandbox denies that path. The weekly job's prompt overrides both.
