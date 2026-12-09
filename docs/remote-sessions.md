@@ -74,7 +74,7 @@ Other notes:
 
 - `off main`: the main checkout is off the default branch — work belongs in a worktree.
 - `--all`: every repo next to the toolkit (`VIBE_ROOT`).
-- Every `vibe` call warns once when the toolkit checkout is behind `origin/main` (fetch: every `sync`, else at most every 5 min), off `main`, or dirty. Fix: Update toolkit on the page, or `vibe update-toolkit`.
+- Settings → Toolkit shows the installed commit and whether the checkout is behind `origin/main`, off `main`, or dirty; `vibe start`, `sync` and `status` warn the same (fetch: every `sync`, else at most every 5 min). Fix: Update toolkit on the page, or `vibe update-toolkit`.
 
 ## Remove a server
 

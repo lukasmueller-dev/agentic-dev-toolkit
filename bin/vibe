@@ -92,8 +92,8 @@ default_branch() {
 
 TOOLKIT="$(cd -P "${VIBE_TOOLKIT:-$SELF_ROOT}" 2>/dev/null && pwd || echo "${VIBE_TOOLKIT:-$SELF_ROOT}")"
 
-# toolkit_check — one warning line when the installed toolkit differs from origin.
-toolkit_check() {
+# toolkit_state — one line per way the installed toolkit differs from origin; fetches at most every VIBE_FETCH_INTERVAL s.
+toolkit_state() {
   local t="$TOOLKIT" cache stamp now def b ahead behind
   git -C "$t" rev-parse --git-dir >/dev/null 2>&1 || return 0
   cache="${XDG_CACHE_HOME:-$HOME/.cache}/vibe/last-fetch"
@@ -105,16 +105,25 @@ toolkit_check() {
   fi
   def="$(default_branch "$t")"
   b="$(git -C "$t" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
-  [[ "$b" == "$def" ]] || warn "toolkit checkout $t is on '$b', not $def"
+  [[ "$b" == "$def" ]] || echo "toolkit checkout $t is on '$b', not $def"
   [[ -z "$(git -C "$t" status --porcelain --untracked-files=no)" ]] ||
-    warn "toolkit checkout $t has uncommitted changes"
+    echo "toolkit checkout $t has uncommitted changes"
   git -C "$t" rev-parse -q --verify "origin/$def" >/dev/null || return 0
   read -r ahead behind < <(git -C "$t" rev-list --left-right --count "HEAD...origin/$def" 2>/dev/null || true)
   if ((${ahead:-0} > 0 && ${behind:-0} > 0)); then
-    warn "toolkit checkout has diverged from origin/$def"
+    echo "toolkit checkout has diverged from origin/$def"
   elif ((${behind:-0} > 0)); then
-    warn "toolkit is $behind commits behind origin/$def — run: vibe update-toolkit"
+    echo "toolkit is $behind commits behind origin/$def"
   fi
+}
+
+# toolkit_check — each toolkit_state line as a warning.
+toolkit_check() {
+  local l
+  while IFS= read -r l; do
+    if [[ "$l" == *" commits behind "* ]]; then l+=" — run: vibe update-toolkit"; fi
+    warn "$l"
+  done < <(toolkit_state)
 }
 
 # ensure_exclude MAIN — keep .claude/worktrees/ out of git status in every checkout.
@@ -2883,10 +2892,17 @@ gh_url() {
 setting_line() { printf '<div class="line"><div><b>%s</b><p>%s</p></div>%s</div>' "$1" "$2" "$3"; }
 
 # settings_page — the Settings tab: Slots, the Claude usage limit with Clear usage limit while limited, any key=value;
-# Update toolkit; Restart queue runner; a Restart and a Remove per claude-rc@ server.
+# the toolkit's commit and toolkit_state, Update toolkit; Restart queue runner; a Restart and a Remove per claude-rc@ server.
 # Routes conf, unlimit, update-toolkit, restart, server-restart, server-remove.
 settings_page() {
-  local r lim="None now." x="" conf="$QCONF" srv=""
+  local r lim="None now." x="" conf="$QCONF" srv="" sha tk=""
+  # Toolkit: its commit, then each toolkit_state line, else up to date.
+  sha="$(git -C "$TOOLKIT" rev-parse -q --short HEAD 2>/dev/null || true)"
+  if [[ -n "$sha" ]]; then
+    while IFS= read -r r; do tk+="${tk:+; }$(esc "$r")"; done < <(toolkit_state)
+    if [[ -n "$tk" ]]; then tk=": $tk"; else tk=", up to date with origin/$(default_branch "$TOOLKIT")"; fi
+    tk="At <code>$sha</code>$tk. "
+  fi
   if limited; then
     lim="Reached: resets $(at_time "$(head -n 1 "$QROOT/limit")")."
     x='<div class="jacts"><button data-act="unlimit">Clear usage limit</button></div>'
@@ -2901,7 +2917,7 @@ settings_page() {
     "$(setting_line 'Claude usage limit' "$lim" "$x")" \
     "$(setting_line 'Other setting' "A key=value line in $(esc "$conf")/queue.conf." '<div class="jacts"><span class="ask"><input name="set" placeholder="key=value" aria-label="Setting"><button data-act="conf">Set</button></span></div>')"
   printf '<section class="sec"><h2>Toolkit</h2><div class="card">%s</div></section>\n' \
-    "$(setting_line 'Update' 'Pull main, install, doctor; restart what changed.' '<div class="jacts"><button data-act="update-toolkit" data-confirm>Update toolkit</button></div>')"
+    "$(setting_line 'Update' "${tk}Pull main, install, doctor; restart what changed." '<div class="jacts"><button data-act="update-toolkit" data-confirm>Update toolkit</button></div>')"
   printf '<section class="sec"><h2>Rescue</h2><div class="card">%s</div></section>\n' \
     "$(setting_line 'Queue runner' 'The vibe-queue service.' '<div class="jacts"><button data-act="restart" data-confirm>Restart queue runner</button></div>')"
   printf '<section class="sec"><h2>Session servers</h2><div class="card">%s</div></section>\n' "${srv:-<p class=\"none\">No claude-rc@ unit file.</p>}"
