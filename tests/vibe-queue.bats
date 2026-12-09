@@ -1996,6 +1996,20 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
   [ "$output" = 0 ]
 }
 
+@test "page: the Toolkit line shows the installed commit and how far it is behind origin" {
+  local t o h f="$XDG_STATE_HOME/vibe/web/index.html"
+  t="$(make_repo kit)"
+  o="$(clone_repo kit kit-other)"
+  h="$(git -C "$t" rev-parse --short HEAD)"
+  export VIBE_TOOLKIT="$t" VIBE_FETCH_INTERVAL=0
+  "$VIBE" queue page >/dev/null
+  grep -qF "<b>Update</b><p>At <code>$h</code>, up to date with origin/main. Pull main, install, doctor" "$f"
+  git -C "$o" commit -q --allow-empty -m "newer toolkit"
+  git -C "$o" push -q origin main
+  "$VIBE" queue page >/dev/null
+  grep -qF "<b>Update</b><p>At <code>$h</code>: toolkit is 1 commits behind origin/main. Pull main, install, doctor" "$f"
+}
+
 @test "page: Settings holds Slots, the usage limit, any key=value and the restarts; Recurring per repo its jobs with Run, Skip or Undo, and Reset when stopped; no page actions" {
   local r f="$XDG_STATE_HOME/vibe/web/index.html" i
   r="$(make_repo proj)"
