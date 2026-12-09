@@ -90,34 +90,34 @@ make_kit() {
   [ "$(cat "$STUBS/systemctl.log")" = "$(printf -- '--user daemon-reload\n--user try-restart vibe-web.service')" ]
 }
 
-@test "update-toolkit: a server with vibe-jobs.timer enabled gets vibe-triage.timer linked and enabled once, with or without a unit change; a disabled one stays off" {
+@test "update-toolkit: a server with vibe-triage.timer linked stops and disables it once" {
   local t o ud="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
   t="$(make_kit)"
   o="$(clone_repo kit kit-other)"
   printf '#!/bin/sh\necho "$@" >>"%s/systemctl.log"\n' "$STUBS" >"$STUBS/systemctl"
   chmod +x "$STUBS/systemctl"
-  mkdir -p "$HOME/.config/vibe" "$ud/timers.target.wants" "$o/claude/systemd"
+  mkdir -p "$HOME/.config/vibe" "$ud/timers.target.wants"
   echo server >"$HOME/.config/vibe/role"
-  ln -s "$ud/vibe-jobs.timer" "$ud/timers.target.wants/vibe-jobs.timer"
-  # No unit change: the update that shipped the timer ran the old bin/vibe, so the next one links it.
+  ln -s "$HOME/.claude/systemd/vibe-triage.timer" "$ud/vibe-triage.timer"
+  ln -s "$ud/vibe-triage.timer" "$ud/timers.target.wants/vibe-triage.timer"
   echo two >"$o/README.md"
   git -C "$o" add README.md
   git -C "$o" commit -q -m "no unit change"
   git -C "$o" push -q origin main
   VIBE_TOOLKIT="$t" run "$VIBE" update-toolkit
   [ "$status" -eq 0 ]
-  [ "$(cat "$STUBS/systemctl.log")" = "$(printf -- '--user link %s/.claude/systemd/vibe-triage.service %s/.claude/systemd/vibe-triage.timer\n--user enable --now vibe-triage.timer' "$HOME" "$HOME")" ]
-  [[ "$output" == *"triage timer enabled: vibe-triage.timer"* ]] || false
-  # Linked once (the stub links nothing, so the test does): a later unit change leaves it, disabled or not.
-  ln -s "$HOME/.claude/systemd/vibe-triage.timer" "$ud/vibe-triage.timer"
+  [ "$(cat "$STUBS/systemctl.log")" = "$(printf -- '--user disable --now vibe-triage.timer vibe-triage.service\n--user daemon-reload')" ]
+  [[ "$output" == *"triage timer stopped and disabled"* ]] || false
+  [ ! -L "$ud/vibe-triage.timer" ]
+  [ ! -L "$ud/timers.target.wants/vibe-triage.timer" ]
+  # Once: the next update finds no link.
   rm "$STUBS/systemctl.log"
-  echo "[Timer]" >"$o/claude/systemd/vibe-triage.timer"
-  git -C "$o" add claude
-  git -C "$o" commit -q -m "triage timer"
+  echo three >"$o/README.md"
+  git -C "$o" commit -q -am "again"
   git -C "$o" push -q origin main
   VIBE_TOOLKIT="$t" run "$VIBE" update-toolkit
   [ "$status" -eq 0 ]
-  [ "$(cat "$STUBS/systemctl.log")" = "--user daemon-reload" ]
+  [ ! -f "$STUBS/systemctl.log" ]
 }
 
 @test "update-toolkit: a changed runner or endpoint restarts its unit on a server only" {

@@ -1360,20 +1360,9 @@ endjob() {
   [ "$(sed -n 1p <<<"$output")" = "queue: 1 running · 0 on the GPU · 1 queued · 1 to review · 0 no PR · 4 slots" ]
 }
 
-# pandoc_stub OK|FAIL — a pandoc that prints a marker, or one that fails.
-pandoc_stub() {
-  if [ "$1" = OK ]; then
-    printf '#!/bin/sh\ncat >/dev/null\necho "<p>PANDOC</p>"\n' >"$STUBS/pandoc"
-  else
-    printf '#!/bin/sh\nexit 1\n' >"$STUBS/pandoc"
-  fi
-  chmod +x "$STUBS/pandoc"
-}
-
 @test "page: the runner writes job cards with escaped text" {
   local r f="$XDG_STATE_HOME/vibe/web/index.html"
   r="$(make_repo proj)"
-  pandoc_stub OK
   mkjob 20261029-081414-proj-task-a "$r" task-a blocked
   drain
   mkjob 20261029-081415-proj-task-b "$r" task-b ok 'context=<b>A & B</b>'
@@ -1389,37 +1378,22 @@ pandoc_stub() {
   [ ! -e "$f.tmp" ]
 }
 
-@test "page: raw HTML in a blocked job's note shows as text, in a triage line as code" {
-  command -v pandoc >/dev/null || skip "pandoc not installed"
+@test "page: raw HTML in a blocked job's note shows as text" {
   local r f="$XDG_STATE_HOME/vibe/web/index.html"
   r="$(make_repo proj)"
   mkjob 20261029-081414-proj-task-a "$r" task-a blocked
   drain
   [ "$status" -eq 0 ]
   echo 'blocked: <img src=x onerror=alert(1)> and <script>alert(2)</script>' >"$Q/20261029-081414-proj-task-a/note"
-  printf -- '- see <img src=y onerror=alert(3)>\n' >"$XDG_STATE_HOME/vibe/triage.md"
   "$VIBE" queue page
   grep -qF '<span class="why">Has a question: &lt;img src=x onerror=alert(1)&gt; and &lt;script&gt;alert(2)&lt;/script&gt; · proj</span>' "$f"
-  grep -qF '<code>&lt;img src=y onerror=alert(3)&gt;</code>' "$f"
   run grep -c '<img\|<script>alert' "$f"
   [ "$output" = 0 ]
 }
 
-@test "page: a link or image with a javascript: or data: target in a triage line shows as text" {
-  command -v pandoc >/dev/null || skip "pandoc not installed"
-  local f="$XDG_STATE_HOME/vibe/web/index.html"
-  echo '- [bad](javascript:alert(1)) ![pic](data:text/html,x) <javascript:alert(2)> [ok](https://example.com/ok)' >"$XDG_STATE_HOME/vibe/triage.md"
-  "$VIBE" queue page
-  grep -qF 'href="https://example.com/ok"' "$f"
-  grep -qF 'bad pic javascript:alert(2)' "$f"
-  run grep -c 'href="javascript\|src="data' "$f"
-  [ "$output" = 0 ]
-}
-
-@test "page: triage lines are escaped Markdown in <pre> with no working pandoc, file links as text" {
+@test "page: the recurring table shows an opted-in repo's job" {
   local r f="$XDG_STATE_HOME/vibe/web/index.html"
   r="$(make_repo proj)"
-  pandoc_stub FAIL
   export VIBE_ROOT="$BATS_TEST_TMPDIR"
   mkdir -p "$r/.vibe-jobs"
   printf -- '---\nschedule: weekly\nday: sun\noutput: pr\n---\n\nCheck.\n' >"$r/.vibe-jobs/health.md"
@@ -1428,12 +1402,8 @@ pandoc_stub() {
   mkdir -p "$Q/01-a" && echo report >"$Q/01-a/report.md"
   drain
   [ "$status" -eq 0 ]
-  printf '## Triage — now\n\n- proj [#1](https://example.com/pull/1): CI red: test\n' >"$XDG_STATE_HOME/vibe/triage.md"
   "$VIBE" queue page
-  grep -qF -- '- proj [#1](https://example.com/pull/1): CI red: test' "$f"
   grep -qF '<tr><td>health</td><td>weekly · sun</td><td>never</td><td>' "$f"
-  run grep -c 'file:' "$f"
-  [ "$output" = 0 ]
 }
 
 @test "page: a job with a log has an Activity part for page.js to fill; the page holds no log text" {
@@ -1528,7 +1498,6 @@ acts_of() { printf '%s' "$1" | grep -o '<hr>\|data-act="[a-z-]*"\|class="lbl"\|c
   local r f="$XDG_STATE_HOME/vibe/web/index.html" i today
   r="$(make_repo proj)"
   today="$(LC_ALL=C date +%a | tr '[:upper:]' '[:lower:]')"
-  pandoc_stub FAIL
   mkdir -p "$r/.vibe-jobs" "$XDG_STATE_HOME/vibe/jobs/proj/health"
   printf -- '---\nschedule: weekly\nday: %s\noutput: pr\n---\n\nCheck.\n' "$today" >"$r/.vibe-jobs/health.md"
   printf -- '---\nschedule: monthly\noutput: report\n---\n\nAudit <it>.\n' >"$r/.vibe-jobs/audit.md"
@@ -1585,7 +1554,7 @@ you_jobs() {
   mkjob 12-que "$r" b12 ok
 }
 
-# sec SECTION — the page's line of one section: you run queued held triage done.
+# sec SECTION — the page's line of one section: you run queued held done.
 sec() { grep -E "^<(section|details) class=\"sec\" data-k=\"$1\">" "$XDG_STATE_HOME/vibe/web/index.html" || true; }
 
 # prim KEY — the data-act of the buttons in a row, or the text of its link (Open PR, Answer, Fix); empty for none.
@@ -1616,13 +1585,7 @@ prim() {
   [ "$output" = 0 ]
   grep -qF '<title>(9) vibe</title>' "$f"
   grep -qF '<a class="tj" href="#jobs">Jobs<span class="n">9</span></a>' "$f"
-  # PR problems: folded, only with triage.md.
-  [ -z "$(sec triage)" ]
-  printf '## Triage — now\n\n- proj #1: CI red\n- proj #2: merged\n' >"$XDG_STATE_HOME/vibe/triage.md"
-  "$VIBE" queue page >/dev/null
-  [ -n "$(sec triage)" ]
-  grep -qF '<details class="sec" data-k="triage"><summary>PR problems <span class="n">2</span></summary><div class="md">' "$f"
-  [ "$(grep -oE '^<[a-z]+ class="sec" data-k="[a-z]+"' "$f" | sed 's/.*data-k=//; s/"//g' | paste -sd' ' -)" = 'you run queued triage done' ]
+  [ "$(grep -oE '^<[a-z]+ class="sec" data-k="[a-z]+"' "$f" | sed 's/.*data-k=//; s/"//g' | paste -sd' ' -)" = 'you run queued done' ]
 }
 
 @test "page: with nothing to do, Needs you and Running say so, the folded sections go and the tab title has no count" {
@@ -2148,7 +2111,7 @@ two_findings() {
 @test "review: findings → the job's session fixes them, a second round, one PR body with both rounds" {
   local r b
   r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok after=review event=c1
+  mkjob 01-a "$r" task-a ok after=review
   two_findings
   printf '%s' '{"type":"result","structured_output":{"findings":[]}}' >"$STUBS/review-2.json"
   printf '1=fixed @SHA@\n2=rejected not reachable\n' >"$STUBS/verdicts"
@@ -2158,7 +2121,6 @@ two_findings() {
   for d in 01-a 01-a-review1 01-a-review2; do [ "$(cat "$Q/$d/status")" = "done" ]; done
   [ ! -e "$Q/01-a/pr" ]
   [ "$(grep -c 'pr create' "$STUBS/gh.log")" = 1 ]
-  [ "$(grep -c 'issues/1/comments' "$STUBS/gh.log")" = 1 ]
   [ "$(cat "$Q/01-a-review2/pr")" = "https://example.com/pull/1" ]
   run "$VIBE" queue status
   [[ "$output" == "queue: 0 running · 0 on the GPU · 0 queued · 1 to review · 0 no PR"* ]] || false

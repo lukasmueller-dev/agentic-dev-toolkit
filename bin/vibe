@@ -30,7 +30,6 @@
 #   vibe ext lines <kind>           the text of each `<kind> <text>` describe line of every extension
 #   vibe job due [--dry]            queue every due recurring job (the 01:00 timer); `vibe queue state` lists them
 #   vibe job run <repo> <job>       queue one recurring job now
-#   vibe job triage [<repo>...]     agent PRs: merge the base into conflicted ones; your /fix starts a fix job; triage lines; archive merged
 #
 # Docs: docs/remote-sessions.md, docs/vibe-queue.md, docs/vibe-jobs.md, docs/vibe-extensions.md.
 # shellcheck disable=SC2317  # the closing exit makes shellcheck read every function as unreachable
@@ -161,17 +160,14 @@ cmd_update_toolkit() {
     systemctl --user daemon-reload
     echo "units reloaded; a changed claude-rc@ unit takes effect after: systemctl --user restart 'claude-rc@*' (stops running sessions)"
   fi
-  # Triage left vibe-jobs.service for vibe-triage.timer: a server with vibe-jobs.timer enabled gets it once.
-  # Every update checks: the update that shipped the timer ran the old bin/vibe. A linked timer, enabled or not, stays.
+  # Triage is gone: a server with vibe-triage.timer linked or enabled stops and disables it. The update that removed it ran the old bin/vibe.
   ud="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
   if grep -qx server "$HOME/.config/vibe/role" 2>/dev/null &&
-    [[ -L "$ud/timers.target.wants/vibe-jobs.timer" && ! -e "$ud/vibe-triage.timer" && ! -L "$ud/vibe-triage.timer" ]]; then
-    if systemctl --user link "$HOME/.claude/systemd/vibe-triage.service" "$HOME/.claude/systemd/vibe-triage.timer" &&
-      systemctl --user enable --now vibe-triage.timer; then
-      echo "triage timer enabled: vibe-triage.timer"
-    else
-      warn "vibe-triage.timer not enabled: docs/vibe-jobs.md step 2"
-    fi
+    [[ -L "$ud/vibe-triage.timer" || -L "$ud/timers.target.wants/vibe-triage.timer" ]]; then
+    systemctl --user disable --now vibe-triage.timer vibe-triage.service >/dev/null 2>&1 || true
+    rm -f "$ud/timers.target.wants/vibe-triage.timer" "$ud/vibe-triage.timer" "$ud/vibe-triage.service"
+    systemctl --user daemon-reload || true
+    echo "triage timer stopped and disabled: vibe-triage.timer"
   fi
   # The runner holds bin/vibe and the lib in memory; running jobs survive (KillMode=process).
   if [[ "$rbefore" != "$rafter" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then
@@ -579,10 +575,9 @@ gate_md() {
 
 # job_publish JOB — push the job's commits; open a draft PR from JOB/pr.md,
 # or replace the body of the PR already open on the branch. Label: agent.
-# A job with `event=` (triage_fix) also comments its result.
 # `gh pr edit` fails on gh 2.45 (it asks for the removed projectCards); gh api does not.
 job_publish() {
-  local d="$1" wt base branch ahead title="" url stats r
+  local d="$1" wt base branch ahead title="" url stats
   wt="$(jstate "$d" worktree)" base="$(jstate "$d" base)" branch="$(jget "$d/job" branch)"
   ahead="$(agent_git -C "$wt" rev-list --count "origin/$base..HEAD" 2>/dev/null || echo 0)"
   ((ahead > 0)) || return 0
@@ -612,11 +607,6 @@ job_publish() {
     (cd "$wt" && gh api --method POST "repos/{owner}/{repo}/issues/${url##*/}/labels" -f 'labels[]=agent') >/dev/null 2>&1 || true
   fi
   echo "${url:-PR not created}" >"$d/pr"
-  if [[ -n "$(jget "$d/job" event)" && "$url" == http* ]]; then
-    r="$(jstate "$d" result)"
-    (cd "$wt" && gh api --method POST "repos/{owner}/{repo}/issues/${url##*/}/comments" \
-      -f "body=**Fix job** \`${d##*/}\`: ${r:-failed}") >/dev/null 2>&1 || true
-  fi
 }
 
 # job_chain JOB — a SPEC.md job that ticked a milestone and left one open
@@ -1502,7 +1492,6 @@ task_append() {
 
 # vibe queue fix URL TEXT... — a follow-up job on the branch of the PR at URL (its newest job,
 # queued or archived) with TEXT as the task; refuses while a job on that branch is queued or running.
-# VIBE_EVENT (triage_fix): the PR event the job answers, as `event=` in its job file.
 cmd_queue_fix() {
   local url="${1:-}" d tmp n
   (($# >= 2)) || die "usage: vibe queue fix <pr-url> <what to fix>"
@@ -1512,9 +1501,6 @@ cmd_queue_fix() {
   d="${d%/pr}"
   branch_idle "$d"
   tmp="$(follow_dir "$d" fix)"
-  grep -v '^event=' "$tmp/job" >"$tmp/job.new" || true
-  if [[ -n "${VIBE_EVENT:-}" ]]; then echo "event=$VIBE_EVENT" >>"$tmp/job.new"; fi
-  mv -f "$tmp/job.new" "$tmp/job"
   task_append "$tmp/prompt.md" "Fix on $url (the task above is done; do only this): $*"
   n="$(queue_add "$tmp")"
   echo "queued ${n##*/}"
@@ -2383,27 +2369,6 @@ spec_prog() {
   awk '/^- \[[ x]\]/ { t++; if (!k && /^- \[ \]/) k = t } END { if (t) print "Milestone " (k ? k : t) " of " t }' "$f"
 }
 
-# md_html — Markdown on stdin as HTML, file links as plain text: pandoc, else <pre>.
-# The Lua filter turns raw HTML into code and a link or image with a scheme other than
-# http, https or mailto (`javascript:`, `data:`) into its text.
-md_html() {
-  local md out raw='
-function RawBlock(e) return pandoc.CodeBlock(e.text) end
-function RawInline(e) return pandoc.Code(e.text) end
-local function ok(u)
-  local s = u:gsub("[%c%s]", ""):lower():match("^([a-z][a-z0-9+.-]*):")
-  return not s or s == "http" or s == "https" or s == "mailto"
-end
-function Link(l) if not ok(l.target) then return l.content end end
-function Image(i) if not ok(i.src) then return i.caption end end'
-  md="$(sed -E 's/\[([^]]*)\]\(file:[^)]*\)/\1/g')"
-  if command -v pandoc >/dev/null 2>&1 && out="$(printf '%s\n' "$md" | pandoc -f gfm-gfm_auto_identifiers --lua-filter=<(printf '%s\n' "$raw") -t html 2>/dev/null)"; then
-    printf '%s\n' "$out"
-  else
-    printf '<pre>%s</pre>\n' "$(esc "$md")"
-  fi
-}
-
 # rc_servers — each claude-rc@ instance with a unit file in the systemd user dir or a *.wants/ of it, sorted.
 rc_servers() {
   local f d="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user" all=""
@@ -2633,9 +2598,9 @@ page_row() {
 }
 
 # page_sections ROWS — of page_row's lines, the Needs-you count on line 1, then the Jobs tab: Needs you and Running open,
-# then one card of folds: Queued, On hold, PR problems (triage.md) and Done, each only when it has a row.
+# then one card of folds: Queued, On hold and Done, each only when it has a row.
 page_sections() {
-  local s h you="" run="" que="" held="" dn="" ny=0 nr=0 nq=0 nh=0 nd=0 fold="" nt
+  local s h you="" run="" que="" held="" dn="" ny=0 nr=0 nq=0 nh=0 nd=0 fold=""
   while IFS=$'\t' read -r s h; do
     case "$s" in
       you) you+="$h" ny=$((ny + 1)) ;;
@@ -2650,10 +2615,6 @@ page_sections() {
   printf '<section class="sec" data-k="run"><h2>Running <span class="n">%s</span></h2><div class="card">%s</div></section>\n' "$nr" "${run:-<p class=\"none\">No job runs.</p>}"
   if ((nq)); then fold+="<details class=\"sec\" data-k=\"queued\"><summary>Queued <span class=\"n\">$nq</span></summary>$que</details>"$'\n'; fi
   if ((nh)); then fold+="<details class=\"sec\" data-k=\"held\"><summary>On hold <span class=\"n\">$nh</span></summary>$held</details>"$'\n'; fi
-  if [[ -f "$QROOT/triage.md" ]]; then
-    nt="$(grep -c '^- ' "$QROOT/triage.md" || true)"
-    fold+="<details class=\"sec\" data-k=\"triage\"><summary>PR problems <span class=\"n\">$nt</span></summary><div class=\"md\">"$'\n'"$(md_html <"$QROOT/triage.md")"$'\n'"</div></details>"$'\n'
-  fi
   if ((nd)); then fold+="<details class=\"sec\" data-k=\"done\"><summary>Done <span class=\"n\">$nd</span></summary>$dn</details>"$'\n'; fi
   if [[ -n "$fold" ]]; then printf '<div class="folds card">\n%s</div>\n' "$fold"; fi
 }
@@ -2704,7 +2665,7 @@ queue_web() {
   hb='<button data-act="pause">Pause</button>'
   if [[ -e "$QROOT/paused" ]]; then hb='<button data-act="resume">Resume</button>'; fi
   mkdir -p "${f%/*}/fonts" || return 1
-  # The page's only script: CSP script-src 'self' blocks HTML an agent wrote into a note or a triage line.
+  # The page's only script: CSP script-src 'self' blocks HTML an agent wrote into a note.
   cp "$SELF_ROOT/templates/queue-page.js" "$f.js.$$" && mv -f "$f.js.$$" "${f%/*}/page.js" || return 1
   # Fonts from the page's own origin: the CSP blocks Google Fonts. Copied when the repo's copy is newer.
   for x in "$SELF_ROOT"/templates/fonts/*; do
@@ -2843,7 +2804,7 @@ report_rows() {
   printf '%s' "$rows"
 }
 
-# queue_report_md — the report: the header (with the 5h limit), the triage lines, then per repo ranked tables
+# queue_report_md — the report: the header (with the 5h limit), then per repo ranked tables
 # (needs a human, PRs to read, the rest), then the next action of every job that did not finish or failed its gate.
 queue_report_md() {
   local d st g wt repo rows="" lim EXT_CARDS
@@ -2852,10 +2813,6 @@ queue_report_md() {
   echo
   lim="$(limit_line)"
   echo "$(queue_header)${lim:+ · $lim}"
-  if [[ -f "$QROOT/triage.md" ]]; then
-    echo
-    cat "$QROOT/triage.md"
-  fi
   ext_event report || EXT_CARDS="" # each failure warned; the card's jobs go to their repo groups
   while IFS= read -r repo; do
     [[ -n "$repo" ]] || continue
@@ -3155,170 +3112,13 @@ cmd_job_run() {
   job_queue 0 "$repo $2"
 }
 
-# TRIAGE_JQ — one line per PR: number url head base mergeable red-checks new-comments.
-# EVENT_JQ — one line per fix request, oldest first: number url since fresh id text. INLINE_JQ — ME's inline comments.
-# Split by \037: a tab IFS collapses an empty field. New, fresh: after the last non-merge commit.
-# `def me` goes in front at run time. `asked`: starts a fix job. `told`: job_publish's summary comment.
-# shellcheck disable=SC2016  # jq variables, not shell ones
-TRIAGE_DEFS='def since: [.commits[] | select(.messageHeadline | startswith("Merge ") | not) | .committedDate] | max // "";
-def asked: .author.login == me and ((.body | test("^/fix(\\s|$)")) or .state == "CHANGES_REQUESTED");
-def told: .body | startswith("**Fix job**");
-'
-# shellcheck disable=SC2016
-TRIAGE_JQ='.[] | since as $t
-| [.number, .url, .headRefName, .baseRefName, .mergeable,
-   ([.statusCheckRollup[] | select((.conclusion // .state // "") | test("^(FAILURE|ERROR|TIMED_OUT|CANCELLED|ACTION_REQUIRED|STARTUP_FAILURE)$")) | (.name // .context)] | join(", ")),
-   (.comments + .reviews | map(select((asked or told) | not) | .createdAt // .submittedAt | select(. > $t)) | length)] | map(tostring) | join("\u001f")'
-# shellcheck disable=SC2016
-EVENT_JQ='.[] | since as $t | .number as $n | .url as $u | (.comments + .reviews | sort_by(.createdAt // .submittedAt))[] | select(asked)
-| [$n, $u, $t, ((.createdAt // .submittedAt) > $t), .id, (.body | sub("^/fix\\s*"; "") | gsub("\\s+"; " "))] | map(tostring) | join("\u001f")'
-INLINE_JQ='.[] | select(.user.login == me and .created_at > since) | "\(.path):\(.line // .original_line // "?") \(.body | gsub("\\s+"; " "))"'
-
-# triage_merge REPO HEAD BASE — merge origin/BASE into origin/HEAD in a scratch
-# worktree and push; one line on what happened. Skips a branch a job runs on
-# or one with unpushed local commits: the push would strand their work.
-triage_merge() {
-  local repo="$1" head="$2" base="$3" d tmp files
-  for d in "$QDIR"/*/; do
-    d="${d%/}"
-    if [[ "$(jget "$d/job" repo)" == "$repo" && "$(jget "$d/job" branch)" == "$head" &&
-    "$(jstate "$d" status)" == running ]]; then
-      echo "conflicts with $base; not merged: a job runs on it"
-      return 0
-    fi
-  done
-  if [[ "$(git -C "$repo" rev-list --count "origin/$head..refs/heads/$head" 2>/dev/null || echo 0)" != 0 ]]; then
-    echo "conflicts with $base; not merged: local commits not pushed"
-    return 0
-  fi
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/vibe-triage.XXXXXX")/wt"
-  if ! agent_git -C "$repo" worktree add -q --detach "$tmp" "origin/$head" >/dev/null 2>&1; then
-    echo "conflicts with $base; not merged: no origin/$head"
-    return 0
-  fi
-  if agent_git -C "$tmp" merge -q --no-edit -m "Merge branch '$base' into $head" "origin/$base" >/dev/null 2>&1; then
-    if agent_push "$tmp" -q origin "HEAD:refs/heads/$head" 2>/dev/null; then
-      echo "merged $base and pushed"
-    else
-      echo "merged $base; push failed"
-    fi
-  else
-    files="$(agent_git -C "$tmp" diff --name-only --diff-filter=U | tr '\n' ' ')"
-    agent_git -C "$tmp" merge --abort 2>/dev/null || true
-    echo "conflicts with $base in ${files% }: needs a hand merge"
-  fi
-  agent_git -C "$repo" worktree remove --force "$tmp" 2>/dev/null || true
-  rm -rf "${tmp%/wt}"
-}
-
-# triage_fix REPO ME PR URL SINCE EVENT TEXT — a fix job for EVENT: TEXT and ME's inline comments
-# since SINCE; the agent has no gh, so its prompt carries them. One line on what happened.
-# A process of its own: a `die` in `queue fix` must not end the triage.
-triage_fix() {
-  local text="$7" inline msg
-  inline="$( (cd "$1" && gh api --paginate "repos/{owner}/{repo}/pulls/$3/comments?per_page=100" \
-    -q "def me: \"$2\"; def since: \"$5\"; $INLINE_JQ") 2>/dev/null || true)"
-  if [[ -n "$inline" ]]; then text="$text"$'\n'"$inline"; fi
-  if msg="$(VIBE_EVENT="$6" "$SELF_ROOT/bin/vibe" queue fix "$4" ${text:+"$text"} 2>&1)"; then
-    echo "fix job $msg"
-  else
-    echo "no fix job: ${msg#vibe: }"
-  fi
-}
-
-# triage_archive [REPO...] — archive each ended job of REPO, or of every repo, whose PR is merged or closed; a line each.
-# A card= job stays (its card archives it).
-triage_archive() {
-  local d url st="" last="" a
-  while IFS=$'\t' read -r url d; do
-    if [[ "$url" != "$last" ]]; then
-      last="$url"
-      st="$(gh pr view "$url" --json state -q .state 2>/dev/null || true)"
-    fi
-    case "$st" in MERGED | CLOSED) ;; *) continue ;; esac
-    a="$QROOT/archive/$(date +%Y-%m)"
-    if mkdir -p "$a" && mv "$d" "$a/"; then
-      echo "archived ${d##*/}: PR $(echo "$st" | tr '[:upper:]' '[:lower:]')"
-    else
-      warn "${d##*/} not archived"
-    fi
-  done < <(
-    for d in "$QDIR"/*/; do
-      d="${d%/}" url="$(jstate "$d" pr)"
-      if [[ "$url" != http* ]] || ! job_settled "$d" || in_card "$d"; then continue; fi
-      if (($#)) && ! in_list "$(jget "$d/job" repo)" "$@"; then continue; fi
-      printf '%s\t%s\n' "$url" "$d"
-    done | sort
-  )
-}
-
-# vibe job triage [REPO...] — every open agent PR of every repo under the
-# root: merge the base into a conflicted one and push; a `/fix` or "Request
-# changes" of your login starts one fix job; red CI and unanswered review
-# comments become lines in QROOT/triage.md, which the report and the page show.
-# Then each ended job whose PR is merged or closed goes to the archive (triage_archive).
-cmd_job_triage() {
-  local repo n url head base mergeable red comments out lines="" r me defs since fresh seen id text given=()
-  command -v gh >/dev/null 2>&1 || {
-    echo "no gh — nothing to triage"
-    return 0
-  }
-  local repos=("$@")
-  for r in "$@"; do given+=("$(job_repo_path "$r")"); done
-  if ((${#repos[@]} == 0)); then
-    for r in "$JOBS_ROOT"/*/; do [[ ! -d "$r/.git" ]] || repos+=("${r%/}"); done
-  fi
-  me="$(qconf pr_login "")"
-  if [[ -z "$me" ]]; then me="$(gh api user -q .login 2>/dev/null || true)"; fi
-  defs="def me: \"$me\"; $TRIAGE_DEFS"
-  for repo in "${repos[@]+"${repos[@]}"}"; do
-    repo="$(job_repo_path "$repo")"
-    out="$( (cd "$repo" && gh pr list --label agent --state open \
-      --json number,url,headRefName,baseRefName,mergeable,statusCheckRollup,comments,reviews,commits \
-      -q "$defs$TRIAGE_JQ") 2>/dev/null || true)"
-    [[ -n "$out" ]] || continue
-    git -C "$repo" fetch -q origin 2>/dev/null || warn "$(basename "$repo"): fetch failed"
-    while IFS=$'\037' read -r n url head base mergeable red comments; do
-      [[ -n "$n" ]] || continue
-      r="- $(basename "$repo") [#$n]($url) \`$head\`:"
-      if [[ "$mergeable" == CONFLICTING ]]; then lines+="$r $(triage_merge "$repo" "$head" "$base")"$'\n'; fi
-      if [[ -n "$red" ]]; then lines+="$r CI red: $red"$'\n'; fi
-      if ((comments > 0)); then lines+="$r unanswered review comments: $comments"$'\n'; fi
-    done <<<"$out"
-    # No login, no event: an empty `me` must not match an author.
-    [[ -n "$me" ]] || continue
-    out="$( (cd "$repo" && gh pr list --label agent --state open --json number,url,comments,reviews,commits \
-      -q "$defs$EVENT_JQ") 2>/dev/null || true)"
-    seen=""
-    while IFS=$'\037' read -r n url since fresh id text; do
-      [[ -n "$id" ]] || continue
-      if grep -qsxF "event=$id" "$QDIR"/*/job "$QROOT"/archive/*/*/job; then
-        seen="$url"
-        continue
-      fi
-      # A later commit answers an event, but a fix job's commits answer only the events of that job.
-      if [[ "$fresh" == false && "$seen" != "$url" ]]; then continue; fi
-      lines+="- $(basename "$repo") [#$n]($url): $(triage_fix "$repo" "$me" "$n" "$url" "$since" "$id" "$text")"$'\n'
-    done <<<"$out"
-  done
-  triage_archive "${given[@]+"${given[@]}"}"
-  mkdir -p "$QROOT"
-  if [[ -z "$lines" ]]; then
-    rm -f "$QROOT/triage.md"
-    echo "triage: nothing to report"
-    return 0
-  fi
-  printf '## Triage — %s\n\n%s' "$(date '+%F %H:%M')" "$lines" >"$QROOT/triage.md"
-  printf '%s' "$lines"
-}
-
 cmd_job() {
   role_gate job "$@"
   local sub="${1:-}"
   shift || true
   case "$sub" in
-    due | run | triage) "cmd_job_$sub" "$@" ;;
-    *) die "usage: vibe job due|run|triage" ;;
+    due | run) "cmd_job_$sub" "$@" ;;
+    *) die "usage: vibe job due|run" ;;
   esac
 }
 
