@@ -42,5 +42,5 @@ exec claude -p --model "$model" --name "$name" \
   --permission-mode auto --permission-prompts none \
   --settings "$here/vibe-job-settings.json" \
   --add-dir "$VIBE_JOB_DIR" \
-  --output-format json --json-schema "$schema" \
+  --output-format stream-json --verbose --json-schema "$schema" \
   --append-system-prompt "$rules" <<<"$task Then return the verdict and the checks through the structured output."

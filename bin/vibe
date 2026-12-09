@@ -838,11 +838,20 @@ review_follow() {
 
 # review_agent JOB N — the reviewer of round N: its JSON result in JOB/review.json; its exit code.
 review_agent() {
-  local d="$1" model
+  local d="$1" model rc=0
   model="$(jget "$d/job" review_model)"
   agent_exec "$d" vibe-review.sh "$(jstate "$d" worktree)" "$(jstate "$d" name)-review$2" \
     "${model:-$(qconf review_model sonnet)}" "$(qconf review_level high)" "$(jstate "$d" base)" \
-    >"$d/review.json" 2>>"$d/log"
+    >"$d/review.json" 2>>"$d/log" || rc=$?
+  result_only "$d/review.json"
+  return "$rc"
+}
+
+# result_only FILE — FILE cut to its last result event. The agent streams to FILE, so the hang guard sees its progress.
+result_only() {
+  local r
+  r="$(grep '"type":"result"' "$1" 2>/dev/null | tail -n 1 || true)"
+  printf '%s\n' "$r" >"$1"
 }
 
 # review_findings JOB — JOB/findings from JOB/review.json: one numbered line per
@@ -1012,6 +1021,7 @@ job_verify() {
     tip="$(git -C "$wt" rev-parse HEAD)" model="$(jget "$d/job" review_model)"
     agent_exec "$d" vibe-verify.sh "$wt" "$(jstate "$d" name)-verify" \
       "${model:-$(qconf review_model sonnet)}" "$(jstate "$d" base)" "$k" >"$d/verify.json" 2>>"$d/log" || rc=$?
+    result_only "$d/verify.json"
     if stopped "$d"; then return 0; fi
     # shortcut: untracked files do not count (sandbox placeholders); count them once a leftover skips a job.
     if [[ "$(git -C "$wt" rev-parse HEAD)" != "$tip" || -n "$(git -C "$wt" status --porcelain -uno)" ]]; then

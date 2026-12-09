@@ -29,4 +29,4 @@ exec claude -p --model "$model" --name "$name" \
   --settings "$here/vibe-job-settings.json" \
   --add-dir "${VIBE_JOB_DIR:?}" \
   --append-system-prompt "$system" \
-  --output-format json --json-schema "$schema" <<<"$prompt"
+  --output-format stream-json --verbose --json-schema "$schema" <<<"$prompt"

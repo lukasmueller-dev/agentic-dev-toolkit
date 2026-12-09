@@ -2107,7 +2107,7 @@ gpurace() {
 
 # two_findings — the stub reviewer's first answer: two findings.
 two_findings() {
-  printf '%s' '{"type":"result","structured_output":{"findings":[{"file":"work.txt","line":1,"summary":"empty file","failure_scenario":"reads nothing"},{"file":"x.sh","summary":"quote it","failure_scenario":"word split"}]}}' >"$STUBS/review-1.json"
+  printf '%s\n%s' '{"type":"assistant","message":{"content":[]}}' '{"type":"result","structured_output":{"findings":[{"file":"work.txt","line":1,"summary":"empty file","failure_scenario":"reads nothing"},{"file":"x.sh","summary":"quote it","failure_scenario":"word split"}]}}' >"$STUBS/review-1.json"
 }
 
 @test "run: a stale skill in after=, in the job or queue.conf, fails the job before the agent runs" {
@@ -2151,7 +2151,7 @@ two_findings() {
   [ "$(grep -c '^-p ' "$STUBS/claude.log")" = 4 ]
   [ "$(grep -c '^Run /code-review high origin/main\.\.\.HEAD\. ' "$STUBS/claude.log")" = 2 ]
   grep -q -- '--disallowedTools Edit,Write,NotebookEdit' "$STUBS/claude.log"
-  grep -q -- '--output-format json --json-schema' "$STUBS/claude.log"
+  grep -q -- '--output-format stream-json --verbose --json-schema' "$STUBS/claude.log"
   [ "$(grep -c -- '--resume sess-01-a ' "$STUBS/claude.log")" = 1 ]
   [ "$(git -C "$BATS_TEST_TMPDIR/proj.git" show task-a:fix.txt)" = fixed ]
   grep -q '^follow=1$' "$Q/01-a-review1/job"
