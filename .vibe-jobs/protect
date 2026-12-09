@@ -1,0 +1,5 @@
+claude/settings.json
+claude/hooks/
+install.sh
+.githooks/
+.github/
