@@ -69,7 +69,7 @@ On a phone, tap Share in Safari, then Add to Home Screen. The new icon opens the
 The page is a read-only monitor. A session acts on the queue: `dev-queue-add` adds and starts on approval; `dev-queue-review` starts a held job, retries, answers and archives.
 
 - Desk, 1024 px and wider: a top bar over the full width, then Home, Recurring or Settings. The page fills the screen width.
-- Top bar: "vibe queue", which links to Home, the tabs Home, Recurring and Settings, a grey "Paused" while the queue is paused, and the babysit link at the right.
+- Top bar: "vibe queue", the tabs Home, Recurring and Settings, a grey "Paused" while the queue is paused, and the babysit link at the right. "vibe queue" links to Home.
 - Home: the job list at the left, `clamp(280px, 22vw, 440px)` wide, and the job area, which shows one job. The page opens on the first job that needs you, else the first running job, else the newest. A poll or a filter does not change which job the page shows.
 - Job list, top to bottom: the Summary, the filters, one group per repo, then "Read-only · updated HH:MM".
   - Summary: jobs that need you, run and wait; PRs merged and jobs failed today; the next recurring run.
@@ -92,9 +92,9 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Pipeline: Agent, one box per skill of the job in step order, then Checks, PR and Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
   A skill box is named `/<skill>`: `code` reads `/code-review`, `app` reads `/verify-*`. It shows its round count and each round's result. A skill the job lacks gets no box.
   `app` and `blast-radius` run as one verify step with one verdict, so both boxes read "shared verdict". With no `verify-*` skill in the repo, `/verify-*` reads "no verify skill".
-  Checks holds `gate` and `check`; a job with no check shows a dashed Checks box. A report job's PR box reads `report`. A box the job lacks reads "Not in this job".
+  Checks holds `gate` and `check`; a job with no check shows a dashed Checks box. A report job's PR box reads `report`. A dashed box with no label reads "not in this job".
   The page selects the first box that needs you, has failed or is running. If there is none, it selects the last done box.
-  The job article is at most 1680 px wide, and the boxes share its width.
+  The content of the job area is at most 1680 px wide, and the boxes share its width.
 - Badges are plain dots. Done: a grey disc. Failed and waits for you: an ink disc; the row's state word tells them apart. Running: an empty ink ring that pulses. Queued: a thin grey ring. To do: a thin light ring. Not in this job: a dashed ring.
   No state colors: labels, badges and the pipeline line are ink or grey. Blue marks only links, focus and the selected box.
 - Stage evidence: a click on a box shows its evidence. The page fetches it then, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
