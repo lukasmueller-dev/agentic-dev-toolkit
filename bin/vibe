@@ -12,7 +12,7 @@
 #   vibe queue start <id>...        staged jobs become queued
 #   vibe queue archive <id>...      move reviewed jobs out of the queue
 #   vibe queue pause | resume       stop or allow new starts; running jobs finish
-#   vibe queue settings             the Settings tab's facts as JSON: commit, toolkit, servers, conf
+#   vibe queue settings             the Settings page's facts as JSON: commit, toolkit, servers, conf
 #   vibe queue conf <key>=<value>   set one queue.conf key: after, review_*, memory_max
 #   vibe queue unlimit              forget the usage limit: jobs start again
 #   vibe queue set <id> now=1|after=
@@ -1236,7 +1236,7 @@ cmd_queue_run() {
       archive_prune || warn "the archive prune failed"
       merge_pass || warn "the merge pass failed"
     fi
-    # Read before the pass: a job that ends during it may queue a follow-up the pass misses, and --drain would exit.
+    # Read `alive` before the pass. Else --drain can exit and miss a follow-up from a job that ends during the pass.
     alive="$(jobs -rp)"
     running=0 waiting=0 busy="" queued=()
     for d in "$QDIR"/*/; do

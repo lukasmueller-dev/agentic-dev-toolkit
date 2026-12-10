@@ -722,7 +722,7 @@ died_job() {
   printf '# Spec\n\n- [ ] one\n- [ ] two\n' >"$r/.claude/worktrees/spec/SPEC.md"
   git -C "$r/.claude/worktrees/spec" add SPEC.md
   git -C "$r/.claude/worktrees/spec" commit -q -m "docs(spec): x"
-  # job_chain calls mktemp after job_end: a slow one lets the runner poll in between.
+  # job_chain calls mktemp after job_end. A slow mktemp lets the runner poll in between.
   printf '#!/bin/sh\ncase "$*" in *vibe-job.*) sleep 1 ;; esac\nexec %s "$@"\n' "$(command -v mktemp)" >"$STUBS/mktemp"
   chmod +x "$STUBS/mktemp"
   mkjob 01-a "$r" spec milestone
