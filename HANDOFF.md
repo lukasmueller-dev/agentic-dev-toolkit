@@ -18,7 +18,7 @@ Milestones 1 and 2 are done. The desk (1024 px and wider) shows `Sidebar.tsx` an
 
 ## Next action
 
-Milestone 3 of `SPEC.md`: the phone page (list and job screens) as `SPEC-design/phone.dc.html`. Done when `cd web && npx playwright test --trace off -g Phone` passes.
+Build milestone 3 of `SPEC.md`, the phone page (list and job screens), as in `SPEC-design/phone.dc.html`. Done when `cd web && npx playwright test --trace off -g Phone` passes.
 
 ## Blockers
 
