@@ -83,7 +83,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Job area, top to bottom:
   - A path row with the repo and title, then the buttons "Job page ↗" (`link=`) and "PR #n ↗".
   - The icon of the stage the page selects on open, with the job badge, then the title and the status pill.
-  - A queued job only: what it waits for, a free slot or the merge of the job in `wait=`.
+  - A queued job also shows whether it waits for a free slot or for the merge of the job in `wait=`.
   - One Needs-you box per item.
   - The Pipeline, with the selected stage's evidence below it.
   - The live log, closed by default. A click on its header opens or closes it.
@@ -99,7 +99,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Badges are plain dots. Done: a grey disc. Failed and waits for you: an ink disc; the row's state word tells them apart. Running: an empty ink ring that pulses. Queued: a thin grey ring. To do: a thin light ring. Not in this job: a dashed ring.
   No state colors: labels, badges and the pipeline line are ink or grey. Blue marks only links, focus and the selected box.
 - Stage evidence: a click on a box shows its evidence. The page fetches it then, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
-- Phone, below 1024 px: a list screen and a job screen. The list screen starts with a top row that holds the babysit link and icons for Recurring and Settings. Below it are the summary band, its cells wrapped, the filters and the repo groups with the two-line job rows.
+- Phone, below 1024 px: a list screen and a job screen. The list screen starts with a top row that holds the babysit link and icons for Recurring and Settings. Below it are the summary band, the filters and the repo groups with the two-line job rows. The band's cells wrap.
   The job screen has a "‹ repo" back link, the status pill beside or below the title, and a vertical pipeline; a tap on a box shows its evidence below it. Back closes the job screen.
 
 The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.
