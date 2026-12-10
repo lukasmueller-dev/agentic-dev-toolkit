@@ -17,7 +17,7 @@ ROOT = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.l
 QDIR = os.path.join(ROOT, "queue")
 CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "vibe", "queue.conf")
 FINAL = {"done", "blocked", "failed", "skipped"}
-KEEP = 86400  # an archived job stays in jobs[] this long after its end or its PR's merge or close, the later one
+KEEP = 86400  # an archived job stays in jobs[] this long after the latest end, PR merge or PR close of its dirs
 YOU = FINAL - {"done"}
 LIVE = {"queued", "running"}  # not staged: it never moves by itself, so a done PR beside it needs review
 
@@ -257,7 +257,9 @@ def babysit():
 def main():
     dirs = sorted(p[:-4] for p in glob.glob(os.path.join(QDIR, "*", "job")))
     now = time.time()
-    archived = {p[:-4] for p in glob.glob(os.path.join(ROOT, "archive", "*", "*", "job")) if now - max(epoch(p[:-4], "ended") or 0, num(p[:-4], "merged") or 0, num(p[:-4], "closed") or 0) < KEEP}
+    old = {p[:-4]: os.path.basename(base_of(p[:-4], keys(p))) for p in glob.glob(os.path.join(ROOT, "archive", "*", "*", "job"))}  # maps each archived dir to its base id
+    recent = {i for d, i in old.items() if now - max(epoch(d, "ended") or 0, num(d, "merged") or 0, num(d, "closed") or 0) < KEEP}
+    archived = {d for d, i in old.items() if i in recent}
     jobs_kv = {d: keys(d + "/job") for d in dirs + sorted(archived)}
     branch = {}  # (repo, branch) -> every dir on it, id order (by basename: queue and archive mixed), -review9 before -review10
     for d in sorted(jobs_kv, key=lambda d: re.sub(r"-review(\d)$", r"-review0\1", os.path.basename(d))):
@@ -270,19 +272,19 @@ def main():
         needs.append({"kind": kind, "id": os.path.basename(d) + suffix, "text": text, "options": list(options)})
 
     for (repo, br), all_ in branch.items():
-        chains = {}  # base dir -> its dirs in the queue; an archived base keeps its steps together
+        chains = {}  # maps (archived, base id) to its dirs, which may be in several month dirs of archive/
         for d in all_:
-            chains.setdefault(base_of(d, jobs_kv[d]), []).append(d)
-        for b, c in chains.items():
-            c.sort(key=lambda d: d != b)
+            chains.setdefault((d in archived, os.path.basename(base_of(d, jobs_kv[d]))), []).append(d)
+        for (_, i), c in chains.items():
+            c.sort(key=lambda d: os.path.basename(d) != i)
         bases = [c[0] for c in chains.values()]
         with_pr = [d for d in all_ if first(d, "pr")]
         kind = "chain" if any(first(d, "milestones") for d in bases) else None
         key = "%s#%s" % (repo, br) if kind else None
         live = any(status(d) in LIVE for d in all_ if d not in archived)
-        for base, chain in chains.items():
+        for chain in chains.values():
             b, job = chain[0], jobs_kv[chain[0]]
-            st, last = steps(base, chain, jobs_kv)
+            st, last = steps(base_of(b, job), chain, jobs_kv)
             state = status(last)
             merged = num(last, "merged") or num(b, "merged")
             if merged:
