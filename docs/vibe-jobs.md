@@ -69,7 +69,7 @@ Rules the dispatcher keeps:
 - A reused worktree that is clean and has no commits outside `origin/<default>` moves to `origin/<default>` before each run. A report job never commits, so it reads the newest tree.
 - `after`: the review steps before the PR opens. A job without it gets the queue's default ([steps](vibe-queue.md)). `after:` empty skips them; `sota-digest` does, a digest has no correctness to review.
 - A job whose PR merged or closed: the runner archives it ([archive](vibe-queue.md)).
-- A report job may end with `Fix <n> findings in one PR? [fix] [skip]` and a `fix-draft.md`: `fix` queues one fix job ([choose](vibe-queue.md)).
+- A report job may end with `Fix <n> findings in one PR? [fix] [skip]` and a `fix-draft.md`. The answer `fix` queues one fix job ([choose](vibe-queue.md)).
 
 ## What breaks it
 

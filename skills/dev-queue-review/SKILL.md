@@ -77,7 +77,7 @@ One action per row:
 - A `line` of a report job (`output=report`): ask the lines of one job in file order.
   - `fix`: `choose` queues one fix job from `fix-draft.md`. Show its title and its done-when before you ask.
   - `skip`: `choose` records the answer only.
-  - `discuss`: start a session in the repo of the job when the agent has a tool for it, and give its link; else show the start prompt as text.
+  - `discuss`: start a session in the job's repo and give its link. If you have no tool for that, show the start prompt as text.
     The start prompt holds the line and its finding from `report.md`. It says: discuss the design with the user; the user queues the result;
     a decision to keep the code as it is goes to `PROJECT_STATUS.md`.
     After you start the session or show the prompt, run `vibe queue choose <dir> <n> discuss`.

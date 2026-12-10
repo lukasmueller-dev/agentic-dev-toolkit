@@ -25,7 +25,7 @@
 #   vibe queue fix <pr-url> <text>  a follow-up job on the PR's branch: fix <text>
 #   vibe queue choose <id> <n> [<option>]
 #                                   answer needs-you line n: fix on the branch's PR, else retry; no option clears it;
-#                                   a report job: fix queues one fix job from its fix-draft.md, skip and discuss only record the answer
+#                                   a report job: fix queues one fix job from its fix-draft.md; skip and discuss only record the answer
 #   vibe queue wait                 block until news: one line per job end, PR merge or close, new needs-you entry
 #   vibe queue babysit <url>        record the babysit session's https:// URL for the page
 #   vibe queue run --<agent> [--drain]
@@ -1733,7 +1733,7 @@ cmd_queue_fix() {
 
 # vibe queue choose ID N [OPTION] — answer the open needs-you line N of ID (open_lines). OPTION, one of the line's
 # [options]: a done ID with a PR on its branch gets `vibe queue fix` of `<line> → <option>`; else `vibe queue retry ID <option>`.
-# An output=report ID: fix queues one fix job (fix_draft), skip and discuss only record the answer;
+# An output=report ID: fix queues one fix job (fix_draft); skip and discuss only record the answer;
 # choose archives a done ID when its last open line gets an answer.
 # No option clears the line. ID/answered records it first; a failed fix or retry takes the record back.
 cmd_queue_choose() {
@@ -1768,12 +1768,12 @@ cmd_queue_choose() {
     if [[ -n "$old" ]]; then printf '%s\n' "$old" >"$d/answered"; else rm -f "$d/answered"; fi
     exit 1
   fi
-  # Only a done report job: a blocked or failed one still waits for retry.
+  # Archive only a done report job; a blocked or failed one still waits for retry.
   if ((rep)) && [[ -d "$d" && "$(jstate "$d" status)" == "done" && -z "$(open_lines "$d")" ]] && job_settled "$d"; then cmd_queue_archive "$d"; fi
 }
 
 # fix_draft JOB — `vibe queue new` of one fix job from JOB/fix-draft.md (templates/job-fix.md): its title, done-when and task as
-# text, no job key. JOB's repo and model; branch <JOB's branch without jobs/>-fix-<date>; the default steps.
+# text, no job key. The new job gets JOB's repo and model, the default steps and branch <JOB's branch without jobs/>-fix-<date>.
 fix_draft() {
   local f="$1/fix-draft.md" b title dw task
   b="$(jget "$1/job" branch)"
@@ -1822,7 +1822,7 @@ pr_check() {
 
 # vibe queue new [--now] [--model M] [--title T] REPO BRANCH DONE-WHEN TASK... — a job
 # from skills/dev-queue-add/references/job-prompt.md. Refuses no done-when and a branch with a queued or running job.
-# No T: the task's first **bold** line, else its first 80 characters.
+# Without T, the title is the task's first **bold** line, else its first 80 characters.
 cmd_queue_new() {
   local first=0 model=sonnet repo branch dw task title="" tmp n
   local use="usage: vibe queue new [--now] [--model M] [--title T] <repo> <branch> <done-when> <task>..."

@@ -23,10 +23,10 @@ You run unattended, on a schedule. Nobody reads a question until a human reviews
 8. Obey the repo's instruction file (`CLAUDE.md`, `AGENTS.md`).
 9. Output `report`: read `PROJECT_STATUS.md` first. Name no finding that a decision there settles.
 10. For output `report`, write the `needs-you` lines in this order. If the task above forbids a new job, write no fix line.
-    - Per finding that needs a design decision of the user, at most 3: `<finding> [discuss] [skip]`.
-    - Per finding that is not a code change: one line with no options.
-    - Last, when at least one finding is a plain code fix: add the line `Fix <n> findings in one PR? [fix] [skip]` and write `fix-draft.md`.
-11. `fix-draft.md` is the draft of one fix job: task text only, no job key. Its task names each plain code fix, worst first.
+    - For each finding that needs a design decision from the user, write `<finding> [discuss] [skip]`. Write at most 3 of these lines.
+    - For each finding that is not a code change, write one line with no options.
+    - Last, if at least one finding is a plain code fix, add the line `Fix <n> findings in one PR? [fix] [skip]` and write `fix-draft.md`.
+11. `fix-draft.md` is the draft of one fix job. Write only task text in it, no job key. Its task names each plain code fix, worst first.
     In the task, tell the fix job to:
     - fix the worst finding first;
     - make one commit per finding;

@@ -21,7 +21,7 @@ contract and the installer's auto-discovery rules.
 ## Key decisions
 
 - 2026-12-10: **a report job proposes one fix job**: `choose … fix` queues the job from its `fix-draft.md`;
-  design findings go to a session; weekly `quality-review` uses it. Decisions: PR for `report-fix-pipeline`.
+  design findings go to a session; the weekly `quality-review` job uses this path. Decisions: PR for `report-fix-pipeline`.
 - 2026-12-10: **default review steps `after=code,unslop,blast-radius`**: `unslop` checks
   added prose; `blast-radius` gives a verdict, no fix. Decisions: PR for `review-pipeline`.
 - 2026-12-09: **a choice is a selection box** (approve, merge, needs-you, babysit step);
