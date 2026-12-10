@@ -139,16 +139,6 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.needs_you | length')" = 0 ]
 }
 
-@test "a job with the old verify key: its check steps and its verify dir are steps" {
-  local b="$Q/20261207-100000-proj-v"
-  rjob "$Q" "${b##*/}" "done" /x/proj v after=code verify=app
-  rjob "$Q" "${b##*/}-review1" "done" /x/proj v review=1
-  rjob "$Q" "${b##*/}-verify" "done" /x/proj v review=verify
-  echo dirty >"$b-verify/verify"
-  state
-  [ "$(q '.jobs[0].steps | map("\(.name) \(.dir | ltrimstr("20261207-100000-"))") | join(",")')" = "agent proj-v,code 1 proj-v-review1,app proj-v-verify" ]
-}
-
 @test "a SPEC.md chain: one group, progress from the ticked milestones of its worktree" {
   local wt="$BATS_TEST_TMPDIR/wt"
   mkdir -p "$wt"

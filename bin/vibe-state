@@ -165,8 +165,7 @@ def steps(b, chain, kv):
             st = "done" if read(os.path.join(b, "report.md")) else "failed" if status(b) in FINAL else "todo"
             return with_cmd(out + [step("report", st, "", b)], chain, kv), last
     after = job["after"] if "after" in job else conf("after", "") if "after" in CONF_KEYS else "code,unslop,blast-radius"
-    # shortcut: the old verify key of a job queued before the upgrade adds its check steps (job_steps in bin/vibe)
-    entries = list(dict.fromkeys("code" if e == "review" else e for e in (after + "," + job.get("verify", "")).split(",") if e))
+    entries = list(dict.fromkeys("code" if e == "review" else e for e in after.split(",") if e))
     fixes, checks = [e for e in entries if e not in CHECKS], [e for e in entries if e in CHECKS]
     rounds = sorted((d for d in chain if kv[d].get("review", "").isdigit()), key=lambda d: int(kv[d]["review"]))
     for d in rounds:
