@@ -82,7 +82,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   The page selects the first stage that needs you, failed or runs, else the last done stage.
 - Badges: the shape gives the state. Done: ✓ on a grey disc. Running: ▶ in a pulsing ring. Failed: ✕ on ink. Waits for you: ? on ink. Queued: a clock. To do: an empty ring. Not in this job: a dashed ring.
   No state colors: labels, badges and the pipeline line are ink or grey. Blue marks only links, focus and the selected stage.
-- Stage evidence: a click on a stage shows it. It is fetched when shown, and every 3 s while its step runs; none yet: "No evidence yet.". Agent: the `result` line. Review: each round's section of `round-details.md`. Verify: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. Merge: the merge line in words.
+- Stage evidence: a click on a stage shows it. It is fetched when shown, and every 3 s while its step runs; none yet: "No evidence yet.". Agent: the `result` line. Review: each round's section of `round-details.md`. Verify: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
 - Phone, below 1024 px: a list screen and a job screen. The list has a top bar with the babysit link and icons for Recurring and Settings, the filter chips, and the repo groups with two-line rows: the title, then the stage and time.
   The job screen has a "‹ repo" back link and a vertical pipeline; a tap on a stage shows its evidence below it. Back closes the job screen.
 

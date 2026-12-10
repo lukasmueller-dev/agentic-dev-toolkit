@@ -27,15 +27,20 @@ function Evidence({ step, file }: { step: Step; file: string }) {
   const shown = text ? evidenceText(step, text) : "";
   return (
     <div className="pt-1 pb-3">
-      {!shown ? <p className="m-0 text-muted">No evidence yet.</p> : file === "round-details.md" ? <Markdown text={shown} /> : <pre className={PRE}>{shown}</pre>}
+      {!shown ? <p className="m-0 text-muted">No evidence yet.</p> : file.endsWith(".md") ? <Markdown text={shown} /> : <pre className={PRE}>{shown}</pre>}
     </div>
   );
 }
 
+/** The job's newest dir: a review round or verify runs there, so it holds the job's current state and its end. */
+function lastDirOf(job: Job) {
+  const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])];
+  return dirs[dirs.length - 1];
+}
+
 /** The log of the job's newest dir; for a stopped job, the stream sends the last 30 lines and ends. */
 function useJobLog(job: Job) {
-  const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])];
-  const lastDir = dirs[dirs.length - 1]; // A review round or verify runs in the newest dir, so that dir shows the job's current state.
+  const lastDir = lastDirOf(job);
   const last = useLogStream(job.started_at ? lastDir : null);
   // The reviewer streams to review.json, so a review or verify log has no agent text until a fix runs. Show the job agent's log.
   const base = useLogStream(job.started_at && lastDir !== job.id && !last.length ? job.id : null);
@@ -131,14 +136,15 @@ function Pipeline({ list, sel, onPick }: { list: Stage[]; sel: string; onPick: (
   );
 }
 
-/** The evidence of each step in the stage; the merge stage shows the merge line in words. */
+/** The evidence of each step in the stage; the merge stage shows the merge line in words, and the PR stage points to the PR text. */
 function StageBody({ stage, merge }: { stage: Stage; merge: string }) {
   // app and blast-radius share one verify dir and one **V** section, so show it once.
   const shown = stage.steps.flatMap((s) => {
     const file = evidenceFile(s);
     return file ? [{ s, file }] : [];
   }).filter((x, i, all) => all.findIndex((y) => y.s.dir === x.s.dir && y.file === x.file) === i);
-  const fallback = stage.key === "merge" ? merge : stage.state === "skip" ? "Not in this job." : "No evidence yet.";
+  const fallback =
+    stage.key === "merge" ? merge : stage.state === "skip" ? "Not in this job." : stage.key === "pr" && stage.label.startsWith("#") ? `PR ${stage.label}. Its text is below, under PR text.` : "No evidence yet.";
   return shown.length ? shown.map(({ s, file }) => <Evidence key={`${s.name}:${s.dir}:${s.state}`} step={s} file={file} />) : <p className="m-0 pt-1 pb-3 text-muted">{fallback}</p>;
 }
 
@@ -196,7 +202,8 @@ function Field({ name, children }: { name: string; children: ReactNode }) {
 
 /** One job, read-only, with its pipeline in the center. It fills the desk's main area. On a phone it is the job screen, with a back link and a vertical pipeline. */
 export function JobView({ job, state, now, phone = false }: { job: Job; state: State; now: number; phone?: boolean }) {
-  const { stages: list, badge, focus } = stages(state, job);
+  const note = useJobFile(job.archived ? lastDirOf(job) : null, "note").data; // an archived job has no needs-you item with its end
+  const { stages: list, badge, focus } = stages(state, job, note);
   const [picked, setPicked] = useState<Stage["key"] | null>(null); // the clicked stage; null follows the job's focus stage
   const sel = list.find((s) => s.key === (picked ?? focus))!;
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
@@ -216,7 +223,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
               e.preventDefault();
               history.back();
             }}
-            className="no-underline"
+            className="inline-flex min-h-11 items-center pr-3 no-underline"
           >
             ‹ {repoName(job.repo)}
           </a>
@@ -229,12 +236,12 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
         )}
         <span className="ml-auto flex flex-none gap-4">
           {link && (
-            <a href={link} target="_blank" rel="noreferrer">
+            <a href={link} target="_blank" rel="noreferrer" className="max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">
               Job page ↗
             </a>
           )}
           {pr && (
-            <a href={pr} target="_blank" rel="noreferrer">
+            <a href={pr} target="_blank" rel="noreferrer" className="max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">
               PR #{prNumber(pr)} ↗
             </a>
           )}

@@ -69,7 +69,7 @@ export function Sidebar(props: { state: State; tab: string; current: string | un
         <span className="ml-auto">{props.babysit}</span>
         {phone &&
           LINKS.map(([key, name]) => (
-            <a key={key} href={`#/${key}`} aria-label={name} className="grid size-[30px] flex-none place-items-center rounded-[8px] text-muted">
+            <a key={key} href={`#/${key}`} aria-label={name} className="grid size-11 flex-none place-items-center rounded-[8px] text-muted">
               <Line name={key} size={17} />
             </a>
           ))}
@@ -86,7 +86,7 @@ export function Sidebar(props: { state: State; tab: string; current: string | un
                 onClick={() => setView(on ? null : key)}
                 className={cn(
                   "box-border flex cursor-pointer items-center gap-2.5 rounded-[6px] border-0 bg-transparent px-2 py-[5px] text-left text-ink hover:bg-hover lg:w-full",
-                  "max-lg:gap-2 max-lg:rounded-full max-lg:border max-lg:border-solid max-lg:border-line max-lg:bg-white max-lg:px-2.5 max-lg:text-[13px]",
+                  "max-lg:min-h-11 max-lg:gap-2 max-lg:rounded-full max-lg:border max-lg:border-solid max-lg:border-line max-lg:bg-white max-lg:px-2.5 max-lg:text-[13px]",
                   on && "bg-hover font-semibold max-lg:border-edge max-lg:bg-hover",
                 )}
               >

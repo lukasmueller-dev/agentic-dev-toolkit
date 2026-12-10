@@ -98,7 +98,7 @@ describe("the merge pass reads the newest job of a PR", () => {
     const intro = job("intro");
     const fix = { ...intro, id: "20261209-160000-thesis-intro-fix", merge: { mode: "manual" as const, blocks: [], order: null, conflicts: [] } };
     const failed = { ...STATE, jobs: [...STATE.jobs, { ...fix, state: "failed" as const }] };
-    expect(stages(failed, intro).stages[5]).toMatchObject({ state: "todo", note: "with intro-fix" });
+    expect(stages(failed, intro).stages[5]).toMatchObject({ state: "skip", note: "no merge: intro-fix failed" });
     expect(nextMerge(failed, intro.repo)).toBe("none");
     const archived = { ...STATE, jobs: [...STATE.jobs, { ...fix, state: "done" as const, archived: true }] };
     expect(stages(archived, intro).stages[5]).toMatchObject({ state: "ask", note: "your merge" });
@@ -202,6 +202,9 @@ describe("the panel", () => {
     expect(evidenceText(code, details)).toBe("**R1** — 2 findings → 2 fixed\n\na.ts:3 bug → fixed");
     expect(evidenceText({ ...code, name: "app", dir: "x-verify" }, details)).toBe("**V** — pass\n\n    $ npm test");
     expect(evidenceText({ ...code, dir: "x-review3" }, details)).toBe(""); // R3 cut off: R1's findings are not its evidence
+    const report = { ...agent, name: "report" };
+    expect(evidenceFile(report)).toBe("report.md");
+    expect(evidenceText(report, "# Report\n\n- a finding\n")).toBe("# Report\n\n- a finding");
   });
 });
 
@@ -296,6 +299,14 @@ describe("stages", () => {
     expect(run(red, push).stages[4]).toMatchObject({ state: "fail", note: "push failed" });
   });
 
+  it("reads the red check of an archived job from its note: it has no needs-you item", () => {
+    const x = { ...job("lint"), id: "x", state: "merged" as const, archived: true, steps: [step("agent", "failed", "x"), step("gate", "failed", "x", "exit 1")] };
+    const st = { ...STATE, jobs: [x], needs_you: [] };
+    expect(stages(st, x).stages[0].state).toBe("fail");
+    expect(stages(st, x, "check failed after repair: gate exit 1").stages.map((s) => s.state).slice(0, 4)).toEqual(["done", "skip", "skip", "fail"]);
+    expect(stages(st, x, "agent exit 1: boom").stages[0].state).toBe("fail");
+  });
+
   it("keeps the agent's own end when the gate is red too: a question, exit 1, SIGKILL", () => {
     const steps = [step("agent", "failed", "x"), step("gate", "failed", "x", "exit 1")];
     const run = (text: string, state: Job["state"]) => {
@@ -315,6 +326,15 @@ describe("stages", () => {
     const r = stages({ ...STATE, needs_you: [], jobs: [...STATE.jobs, m2] }, m1); // the merge pass writes no merge need for it
     expect(r.stages[5]).toMatchObject({ state: "todo", note: "with intro-m2" });
     expect(r.badge).toBe("done");
+  });
+
+  it("says no merge for an earlier job whose later job on the PR failed or is blocked", () => {
+    const m2 = { ...job("intro"), id: "20261209-150000-thesis-intro-m2", state: "failed" as const };
+    const st = { ...STATE, needs_you: [], jobs: [...STATE.jobs, m2] };
+    expect(stages(st, job("intro")).stages[5]).toMatchObject({ state: "skip", note: "no merge: intro-m2 failed" });
+    expect(mergeWords(st, job("intro"), NOW)).toBe("No merge: intro-m2 failed.");
+    const blocked = { ...STATE, needs_you: [], jobs: [...STATE.jobs, { ...m2, state: "blocked" as const }] };
+    expect(mergeWords(blocked, job("intro"), NOW)).toBe("No merge: intro-m2 has a question.");
   });
 
   it("says no merge for a failed or blocked job with a PR, and for a done job with no PR", () => {

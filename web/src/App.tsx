@@ -54,7 +54,7 @@ export function App() {
       rel={babysit.copy ? "noreferrer" : undefined}
       onClick={babysit.copy ? () => void navigator.clipboard?.writeText(babysit.copy!).catch(() => {}) : undefined}
       title={babysit.copy ? "Copies the start prompt" : undefined}
-      className="flex items-center gap-1.5 text-[12px] text-muted no-underline"
+      className="flex items-center gap-1.5 text-[12px] text-muted no-underline max-lg:min-h-11"
     >
       {babysit.live !== undefined && (
         <span data-testid="babysit-dot" role="img" aria-label={babysit.live ? "live" : "not live"} className={cn("size-[7px] rounded-full", babysit.live ? "bg-ink" : "bg-edge")} />
@@ -78,7 +78,7 @@ export function App() {
         {state.data && tab === "" && <Phone state={state.data} babysit={babysitA} updated={state.dataUpdatedAt} />}
         {other && (
           <main className="flex flex-col gap-4 px-5 pt-4 pb-10">
-            <a href="#/" className="text-[13px] no-underline">
+            <a href="#/" className="inline-flex min-h-11 items-center self-start pr-3 text-[13px] no-underline">
               ‹ vibe queue
             </a>
             {other}

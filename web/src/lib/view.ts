@@ -32,8 +32,12 @@ export function mergedWith(state: State, job: Job): Job | undefined {
   return newer.filter((j) => (job.pr !== null && j.pr === job.pr) || live(j)).sort(byNewest)[0];
 }
 
-/** Says that JOB's PR merged, closed or merges with the later job LATER. */
-const withWords = (later: Job) => `${later.state === "merged" ? "Merged" : later.state === "closed" ? "Closed" : "Merges"} with ${shortId(later)}.`;
+/** True if the later job on the PR ended failed, skipped or blocked: the merge pass reads only it and skips it. */
+const laterStuck = (later: Job) => FAILED.includes(later.state) || later.state === "blocked";
+
+/** Says that JOB's PR merged, closed, merges with the later job LATER, or does not merge because LATER ended without a merge. */
+const withWords = (later: Job) =>
+  laterStuck(later) ? `No merge: ${shortId(later)} ${stateWord(later.state).toLowerCase()}.` : `${later.state === "merged" ? "Merged" : later.state === "closed" ? "Closed" : "Merges"} with ${shortId(later)}.`;
 
 /** True if the merge pass ordered the job's PR and reads this job for it. An older job on the PR keeps a stale merge file. */
 const inLine = (state: State, j: Job) => j.state === "done" && !j.archived && j.merge.order !== null && !!j.pr?.startsWith("http") && !mergedWith(state, j);
@@ -129,9 +133,9 @@ export function prParts(md: string): { fields: { label: string; text: string }[]
 /** The dir of the step that holds the PR text: the pr step's, else the job's. */
 export const prDir = (job: Job) => job.steps.find((s) => s.name === "pr" && s.dir)?.dir ?? job.id;
 
-const EVIDENCE: Record<string, string | null> = { agent: "result", gate: "gate.log", check: "check.log", pr: null, report: null };
+const EVIDENCE: Record<string, string | null> = { agent: "result", gate: "gate.log", check: "check.log", pr: null, report: "report.md" };
 
-/** The job file a step row opens with; null: no dir or no evidence (pr, report). A fix step (code, a skill) or an app or blast-radius check: round-details.md. */
+/** The job file a step row opens with; null: no dir or no evidence (pr: the PR text shows it). A fix step (code, a skill) or an app or blast-radius check: round-details.md. */
 export function evidenceFile(s: Step): string | null {
   return s.dir ? (s.name in EVIDENCE ? EVIDENCE[s.name] : "round-details.md") : null;
 }
@@ -140,6 +144,7 @@ export function evidenceFile(s: Step): string | null {
 export function evidenceText(s: Step, text: string): string {
   if (s.name === "gate" || s.name === "check") return text.trimEnd().split("\n").slice(-20).join("\n");
   if (s.name === "agent") return text.split("\n")[0];
+  if (s.name === "report") return text.trim();
   const round = /-review(\d+)$/.exec(s.dir ?? "")?.[1];
   const tag = round ? `**R${round}**` : "**V**";
   const lines = text.split("\n");
@@ -196,6 +201,7 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   const later = mergedWith(state, job);
   if (later?.state === "merged") return { state: "done", label: "merged", note: `with ${shortId(later)}` };
   if (later?.state === "closed") return { state: "fail", label: "closed", note: `with ${shortId(later)}` };
+  if (later && laterStuck(later)) return { state: "skip", label: "", note: `no merge: ${shortId(later)} ${stateWord(later.state).toLowerCase()}` };
   if (later) return { state: "todo", label: "", note: `with ${shortId(later)}` };
   const m = job.merge;
   const label = m.mode === "manual" ? "manual" : (mergePlace(state, job)?.replace(/^merge /, "") ?? "");
@@ -204,11 +210,12 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   return { state: m.blocks.every((b) => ASK_BLOCKS.includes(b)) ? "ask" : "fail", label, note };
 }
 
-/** Returns the six stages of a job, the job badge and the stage a page opens on. */
-export function stages(state: State, job: Job): { stages: Stage[]; badge: Badge; focus: StageKey } {
+/** Returns the six stages of a job, the job badge and the stage a page opens on. NOTE: the end reason of an archived job, which has no needs-you item. */
+export function stages(state: State, job: Job, note?: string | null): { stages: Stage[]; badge: Badge; focus: StageKey } {
   // After "check failed after repair", show failed steps in the red check's dir as done, except checks, pr, report and a failed verify verdict.
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
-  const redEnd = needs.some((n) => n.kind === "failed" && n.text.startsWith("check failed after repair"));
+  const RED = "check failed after repair";
+  const redEnd = needs.some((n) => n.kind === "failed" && n.text.startsWith(RED)) || !!note?.startsWith(RED);
   const red = new Set(job.steps.filter((s) => redEnd && CHECKS.includes(s.name) && s.state === "failed").map((s) => s.dir));
   const own = (s: Step) => [...CHECKS, "pr", "report"].includes(s.name) || (VERIFY.includes(s.name) && /^(fail|dirty|verify failed)/.test(s.text));
   const steps = job.steps.map((s) => (s.state === "failed" && red.has(s.dir) && !own(s) ? { ...s, state: "done" as const } : s));

@@ -205,6 +205,8 @@ test.describe("a phone, 390x844", () => {
     await expect(row(page, /Sweep the learning rate/)).toHaveText("Sweep the learning rateAgent · ended 20 min ago");
     await expect(row(page, /hooks: one more guard/)).toContainText("Queued 50 min");
     for (const r of await list(page).getByRole("region").getByRole("button").all()) expect((await r.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const targets = [chip(page, "Needs you"), chip(page, "Running"), list(page).getByRole("link", { name: "Recurring" }), list(page).getByRole("link", { name: "Settings" }), list(page).getByRole("link", { name: /Babysit session/ })];
+    for (const t of targets) expect((await t.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(list(page)).toContainText("Read-only · updated 15:00");
     await expect(page.getByRole("navigation", { name: "Tabs" })).toHaveCount(0);
     await page.screenshot({ path: "test-results/phone-list.png", fullPage: true });
@@ -225,6 +227,7 @@ test.describe("a phone, 390x844", () => {
     await expect(list(page)).toBeHidden();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("agent(queue-ui): React queue page");
     await expect(page.getByRole("main").getByRole("link", { name: "‹ toolkit" })).toBeVisible();
+    for (const name of ["‹ toolkit", "PR #250 ↗"]) expect((await page.getByRole("main").getByRole("link", { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(page.getByRole("main").getByRole("link", { name: "PR #250 ↗" })).toHaveAttribute("href", "https://github.com/me/toolkit/pull/250");
     await expect(job(page).getByRole("definition")).toHaveText(["Needs you Done. Checks passed. Merges after your answer.", "Merge · 1 of 2", "ended 1 h ago", "Merge 1 of 2. Waits for your answer."]);
     await expect(job(page).getByRole("complementary", { name: "Needs you" })).toHaveText("?Keep the old page one more week?Options: yes · no");
