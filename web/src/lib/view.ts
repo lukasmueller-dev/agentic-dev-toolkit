@@ -281,7 +281,8 @@ function jobBadge(job: Job, needs: Need[], list: Stage[]): Badge {
   if (job.state === "running") return "run";
   if (job.state === "queued") return "wait";
   if (job.state === "staged") return "todo";
-  if (needs.some((n) => n.kind === "failed" || n.kind === "conflict") || list.some((s) => s.state === "fail")) return "fail";
+  // A done job's red gate or check is a note: with commits, a red one ends the job failed (job_checks in bin/vibe).
+  if (needs.some((n) => n.kind === "failed" || n.kind === "conflict") || list.some((s) => s.state === "fail" && s.key !== "checks")) return "fail";
   if (needs.length || list.some((s) => s.state === "ask")) return "ask";
   return "done";
 }

@@ -231,6 +231,9 @@ describe("stages", () => {
   });
 
   it("fail: a failed step, a red check, a failed job", () => {
+    const noCommits = { ...job("lint"), id: "20261209-111000-toolkit-nocommits", pr: null, merge: { mode: "auto" as const, blocks: [], order: null, conflicts: [] } };
+    expect(stages(STATE, noCommits)).toMatchObject({ badge: "done", focus: "checks" }); // its red gate is a note, not a needs-you item
+    expect(viewCount({ ...STATE, jobs: [...STATE.jobs, noCommits] }, "needs")).toBe(viewCount(STATE, "needs"));
     expect(of("lint")).toMatchObject({ badge: "fail", focus: "checks" });
     expect(at("lint", "checks")).toMatchObject({ state: "fail", label: "gate", note: "exit 1" });
     expect(at("lint", "merge")).toMatchObject({ state: "fail", label: "2 of 2", note: "a red check" });
