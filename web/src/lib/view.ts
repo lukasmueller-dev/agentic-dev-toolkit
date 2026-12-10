@@ -101,7 +101,7 @@ export function waitsFor(state: State, job: Job) {
   return job.merge.mode === "manual" ? "Waits for your merge." : "Waits for nothing: it merges in its turn.";
 }
 
-/** What a queued job waits for: a free slot, the merge of the job in `wait=`, or that job ended without a merge. */
+/** Says whether a queued job waits for a free slot or for the merge of the job in `wait=`, or that the `wait=` job ended without a merge. */
 export function queuedWords(state: State, job: Job): string {
   const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // gone from state: archived over 1 day ago
   // wait_ok from the chain's state and pr: merged or done with no PR starts it; closed or a no-PR reason blocks it.
