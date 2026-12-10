@@ -303,6 +303,9 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   if (report) return { state: "skip", label: "", note: "" };
   if (FAILED.includes(job.state) || job.state === "blocked") return { state: "skip", label: "", note: `no merge: ${stateWord(job.state).word.toLowerCase()}` }; // the merge pass skips it
   if (!job.pr?.startsWith("http")) return job.state === "done" ? { state: "skip", label: "", note: "no PR" } : { state: "todo", label: "", note: "" };
+  // The merge pass reads only a PR's newest job: an earlier job on the branch (a SPEC.md milestone) merges with it.
+  const later = state.jobs.filter((j) => j.repo === job.repo && j.branch === job.branch && j.id > job.id).sort(byNewest)[0];
+  if (later) return { state: "todo", label: "", note: `with ${shortId(later)}` };
   const m = job.merge;
   const label = m.mode === "manual" ? "manual" : (mergePlace(state, job)?.replace(/^merge /, "") ?? "");
   if (!m.blocks.length) return m.mode === "manual" ? { state: "ask", label, note: BLOCK_WORDS.manual } : { state: "todo", label, note: "in its turn" }; // before a merge pass: no blocks yet
@@ -312,10 +315,13 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
 
 /** The six stages of a job (Agent, Review, Verify, Checks, PR, Merge) from steps[], pr and merge; the job badge; the stage a page opens on. */
 export function stages(state: State, job: Job): { stages: Stage[]; badge: Badge; focus: StageKey } {
-  // A red gate or check fails the dir that ran it: the agent, a review round or the verify step there passed unless its own verdict failed.
-  const red = new Set(job.steps.filter((s) => CHECKS.includes(s.name) && s.state === "failed").map((s) => s.dir));
-  const own = (s: Step) => VERIFY.includes(s.name) && /^(fail|dirty|verify failed)/.test(s.text);
-  const steps = job.steps.map((s) => (s.state === "failed" && !CHECKS.includes(s.name) && red.has(s.dir) && !own(s) ? { ...s, state: "done" as const } : s));
+  // A job that ended `check failed after repair` fails the dir that ran the check: the agent, a review round or the
+  // verify step there passed, unless the verify verdict failed. Any other end (a question, exit 1, SIGKILL) is the step's own.
+  const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
+  const redEnd = needs.some((n) => n.kind === "failed" && n.text.startsWith("check failed after repair"));
+  const red = new Set(job.steps.filter((s) => redEnd && CHECKS.includes(s.name) && s.state === "failed").map((s) => s.dir));
+  const own = (s: Step) => [...CHECKS, "pr", "report"].includes(s.name) || (VERIFY.includes(s.name) && /^(fail|dirty|verify failed)/.test(s.text));
+  const steps = job.steps.map((s) => (s.state === "failed" && red.has(s.dir) && !own(s) ? { ...s, state: "done" as const } : s));
   const by = (test: (s: Step) => boolean) => steps.filter(test);
   const agentSteps = by((s) => s.name === "agent");
   const reviewSteps = by((s) => ![...VERIFY, ...CHECKS, "agent", "report", "pr"].includes(kind(s)));
@@ -357,14 +363,13 @@ export function stages(state: State, job: Job): { stages: Stage[]; badge: Badge;
   ];
   const focus = list.find((s) => s.state === "ask" || s.state === "fail" || s.state === "run") ?? [...list].reverse().find((s) => s.state === "done") ?? list[0];
 
-  return { stages: list, badge: jobBadge(state, job, list), focus: focus.key };
+  return { stages: list, badge: jobBadge(job, needs, list), focus: focus.key };
 }
 
 /** The job badge: its state; a needs-you item asks; a done job with a failed or asking stage failed or waits for you. */
-function jobBadge(state: State, job: Job, list: Stage[]): Badge {
+function jobBadge(job: Job, needs: Need[], list: Stage[]): Badge {
   if (FAILED.includes(job.state) || job.state === "closed") return "fail";
   if (job.state === "merged") return "done";
-  const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
   if (job.state === "blocked" || (job.state !== "done" && needs.length)) return "ask"; // a needs-you line while the job runs or waits
   if (job.state === "running") return "run";
   if (job.state === "queued") return "wait";

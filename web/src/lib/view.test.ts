@@ -212,15 +212,43 @@ describe("stages", () => {
   });
 
   it("opens a red gate on Checks: the dir it failed passed its own step", () => {
-    const red = [step("agent", "done", "x"), step("blast-radius", "failed", "x-verify", "pass"), step("gate", "failed", "x-verify", "exit 1"), step("pr", "done", "x-verify")];
-    const r = of("lint", { state: "failed", steps: red });
-    expect(r.focus).toBe("checks");
-    expect(r.stages.map((s) => s.state)).toEqual(["done", "skip", "done", "fail", "done", "skip"]);
-    const agentRed = of("lint", { state: "failed", steps: [step("agent", "failed", "x"), step("gate", "failed", "x", "exit 1")] });
+    const end = (text: string) => ({ ...STATE, needs_you: [{ kind: "failed" as const, id: "x-verify", text, options: [] }] });
+    const red = end("check failed after repair: gate exit 1");
+    const run = (st: typeof STATE, steps: Job["steps"], state: Job["state"] = "failed") => {
+      const x = { ...job("lint"), id: "x", state, steps };
+      return stages({ ...st, jobs: [x] }, x);
+    };
+    const verify = [step("agent", "done", "x"), step("blast-radius", "failed", "x-verify", "pass"), step("gate", "failed", "x-verify", "exit 1"), step("pr", "done", "x-verify")];
+    expect(run(red, verify).focus).toBe("checks");
+    expect(run(red, verify).stages.map((s) => s.state)).toEqual(["done", "skip", "done", "fail", "done", "skip"]);
+    const agentRed = run({ ...red, needs_you: [{ ...red.needs_you[0], id: "x" }] }, [step("agent", "failed", "x"), step("gate", "failed", "x", "exit 1")]);
     expect(agentRed.stages[0].state).toBe("done");
     expect(agentRed.focus).toBe("checks");
     const verdict = [step("app", "failed", "x-verify", "fail: the page is blank"), step("gate", "failed", "x-verify", "exit 1")];
-    expect(at("lint", "verify", { state: "failed", steps: verdict }).state).toBe("fail");
+    expect(run(red, verdict).stages[2].state).toBe("fail");
+    const push = [...verify.slice(0, 3), step("pr", "failed", "x-verify", "push failed")];
+    expect(run(red, push).stages[4]).toMatchObject({ state: "fail", note: "push failed" });
+  });
+
+  it("keeps the agent's own end when the gate is red too: a question, exit 1, SIGKILL", () => {
+    const steps = [step("agent", "failed", "x"), step("gate", "failed", "x", "exit 1")];
+    const run = (text: string, state: Job["state"]) => {
+      const x = { ...job("lint"), id: "x", state, steps };
+      return stages({ ...STATE, jobs: [x], needs_you: [{ kind: "failed", id: "x", text, options: [] }] }, x);
+    };
+    expect(run("Keep the old API?", "blocked")).toMatchObject({ badge: "ask", focus: "agent" });
+    expect(run("Keep the old API?", "blocked").stages[0].state).toBe("ask");
+    expect(run("agent exit 1: boom", "failed")).toMatchObject({ focus: "agent" });
+    expect(run("agent killed (SIGKILL): past its memory cap", "failed").stages[0].state).toBe("fail");
+  });
+
+  it("merges an earlier job on the branch with the newest one, never on its own", () => {
+    const manual = { merge: { mode: "manual" as const, blocks: [], order: null, conflicts: [] } };
+    const m1 = { ...job("intro"), ...manual };
+    const m2 = { ...job("intro"), id: "20261209-150000-thesis-intro-m2", state: "running" as const, pr: null };
+    const r = stages({ ...STATE, needs_you: [], jobs: [...STATE.jobs, m2] }, m1); // the merge pass writes no merge need for it
+    expect(r.stages[5]).toMatchObject({ state: "todo", note: "with intro-m2" });
+    expect(r.badge).toBe("done");
   });
 
   it("says no merge for a failed or blocked job with a PR, and for a done job with no PR", () => {
