@@ -174,6 +174,21 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.jobs | length')" = 0 ]
 }
 
+@test "archived: a job's dirs in two month folders are one job and leave together" {
+  local a="$XDG_STATE_HOME/vibe/archive" b=20261130-100000-proj-a old recent
+  old="$(date -d '25 hours ago' '+%F %T' 2>/dev/null || date -v-25H '+%F %T')"
+  recent="$(date -d '2 hours ago' '+%F %T' 2>/dev/null || date -v-2H '+%F %T')"
+  rjob "$a/2026-11" "$b" "done" /x/proj a after=app
+  rjob "$a/2026-12" "$b-verify" "done" /x/proj a review=verify
+  echo "$old" >"$a/2026-11/$b/ended"
+  echo "$recent" >"$a/2026-12/$b-verify/ended"
+  state
+  [ "$(q '.jobs | map("\(.id) \(.steps | map(.name) | join("+"))") | join(",")')" = "$b agent+app" ]
+  echo "$old" >"$a/2026-12/$b-verify/ended"
+  state
+  [ "$(q '.jobs | length')" = 0 ]
+}
+
 @test "a SPEC.md chain: one group, progress from the ticked milestones of its worktree" {
   local wt="$BATS_TEST_TMPDIR/wt"
   mkdir -p "$wt"
