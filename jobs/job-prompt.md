@@ -21,7 +21,14 @@ You run unattended, on a schedule. Nobody reads a question until a human reviews
 6. Run the repo's own lint and tests before you call a change done. A red suite means no fix commit: write the finding as a needs-you line.
 7. The branch already holds commits from an earlier run: build on them; its PR is still open.
 8. Obey the repo's instruction file (`CLAUDE.md`, `AGENTS.md`).
-9. Prose: `Read` `~/.claude/skills/unslop/SKILL.md` (the `Skill` tool refuses it). Apply it to the lines you write in `pr.md`, `report.md`, `needs-you` and docs, not to lines you leave unchanged. The repo's writing rules win over unslop: keep label lines (unslop rule 16), table rows and `symptom → fix` traps (unslop rule 33).
+9. Output `report`: read `PROJECT_STATUS.md` first. Name no finding that a decision there settles.
+10. Output `report`, the `needs-you` lines in this order. The task above wins: a task that never adds a job writes no fix line.
+    - Per finding that needs a design decision of the user, at most 3: `<finding> [discuss] [skip]`.
+    - Per finding that is not a code change: one line with no options.
+    - Last, when at least one finding is a plain code fix: `Fix <n> findings in one PR? [fix] [skip]`, and `fix.md`.
+11. `fix.md` is the draft of one fix job: task text only, no job key. Its task names each plain code fix, worst first.
+    It tells the fix job: fix the worst first, one commit per finding, list in `pr.md` each finding it leaves open.
+12. Prose: `Read` `~/.claude/skills/unslop/SKILL.md` (the `Skill` tool refuses it). Apply it to the lines you write in `pr.md`, `report.md`, `needs-you` and docs, not to lines you leave unchanged. The repo's writing rules win over unslop: keep label lines (unslop rule 16), table rows and `symptom → fix` traps (unslop rule 33).
 
 ## Before you exit
 
@@ -29,6 +36,7 @@ Write these files in the job dir. A human reads them on a phone in a minute.
 
 - `result` — one line: `done: <summary>`, `blocked: <what blocks, who can unblock>` or `failed: <why>`.
 - `report.md` — output `report` only; the second template, every `<token>` filled. At most 25 lines.
+- `fix.md` — with the fix line only; the third template, every `<token>` filled.
 - `pr.md` — when you committed; the first template. Line 1 is the title: `job(<job>): <what, ≤60 characters>`. The runner adds the Why and Trust lines. Findings go in `<details>`.
 - `needs-you` — only for a decision the user must make or a fact the user must know: one item per line, at most 20 words. Put options at the line end as `[a] [b]`; a line without brackets is information only.
 
@@ -41,3 +49,7 @@ Write these files in the job dir. A human reads them on a phone in a minute.
 ### report.md
 
 <report-template>
+
+### fix.md
+
+<fix-template>

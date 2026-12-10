@@ -242,6 +242,24 @@ rec() {
   grep -qx 'after:' "$REPO_ROOT/jobs/sota-digest.md"
 }
 
+@test "job run: the catalogue job quality-review is valid: weekly report on opus, its prompt holds the fix.md template" {
+  local r n
+  r="$(make_repo proj)"
+  VIBE_JOBS_CATALOGUE="$REPO_ROOT/jobs"
+  optin "$r" quality-review
+  run "$VIBE" job run "$r" quality-review
+  [ "$status" -eq 0 ]
+  n="$(qjobs jobs-quality-review)"
+  grep -qx output=report "$n/job"
+  grep -qx model=opus "$n/job"
+  grep -qx 'context=Recurring weekly job quality-review.' "$n/job"
+  grep -qF 'thermo-nuclear-code-quality-review' "$n/prompt.md"
+  grep -qxF '**Done when:** <done-when>' "$n/prompt.md"
+  run grep -cE '<(fix-template|report-template|instructions)>' "$n/prompt.md"
+  [ "$output" = 0 ]
+  [ -f "$REPO_ROOT/.vibe-jobs/quality-review.md" ]
+}
+
 @test "unit: the dispatcher runs only with role 'server', at 01:00, not persistent" {
   local u="$REPO_ROOT/claude/systemd"
   grep -q '^ExecCondition=.*grep -qx server %h/.config/vibe/role' "$u/vibe-jobs.service"

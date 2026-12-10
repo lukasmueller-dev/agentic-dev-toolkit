@@ -11,6 +11,7 @@ copy.
 | `PROJECT_STATUS.md`  | repo root       | Long  — one per repo            |
 | `job-pr.md`          | a job's `pr.md` (PR title + body) | Short — one per unattended job run |
 | `job-report.md`      | a job's `report.md` | Short — one per recurring job run with `output=report` |
+| `job-fix.md`         | a report job's `fix.md` | Short — the draft of one fix job; `vibe queue choose … fix` queues it |
 
 How the documents divide information between them — and why the handoff must
 end a task empty — is `docs/artifact-architecture.md`. The templates encode
@@ -35,6 +36,7 @@ render still produces a readable file.
 | `<job>`       | Recurring job name (`job-report.md`) |
 | `<title>`, `<changed>`, `<more>` | PR title; the Changed line (the runner adds Why and Trust under it); the folded detail (`job-pr.md`; `<changed>` is also the Done line of `job-report.md`; filled by the job itself) |
 | `<findings>`, `<not-done>` | One line per finding; what the job left undone (`job-report.md` only, filled by the job itself) |
+| `<done-when>`, `<task>` | The fix job's done-when; its task, one plain code fix per line, worst first (`job-fix.md`; `<title>` is the fix job's title; filled by the report job) |
 
 An unrendered template is itself valid, readable Markdown. That is deliberate:
 an agent with no access to the scripts can copy one by hand and fill the
