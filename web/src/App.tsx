@@ -70,6 +70,13 @@ export function App() {
     </a>
   );
 
+  const current = state.data && (state.data.jobs.find((j) => j.id === picked) ?? openJob(state.data));
+  // Pin the shown job: a poll must not move the page to another job while you read this one.
+  const shown = current?.id;
+  useEffect(() => {
+    if (shown && shown !== picked) setPicked(shown);
+  }, [shown, picked]);
+
   if (phone) {
     return (
       <div className="box-border flex flex-col gap-4 pr-[max(20px,env(safe-area-inset-right))] pl-[max(20px,env(safe-area-inset-left))] pt-[max(12px,env(safe-area-inset-top))] pb-[calc(80px+env(safe-area-inset-bottom))]">
@@ -102,7 +109,6 @@ export function App() {
   }
 
   // Desk: the sidebar, then one job, or Recurring or Settings.
-  const current = state.data && (state.data.jobs.find((j) => j.id === picked) ?? openJob(state.data));
   return (
     <div className="mx-auto box-border flex min-h-dvh max-w-[1440px] bg-white">
       {state.data && (
