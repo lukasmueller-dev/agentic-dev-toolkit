@@ -63,7 +63,7 @@ function StepCells({ step, open = false }: { step: Step; open?: boolean }) {
   );
 }
 
-/** A step's evidence, fetched once shown; every 3 s while the step runs. */
+/** A step's evidence, fetched when shown, then every 3 s while the step runs. */
 export function Evidence({ step, file }: { step: Step; file: string }) {
   const text = useJobFile(step.dir, file, step.state === "running").data;
   const shown = text ? evidenceText(step, text) : "";
@@ -120,7 +120,7 @@ function StepTable({ steps }: { steps: Step[] }) {
   );
 }
 
-/** The job's log: its newest dir's stream; a stopped job: its last 30 lines, then the stream ends. */
+/** The log of the job's newest dir; for a stopped job, the stream sends the last 30 lines and ends. */
 export function useJobLog(job: Job) {
   const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])];
   const lastDir = dirs[dirs.length - 1]; // the job's state is this dir's: a review round or verify runs here

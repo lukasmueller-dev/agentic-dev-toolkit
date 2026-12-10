@@ -70,7 +70,7 @@ export function stateWord(s: JobState): { word: string; tone: Tone } {
   }
 }
 
-/** The newer job the merge pass reads for JOB's PR: a newer job with the same PR, or a queued or running job on its branch (bin/vibe repo_merge). A failed one too: the pass skips the PR. An archived one left queue/, so the pass reads the older job. */
+/** The newer unarchived job the merge pass reads for JOB's PR: one with the same PR, even if failed, or a queued or running one on its branch (bin/vibe repo_merge). */
 export function mergedWith(state: State, job: Job): Job | undefined {
   const newer = state.jobs.filter((j) => j.repo === job.repo && j.id > job.id && !j.archived);
   const live = (j: Job) => j.branch === job.branch && (j.state === "queued" || j.state === "running");
@@ -370,7 +370,7 @@ const NEEDS: Badge[] = ["ask", "fail"];
 const VIEW: Record<View, (r: DeskRow) => boolean> = { needs: (r) => NEEDS.includes(r.badge), running: (r) => r.badge === "run" };
 const DESK_RANK: Record<Badge, number> = { ask: 0, fail: 0, run: 1, wait: 2, todo: 2, done: 3, skip: 3 };
 
-/** The repo's merge line: its ready PRs in merge order, a manual one "by hand"; "none" without one. */
+/** The repo's ready PRs in merge order, a manual one marked "by hand", or "none" if no PR is ready. */
 export function nextMerge(state: State, repo: string) {
   const prs = state.jobs
     .filter((j) => j.repo === repo && inLine(state, j))
@@ -437,7 +437,7 @@ export function mergeWords(state: State, job: Job, now: number) {
   return `${place ? `M${place.slice(1)}. ` : ""}${waitsFor(job)}${conflicts}`;
 }
 
-/** The Stage line: the focus stage and its label; a job that waits, merged or closed: its state word. */
+/** The Stage line: the focus stage and its label, or the state word for a queued, staged, merged or closed job. */
 export function stageWords(job: Job, stage: Stage) {
   if (["queued", "staged", "merged", "closed"].includes(job.state)) return stateWord(job.state).word;
   return stage.label ? `${stage.name} · ${stage.label}` : stage.name;

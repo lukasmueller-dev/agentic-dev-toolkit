@@ -56,7 +56,7 @@ function Sheet({ job, state }: { job: Job; state: State }) {
   );
 }
 
-/** The phone Home (the desk: Sidebar and JobView): the summary line, the open jobs by state, then a row that shows the finished jobs. */
+/** The phone Home: the summary line, the open jobs by state, then a row that shows the finished jobs. */
 export function Home({ state }: { state: State }) {
   // The open sheet follows the history entry: back, forward and a reload open or close it.
   const [open, setOpen] = useState<string | null>(() => history.state?.sheet ?? null);

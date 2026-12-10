@@ -89,7 +89,7 @@ test("Desk: a job shows its status, the needs-you box, the pipeline, the stage e
   await expect(stage).toContainText("Review · code ×1");
   await expect(stage).toContainText("web/a.ts:3 a bug → fixed");
   await expect(stage).not.toContainText("R2");
-  await expect(job(page).getByRole("region", { name: "Log" })).toContainText("14:52 Edit: trim the README"); // done, review dir with no agent text: the job agent's lines
+  await expect(job(page).getByRole("region", { name: "Log" })).toContainText("14:52 Edit: trim the README"); // the review dir has no agent text, so the log shows the job agent's lines
   await expect(job(page).getByRole("region", { name: "PR text" })).toContainText("Why: A calm page shows only decisions.");
   await expect(page.getByRole("main").getByRole("link", { name: "PR #250 ↗" })).toHaveAttribute("href", "https://github.com/me/toolkit/pull/250");
   await page.screenshot({ path: "test-results/desk-job-1440.png" });

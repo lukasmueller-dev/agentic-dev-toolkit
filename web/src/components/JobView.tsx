@@ -21,7 +21,7 @@ function Pill({ job, badge }: { job: Job; badge: BadgeKey }) {
   return <span className={cn("inline-block rounded-[6px] px-2 font-semibold", tone)}>{text}</span>;
 }
 
-// The stage tile: ink line on grey; to do lighter; not in this job dashed on white.
+// Stage tile classes: queued and to-do tiles are muted, and a tile not in this job is white with a dashed border.
 const TILE: Record<BadgeKey, string> = {
   done: "bg-soft text-ink border-soft",
   run: "bg-soft text-ink border-soft",
@@ -68,7 +68,7 @@ function Pipeline({ list, sel, onPick }: { list: Stage[]; sel: string; onPick: (
   );
 }
 
-/** What the selected stage card opens: each step's evidence; the merge stage: its line in words. */
+/** The evidence of each step in the selected stage; the merge stage shows the merge line in words. */
 function StageEvidence({ stage, merge }: { stage: Stage; merge: string }) {
   // app and blast-radius share one verify dir and one **V** section: show it once.
   const shown = stage.steps.flatMap((s) => {
@@ -129,7 +129,7 @@ function Field({ name, children }: { name: string; children: ReactNode }) {
 /** The desk's main area: one job, read-only; its pipeline in the center. */
 export function JobView({ job, state, now }: { job: Job; state: State; now: number }) {
   const { stages: list, badge, focus } = stages(state, job);
-  const [picked, setPicked] = useState<Stage["key"] | null>(null); // a click; else the stage follows the job
+  const [picked, setPicked] = useState<Stage["key"] | null>(null); // the clicked stage; null follows the job's focus stage
   const sel = list.find((s) => s.key === (picked ?? focus))!;
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
   const pr = job.pr?.startsWith("http") ? job.pr : null;
