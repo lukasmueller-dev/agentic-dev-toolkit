@@ -1,9 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { State, Step } from "../src/api";
-import { PR_BODY, STATE } from "../src/lib/fixture";
+import { NOW, PR_BODY, STATE } from "../src/lib/fixture";
 
-/** The page with the fixture state; each request that is not a GET lands in writes. */
+/** Opens the page with the fixture state and the clock fixed at NOW. Records each non-GET request in `writes`. */
 async function open(page: Page, state = STATE) {
+  await page.clock.setFixedTime(NOW * 1000);
   const writes: string[] = [];
   page.on("request", (r) => r.method() !== "GET" && writes.push(`${r.method()} ${r.url()}`));
   await page.route("**/queue/api/state", (r) => r.fulfill({ json: state }));
