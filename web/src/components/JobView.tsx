@@ -32,7 +32,7 @@ function Evidence({ step, file }: { step: Step; file: string }) {
   );
 }
 
-/** The job's newest dir: a review round or verify runs there, so it holds the job's current state and its end. */
+/** The job's newest dir. A review round or verify runs there, so it holds the job's current state and its end. */
 function lastDirOf(job: Job) {
   const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])];
   return dirs[dirs.length - 1];
@@ -202,7 +202,7 @@ function Field({ name, children }: { name: string; children: ReactNode }) {
 
 /** One job, read-only, with its pipeline in the center. It fills the desk's main area. On a phone it is the job screen, with a back link and a vertical pipeline. */
 export function JobView({ job, state, now, phone = false }: { job: Job; state: State; now: number; phone?: boolean }) {
-  const note = useJobFile(job.archived ? lastDirOf(job) : null, "note").data; // an archived job has no needs-you item with its end
+  const note = useJobFile(job.archived ? lastDirOf(job) : null, "note").data; // the note file gives an archived job's end reason, because no needs-you item does
   const { stages: list, badge, focus } = stages(state, job, note);
   const [picked, setPicked] = useState<Stage["key"] | null>(null); // the clicked stage; null follows the job's focus stage
   const sel = list.find((s) => s.key === (picked ?? focus))!;

@@ -145,7 +145,7 @@ describe("the merge pass reads the newest job of a PR", () => {
     expect(stages(alone, a)).toMatchObject({ badge: "fail" });
     const later = { ...alone, jobs: [...alone.jobs, ui] };
     expect(stages(later, a)).toMatchObject({ badge: "done" });
-    expect(stages(later, a).stages[4]).toMatchObject({ state: "skip", note: "in the job of 9 Dec 10:00" }); // same branch, same short id: its time names it
+    expect(stages(later, a).stages[4]).toMatchObject({ state: "skip", note: "in the job of 9 Dec 10:00" }); // the jobs share a branch and a short id, so the time names the other job
   });
 });
 

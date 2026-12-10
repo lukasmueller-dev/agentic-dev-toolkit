@@ -40,7 +40,7 @@ export function mergedWith(state: State, job: Job): Job | undefined {
   return newer.filter((j) => (job.pr !== null && j.pr === job.pr) || live(j)).sort(byNewest)[0];
 }
 
-/** True if the later job on the PR ended failed, skipped or blocked: the merge pass reads only it and skips it. */
+/** True if the later job on the PR ended failed, skipped or blocked. The merge pass then reads only that job, and skips it. */
 const laterStuck = (later: Job) => FAILED.includes(later.state) || later.state === "blocked";
 
 /** Says that JOB's PR merged, closed, merges with the later job LATER, or does not merge because LATER ended without a merge. */
@@ -143,7 +143,7 @@ export const prDir = (job: Job) => job.steps.find((s) => s.name === "pr" && s.di
 
 const EVIDENCE: Record<string, string | null> = { agent: "result", gate: "gate.log", check: "check.log", pr: null, report: "report.md" };
 
-/** The job file a step row opens with; null: no dir or no evidence (pr: the PR text shows it). A fix step (code, a skill) or an app or blast-radius check: round-details.md. */
+/** The job file a step row opens with. Returns null for a step with no dir, and for `pr` because the PR text shows it. A fix step (code, a skill) and an app or blast-radius check give round-details.md. */
 export function evidenceFile(s: Step): string | null {
   return s.dir ? (s.name in EVIDENCE ? EVIDENCE[s.name] : "round-details.md") : null;
 }
@@ -218,7 +218,7 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   return { state: m.blocks.every((b) => ASK_BLOCKS.includes(b)) ? "ask" : "fail", label, note };
 }
 
-/** Returns the six stages of a job, the job badge and the stage a page opens on. NOTE: the end reason of an archived job, which has no needs-you item. */
+/** Returns the six stages of a job, the job badge and the stage a page opens on. NOTE is the end reason of an archived job, which has no needs-you item. */
 export function stages(state: State, job: Job, note?: string | null): { stages: Stage[]; badge: Badge; focus: StageKey } {
   // After "check failed after repair", show failed steps in the red check's dir as done, except checks, pr, report and a failed verify verdict.
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
