@@ -3,7 +3,7 @@ import { useSettings, type State } from "@/api";
 
 function Line({ name, text }: { name: ReactNode; text?: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col border-t border-line py-3 first:border-t-0 max-lg:min-h-11 max-lg:px-3.5">
+    <div className="flex min-w-0 flex-col border-t border-line px-4 py-3 first:border-t-0 max-lg:min-h-11 max-lg:px-3.5">
       <span className="font-semibold max-lg:text-[17px] max-lg:leading-6">{name}</span>
       {text && <span className="text-muted max-lg:text-[15px] max-lg:leading-[21px]">{text}</span>}
     </div>
@@ -12,9 +12,9 @@ function Line({ name, text }: { name: ReactNode; text?: ReactNode }) {
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className="flex flex-col gap-1 max-lg:gap-2">
+    <section aria-label={title} className="flex flex-col gap-2">
       <h2 className="m-0 font-mono text-label font-semibold text-muted uppercase">{title}</h2>
-      <div className="flex flex-col max-lg:rounded-sm max-lg:border max-lg:border-line max-lg:bg-white">{children}</div>
+      <div className="flex flex-col rounded-[10px] border border-line bg-white shadow-card">{children}</div>
     </section>
   );
 }
@@ -37,7 +37,7 @@ export function Settings({ state }: { state: State }) {
       </Group>
       <Group title="Session servers">
         {settings?.servers.map((s) => <Line key={s} name={<code className="font-mono">{s}</code>} />)}
-        {settings && settings.servers.length === 0 && <p className="m-0 py-3 text-muted max-lg:px-3.5">No claude-rc@ unit file.</p>}
+        {settings && settings.servers.length === 0 && <p className="m-0 px-4 py-3 text-muted max-lg:px-3.5">No claude-rc@ unit file.</p>}
       </Group>
     </div>
   );
