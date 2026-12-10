@@ -63,8 +63,8 @@ function StepCells({ step, open = false }: { step: Step; open?: boolean }) {
   );
 }
 
-/** A step's evidence, fetched once the row opens; every 3 s while the step runs. */
-function Evidence({ step, file }: { step: Step; file: string }) {
+/** A step's evidence, fetched once shown; every 3 s while the step runs. */
+export function Evidence({ step, file }: { step: Step; file: string }) {
   const text = useJobFile(step.dir, file, step.state === "running").data;
   const shown = text ? evidenceText(step, text) : "";
   return (
@@ -74,7 +74,7 @@ function Evidence({ step, file }: { step: Step; file: string }) {
       ) : file === "round-details.md" ? (
         <Markdown text={shown} />
       ) : (
-        <pre className="m-0 max-h-72 overflow-y-auto rounded-sm bg-soft p-3 font-mono text-xs whitespace-pre-wrap">{shown}</pre>
+        <pre className="m-0 max-h-72 overflow-y-auto rounded-[8px] bg-soft px-4 py-3.5 font-mono text-xs leading-[18px] whitespace-pre-wrap">{shown}</pre>
       )}
     </div>
   );
@@ -120,6 +120,16 @@ function StepTable({ steps }: { steps: Step[] }) {
   );
 }
 
+/** The job's log: its newest dir's stream; a stopped job: its last 30 lines, then the stream ends. */
+export function useJobLog(job: Job) {
+  const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])];
+  const lastDir = dirs[dirs.length - 1]; // the job's state is this dir's: a review round or verify runs here
+  const last = useLogStream(job.started_at ? lastDir : null);
+  // A review or verify dir's log holds no agent text until a fix runs (the reviewer streams to review.json): show the job agent's log.
+  const base = useLogStream(job.started_at && lastDir !== job.id && !last.length ? job.id : null);
+  return last.length ? last : base;
+}
+
 /** The right column (a phone: the sheet): one job, read-only; a session acts on it. */
 export function JobPanel({ job, state, className }: { job: Job; state: State; className?: string }) {
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
@@ -127,12 +137,7 @@ export function JobPanel({ job, state, className }: { job: Job; state: State; cl
   const merge = mergeLines(job);
   const pr = job.pr?.startsWith("http") ? job.pr : null;
   const link = job.link && /^https?:\/\//.test(job.link) ? job.link : null;
-  const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])];
-  const lastDir = dirs[dirs.length - 1]; // the job's state is this dir's: a review round or verify runs here
-  const last = useLogStream(job.started_at ? lastDir : null); // a stopped job: its last 30 lines, then the stream ends
-  // A review or verify dir's log holds no agent text until a fix runs (the reviewer streams to review.json): show the job agent's log.
-  const base = useLogStream(job.started_at && lastDir !== job.id && !last.length ? job.id : null);
-  const log = last.length ? last : base;
+  const log = useJobLog(job);
   return (
     <article aria-label={job.title} className={cn("flex flex-col gap-6 rounded-sm border border-line bg-white p-6", className)}>
       <header className="flex flex-col gap-2">

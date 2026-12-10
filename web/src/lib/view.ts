@@ -77,36 +77,8 @@ export function mergePlace(state: State, job: Job) {
   return `merge ${job.merge.order} of ${all}`;
 }
 
-export type RepoRow = { job: Job; meta: string; word: string; tone: Tone };
-
-export type Filter = "running" | "open" | "finished";
-
 /** Finished: archived, merged or closed. */
 export const finished = (j: Job) => j.archived || GONE.includes(j.state);
-
-const MATCH: Record<Filter, (j: Job) => boolean> = {
-  running: (j) => j.state === "running" && !finished(j),
-  open: (j) => !finished(j),
-  finished,
-};
-
-export const filterCount = (state: State, f: Filter) => state.jobs.filter(MATCH[f]).length;
-
-// Open rows: what failed or asks first, then what runs, then what waits, then done; newest id first within a rank.
-const RANK: Partial<Record<JobState, number>> = { failed: 0, skipped: 0, blocked: 0, running: 1, queued: 2, staged: 2, done: 3 };
-const rank = (j: Job, f: Filter) => (f === "finished" ? 0 : (RANK[j.state] ?? 3));
-
-/** One group per repo with a row of the filter F, its rows by rank. */
-export function repos(state: State, f: Filter): { repo: string; name: string; rows: RepoRow[] }[] {
-  const jobs = state.jobs.filter(MATCH[f]).sort((a, b) => rank(a, f) - rank(b, f) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
-  const out = new Map<string, RepoRow[]>();
-  for (const job of jobs) {
-    const pr = prNumber(job.pr);
-    const meta = [shortId(job), pr && `PR #${pr}`, mergePlace(state, job)].filter(Boolean).join(" · ");
-    out.set(job.repo, [...(out.get(job.repo) ?? []), { job, meta, ...stateWord(job.state) }]);
-  }
-  return [...out].map(([repo, rows]) => ({ repo, name: repoName(repo), rows }));
-}
 
 /** The phone's summary line: what runs and waits, what merged today. */
 export function summaryLine(state: State, now: number) {
@@ -376,4 +348,83 @@ function jobBadge(job: Job, needs: Need[], list: Stage[]): Badge {
   if (needs.some((n) => n.kind === "failed" || n.kind === "conflict") || list.some((s) => s.state === "fail")) return "fail";
   if (needs.length || list.some((s) => s.state === "ask")) return "ask";
   return "done";
+}
+
+export type View = "needs" | "running";
+export type DeskRow = { job: Job; badge: Badge };
+export type DeskRepo = { repo: string; name: string; next: string; rows: DeskRow[]; finished: DeskRow[] };
+
+const NEEDS: Badge[] = ["ask", "fail"];
+const VIEW: Record<View, (r: DeskRow) => boolean> = { needs: (r) => NEEDS.includes(r.badge), running: (r) => r.badge === "run" };
+const DESK_RANK: Record<Badge, number> = { ask: 0, fail: 0, run: 1, wait: 2, todo: 2, done: 3, skip: 3 };
+
+/** The repo's merge line: its ready PRs in merge order, a manual one "by hand"; "none" without one. */
+export function nextMerge(state: State, repo: string) {
+  const prs = state.jobs
+    .filter((j) => j.repo === repo && j.merge.order !== null && j.pr?.startsWith("http") && !finished(j))
+    .sort((a, b) => a.merge.order! - b.merge.order!)
+    .map((j) => `PR #${prNumber(j.pr)}${j.merge.mode === "manual" ? ", by hand" : ""}`);
+  return prs.length ? prs.join(", then ") : "none";
+}
+
+/** The sidebar: repos by name, open rows of the view by rank and newest first, the finished rows apart; a repo with no row is left out. */
+export function deskRepos(state: State, view: View | null): DeskRepo[] {
+  const all = state.jobs.map((job) => ({ job, badge: stages(state, job).badge })).sort((a, b) => DESK_RANK[a.badge] - DESK_RANK[b.badge] || byNewest(a.job, b.job));
+  const names = [...new Set(state.jobs.map((j) => j.repo))].sort((a, b) => repoName(a).localeCompare(repoName(b)));
+  return names
+    .map((repo) => {
+      const mine = all.filter((r) => r.job.repo === repo);
+      const rows = mine.filter((r) => !finished(r.job) && (!view || VIEW[view](r)));
+      return { repo, name: repoName(repo), next: nextMerge(state, repo), rows, finished: view ? [] : mine.filter((r) => finished(r.job)) };
+    })
+    .filter((g) => g.rows.length || g.finished.length);
+}
+
+/** The count of a view: the open jobs it shows. */
+export const viewCount = (state: State, view: View) => deskRepos(state, view).reduce((n, g) => n + g.rows.length, 0);
+
+/** The job the page opens on: the first that needs you, else the first that runs, else the newest. */
+export function openJob(state: State): Job | undefined {
+  const rows = deskRepos(state, null).flatMap((g) => g.rows);
+  return (rows.find(VIEW.needs) ?? rows.find(VIEW.running))?.job ?? [...state.jobs].sort(byNewest)[0];
+}
+
+/** A duration in words: 10 min, 3 h, 2 d. */
+function span(s: number) {
+  const m = Math.max(1, Math.round(s / 60));
+  return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`;
+}
+
+/** The job's id time: 20261209-141000-… → its epoch seconds (local time). */
+function created(job: Job) {
+  const m = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)-/.exec(job.id);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() / 1000 : null;
+}
+
+/** The Time line: merged, runs, ended, or queued since its id time. */
+export function timeWords(job: Job, now: number) {
+  if (job.merged_at) return `merged ${span(now - job.merged_at)} ago`;
+  if (job.state === "running" && job.started_at) return `runs ${span(now - job.started_at)}`;
+  if (job.ended_at) return `ended ${span(now - job.ended_at)} ago`;
+  const at = created(job);
+  return at === null ? "–" : `${stateWord(job.state).word.toLowerCase()} ${span(now - at)}`;
+}
+
+/** The Merge line in words. */
+export function mergeWords(state: State, job: Job, now: number) {
+  if (job.state === "merged") return job.merged_at ? `Merged ${span(now - job.merged_at)} ago.` : "Merged.";
+  if (job.state === "closed") return "Closed without a merge.";
+  if (!job.pr?.startsWith("http")) {
+    if (job.state === "done") return job.pr ? `No PR: ${job.pr}.` : "No PR.";
+    return FAILED.includes(job.state) || job.state === "blocked" ? "No merge." : "After the PR.";
+  }
+  const place = mergePlace(state, job);
+  const conflicts = job.merge.conflicts.length ? ` Conflicts with ${job.merge.conflicts.join(", ")}.` : "";
+  return `${place ? `M${place.slice(1)}. ` : ""}${waitsFor(job)}${conflicts}`;
+}
+
+/** The Stage line: the focus stage and its label; a job that waits, merged or closed: its state word. */
+export function stageWords(job: Job, stage: Stage) {
+  if (["queued", "staged", "merged", "closed"].includes(job.state)) return stateWord(job.state).word;
+  return stage.label ? `${stage.name} · ${stage.label}` : stage.name;
 }

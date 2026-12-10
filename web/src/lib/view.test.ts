@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Job } from "@/api";
 import { NOW, PR_BODY, STATE } from "@/lib/fixture";
-import { BABYSIT_PROMPT, babysitLink, evidenceFile, evidenceText, filterCount, finished, mergeLines, prParts, repos, stages, stateGroups, statusSentence, summary, summaryLine } from "@/lib/view";
+import { BABYSIT_PROMPT, babysitLink, deskRepos, evidenceFile, evidenceText, finished, mergeLines, mergeWords, openJob, prParts, stages, stageWords, stateGroups, statusSentence, summary, summaryLine, timeWords, viewCount } from "@/lib/view";
 
 const job = (id: string) => STATE.jobs.find((j) => j.id.endsWith(id))!;
-const ids = (f: Parameters<typeof repos>[1]) => repos(STATE, f).flatMap((g) => g.rows.map((r) => r.job.id.replace(/^\d{8}-\d{6}-/, "")));
 
 describe("summary", () => {
   it("says what runs and waits, what merged and failed today, and the next recurring run", () => {
@@ -18,34 +17,62 @@ describe("summary", () => {
   });
 });
 
-describe("filters", () => {
+describe("finished", () => {
   it("call a job finished when archived, merged or closed", () => {
     expect(STATE.jobs.filter(finished).map((j) => j.state)).toEqual(["merged", "done"]);
     expect(finished({ ...job("docs"), state: "closed" } as Job)).toBe(true);
     expect(finished({ ...job("docs"), archived: true })).toBe(true);
   });
 
-  it("count each filter: Running, Open, Finished", () => {
-    expect((["running", "open", "finished"] as const).map((f) => filterCount(STATE, f))).toEqual([2, 8, 2]);
-  });
+});
 
-  it("show only the filter's rows; a repo with none is left out; the count is the shown rows", () => {
-    expect(repos(STATE, "running").map((g) => [g.name, g.rows.length])).toEqual([
-      ["toolkit", 1],
-      ["lab", 1],
+describe("the desk", () => {
+  const names = (g: ReturnType<typeof deskRepos>[0]["rows"]) => g.map((r) => r.job.id.replace(/^\d{8}-\d{6}-/, ""));
+
+  it("groups jobs by repo name; open rows by rank, newest first; finished rows apart; merge order per repo", () => {
+    const g = deskRepos(STATE, null);
+    expect(g.map((r) => [r.name, r.next])).toEqual([
+      ["lab", "none"],
+      ["thesis", "PR #31, by hand"],
+      ["toolkit", "PR #250, then PR #251"],
     ]);
-    expect(ids("finished")).toEqual(["toolkit-old", "toolkit-stale"]);
-    expect(repos({ ...STATE, jobs: STATE.jobs.filter((j) => j.state !== "running") }, "running")).toEqual([]);
+    expect(names(g[2].rows)).toEqual(["toolkit-lint", "toolkit-queue-ui", "toolkit-docs", "toolkit-ideas", "toolkit-hooks"]);
+    expect(g[2].rows.map((r) => r.badge)).toEqual(["fail", "ask", "run", "todo", "wait"]);
+    expect(names(g[2].finished)).toEqual(["toolkit-old", "toolkit-stale"]);
   });
 
-  it("sort open rows by rank: failed, skipped, blocked; running; queued, staged; done; newest id first within a rank", () => {
-    expect(ids("open")).toEqual(["lab-sweep", "lab-train", "toolkit-docs", "toolkit-ideas", "toolkit-hooks", "toolkit-lint", "toolkit-queue-ui", "thesis-intro"]);
-    const g = repos(STATE, "open");
-    expect(g.map((r) => r.name)).toEqual(["lab", "toolkit", "thesis"]);
-    expect(g[1].rows[0]).toMatchObject({ meta: "docs", word: "Running", tone: "run" });
-    expect(g[1].rows[4].meta).toBe("queue-ui · PR #250 · merge 1 of 2");
-    const mixed: Job[] = (["done", "queued", "blocked", "running", "skipped"] as const).map((state, i) => ({ ...job("docs"), id: `2026120${i}-000000-toolkit-${state}`, state }));
-    expect(repos({ ...STATE, jobs: mixed }, "open")[0].rows.map((r) => r.job.state)).toEqual(["skipped", "blocked", "running", "queued", "done"]);
+  it("shows only the view's open rows; a repo with none is left out", () => {
+    expect(deskRepos(STATE, "running").map((g) => [g.name, names(g.rows), g.finished.length])).toEqual([
+      ["lab", ["lab-train"], 0],
+      ["toolkit", ["toolkit-docs"], 0],
+    ]);
+    expect(viewCount(STATE, "needs")).toBe(4);
+    expect(viewCount(STATE, "running")).toBe(2);
+  });
+
+  it("opens on the first job that needs you, else the first that runs, else the newest", () => {
+    expect(openJob(STATE)?.id).toMatch(/lab-sweep$/);
+    const calm = STATE.jobs.filter((j) => j.state !== "failed" && j.state !== "done");
+    expect(openJob({ ...STATE, jobs: calm })?.id).toMatch(/lab-train$/);
+    expect(openJob({ ...STATE, jobs: calm.filter((j) => j.state !== "running") })?.id).toMatch(/toolkit-ideas$/);
+    expect(openJob({ ...STATE, jobs: [] })).toBeUndefined();
+  });
+
+  it("says the time, the stage and the merge in words", () => {
+    expect(["queue-ui", "docs", "hooks", "ideas", "old", "intro"].map((id) => timeWords(job(id), NOW))).toEqual(["ended 1 h ago", "runs 10 min", "queued 50 min", "staged 40 min", "merged 2 h ago", "ended 26 h ago"]);
+    expect(["queue-ui", "lint", "intro", "docs", "sweep", "old"].map((id) => mergeWords(STATE, job(id), NOW))).toEqual([
+      "Merge 1 of 2. Waits for your answer.",
+      "Merge 2 of 2. Waits for a red check.",
+      "Merge 1 of 1. Waits for your merge.",
+      "After the PR.",
+      "No merge.",
+      "Merged 2 h ago.",
+    ]);
+    const words = (id: string) => {
+      const s = stages(STATE, job(id));
+      return stageWords(job(id), s.stages.find((x) => x.key === s.focus)!);
+    };
+    expect(["queue-ui", "lint", "hooks", "old"].map(words)).toEqual(["Merge · 1 of 2", "Checks · gate", "Queued", "Merged"]);
   });
 });
 
