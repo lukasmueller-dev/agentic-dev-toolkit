@@ -11,7 +11,7 @@ copy.
 | `PROJECT_STATUS.md`  | repo root       | Long  — one per repo            |
 | `job-pr.md`          | a job's `pr.md` (PR title + body) | Short — one per unattended job run |
 | `job-report.md`      | a job's `report.md` | Short — one per recurring job run with `output=report` |
-| `job-fix.md`         | a report job's `fix.md` | Short — the draft of one fix job; `vibe queue choose … fix` queues it |
+| `job-fix.md`         | a report job's `fix-draft.md` | Short — the draft of one fix job; `vibe queue choose … fix` queues it |
 
 How the documents divide information between them — and why the handoff must
 end a task empty — is `docs/artifact-architecture.md`. The templates encode

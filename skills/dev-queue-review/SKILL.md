@@ -49,7 +49,7 @@ A box answers one row or one step, and approves that row or step only.
 4. Commands take job dirs only. A `line` `id` is `<dir>:<line number>`.
    The dirs of a job are the distinct `dir` values of its `steps[]`, in order: steps share a dir, and `vibe queue archive` stops at a repeated one.
 5. For each row, read the last dir of the job (the last of step 4) under `~/.local/state/vibe/queue/` (under `$XDG_STATE_HOME` when set):
-   `pr.md` (title and Changed line), `pr-body.md` (its Why and Trust lines), `report.md`, `fix.md`, `result`, and the tail of `log` for `failed`.
+   `pr.md` (title and Changed line), `pr-body.md` (its Why and Trust lines), `report.md`, `fix-draft.md`, `result`, and the tail of `log` for `failed`.
 
 ## Phase 2 — Propose
 
@@ -75,7 +75,7 @@ One action per row:
   `V: dirty` with an uncommitted change: `dev-queue-add` refuses the worktree, and this skill changes no code.
   Show the worktree (the `worktree` file of the job dir) and `git -C <worktree> status`. The user commits or discards the change; then `restage`.
 - A `line` of a report job (`output=report`): ask the lines of one job in file order.
-  - `fix`: `choose` queues one fix job from `fix.md`. Show its title and its done-when before you ask.
+  - `fix`: `choose` queues one fix job from `fix-draft.md`. Show its title and its done-when before you ask.
   - `skip`: `choose` records the answer only.
   - `discuss`: start a session in the repo of the job when the agent has a tool for it, and give its link; else show the start prompt as text.
     The start prompt holds the line and its finding from `report.md`. It says: discuss the design with the user; the user queues the result;

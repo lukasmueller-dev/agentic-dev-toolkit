@@ -6,7 +6,7 @@
 #   vibe server-remove <name>       stop and disable claude-rc@<name>, delete its unit symlink; a .service.d/ drop-in stays
 #   vibe queue state                the queue as one JSON document (docs/queue-state.schema.json)
 #   vibe queue add [--now] <dir>... queue prepared job dirs (job, prompt.md); --now starts them first
-#   vibe queue new [--now] [--model M] <repo> <branch> <done-when> <task>...
+#   vibe queue new [--now] [--model M] [--title T] <repo> <branch> <done-when> <task>...
 #                                   queue a job rendered from dev-queue-add's job-prompt.md
 #   vibe queue stage [--start] <dir>...
 #                                   queue prepared job dirs as staged (the runner starts none); --start queues them as add does
@@ -25,7 +25,7 @@
 #   vibe queue fix <pr-url> <text>  a follow-up job on the PR's branch: fix <text>
 #   vibe queue choose <id> <n> [<option>]
 #                                   answer needs-you line n: fix on the branch's PR, else retry; no option clears it;
-#                                   a report job: fix queues one fix job from its fix.md, skip and discuss only record
+#                                   a report job: fix queues one fix job from its fix-draft.md, skip and discuss only record
 #   vibe queue wait                 block until news: one line per job end, PR merge or close, new needs-you entry
 #   vibe queue babysit <url>        record the babysit session's https:// URL for the page
 #   vibe queue run --<agent> [--drain]
@@ -733,7 +733,7 @@ agent_exec() {
   wait "$!" || rc=$?
   rm -f "$d/agent-pid"
   # A link would read host files, a FIFO blocks a read.
-  for x in result pr.md report.md fix.md verdicts needs-you; do
+  for x in result pr.md report.md fix-draft.md verdicts needs-you; do
     if [[ -f "$d/agent/$x" && ! -L "$d/agent/$x" ]]; then cp "$d/agent/$x" "$d/$x"; fi
   done
   return "$rc"
@@ -1746,7 +1746,7 @@ cmd_queue_choose() {
     die "line $n of ${d##*/} has no option [$opt]"
   fi
   if [[ "$(jget "$d/job" output)" == report ]]; then rep=1; fi
-  if ((rep)) && [[ "$opt" == fix && ! -s "$d/fix.md" ]]; then die "${d##*/} has no fix.md — no fix job to queue"; fi
+  if ((rep)) && [[ "$opt" == fix && ! -s "$d/fix-draft.md" ]]; then die "${d##*/} has no fix-draft.md — no fix job to queue"; fi
   while IFS= read -r j; do
     if [[ -n "$j" && "$(jstate "$j" pr)" == http* ]]; then url="$(jstate "$j" pr)"; fi
   done < <(branch_jobs "$(jget "$d/job" repo)" "$(jget "$d/job" branch)")
@@ -1771,15 +1771,15 @@ cmd_queue_choose() {
   if ((rep)) && [[ -d "$d" && "$(jstate "$d" status)" == "done" && -z "$(open_lines "$d")" ]] && job_settled "$d"; then cmd_queue_archive "$d"; fi
 }
 
-# fix_draft JOB — `vibe queue new` of one fix job from JOB/fix.md (templates/job-fix.md): its title, done-when and task as
+# fix_draft JOB — `vibe queue new` of one fix job from JOB/fix-draft.md (templates/job-fix.md): its title, done-when and task as
 # text, no job key. JOB's repo and model; branch <JOB's branch without jobs/>-fix-<date>; the default steps.
 fix_draft() {
-  local f="$1/fix.md" b title dw task
+  local f="$1/fix-draft.md" b title dw task
   b="$(jget "$1/job" branch)"
   title="$(awk 'sub(/^# +/, "") { print; exit }' "$f")"
   dw="$(awk 'sub(/^\*\*Done when:\*\* */, "") { print; exit }' "$f")"
   task="$(awk '!t && /^# / { t = 1; next } !w && /^\*\*Done when:\*\*/ { w = 1; next } NF { s = 1 } s' "$f")"
-  "$SELF_ROOT/bin/vibe" queue new --model "$(jget "$1/job" model)" "$(jget "$1/job" repo)" "${b#jobs/}-fix-$(date +%F)" \
+  "$SELF_ROOT/bin/vibe" queue new --model "$(jget "$1/job" model)" --title "$title" "$(jget "$1/job" repo)" "${b#jobs/}-fix-$(date +%F)" \
     "$dw" "**$title**"$'\n\n'"$task"
 }
 
@@ -1819,15 +1819,17 @@ pr_check() {
   if grep -qxE 'PENDING|QUEUED|IN_PROGRESS|EXPECTED|WAITING|REQUESTED' <<<"$c"; then echo pending; fi
 }
 
-# vibe queue new [--now] [--model M] REPO BRANCH DONE-WHEN TASK... — a job
+# vibe queue new [--now] [--model M] [--title T] REPO BRANCH DONE-WHEN TASK... — a job
 # from skills/dev-queue-add/references/job-prompt.md. Refuses no done-when and a branch with a queued or running job.
+# No T: the task's first **bold** line, else its first 80 characters.
 cmd_queue_new() {
-  local first=0 model=sonnet repo branch dw task title tmp n
-  local use="usage: vibe queue new [--now] [--model M] <repo> <branch> <done-when> <task>..."
+  local first=0 model=sonnet repo branch dw task title="" tmp n
+  local use="usage: vibe queue new [--now] [--model M] [--title T] <repo> <branch> <done-when> <task>..."
   while [[ "${1:-}" == --* ]]; do
     case "$1" in
       --now) first=1 ;;
       --model) model="${2:-}" && shift ;;
+      --title) title="${2:-}" && shift ;;
       *) die "$use" ;;
     esac
     shift
@@ -1842,7 +1844,7 @@ cmd_queue_new() {
   git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || die "no git repo at $repo"
   repo="$(cd "$repo" && pwd)"
   branch_ok "$branch" || die "bad branch '$branch': a slug"
-  title="$(sed -nE 's/^\*\*([^*]+)\*\*.*/\1/p' <<<"$task")"
+  if [[ -z "$title" ]]; then title="$(sed -nE 's/^\*\*([^*]+)\*\*.*/\1/p' <<<"$task")"; fi
   if [[ -z "$title" ]]; then title="${task:0:80}"; fi
   # One line: a second one would be a key of the job file (check= runs unsandboxed).
   title="${title%%$'\n'*}"

@@ -242,7 +242,7 @@ rec() {
   grep -qx 'after:' "$REPO_ROOT/jobs/sota-digest.md"
 }
 
-@test "job run: the catalogue job quality-review is valid: weekly report on opus, its prompt holds the fix.md template" {
+@test "job run: the catalogue job quality-review is valid: weekly report on opus, its prompt holds the fix-draft.md template" {
   local r n
   r="$(make_repo proj)"
   VIBE_JOBS_CATALOGUE="$REPO_ROOT/jobs"

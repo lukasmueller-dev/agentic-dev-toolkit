@@ -13,4 +13,4 @@ A structure review of last week's merges.
 
 Findings: worst first, one line each: `file:line`, the problem, the cut. Few, each with high conviction. A correctness bug is out of scope.
 
-May become a commit: nothing. This job is report-only; the plain code fixes go to `fix.md`.
+May become a commit: nothing. This job is report-only; the plain code fixes go to `fix-draft.md`.
