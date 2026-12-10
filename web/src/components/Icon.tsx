@@ -15,7 +15,7 @@ const LINES = {
   settings: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 4v4M8 10v4M16 16v4",
 };
 
-/** A line icon in the text colour; hidden from screen readers. A skill with no icon of its own takes the review bubble. */
+/** A line icon in the text colour; hidden from screen readers. A skill with no icon of its own gets the `code` icon. */
 export function Line({ name, size = 16, width = 2, className }: { name: string; size?: number; width?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className={className}>

@@ -35,7 +35,7 @@ const WORD: Record<JobState, string> = { running: "Running", done: "Done", block
 
 export const stateWord = (s: JobState) => WORD[s];
 
-/** The word of a job row and the status pill: Needs you; Failed for a done job with a failed check; else the state word. */
+/** The word of a job row and the status pill: Needs you; Failed for a done job with a fail badge; Blocked for an archived blocked job; else the state word. */
 export const pillWord = (job: Job, badge: Badge) =>
   badge === "ask" ? "Needs you" : badge === "fail" && job.state === "done" ? "Failed" : job.archived && job.state === "blocked" ? "Blocked" : stateWord(job.state);
 
@@ -184,7 +184,7 @@ export function evidenceText(s: Step, text: string): string {
 
 export const BABYSIT_PROMPT = "Babysit the vibe queue: use the dev-queue-babysit skill.";
 
-/** The babysit link. It opens the babysit session and shows a dot for its state. With no live session, it opens a new one. The link opens the app on a desk and the website on a phone. */
+/** The babysit link. It opens the babysit session and shows a dot for its state. With no session, or a `gone` one, it opens a new one. The link opens the app on a desk and the website on a phone. */
 export function babysitLink(b: Babysit | null, phone: boolean): { text: string; href: string; dot?: "busy" | "idle" | "unknown"; copy?: string } {
   if (!b || b.state === "gone") {
     return phone ? { text: "New babysit session", href: "https://claude.ai/code", copy: BABYSIT_PROMPT } : { text: "New babysit session", href: `claude://code/new?q=${encodeURIComponent(BABYSIT_PROMPT)}` };
