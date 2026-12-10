@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import type { Badge as BadgeKey, StageKey } from "@/lib/view";
 
-// Line icons of SPEC-design/desk.dc.html: the six stages, the two filters and the two links.
+// Line icons of the page: the six stages, the two filters and the two links.
 const LINES: Record<StageKey | "needs" | "running" | "recurring" | "settings", string> = {
   agent: "M7 8h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM12 8V5M12 3v.1M9.5 12.5v1.5M14.5 12.5v1.5M3 12.5v2M21 12.5v2",
   review: "M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 4v-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 8.5h8M8 12h5",
