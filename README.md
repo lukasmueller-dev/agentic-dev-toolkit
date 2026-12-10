@@ -31,8 +31,9 @@ cd ~/github/agentic-dev-toolkit && ./install.sh
 | Skill | Does |
 | --- | --- |
 | [`dev-queue-add`](skills/dev-queue-add/) | Adds the work just discussed to the vibe queue: one item, or items that run in order; your approval starts it |
-| [`dev-queue-review`](skills/dev-queue-review/) | Reviews the queue from `vibe queue state`: start, keep, retry, fix, drop, archive; the runner merges |
-| [`dev-codebase-health`](skills/dev-codebase-health/) | Finds drifted docs, then fixes only what you approve; weekly as a recurring job |
+| [`dev-queue-review`](skills/dev-queue-review/) | One review of the whole queue from `vibe queue state`: start, merge, keep, retry, fix, drop, archive |
+| [`dev-queue-babysit`](skills/dev-queue-babysit/) | The babysit session: reports the queue's news, one step per message, acts on your word |
+| [`dev-codebase-health`](skills/dev-codebase-health/) | Finds drifted docs, fixes the doc text as one PR and asks only about a possible code bug; weekly as a recurring job |
 | [`dev-worktree-cleanup`](skills/dev-worktree-cleanup/) | Removes worktrees (and their branches) whose work has landed, after you approve the list |
 
 Vendored skills: [`plugins.conf`](plugins.conf). New skill: copy

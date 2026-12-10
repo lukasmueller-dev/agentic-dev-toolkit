@@ -58,7 +58,7 @@ One finding per line: `<skill>/SKILL.md — [SQxx] <problem + fix in a clause>`.
 | SQ8 | Third-person catalog entry, beyond the `I `/`You `/`We ` openings lint catches? |
 | SQ9 | Says *what* and *when*, strongest trigger first? |
 | SQ10–SQ12 | Opens with boundaries, numbers its phases, bolds approval gates, defines "done"? |
-| SQ13 | Side effects → `disable-model-invocation: true`, or a recorded exception? |
+| SQ13 | Side effects → `disable-model-invocation: true`? |
 | SQ15 | Bundled scripts resolve their own path, never trust `$PWD`? |
 | SQ16 | Emitted documents rendered from `templates/`? |
 | SQ17 | Shared workflow in `SKILL.md`, ecosystem parts in `references/`, siblings at parity? |

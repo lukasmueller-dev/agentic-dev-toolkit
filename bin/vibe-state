@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vibe-state — the queue state as one JSON document on stdout; `vibe queue state` runs it.
 
-Reads $XDG_STATE_HOME/vibe (queue/, archive/, paused, limit, babysit), ~/.config/vibe/queue.conf,
+Reads $XDG_STATE_HOME/vibe (queue/, archive/ of the last day, paused, limit, babysit), ~/.config/vibe/queue.conf,
 the agent's sessions/*.json and the recurring-job rows `vibe queue state` passes in $VIBE_RECURRING (recurring_rows in bin/vibe); writes nothing.
 Contract: docs/queue-state.schema.json. Standard library only: the symlink install has no venv.
 """
@@ -17,7 +17,7 @@ ROOT = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.l
 QDIR = os.path.join(ROOT, "queue")
 CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "vibe", "queue.conf")
 FINAL = {"done", "blocked", "failed", "skipped"}
-KEEP = 7 * 86400  # an archived job stays in jobs[] this long after its end, merge or close
+KEEP = 86400  # an archived job stays in jobs[] this long after its end or its PR's merge or close, the later one
 YOU = FINAL - {"done"}
 LIVE = {"queued", "running"}  # not staged: it never moves by itself, so a done PR beside it needs review
 
@@ -224,9 +224,8 @@ def short_id(d, repo):
 
 
 def recurring():
-    """One object per row of $VIBE_RECURRING, fields split by \\037; an empty field is null."""
-    names = ("repo", "job", "schedule", "day", "output", "last_run", "next_run", "state")
-    return [{k: v or None for k, v in zip(names, line.split("\x1f"))} for line in os.environ.get("VIBE_RECURRING", "").splitlines() if line]
+    """Return the recurring_rows array in $VIBE_RECURRING, or [] if the variable is unset or empty."""
+    return json.loads(os.environ.get("VIBE_RECURRING") or "[]")
 
 
 def session_state(url):

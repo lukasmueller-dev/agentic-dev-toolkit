@@ -43,7 +43,7 @@ wording of the **lint** rows; `skills/_template/SKILL.md` and the repo
 
 | ID   | Tag      | Criterion | Why |
 | ---- | -------- | --------- | --- |
-| SQ13 | judgment | A skill with side effects sets `disable-model-invocation: true`. Recorded exception: a skill whose every side effect sits behind an explicit in-skill approval gate may stay model-invocable (`dev-codebase-health` — findings are reported first, fixes need the user's go-ahead). | Deploys, commits and sends should be timed by the human, not auto-triggered by a description match. When the human's approval is built into the flow itself, the gate is unnecessary. |
+| SQ13 | judgment | A skill with side effects sets `disable-model-invocation: true`. | Deploys, commits and sends should be timed by the human, not auto-triggered by a description match. |
 
 ## Bundled files and portability
 

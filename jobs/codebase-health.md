@@ -5,9 +5,8 @@ output: pr
 model: sonnet
 ---
 
-Run the `dev-codebase-health` skill (`skills/dev-codebase-health/SKILL.md` in the
-toolkit, installed as a user skill): follow its section "Unattended: as a
-recurring job". Scope: the whole repo.
+`Read` `~/.claude/skills/dev-codebase-health/SKILL.md` (the `Skill` tool refuses
+it) and follow its section "Unattended: as a recurring job". Scope: the whole repo.
 
 Findings: documentation that disagrees with the code (docstrings, usage
 text, README, instruction file, status files, config comments).
