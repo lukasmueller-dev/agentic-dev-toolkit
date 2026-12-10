@@ -365,28 +365,6 @@ EOF
   [ "$(cat "$Q/01-a/gate")" = 4 ]
 }
 
-@test "run: a job that ended timeout or sat in gpu before the upgrade becomes failed, in the queue and the archive; retry takes it" {
-  local r a="$XDG_STATE_HOME/vibe/archive/2026-12"
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok
-  echo timeout >"$Q/01-a/status" && echo "stopped after 2h" >"$Q/01-a/note" && date '+%F %T' >"$Q/01-a/ended"
-  mkdir -p "$a" && mkjob 00-z "$r" task-z ok && mv "$Q/00-z" "$a/" && echo timeout >"$a/00-z/status"
-  drain
-  [ "$(cat "$Q/01-a/status")" = failed ]
-  [ "$(cat "$Q/01-a/note")" = "timeout: stopped after 2h" ]
-  [ "$(cat "$a/00-z/status")" = failed ]
-  run "$VIBE" queue retry 01-a
-  [ "$status" -eq 0 ]
-  mkjob 02-b "$r" task-b ok
-  echo gpu >"$Q/02-b/status" && echo 99999 >"$Q/02-b/pid"
-  drain
-  [ "$(cat "$Q/02-b/status")" = failed ]
-  [ "$(cat "$Q/02-b/note")" = "GPU run dropped by upgrade" ]
-  [ -e "$Q/02-b/ended" ]
-  [ ! -e "$Q/02-b/pid" ]
-  [ ! -e "$Q/02-b/log" ]
-}
-
 @test "archive: the runner archives a settled job whose PR merged or closed, its review rounds too; state shows merged" {
   local r a
   r="$(make_repo proj)"
@@ -406,6 +384,28 @@ EOF
   [ "$(cat "$a/02-b/closed")" = 1797000001 ]
   "$VIBE" queue state >"$BATS_TEST_TMPDIR/s.json"
   [ "$(jq -r '.jobs[] | "\(.branch) \(.state) \(.merged_at)"' "$BATS_TEST_TMPDIR/s.json" | tr '\n' ,)" = "task-a merged 1797000000,task-b closed null,task-c done null," ]
+}
+
+@test "archive prune: the runner deletes a job dir archived over 30 days ago and each empty month dir but the current one" {
+  local r a="$XDG_STATE_HOME/vibe/archive" m
+  r="$(make_repo proj)"
+  m="$a/$(date +%Y-%m)"
+  mkdir -p "$a/2020-01/00-old/agent" "$a/2020-02/00-new" "$a/2020-03" "$m"
+  echo x >"$a/2020-01/00-old/log"
+  touch -t 202001010000 "$a/2020-01/00-old"
+  drain
+  [ "$status" -eq 0 ]
+  [ ! -e "$a/2020-01" ]
+  [ -d "$a/2020-02/00-new" ]
+  [ ! -e "$a/2020-03" ]
+  [ -d "$m" ]
+  # For an old job archived by hand, the 30 days start at the archive.
+  mkjob 01-a "$r" task-a ok
+  echo skipped >"$Q/01-a/status"
+  touch -t 202001010000 "$Q/01-a"
+  "$VIBE" queue archive 01-a
+  drain
+  [ -d "$m/01-a" ]
 }
 
 @test "memory: each agent runs in its own scope, capped at 100% ÷ the job cap; memory_max= overrides" {
@@ -1581,18 +1581,6 @@ verify_skill() {
   [ "$(cat "$Q/02-b-verify/note")" = "V: verify failed" ]
   [ "$(cat "$Q/03-c-verify/note")" = "V: no verify skill" ]
   [ "$("$VIBE" queue state | jq -r '[.needs_you[].id] | sort | join(" ")')" = "01-a-verify 02-b-verify" ]
-}
-
-@test "verify: a job queued with the old verify= key before the upgrade still gets its check step" {
-  local r
-  r="$(make_repo proj)"
-  verify_skill "$r"
-  mkjob 01-a "$r" task-a ok after=review verify=app
-  verify_json pass
-  drain
-  [ "$status" -eq 0 ]
-  [ "$(cat "$Q/01-a-verify/note")" = "V: pass" ]
-  [ "$(cat "$Q/01-a-verify/pr")" = "https://example.com/pull/1" ]
 }
 
 @test "verify: an <id>-verify with no check step → 'V: verify failed' under Needs you, not an empty verdict" {

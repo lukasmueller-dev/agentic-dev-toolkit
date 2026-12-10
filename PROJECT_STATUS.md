@@ -59,8 +59,10 @@ contract and the installer's auto-discovery rules.
   RunPod and Vast.ai pinned upstream, W&B MCP from `claude/marketplace/`; keys in
   `~/.config/vibe/secrets.env` (+ `secrets/<repo>.env`); `ask` guard on GPU CLIs.
   Recipe: `docs/claude-plugins.md`; decisions: PR #220.
-- 2026-12-09: **the queue page is a read-only monitor**: no button, no write;
-  a `Running`/`Open`/`Finished` filter, `Running` on load. Sessions do every
+- 2026-12-10: **the queue page shows one job in focus**: a repo sidebar and the job's
+  six-stage pipeline; no state colors. Decisions: PR for `queue-page-redesign`.
+- 2026-12-09: **the queue page is a read-only monitor**: no action button, no write;
+  the only buttons are filters, job rows, Finished rows and stage cards. Sessions do every
   queue action (`dev-queue-add`, `dev-queue-review`). The React build of `web/`
   replaced the bash render (2026-12-09). Decisions: PR for `page-read-only`.
 - 2026-12-09: **`dev-queue-add` replaces the stage skill; approval starts the job**:
