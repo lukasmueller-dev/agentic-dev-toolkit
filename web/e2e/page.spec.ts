@@ -146,6 +146,19 @@ test("Desk: the log is collapsed and opens on a click", async ({ page }) => {
   await expect(line).toBeHidden();
 });
 
+test("Desk: the log header keeps the focus when the job moves to a step with no log yet", async ({ page }) => {
+  await open(page, withSteps([at("agent", "running", DOCS)]));
+  await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
+  const log = job(page).getByRole("region", { name: "Log" });
+  await log.getByRole("button").press("Enter");
+  let asked = false;
+  await page.route("**/queue/api/job/*-review1/log/stream", (r) => ((asked = true), r.fulfill({ contentType: "text/event-stream", body: "event: end\ndata: \n\n" })));
+  await page.route("**/queue/api/state", (r) => r.fulfill({ json: withSteps([at("agent", "done", DOCS), at("code", "running", `${DOCS}-review1`)]) }));
+  await expect.poll(() => asked, { timeout: 8000 }).toBe(true);
+  await expect(log).toContainText("14:52 Edit: trim the README");
+  await expect(log.getByRole("button")).toBeFocused();
+});
+
 test("Desk: a red check opens on its log; a failed job links its job page", async ({ page }) => {
   await page.route("**/queue/api/job/*/gate.log", (r) => r.fulfill({ body: "$ bats tests/\nnot ok 3 the gate\n", contentType: "text/plain" }));
   await open(page);

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useJobFile, useLogStream, type Job, type State, type Step } from "@/api";
 import { Badge, badgeWord, Line } from "@/components/Icon";
 import { Markdown } from "@/components/Markdown";
@@ -44,7 +44,11 @@ function useJobLog(job: Job) {
   const last = useLogStream(job.started_at ? lastDir : null);
   // The reviewer streams to review.json, so a review or verify log has no agent text until a fix runs. Show the job agent's log.
   const base = useLogStream(job.started_at && lastDir !== job.id && !last.length ? job.id : null);
-  return last.length ? last : base;
+  const lines = last.length ? last : base;
+  // A new dir or a reconnect empties the stream; without the old lines the log header unmounts and loses the focus.
+  const kept = useRef(lines);
+  if (lines.length) kept.current = lines;
+  return kept.current;
 }
 
 // Stage tile classes: queued and to-do tiles are muted, and a tile not in this job is white with a dashed border.
@@ -211,7 +215,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
   const link = job.link && /^https?:\/\//.test(job.link) ? job.link : null;
   const merge = mergeWords(state, job, now);
   const log = useJobLog(job);
-  const [logOpen, setLogOpen] = useState(false); // not in the section: it unmounts while a reconnect empties the log
+  const [logOpen, setLogOpen] = useState(false);
   const focusStage = list.find((s) => s.key === focus)!;
   return (
     <div className="flex min-w-0 flex-1 flex-col bg-white max-lg:min-h-dvh">
