@@ -28,7 +28,6 @@ architecture: `~/github/agentic-dev-toolkit/docs/artifact-architecture.md`.
 | Progress notes, end-of-task summary                    | chat (evaporates — nothing lives *only* here) |
 | Current task state, next action, blockers, gotchas     | `HANDOFF.md` — overwrite, never append   |
 | Spec of a big work item: goal, decisions, milestones   | `SPEC.md` at the worktree root — gone before the merge |
-| Work order of a research job: question, budget, ledger | `RESEARCH.md` at the worktree root — gone before the merge |
 | Why a change was made, alternatives rejected           | commit body — one line per reason        |
 | Task intent, what to verify, risks                     | PR description (detail in `<details>`)   |
 | Durable picture: goal, architecture, decisions         | `PROJECT_STATUS.md` (snapshot, not a log) |
@@ -121,25 +120,6 @@ under a minute. Shape: `~/github/agentic-dev-toolkit/templates/job-pr.md`
 - PR title: `<type>(<scope>): <what>`, ≤60 characters. A job's PR carries the
   job as scope: `agent(<branch>): …`, `job(codebase-health): …`.
 - Language: ASD-STE100, the first section.
-
-# Slide decks
-
-Every deck: LaTeX beamer in the TU Darmstadt template (`tudabeamer`).
-
-- Template: `~/github/thesis/thesis-research/reports/weekly/src/`. Copy `preamble.tex`, `texmf/`, `img/` beside the deck. Build:
-  `TEXMFHOME=./texmf TEXMFVAR=./build/texcache TEXMFCACHE=./build/texcache latexmk -pdf -pdflatex="lualatex -interaction=nonstopmode" -auxdir=build <deck>.tex`
-- Head of the `.tex`. Without it the page is 4:3 and `preamble.tex` (author, logo, bullet size) is not loaded:
-  ```
-  \documentclass[english,aspectratio=169,color={accentcolor=2d},logo=false,colorframetitle=true]{tudabeamer}
-  \setbeamertemplate{navigation symbols}{}
-  \IfFileExists{preamble.tex}{\input{preamble.tex}}{}
-  ```
-- Style = my own meeting notes, not a pitch. Plain titles (`Overview`, `Status: …`, `Open: …`, `Ask: …`, `Next Steps`); "My suggestion:" for proposals; no highlight boxes; bold only in table headers.
-- Plain terms: no internal ids (decision numbers, task codes) without their meaning in words.
-- 30 min ≈ 12–15 slides; one topic per slide, at most 6 bullets.
-- A frame that starts with a table: `\par\normalcolor` first; end each table with `\par`.
-- Before handing over: zero `Overfull` in the log; render the pages (`pdftoppm -r 50`) and look at them.
-- Commit the PDF and the `.tex` only; the template stays in the thesis repo. Before the first commit, add `texmf/ img/ preamble.tex build/` to `.gitignore`. Then `git add -A` cannot take them.
 
 # Least new code, whole task
 

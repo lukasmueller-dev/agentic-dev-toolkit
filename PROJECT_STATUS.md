@@ -5,7 +5,7 @@
 > snapshot, not a log — git history is the log, so finished work is removed
 > rather than archived here.
 
-_Last updated: 2026-12-10 · rename-update-commands_
+_Last updated: 2026-12-10 · content-audit_
 
 ## Goal
 
@@ -20,6 +20,10 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-10: **`dev-queue-babysit` is its own skill**: it reads the row rules of `dev-queue-review`,
+  which is a one-time pass. A `merge` row has a `merge` action; `retry` replaces `restage`. Decisions: PR for `content-audit`.
+- 2026-12-10: **the ASD-STE100 rule leads the global memory**: every agent, every chat reply, PR body
+  and job report. The slide rules left the memory for `research-slides` (research toolkit). Decisions: PR for `content-audit`.
 - 2026-12-10: **`agentic-dev update` updates the toolkit**, with no alias under `vibe`.
   A failed queue page build fails the update. Decisions: PR for `rename-update-commands`.
 - 2026-12-10: **a report job proposes one fix job**: `choose … fix` queues the job from its `fix-draft.md`;
@@ -28,6 +32,7 @@ contract and the installer's auto-discovery rules.
   added prose; `blast-radius` gives a verdict, no fix. Decisions: PR for `review-pipeline`.
 - 2026-12-09: **a choice is a selection box** (approve, merge, needs-you, babysit step);
   the typed reply is the fallback; only a chosen option counts. Decisions: PR for `select-box`.
+  An answer in a discussion or a review stays typed (2026-12-10, PR for `content-audit`).
 - 2026-12-09: **the queue is the only backlog**: no repo keeps a roadmap; the
   roadmap skill, template and file are gone. PR for `recurring-cuts`.
 - 2026-12-09: **no human CLI**: the user never runs `vibe` by hand; `start`, `sync`,
@@ -35,7 +40,8 @@ contract and the installer's auto-discovery rules.
   Decisions: PR for `drop-human-cli`.
 - 2026-12-08: **`dev-codebase-health` checks docs drift only**: dedup, complexity
   and structure go to `thermo-nuclear-code-quality-review`. Comparison: PR for
-  `lean-codebase-health`.
+  `lean-codebase-health`. It fixes with no approval stop and is slash-only; SQ13 has
+  no exception (2026-12-10, PR for `content-audit`).
 - 2026-12-08: **research jobs and academic-writing skills live only in
   `agentic-research-toolkit`**: a repo opts into a job with a copy of its job file;
   the plugin install loses the skills. Decisions: PR for `research-jobs-out`.
