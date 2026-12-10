@@ -1231,10 +1231,11 @@ cmd_queue_run() {
   info "queue $QDIR: up to $RUN_MAX jobs at once"
   while :; do
     if ((SECONDS >= next_arch)); then
-      next_arch=$((SECONDS + ARCHIVE_EVERY))
       pr_archive || warn "the archive pass failed"
       archive_prune || warn "the archive prune failed"
       merge_pass || warn "the merge pass failed"
+      # Set next_arch after the pass, or a pass of 30 s or more runs again on each poll.
+      next_arch=$((SECONDS + ARCHIVE_EVERY))
     fi
     # Read `alive` before the job loop. Else --drain can exit and miss a follow-up job from a job that ends during the job loop.
     alive="$(jobs -rp)"
@@ -1305,7 +1306,7 @@ cmd_queue_run() {
   info "queue drained"
 }
 
-ARCHIVE_EVERY="${VIBE_ARCHIVE_EVERY:-600}" # seconds between two pr_archive passes of the runner
+ARCHIVE_EVERY="${VIBE_ARCHIVE_EVERY:-60}" # seconds from the end of one archive and merge pass to the start of the next
 
 # pr_archive — each settled job whose PR is merged or closed goes to the archive (archive_chain); one gh call per
 # repo, cut after 60 s: the runner waits on it.
@@ -1401,7 +1402,7 @@ review_blocks() {
 # file in each job (mode, blocks, order, conflicts), one conflict repair per PR, then a merge of the first unblocked PR
 # in order. Blocks: line and findings (review_blocks), protect (the diff touches a
 # pathspec of origin's .vibe-jobs/protect), manual (merge=manual), checks (pr_check), conflict (the repair is used),
-# merge (gh pr merge failed this pass).
+# merge (the last gh pr merge failed, in this pass or an earlier one).
 repo_merge() {
   local repo="$1" base url d i j k=0 n=0 t c b ck cur more spec
   local D=() U=() H=() O=() B=() P=() specs=()
@@ -1462,6 +1463,8 @@ repo_merge() {
     if [[ "$(jget "$d/job" merge)" == manual ]]; then b+=" manual"; fi
     ck="$(pr_check "${U[$i]}")"
     if [[ "$ck" == checks ]]; then b+=" checks"; fi
+    # `gh pr ready` starts checks that GitHub lists only seconds later; until then the empty list counts as green.
+    if [[ -z "$ck" ]] && (($(date +%s) - $(mtime "$d/ended") < 60)); then ck=pending; fi
     P[i]="$ck"
     if [[ "$c" == main ]]; then
       if repaired "$d"; then
@@ -1470,9 +1473,11 @@ repo_merge() {
         info "${d##*/}: conflicts with origin/$base → repair ${n##*/}"
       fi
     fi
-    B[i]="${b# }"
+    B[i]="${b# }" b="${b# }"
+    # A refused PR keeps `merge` until its retry. If a pass drops it, `vibe queue wait` reports it as new again.
+    if [[ -z "$b" && "$(jget "$d/merge" blocks)" == merge ]]; then b=merge; fi
     printf 'mode=%s\nblocks=%s\norder=%s\nconflicts=%s\n' "$(jget "$d/job" merge | grep -x manual || echo auto)" \
-      "${B[$i]}" "${O[$i]}" "$c" >"$d/merge"
+      "$b" "${O[$i]}" "$c" >"$d/merge"
   done
   # One merge per repo per pass: the next pass orders the rest onto the new origin/<base>.
   for ((j = 1; j <= k; j++)); do
