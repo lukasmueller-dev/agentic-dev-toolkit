@@ -284,7 +284,7 @@ const CHECKS = ["gate", "check"];
 const kind = (s: Step) => s.name.split(" ")[0]; // a review round: `code 2`
 const round = (s: Step) => /-review(\d+)$/.exec(s.dir ?? "")?.[1];
 
-/** The badge of a stage from its steps: none, skip; a running or failed step wins; done and to do mixed: it runs, or waits for a slot. */
+/** A stage's badge. No steps give skip, a running or failed step wins, and a done/todo mix gives run for a running job, else wait. */
 function stepsBadge(steps: Step[], job: Job): Badge {
   if (!steps.length) return "skip";
   if (steps.some((s) => s.state === "running")) return "run";
@@ -294,7 +294,7 @@ function stepsBadge(steps: Step[], job: Job): Badge {
   return job.state === "running" ? "run" : "wait";
 }
 
-const ASK_BLOCKS = ["line", "findings", "protect", "manual"]; // checks, conflict, merge: something failed
+const ASK_BLOCKS = ["line", "findings", "protect", "manual"]; // blocks that wait for you; any other block means a failure
 
 /** The merge stage from the job's state, PR and merge pass. */
 function mergeStage(state: State, job: Job, report: boolean): { state: Badge; label: string; note: string } {
@@ -315,8 +315,7 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
 
 /** The six stages of a job (Agent, Review, Verify, Checks, PR, Merge) from steps[], pr and merge; the job badge; the stage a page opens on. */
 export function stages(state: State, job: Job): { stages: Stage[]; badge: Badge; focus: StageKey } {
-  // A job that ended `check failed after repair` fails the dir that ran the check: the agent, a review round or the
-  // verify step there passed, unless the verify verdict failed. Any other end (a question, exit 1, SIGKILL) is the step's own.
+  // After "check failed after repair", show failed steps in the red check's dir as done, except checks, pr, report and a failed verify verdict.
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
   const redEnd = needs.some((n) => n.kind === "failed" && n.text.startsWith("check failed after repair"));
   const red = new Set(job.steps.filter((s) => redEnd && CHECKS.includes(s.name) && s.state === "failed").map((s) => s.dir));
@@ -330,7 +329,7 @@ export function stages(state: State, job: Job): { stages: Stage[]; badge: Badge;
   const prSteps = by((s) => s.name === "pr" || s.name === "report");
   const report = prSteps.some((s) => s.name === "report");
 
-  // No agent step (an archived job): the job's state says how it went.
+  // With no agent step (an archived job), the agent badge comes from the job's state.
   const agentFallback: Badge = job.state === "running" ? "run" : job.state === "queued" || job.state === "staged" ? "todo" : "done";
   let agentState = agentSteps.length ? stepsBadge(agentSteps, job) : agentFallback;
   if (job.state === "blocked" && agentState === "fail") agentState = "ask"; // a question, not a failure
@@ -366,7 +365,7 @@ export function stages(state: State, job: Job): { stages: Stage[]; badge: Badge;
   return { stages: list, badge: jobBadge(job, needs, list), focus: focus.key };
 }
 
-/** The job badge: its state; a needs-you item asks; a done job with a failed or asking stage failed or waits for you. */
+/** The job badge, from the job's state and needs-you items; a done job takes `fail` or `ask` from its stages. */
 function jobBadge(job: Job, needs: Need[], list: Stage[]): Badge {
   if (FAILED.includes(job.state) || job.state === "closed") return "fail";
   if (job.state === "merged") return "done";

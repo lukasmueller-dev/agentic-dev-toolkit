@@ -28,4 +28,4 @@ None.
 
 - `SPEC-design/*.dc.html` are design-canvas files: markup with `{{ }}` holes, `<sc-for>`/`<sc-if>`, and a `renderVals()` script with sample data. Read them for sizes, colors and copy; never serve them.
 - The icon paths and badge shapes are in the `SETS` and `BADGE` constants of `SPEC-design/desk.dc.html`; `Badge` in `view.ts` uses the same seven keys.
-- The Needs-you filter: badge `ask` or `fail` and not `finished(job)`; a closed job also has the `fail` badge.
+- The Needs-you filter shows each job with badge `ask` or `fail`, unless `finished(job)` is true. A closed job also has the `fail` badge.
