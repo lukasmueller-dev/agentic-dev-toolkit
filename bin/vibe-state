@@ -257,7 +257,7 @@ def babysit():
 def main():
     dirs = sorted(p[:-4] for p in glob.glob(os.path.join(QDIR, "*", "job")))
     now = time.time()
-    old = {p[:-4]: os.path.basename(base_of(p[:-4], keys(p))) for p in glob.glob(os.path.join(ROOT, "archive", "*", "*", "job"))}  # archived dir -> its base id
+    old = {p[:-4]: os.path.basename(base_of(p[:-4], keys(p))) for p in glob.glob(os.path.join(ROOT, "archive", "*", "*", "job"))}  # maps each archived dir to its base id
     recent = {i for d, i in old.items() if now - max(epoch(d, "ended") or 0, num(d, "merged") or 0, num(d, "closed") or 0) < KEEP}
     archived = {d for d, i in old.items() if i in recent}
     jobs_kv = {d: keys(d + "/job") for d in dirs + sorted(archived)}
@@ -272,7 +272,7 @@ def main():
         needs.append({"kind": kind, "id": os.path.basename(d) + suffix, "text": text, "options": list(options)})
 
     for (repo, br), all_ in branch.items():
-        chains = {}  # (archived, base id) -> its dirs; the archived ones may sit in several month folders
+        chains = {}  # maps (archived, base id) to its dirs, which may be in several month dirs of archive/
         for d in all_:
             chains.setdefault((d in archived, os.path.basename(base_of(d, jobs_kv[d]))), []).append(d)
         for (_, i), c in chains.items():
