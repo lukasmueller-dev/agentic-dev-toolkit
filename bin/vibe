@@ -757,14 +757,14 @@ job_agent() {
 }
 
 # job_after JOB — the steps after the job's commits (steps_bad): `after=` in the job file,
-# else in queue.conf, else `code,unslop`. Present but empty means no step.
+# else in queue.conf, else `code,unslop,blast-radius`. Present but empty means no step.
 job_after() {
   if grep -q '^after=' "$1/job" 2>/dev/null; then
     jget "$1/job" after
   elif grep -q '^after=' "$QCONF/queue.conf" 2>/dev/null; then
     qconf after "" # qconf drops a trailing # comment
   else
-    echo code,unslop
+    echo code,unslop,blast-radius
   fi
 }
 

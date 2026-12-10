@@ -1418,7 +1418,21 @@ EOS
   [ "$(cat "$Q/02-b-review2/pr")" = "https://example.com/pull/1" ]
 }
 
-@test "review: on by default, code then unslop; no structured_output → the PR opens with both rounds failed" {
+@test "default steps: no after= in the job file or in queue.conf → code, unslop, then blast-radius" {
+  local r k
+  r="$(make_repo proj)"
+  rm "$CONF"
+  for k in 1 2; do echo '{"type":"result","structured_output":{"findings":[]}}' >"$STUBS/review-$k.json"; done
+  verify_json pass
+  mkjob 01-a "$r" task-a ok
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(grep -h '^step=' "$Q"/01-a-review*/job | paste -sd, -)" = "step=code,step=unslop" ]
+  grep -q '^Verify origin/main\.\.\.HEAD\. Then do the blast-radius skill ' "$STUBS/claude.log"
+  grep -q '^\*\*Trust:\*\* R1: 0 findings · R2 unslop: 0 findings · V: pass · merge auto$' "$Q/01-a-verify/pr-body.md"
+}
+
+@test "review: on by default; no structured_output → the PR opens with both rounds and the verify step failed" {
   local r b
   r="$(make_repo proj)"
   : >"$CONF"
@@ -1427,12 +1441,13 @@ EOS
   [ "$status" -eq 0 ]
   [ "$(cat "$Q/01-a-review1/note")" = "R1: review failed" ]
   [ "$(cat "$Q/01-a-review2/note")" = "R2 unslop: review failed" ]
-  [ "$(grep -c '^-p ' "$STUBS/claude.log")" = 3 ]
-  [ "$(grep -E -o '^(Run /code-review|Apply the unslop skill)' "$STUBS/claude.log" | paste -sd, -)" = "Run /code-review,Apply the unslop skill" ]
-  [ "$(cat "$Q/01-a-review2/pr")" = "https://example.com/pull/1" ]
+  [ "$(cat "$Q/01-a-verify/note")" = "V: verify failed" ]
+  [ "$(grep -c '^-p ' "$STUBS/claude.log")" = 4 ]
+  [ "$(grep -E -o '^(Run /code-review|Apply the unslop skill|Verify origin/)' "$STUBS/claude.log" | paste -sd, -)" = "Run /code-review,Apply the unslop skill,Verify origin/" ]
+  [ "$(cat "$Q/01-a-verify/pr")" = "https://example.com/pull/1" ]
   grep -q -- 'pr create --draft --base main --head task-a --title feat: queue work' "$STUBS/gh.log"
-  b="$(cat "$Q/01-a-review2/pr-body.md")"
-  [[ "$b" == *"**Trust:** R1: review failed · R2 unslop: review failed · blocks: findings"*"<details>"*"**R1** — review failed"*"**R2** — review failed"*"</details>"* ]] || false
+  b="$(cat "$Q/01-a-verify/pr-body.md")"
+  [[ "$b" == *"**Trust:** R1: review failed · R2 unslop: review failed · V: verify failed · blocks: findings"*"<details>"*"**R1** — review failed"*"**R2** — review failed"*"</details>"* ]] || false
   git -C "$BATS_TEST_TMPDIR/proj.git" rev-parse -q --verify refs/heads/task-a
 }
 
