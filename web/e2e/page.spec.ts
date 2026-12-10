@@ -141,6 +141,13 @@ test("Desk: a poll does not move the page to a job that needs you sooner", async
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sweep the learning rate");
 });
 
+test("Desk: the status pill of a skipped job says Skipped; a red check on a done job says Failed", async ({ page }) => {
+  await open(page, { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-lab-sweep") ? { ...j, state: "skipped" as const } : j)) });
+  await expect(job(page).getByRole("definition").first()).toHaveText(/^Skipped /);
+  await side(page).getByRole("button", { name: /shellcheck the hooks/ }).click();
+  await expect(job(page).getByRole("definition").first()).toHaveText(/^Failed /);
+});
+
 test("Desk: a log stream that got a 404 (no log yet) connects again", async ({ page }) => {
   let calls = 0;
   await open(page);
