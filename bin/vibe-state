@@ -17,7 +17,7 @@ ROOT = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.l
 QDIR = os.path.join(ROOT, "queue")
 CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "vibe", "queue.conf")
 FINAL = {"done", "blocked", "failed", "skipped"}
-KEEP = 86400  # an archived job stays in jobs[] this long after its end or its PR's merge or close, the later one
+KEEP = 86400  # an archived job stays in jobs[] this long after the latest end, PR merge or PR close of its dirs
 YOU = FINAL - {"done"}
 LIVE = {"queued", "running"}  # not staged: it never moves by itself, so a done PR beside it needs review
 
@@ -257,7 +257,9 @@ def babysit():
 def main():
     dirs = sorted(p[:-4] for p in glob.glob(os.path.join(QDIR, "*", "job")))
     now = time.time()
-    archived = {p[:-4] for p in glob.glob(os.path.join(ROOT, "archive", "*", "*", "job")) if now - max(epoch(p[:-4], "ended") or 0, num(p[:-4], "merged") or 0, num(p[:-4], "closed") or 0) < KEEP}
+    old = {p[:-4]: base_of(p[:-4], keys(p)) for p in glob.glob(os.path.join(ROOT, "archive", "*", "*", "job"))}  # archived dir -> its base dir
+    recent = {b for d, b in old.items() if now - max(epoch(d, "ended") or 0, num(d, "merged") or 0, num(d, "closed") or 0) < KEEP}
+    archived = {d for d, b in old.items() if b in recent}
     jobs_kv = {d: keys(d + "/job") for d in dirs + sorted(archived)}
     branch = {}  # (repo, branch) -> every dir on it, id order (by basename: queue and archive mixed), -review9 before -review10
     for d in sorted(jobs_kv, key=lambda d: re.sub(r"-review(\d)$", r"-review0\1", os.path.basename(d))):
