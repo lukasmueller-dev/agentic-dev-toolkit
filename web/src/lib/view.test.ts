@@ -46,6 +46,8 @@ describe("the desk", () => {
     const g = deskRepos({ ...STATE, jobs: [...STATE.jobs, closed] }, "archived");
     expect(g.map((r) => [r.name, names(r.rows)])).toEqual([["toolkit", ["toolkit-old", "toolkit-stale", "toolkit-closed"]]]); // newest first, not failed first
     expect(g[0].rows.map((r) => r.word)).toEqual(["Merged", "Done", "Closed"]);
+    const retried = { ...job("lint"), id: "20261130-100000-toolkit-retried", state: "blocked" as const, archived: true }; // vibe queue retry archives it
+    expect(deskRepos({ ...STATE, jobs: [...STATE.jobs, retried] }, "archived")[0].rows.find((r) => r.job === retried)).toMatchObject({ badge: "fail", word: "Blocked" });
   });
 
   it("opens on the first job that needs you, else the first that runs, else the newest", () => {

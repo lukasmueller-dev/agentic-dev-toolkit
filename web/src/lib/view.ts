@@ -36,7 +36,8 @@ const WORD: Record<JobState, string> = { running: "Running", done: "Done", block
 export const stateWord = (s: JobState) => WORD[s];
 
 /** The word of a job row and the status pill: Needs you; Failed for a done job with a red check; else the state word. */
-export const pillWord = (job: Job, badge: Badge) => (badge === "ask" ? "Needs you" : badge === "fail" && job.state === "done" ? "Failed" : stateWord(job.state));
+export const pillWord = (job: Job, badge: Badge) =>
+  badge === "ask" ? "Needs you" : badge === "fail" && job.state === "done" ? "Failed" : job.archived && job.state === "blocked" ? "Blocked" : stateWord(job.state);
 
 /** The newest later job for JOB's PR that is not archived, or is archived as merged or closed. It has the same PR, or it is queued or running on JOB's branch. See repo_merge in bin/vibe. */
 export function mergedWith(state: State, job: Job): Job | undefined {
@@ -300,6 +301,7 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
 function jobBadge(job: Job, needs: Need[], list: Stage[]): Badge {
   if (FAILED.includes(job.state) || job.state === "closed") return "fail";
   if (job.state === "merged") return "done";
+  if (job.archived && job.state === "blocked") return "fail"; // archived by a retry or by hand: no question is left
   if (job.state === "blocked" || (job.state !== "done" && needs.length)) return "ask"; // a needs-you line while the job runs or waits
   if (job.state === "running") return "run";
   if (job.state === "queued") return "wait";
