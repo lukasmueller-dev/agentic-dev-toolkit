@@ -70,13 +70,14 @@ STREAM_MAX = 3600  # s a log stream stays open; EventSource then connects again
 
 
 def job_dir_fd(qid):
-    """A read fd of the dir QID, in the queue or else in archive/<month>/; OSError when absent."""
-    for p in [os.path.join(QROOT, "queue", qid), *sorted(glob.glob(os.path.join(QROOT, "archive", "*", qid)))]:
-        try:
-            return os.open(p, os.O_RDONLY | os.O_DIRECTORY)
-        except OSError:
-            pass
-    raise FileNotFoundError(qid)
+    """A read fd of the job dir QID in queue/, else in the latest archive/<month>/; OSError when absent."""
+    try:
+        return os.open(os.path.join(QROOT, "queue", qid), os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        found = sorted(glob.glob(os.path.join(QROOT, "archive", "*", qid)))  # JOB_ID has no glob character
+        if not found:
+            raise
+        return os.open(found[-1], os.O_RDONLY | os.O_DIRECTORY)
 
 
 class Handler(BaseHTTPRequestHandler):

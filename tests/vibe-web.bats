@@ -473,6 +473,18 @@ optin() {
   [ "${lines[1]}" = 403 ]
 }
 
+@test "GET job/<id>/<file> and log/stream: an archived job is read from the latest archive/<month>/" {
+  local d="$Q/archive/2026-11/$ID"
+  qjob "$ID" "done"
+  mkdir -p "${d%/*}" "$Q/archive/2026-10/$ID" && mv "$Q/queue/$ID" "$d"
+  echo "# the old report" >"$Q/archive/2026-10/$ID/report.md"
+  echo "# the report" >"$d/report.md"
+  echo 'plain line' >"$d/log"
+  [ "$(get "/queue/api/job/$ID/report.md" | sed -n 1p)" = "# the report" ]
+  run curl -s --max-time 10 -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/queue/api/job/$ID/log/stream"
+  [ "$(grep '^data: "' <<<"$output")" = 'data: "plain line"' ]
+}
+
 @test "GET job/<id>/<file>: an archived job's file is served too" {
   local d="$Q/archive/2026-11/$ID"
   mkdir -p "$d"

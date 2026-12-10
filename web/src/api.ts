@@ -83,11 +83,23 @@ export function useLogStream(id: string | null) {
   useEffect(() => {
     setLines([]);
     if (!id) return;
-    const source = new EventSource(`api/job/${id}/log/stream`);
-    source.onopen = () => setLines([]); // a reconnect replays the last 30 lines
-    source.onmessage = (e) => setLines((old) => [...old, JSON.parse(e.data) as string].slice(-200));
-    source.addEventListener("end", () => source.close());
-    return () => source.close();
+    let source: EventSource;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const open = () => {
+      source = new EventSource(`api/job/${id}/log/stream`);
+      source.onopen = () => setLines([]); // a reconnect replays the last 30 lines
+      source.onmessage = (e) => setLines((old) => [...old, JSON.parse(e.data) as string].slice(-200));
+      source.addEventListener("end", () => source.close());
+      // A 404 (a new review dir has no log yet) closes the source for good: open it again.
+      source.onerror = () => {
+        if (source.readyState === EventSource.CLOSED) retry = setTimeout(open, 3000);
+      };
+    };
+    open();
+    return () => {
+      clearTimeout(retry);
+      source.close();
+    };
   }, [id]);
   return lines;
 }

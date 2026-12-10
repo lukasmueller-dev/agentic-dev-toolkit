@@ -48,12 +48,24 @@ test("Finished shows a finished job; its row opens the panel; Open shows the fai
   await page.getByRole("button", { name: /Sweep the learning rate/ }).click();
   await expect(panel.getByText("Failed.")).toHaveClass(/text-danger/);
   await expect(panel.getByRole("link", { name: "Job page ↗" })).toHaveAttribute("href", "https://desk.example.ts.net/lab/#/sweep");
+  await page.route("**/queue/api/job/*-review1/log/stream", (r) => r.fulfill({ contentType: "text/event-stream", body: "event: end\ndata: \n\n" }));
   await page.getByRole("button", { name: /React queue page/ }).click();
-  await expect(panel.getByRole("region", { name: "Log" })).toContainText("14:52 Edit: trim the README"); // done: its last lines
+  await expect(panel.getByRole("region", { name: "Log" })).toContainText("14:52 Edit: trim the README"); // done, review dir with no agent text: the job agent's lines
   await expect(panel.getByRole("link", { name: "Log ↗" })).toHaveCount(0);
   await expect(panel.getByRole("region", { name: "Needs you" })).toContainText("Options: yes · no");
   await expect(panel.getByRole("region", { name: "PR" })).toContainText("A calm page shows only decisions.");
   expect(writes).toEqual([]);
+});
+
+test("a log stream that got a 404 (no log yet) connects again", async ({ page }) => {
+  let calls = 0;
+  await open(page);
+  await page.route("**/queue/api/job/*-review1/log/stream", (r) =>
+    ++calls === 1 ? r.fulfill({ status: 404, json: { error: "no file" } }) : r.fulfill({ contentType: "text/event-stream", body: 'data: "15:10 Edit: fix the finding"\n\nevent: end\ndata: \n\n' }),
+  );
+  await filter(page, "Open").click();
+  await page.getByRole("button", { name: /React queue page/ }).click();
+  await expect(page.getByRole("complementary", { name: "Job" }).getByRole("region", { name: "Log" })).toContainText("15:10 Edit: fix the finding", { timeout: 10000 });
 });
 
 test("no running job: a muted line, no job in the panel", async ({ page }) => {
