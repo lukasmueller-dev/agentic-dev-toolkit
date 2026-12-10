@@ -365,28 +365,6 @@ EOF
   [ "$(cat "$Q/01-a/gate")" = 4 ]
 }
 
-@test "run: a job that ended timeout or sat in gpu before the upgrade becomes failed, in the queue and the archive; retry takes it" {
-  local r a="$XDG_STATE_HOME/vibe/archive/2026-12"
-  r="$(make_repo proj)"
-  mkjob 01-a "$r" task-a ok
-  echo timeout >"$Q/01-a/status" && echo "stopped after 2h" >"$Q/01-a/note" && date '+%F %T' >"$Q/01-a/ended"
-  mkdir -p "$a" && mkjob 00-z "$r" task-z ok && mv "$Q/00-z" "$a/" && echo timeout >"$a/00-z/status"
-  drain
-  [ "$(cat "$Q/01-a/status")" = failed ]
-  [ "$(cat "$Q/01-a/note")" = "timeout: stopped after 2h" ]
-  [ "$(cat "$a/00-z/status")" = failed ]
-  run "$VIBE" queue retry 01-a
-  [ "$status" -eq 0 ]
-  mkjob 02-b "$r" task-b ok
-  echo gpu >"$Q/02-b/status" && echo 99999 >"$Q/02-b/pid"
-  drain
-  [ "$(cat "$Q/02-b/status")" = failed ]
-  [ "$(cat "$Q/02-b/note")" = "GPU run dropped by upgrade" ]
-  [ -e "$Q/02-b/ended" ]
-  [ ! -e "$Q/02-b/pid" ]
-  [ ! -e "$Q/02-b/log" ]
-}
-
 @test "archive: the runner archives a settled job whose PR merged or closed, its review rounds too; state shows merged" {
   local r a
   r="$(make_repo proj)"

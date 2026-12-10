@@ -60,9 +60,7 @@ def conf(key, default):
 
 
 def status(d):
-    # shortcut: a job left in timeout or gpu before an upgrade reads failed until the runner migrates it (status_migrate in bin/vibe)
-    s = first(d, "status") or "queued"
-    return "failed" if s in ("timeout", "gpu") else s
+    return first(d, "status") or "queued"
 
 
 def verify_failed(d):
