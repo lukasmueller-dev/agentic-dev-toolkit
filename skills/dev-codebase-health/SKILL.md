@@ -1,25 +1,32 @@
 ---
 name: dev-codebase-health
-description: Finds documentation that has drifted out of sync with the code (docstrings, usage text, README, CLAUDE.md, status files, config comments), reports it grouped by file, then fixes the docs to match the code after the user approves, as one PR. Use when the user asks for a health check, a docs check, whether the README, docs or comments are still accurate, or for stale docs. For duplication, complexity and structure, the user runs `thermo-nuclear-code-quality-review` and names the whole repo as its scope.
+description: Finds documentation that has drifted out of sync with the code (docstrings, usage text, README, CLAUDE.md, status files, config comments), fixes the doc text to match the code as one PR, and asks only about a finding that a doc edit cannot settle. Use when the user asks for a health check, a docs check, whether the README, docs or comments are still accurate, or for stale docs. For duplication, complexity and structure, the user runs `thermo-nuclear-code-quality-review` and names the whole repo as its scope.
+disable-model-invocation: true
+argument-hint: "[<path>]"
 ---
 
 # Codebase health: docs drift
 
-- Never change code. A doc fix makes the doc match the code, never the reverse.
-- Never fix before the user approves (unattended: the job prompt is the approval).
-- One PR per run; one commit per fix.
-- Duplication, complexity and structure are out of scope. Point the user to `thermo-nuclear-code-quality-review` with the whole repo as its scope: it reviews only the branch's changes by default.
+The start of the skill is the approval for every `fix` finding. The skill asks only about the `ask` findings.
+
+## Hard boundaries — never do these
+
+- **Never change code or a config value.** A doc fix makes the doc match the code, never the reverse.
+- **Never fix an `ask` finding (step 2) before the user answers it.**
+- **Never run a command to check a doc unless it is read-only** (`--help`, `--dry-run`, a listing). Else read the code.
+
+Duplication, complexity and structure are out of scope. Point the user to `thermo-nuclear-code-quality-review` with the whole repo as its scope: it reviews only the branch's changes by default.
 
 ## 1. Resolve scope
 
-- Scope: the path the user gives; default the whole repo.
+- Scope: the path in `$ARGUMENTS`; default the whole repo.
 - Targets, user run: every file in scope.
 - Targets, unattended run: the files in scope changed in the last 7 days (`git log --since='7 days ago' --name-only --pretty=format: -- <scope>`; skip deleted files).
 - Check every doc surface in a target (docstrings, comments, usage text) and every doc that names a target or its flags, keys or commands.
 
 ## 2. Scan
 
-Check every doc surface against the code it describes. Run a documented command only if it is read-only (`--help`, `--dry-run`, a listing); else read the code. A command that writes, installs or drives hardware is never run before step 4.
+Check every doc surface against the code it describes.
 
 | Doc surface | Check against |
 | --- | --- |
@@ -27,46 +34,49 @@ Check every doc surface against the code it describes. Run a documented command 
 | `usage()` / `--help` / argparse text | the flags the parser really accepts |
 | README, setup and usage docs | manifest (`pyproject.toml`, `package.json`), real scripts, paths, requirements |
 | Instruction file (`CLAUDE.md`, `AGENTS.md`), `docs/` | repo layout, commands, and whether a "planned" or "to do" item is already built |
-| Status and roadmap files | the code: a fact (rate, name, branch) that no longer holds |
+| Status files | the code: a fact (rate, name, branch) that no longer holds |
 | Config comments, example configs, `.env.example` | the keys and paths the code reads |
 | Code comments | what the code below them does now |
 
 Shell scripts often have no extension: list them with `shfmt -f <scope>`.
 
-## 3. Report
+Sort each finding:
 
-Chat, grouped by file, no ranking:
+- `fix`: the doc is wrong and the code is right.
+- `ask`: the doc seems to state the *intended* behavior (a possible code bug), or a config file holds a wrong value.
+
+## 3. Fix
+
+- No `fix` finding: no branch and no PR. Go to step 5.
+- Branch `health/<YYYY-MM-DD>` from HEAD; one commit per `fix` finding.
+- Text the program prints (`usage()`, a `__doc__` used as help, error text) is output: a test or caller may match it.
+
+## 4. Verify
+
+A fix that touched printed text: run the repo's test command (from its instruction file, Makefile or CI config) before and after. A new failure: `git revert` that commit; the finding becomes `ask`.
+
+## 5. Deliver
+
+Push the branch and open one PR. The body follows the toolkit's `templates/job-pr.md`. Inside `<details>`, the finding list: grouped by file, one line per finding.
 
 ```
 ## path/to/file.py
-- [docs] docstring of train() says it returns dict; it returns TrainResult. Fix: update the docstring. Risk: none.
+- fixed: docstring of train() says it returns dict; it returns TrainResult.
+- ask: README says --resume starts a new run; the code continues the last one.
 ```
 
-Each line: location, problem, one-line fix, risk. A doc that seems to state the *intended* behavior is a possible bug: mark it report-only.
+Chat: the PR link, then each `ask` finding as one question: location, what the doc says, what the code does.
 
-## 4. Approve
+- The answer "the doc is wrong": fix it as one more commit on the PR.
+- A code bug stays with the user. Change no code.
 
-**Stop here. Wait for the user's go-ahead before step 5.** Keep the findings the user declines; step 7 lists them.
-
-## 5. Fix
-
-- Branch `health/<YYYY-MM-DD>` from HEAD; one commit per fix.
-- Edit doc text only. A wrong value in a config file is report-only, even next to its comment.
-- Text the program prints (`usage()`, a `__doc__` used as help, error text) is output: a test or caller may match it.
-
-## 6. Verify
-
-A fix that touched printed text: run the repo's test command (from its instruction file, Makefile or CI config) before and after. A new failure: `git revert` that commit and mark the finding "attempted, failed verification".
-
-## 7. Deliver
-
-Push the branch and open one PR. The body follows the toolkit's `templates/job-pr.md`. Inside `<details>`: the fixed findings in the step 3 format, reverted attempts, and "Known, not addressed" (declined and report-only findings).
+**Done means:** the PR is open (or there is no `fix` finding) and each `ask` finding is asked. Stop there.
 
 ## Unattended: as a recurring job
 
-The job prompt (catalogue entry `jobs/codebase-health.md`) is the approval. Run steps 1, 2, 3, 5 and 6; skip 4 and 7.
+The job prompt (catalogue entry `jobs/codebase-health.md`) starts the skill. Run steps 1 to 4; skip step 5.
+The prompt's rules win over this skill. Its "Before you exit" list names the files to write.
 
-- Step 3: the report goes to the job dir's `report.md` (template in the prompt), one line per finding, at most 25 lines.
-- Step 5: commit on the job's branch, not a `health/` branch.
-- Output `report` in the prompt: no commits.
-- Done when `result`, `report.md` and (after a commit) `pr.md` are in the job dir. The runner pushes and opens or updates the one PR.
+- Step 3: commit on the job's branch, not a `health/` branch.
+- `pr.md`: the finding list of step 5 inside `<details>`.
+- Each `ask` finding: one `needs-you` line. A possible code bug ends with the one option `[fix doc]`; a config value gets no option.

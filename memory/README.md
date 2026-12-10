@@ -30,7 +30,8 @@ handoff discipline, and how a task becomes a session.
   `GLOBAL.md` does. Referring to `CLAUDE.md`/`AGENTS.md`/`GEMINI.md` as
   filenames is fine — those are the open conventions each agent reads.
 - **Response style, model choice, tool-use habits** — agent-coupled, so they
-  belong in that agent's directory (`claude/CLAUDE.md`).
+  belong in that agent's directory (`claude/CLAUDE.md`). The language rule
+  (ASD-STE100) is not agent-coupled: it is the first section of `GLOBAL.md`.
 - **Repo-specific conventions** — those go in the repo's own instruction file.
 - **Anything a skill or template already says.** Global memory is loaded in
   every session of every repo; it is the most expensive place to put a fact.

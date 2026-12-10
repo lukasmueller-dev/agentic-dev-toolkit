@@ -176,7 +176,7 @@ export function evidenceText(s: Step, text: string): string {
   return lines.slice(from, to < 0 ? undefined : to).join("\n").trim();
 }
 
-export const BABYSIT_PROMPT = "Babysit the vibe queue: use the dev-queue-review skill.";
+export const BABYSIT_PROMPT = "Babysit the vibe queue: use the dev-queue-babysit skill.";
 
 /** The babysit link. It opens the babysit session, with an ink dot while live, else a new session. A desk opens the app, a phone the web. */
 export function babysitLink(b: Babysit | null, phone: boolean): { text: string; href: string; live?: boolean; copy?: string } {
