@@ -12,7 +12,7 @@
 #   vibe queue start <id>...        staged jobs become queued
 #   vibe queue archive <id>...      move reviewed jobs out of the queue
 #   vibe queue pause | resume       stop or allow new starts; running jobs finish
-#   vibe queue settings             the Settings tab's facts as lines: commit, toolkit, server, conf
+#   vibe queue settings             the Settings page's facts as JSON: commit, toolkit, servers, conf
 #   vibe queue conf <key>=<value>   set one queue.conf key: after, review_*, memory_max
 #   vibe queue unlimit              forget the usage limit: jobs start again
 #   vibe queue set <id> now=1|after=
@@ -1210,7 +1210,7 @@ RUN_MAX="${VIBE_RUN_MAX:-8}"
 # starts jobs while fewer than RUN_MAX run. --drain stops
 # once nothing runs, waits or may start.
 cmd_queue_run() {
-  local drain=0 d pid apid running waiting busy started queued=() order next_arch=0 use="usage: vibe queue run --<agent> [--drain], e.g. --claude"
+  local drain=0 d pid apid alive running waiting busy started queued=() order next_arch=0 use="usage: vibe queue run --<agent> [--drain], e.g. --claude"
   AGENT=""
   while (($#)); do
     case "$1" in
@@ -1237,6 +1237,8 @@ cmd_queue_run() {
       # Set next_arch after the pass, or a pass of 30 s or more runs again on each poll.
       next_arch=$((SECONDS + ARCHIVE_EVERY))
     fi
+    # Read `alive` before the job loop. Else --drain can exit and miss a follow-up job from a job that ends during the job loop.
+    alive="$(jobs -rp)"
     running=0 waiting=0 busy="" queued=()
     for d in "$QDIR"/*/; do
       d="${d%/}"
@@ -1280,7 +1282,7 @@ cmd_queue_run() {
       esac
     done
     order="$(queue_order "${queued[@]+"${queued[@]}"}")"
-    if ((drain && running == 0 && waiting == 0)) && [[ -z "$order" ]]; then break; fi
+    if ((drain && running == 0 && waiting == 0)) && [[ -z "$alive$order" ]]; then break; fi
     started=0
     while IFS= read -r d; do
       [[ -n "$d" ]] || continue
@@ -1298,7 +1300,7 @@ cmd_queue_run() {
       info "started ${d##*/}"
     done <<<"$order"
     # A drain whose only startable jobs wait on a busy branch must not spin.
-    if ((drain && running == 0 && waiting == 0 && !started)); then break; fi
+    if ((drain && running == 0 && waiting == 0 && !started)) && [[ -z "$alive" ]]; then break; fi
     sleep "${VIBE_QUEUE_POLL:-30}"
   done
   info "queue drained"
@@ -1912,22 +1914,16 @@ cmd_queue_state() {
   VIBE_RECURRING="$(recurring_rows)" exec "$SELF_ROOT/bin/vibe-state"
 }
 
-# vibe queue settings — `commit<TAB>SHA`, `toolkit<TAB>LINE` per toolkit_state line, `server<TAB>NAME` per rc_servers line,
-# `conf<TAB>DIR` ($QCONF, $HOME as ~).
+# vibe queue settings — one JSON object: commit (the toolkit's HEAD commit, "" if git finds no commit),
+# toolkit (the toolkit_state lines), servers (the rc_servers names), conf ($QCONF, $HOME as ~).
 cmd_queue_settings() {
-  local l
+  local conf="$QCONF"
   [[ $# -eq 0 ]] || die "usage: vibe queue settings"
-  printf 'commit\t%s\n' "$(git -C "$TOOLKIT" rev-parse -q --short HEAD 2>/dev/null || true)"
-  while IFS= read -r l; do
-    if [[ -n "$l" ]]; then printf 'toolkit\t%s\n' "$l"; fi
-  done < <(toolkit_state)
-  while IFS= read -r l; do
-    if [[ -n "$l" ]]; then printf 'server\t%s\n' "$l"; fi
-  done < <(rc_servers)
-  l="$QCONF"
   # shellcheck disable=SC2088  # a literal ~ for display
-  case "$l" in "$HOME"/*) l="~/${l#"$HOME"/}" ;; esac
-  printf 'conf\t%s\n' "$l"
+  case "$conf" in "$HOME"/*) conf="~/${conf#"$HOME"/}" ;; esac
+  jq -nc --arg commit "$(git -C "$TOOLKIT" rev-parse -q --short HEAD 2>/dev/null || true)" \
+    --arg toolkit "$(toolkit_state)" --arg servers "$(rc_servers)" --arg conf "$conf" \
+    '$ARGS.named | .toolkit |= split("\n") | .servers |= split("\n")'
 }
 
 # wait_news — one line per news item in the queue state (no recurring rows): `<state> <id> <pr|->`, `needs-you <id> <text>`.
@@ -2106,8 +2102,8 @@ job_next() {
   at_time "$t" %F
 }
 
-# job_rows REPO — per job REPO opted into, split by \037 (a tab IFS collapses an empty field): repo, job, schedule, day, output, last run, next run
-# (YYYY-MM-DD; empty when unset), state: invalid, queued (a copy is in the queue), due or not due.
+# job_rows REPO — one JSON object per job REPO opted into: repo, job, schedule, day, output, last_run, next_run
+# (YYYY-MM-DD), state. `state` is invalid, queued (a copy is in the queue), due or not due. An unset value is null.
 job_rows() {
   local job last next st
   while IFS= read -r job; do
@@ -2122,15 +2118,17 @@ job_rows() {
         st=due
       fi
     fi
-    printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n' "$1" "$job" "$(job_key "$1" "$job" schedule "")" "$(job_key "$1" "$job" day "")" \
-      "$(job_key "$1" "$job" output pr)" "$last" "$next" "$st"
+    jq -nc --arg repo "$1" --arg job "$job" --arg schedule "$(job_key "$1" "$job" schedule "")" \
+      --arg day "$(job_key "$1" "$job" day "")" --arg output "$(job_key "$1" "$job" output pr)" \
+      --arg last_run "$last" --arg next_run "$next" --arg state "$st" \
+      '$ARGS.named | map_values(if . == "" then null else . end)'
   done < <(job_names "$1")
 }
 
-# recurring_rows — job_rows of every repo with an opt-in.
+# recurring_rows — job_rows of every repo with an opt-in, as one JSON array.
 recurring_rows() {
   local r
-  while IFS= read -r r; do job_rows "$r"; done < <(job_repos)
+  while IFS= read -r r; do job_rows "$r"; done < <(job_repos) | jq -sc .
 }
 
 # job_write DIR REPO JOB — the job dir: `job` and the rendered prompt.
@@ -2178,15 +2176,15 @@ job_queue() {
 
 # vibe job due [--dry] — add every due job to the queue.
 cmd_job_due() {
-  local repo job st dry=0 picked=()
+  local item dry=0 picked=()
   case "${1:-}" in
     "") ;;
     --dry) dry=1 ;;
     *) die "usage: vibe job due [--dry]" ;;
   esac
-  while IFS=$'\037' read -r repo job _ _ _ _ _ st; do
-    if [[ "$st" == due ]]; then picked+=("$repo $job"); fi
-  done < <(recurring_rows)
+  while IFS= read -r item; do
+    picked+=("$item")
+  done < <(recurring_rows | jq -r '.[] | select(.state == "due") | "\(.repo) \(.job)"')
   job_queue "$dry" "${picked[@]+"${picked[@]}"}"
 }
 

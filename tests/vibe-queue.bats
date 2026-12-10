@@ -715,6 +715,22 @@ died_job() {
   [ "$(find "$Q" -mindepth 1 -maxdepth 1 | wc -l)" -eq 3 ]
 }
 
+@test "run: --drain waits for a job that queues its follow-up after its end status" {
+  local r
+  r="$(make_repo proj)"
+  mkwt "$r" spec
+  printf '# Spec\n\n- [ ] one\n- [ ] two\n' >"$r/.claude/worktrees/spec/SPEC.md"
+  git -C "$r/.claude/worktrees/spec" add SPEC.md
+  git -C "$r/.claude/worktrees/spec" commit -q -m "docs(spec): x"
+  # job_chain calls mktemp after job_end. A slow mktemp lets the runner poll in between.
+  printf '#!/bin/sh\ncase "$*" in *vibe-job.*) sleep 1 ;; esac\nexec %s "$@"\n' "$(command -v mktemp)" >"$STUBS/mktemp"
+  chmod +x "$STUBS/mktemp"
+  mkjob 01-a "$r" spec milestone
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^- \[x\]' "$r/.claude/worktrees/spec/SPEC.md")" -eq 2 ]
+}
+
 @test "conf: sets one key in queue.conf; refuses an unknown key and a bad value" {
   run "$VIBE" queue conf review_rounds=2
   [ "$status" -eq 0 ]

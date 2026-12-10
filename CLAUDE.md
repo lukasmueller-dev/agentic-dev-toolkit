@@ -65,7 +65,8 @@ value, not the template, so its `<…>` text is safe.
 `memory/GLOBAL.md` is installed to three different paths, one per agent, so it
 must not name any of them — `tests/install.bats` checks. Anything
 agent-coupled (response style, model choice, tool-use habits) goes in that
-agent's directory instead.
+agent's directory instead. The ASD-STE100 language rule is not agent-coupled:
+it stays in `memory/GLOBAL.md`.
 
 Claude Code reads one global memory file, so `claude/CLAUDE.md` is what gets
 symlinked to `~/.claude/CLAUDE.md` and reaches the shared half through an
