@@ -70,10 +70,20 @@ export function stateWord(s: JobState): { word: string; tone: Tone } {
   }
 }
 
+/** The newer job the merge pass reads for JOB's PR: a newer job with the same PR, or a queued or running job on its branch (bin/vibe repo_merge). */
+export function mergedWith(state: State, job: Job): Job | undefined {
+  const newer = state.jobs.filter((j) => j.repo === job.repo && j.id > job.id);
+  const live = (j: Job) => j.branch === job.branch && (j.state === "queued" || j.state === "running");
+  return newer.filter((j) => (job.pr !== null && j.pr === job.pr) || live(j)).sort(byNewest)[0];
+}
+
+/** A PR in the repo's merge line: the merge pass ordered it and reads this job for it. An older job on the PR keeps a stale merge file. */
+const inLine = (state: State, j: Job) => j.state === "done" && !j.archived && j.merge.order !== null && !!j.pr?.startsWith("http") && !mergedWith(state, j);
+
 /** `merge N of M`: its place among the repo's ready PRs; null before a merge pass or on a conflict. */
 export function mergePlace(state: State, job: Job) {
-  if (job.merge.order === null) return null;
-  const all = state.jobs.filter((j) => j.repo === job.repo && j.merge.order !== null && !GONE.includes(j.state)).length;
+  if (!inLine(state, job)) return null;
+  const all = state.jobs.filter((j) => j.repo === job.repo && inLine(state, j)).length;
   return `merge ${job.merge.order} of ${all}`;
 }
 
@@ -275,8 +285,8 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   if (report) return { state: "skip", label: "", note: "" };
   if (FAILED.includes(job.state) || job.state === "blocked") return { state: "skip", label: "", note: `no merge: ${stateWord(job.state).word.toLowerCase()}` }; // the merge pass skips it
   if (!job.pr?.startsWith("http")) return job.state === "done" ? { state: "skip", label: "", note: "no PR" } : { state: "todo", label: "", note: "" };
-  // The merge pass reads only a PR's newest job. An earlier job on the branch (a SPEC.md milestone) merges with it.
-  const later = state.jobs.filter((j) => j.repo === job.repo && j.branch === job.branch && j.id > job.id).sort(byNewest)[0];
+  // An earlier job on the PR (a SPEC.md milestone, a fix) merges with the job the merge pass reads.
+  const later = mergedWith(state, job);
   if (later) return { state: "todo", label: "", note: `with ${shortId(later)}` };
   const m = job.merge;
   const label = m.mode === "manual" ? "manual" : (mergePlace(state, job)?.replace(/^merge /, "") ?? "");
@@ -361,7 +371,7 @@ const DESK_RANK: Record<Badge, number> = { ask: 0, fail: 0, run: 1, wait: 2, tod
 /** The repo's merge line: its ready PRs in merge order, a manual one "by hand"; "none" without one. */
 export function nextMerge(state: State, repo: string) {
   const prs = state.jobs
-    .filter((j) => j.repo === repo && j.merge.order !== null && j.pr?.startsWith("http") && !finished(j))
+    .filter((j) => j.repo === repo && inLine(state, j))
     .sort((a, b) => a.merge.order! - b.merge.order!)
     .map((j) => `PR #${prNumber(j.pr)}${j.merge.mode === "manual" ? ", by hand" : ""}`);
   return prs.length ? prs.join(", then ") : "none";
@@ -414,10 +424,11 @@ export function timeWords(job: Job, now: number) {
 export function mergeWords(state: State, job: Job, now: number) {
   if (job.state === "merged") return job.merged_at ? `Merged ${span(now - job.merged_at)} ago.` : "Merged.";
   if (job.state === "closed") return "Closed without a merge.";
-  if (!job.pr?.startsWith("http")) {
-    if (job.state === "done") return job.pr ? `No PR: ${job.pr}.` : "No PR.";
-    return FAILED.includes(job.state) || job.state === "blocked" ? "No merge." : "After the PR.";
-  }
+  // The same cases as mergeStage: the merge pass skips a failed or blocked job, and reads only the newest job of a PR.
+  if (FAILED.includes(job.state) || job.state === "blocked") return `No merge: ${stateWord(job.state).word.toLowerCase()}.`;
+  if (!job.pr?.startsWith("http")) return job.state === "done" ? (job.pr ? `No PR: ${job.pr}.` : "No PR.") : "After the PR.";
+  const later = mergedWith(state, job);
+  if (later) return `Merges with ${shortId(later)}.`;
   const place = mergePlace(state, job);
   const conflicts = job.merge.conflicts.length ? ` Conflicts with ${job.merge.conflicts.join(", ")}.` : "";
   return `${place ? `M${place.slice(1)}. ` : ""}${waitsFor(job)}${conflicts}`;

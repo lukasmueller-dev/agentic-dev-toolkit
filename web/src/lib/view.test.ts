@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Job } from "@/api";
+import type { Job, State } from "@/api";
 import { NOW, PR_BODY, STATE } from "@/lib/fixture";
-import { BABYSIT_PROMPT, babysitLink, deskRepos, evidenceFile, evidenceText, finished, mergeLines, mergeWords, openJob, prParts, stages, stageWords, stateGroups, statusSentence, summary, summaryLine, timeWords, viewCount } from "@/lib/view";
+import { BABYSIT_PROMPT, babysitLink, deskRepos, evidenceFile, evidenceText, finished, mergeLines, mergeWords, nextMerge, openJob, prParts, stages, stageWords, stateGroups, statusSentence, summary, summaryLine, timeWords, viewCount } from "@/lib/view";
 
 const job = (id: string) => STATE.jobs.find((j) => j.id.endsWith(id))!;
 
@@ -65,7 +65,7 @@ describe("the desk", () => {
       "Merge 2 of 2. Waits for a red check.",
       "Merge 1 of 1. Waits for your merge.",
       "After the PR.",
-      "No merge.",
+      "No merge: failed.",
       "Merged 2 h ago.",
     ]);
     const words = (id: string) => {
@@ -73,6 +73,40 @@ describe("the desk", () => {
       return stageWords(job(id), s.stages.find((x) => x.key === s.focus)!);
     };
     expect(["queue-ui", "lint", "hooks", "old"].map(words)).toEqual(["Merge · 1 of 2", "Checks · gate", "Queued", "Merged"]);
+  });
+});
+
+describe("the merge pass reads the newest job of a PR", () => {
+  const ui = job("queue-ui");
+  const follow = (patch: Partial<Job>): State => ({ ...STATE, jobs: [...STATE.jobs, { ...ui, id: "20261209-160000-toolkit-queue-ui-fix", ...patch }] });
+
+  it("a failed job with a PR does not merge, though its merge file has no block", () => {
+    const red = { ...ui, state: "failed" as const, merge: { mode: "auto" as const, blocks: [], order: null, conflicts: [] } };
+    expect(mergeWords(STATE, red, NOW)).toBe("No merge: failed.");
+    expect(stages(STATE, red).stages[5]).toMatchObject({ state: "skip", note: "no merge: failed" });
+  });
+
+  it("a follow-up done on the same PR: the PR is once in the merge line, the older job merges with it", () => {
+    const s = follow({ merge: { mode: "auto", blocks: [], order: 1, conflicts: [] } });
+    expect(nextMerge(s, ui.repo)).toBe("PR #250, then PR #251");
+    expect(mergeWords(s, ui, NOW)).toBe("Merges with queue-ui-fix.");
+    expect(stages(s, ui).stages[5]).toMatchObject({ state: "todo", note: "with queue-ui-fix" });
+    expect(mergeWords(s, job("lint"), NOW)).toBe("Merge 2 of 2. Waits for a red check.");
+  });
+
+  it("a staged or failed follow-up with no PR: the merge pass still reads the older job", () => {
+    const intro = job("intro");
+    for (const state of ["staged", "failed"] as const) {
+      const s = { ...STATE, jobs: [...STATE.jobs, { ...intro, id: "20261209-160000-thesis-intro-fix", state, pr: null }] };
+      expect(stages(s, intro)).toMatchObject({ badge: "ask", focus: "merge" });
+      expect(stages(s, intro).stages[5]).toMatchObject({ state: "ask", note: "your merge" });
+    }
+  });
+
+  it("a running follow-up on the branch: the older job merges with it", () => {
+    const s = follow({ state: "running", pr: null, merge: { mode: "auto", blocks: [], order: null, conflicts: [] } });
+    expect(stages(s, ui).stages[5]).toMatchObject({ state: "todo", note: "with queue-ui-fix" });
+    expect(nextMerge(s, ui.repo)).toBe("PR #251");
   });
 });
 
