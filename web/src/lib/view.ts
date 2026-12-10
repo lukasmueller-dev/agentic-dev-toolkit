@@ -35,7 +35,6 @@ export const stateWord = (s: JobState) => WORD[s];
 
 /** The newest later job for JOB's PR that is not archived, or is archived as merged or closed. It has the same PR, or it is queued or running on JOB's branch. See repo_merge in bin/vibe. */
 export function mergedWith(state: State, job: Job): Job | undefined {
-  // A merge archives only the later job's chain, so JOB stays in the queue until the next pr_archive pass.
   const newer = state.jobs.filter((j) => j.repo === job.repo && j.id > job.id && (!j.archived || GONE.includes(j.state)));
   const live = (j: Job) => j.branch === job.branch && (j.state === "queued" || j.state === "running");
   return newer.filter((j) => (job.pr !== null && j.pr === job.pr) || live(j)).sort(byNewest)[0];
@@ -44,7 +43,7 @@ export function mergedWith(state: State, job: Job): Job | undefined {
 /** True if the later job on the PR ended failed, skipped or blocked. The merge pass then reads only that job, and skips it. */
 const laterStuck = (later: Job) => FAILED.includes(later.state) || later.state === "blocked";
 
-/** Says that JOB's PR merged, closed, merges with the later job LATER, or does not merge because LATER ended without a merge. */
+/** Says that JOB's PR merged, closed, merges with the later job LATER, or does not merge after LATER ended without a merge. */
 const withWords = (job: Job, later: Job) =>
   laterStuck(later) ? `No merge: ${otherName(job, later)} ${stateWord(later.state).toLowerCase()}.` : `${later.state === "merged" ? "Merged" : later.state === "closed" ? "Closed" : "Merges"} with ${otherName(job, later)}.`;
 
@@ -54,7 +53,7 @@ const inLine = (state: State, j: Job) => j.state === "done" && !j.archived && j.
 /** The repo's PRs in line, in the order of the last merge pass. */
 const line = (state: State, repo: string) => state.jobs.filter((j) => j.repo === repo && inLine(state, j)).sort((a, b) => a.merge.order! - b.merge.order!);
 
-/** `merge N of M`: its rank among the repo's ready PRs, so a PR that left the line leaves no gap; null before a merge pass or on a conflict. */
+/** `merge N of M`: its rank among the repo's ready PRs; null before a merge pass or on a conflict. */
 export function mergePlace(state: State, job: Job) {
   if (!inLine(state, job)) return null;
   const all = line(state, job.repo);
@@ -158,7 +157,7 @@ export const prDir = (job: Job) => job.steps.find((s) => s.name === "pr" && s.di
 
 const EVIDENCE: Record<string, string | null> = { agent: "result", gate: "gate.log", check: "check.log", pr: null, report: "report.md" };
 
-/** The job file a step row opens with. Returns null for a step with no dir, and for `pr` because the PR text shows it. A code or skill fix step and an app or blast-radius check give round-details.md. */
+/** The job file a step row opens with: null for a step with no dir and for `pr`; round-details.md for a fix step or an app or blast-radius check. */
 export function evidenceFile(s: Step): string | null {
   return s.dir ? (s.name in EVIDENCE ? EVIDENCE[s.name] : "round-details.md") : null;
 }
@@ -234,7 +233,7 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   return { state: m.blocks.every((b) => ASK_BLOCKS.includes(b)) ? "ask" : "fail", label, note };
 }
 
-/** Returns the six stages of a job, the job badge and the stage a page opens on. NOTE is the end reason of an archived job, which has no needs-you item. */
+/** Returns the six stages of a job, the job badge and the stage a page opens on. NOTE is the end reason of an archived job. */
 export function stages(state: State, job: Job, note?: string | null): { stages: Stage[]; badge: Badge; focus: StageKey } {
   // After "check failed after repair", show failed steps in the red check's dir as done, except checks, pr, report and a failed verify verdict.
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
@@ -269,7 +268,7 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
     .join(" · ");
 
   const prNumberText = prNumber(job.pr);
-  // A missed PR with a later PR line on the branch is no failure, because bin/vibe-state drops its needs-you item (with_pr).
+  // A missed PR with a later PR line on the branch: no failure, as in with_pr of bin/vibe-state.
   const prLater = job.pr && !prNumberText ? state.jobs.find((j) => j.repo === job.repo && j.branch === job.branch && j.id > job.id && j.pr !== null) : undefined;
   const prState = prLater ? "skip" : prSteps.length ? stepsBadge(prSteps, job) : prNumberText ? "done" : "skip";
   const prNote = prLater ? `in ${otherName(job, prLater)}` : (prSteps.find((s) => s.state === "failed")?.text ?? "");
@@ -297,7 +296,7 @@ function jobBadge(job: Job, needs: Need[], list: Stage[]): Badge {
   if (job.state === "running") return "run";
   if (job.state === "queued") return "wait";
   if (job.state === "staged") return "todo";
-  // A done job's red gate or check is a note: with commits, a red one ends the job failed (job_checks in bin/vibe).
+  // A done job's red gate or check is a note (job_checks in bin/vibe).
   if (needs.some((n) => n.kind === "failed" || n.kind === "conflict") || list.some((s) => s.state === "fail" && s.key !== "checks")) return "fail";
   if (needs.length || list.some((s) => s.state === "ask")) return "ask";
   return "done";
@@ -311,7 +310,7 @@ const NEEDS: Badge[] = ["ask", "fail"];
 const VIEW: Record<View, (r: DeskRow) => boolean> = { needs: (r) => NEEDS.includes(r.badge), running: (r) => r.badge === "run" };
 const DESK_RANK: Record<Badge, number> = { ask: 0, fail: 0, run: 1, wait: 2, todo: 2, done: 3, skip: 3 };
 
-/** The repo's ready PRs in merge order, or "none". A manual PR reads "by hand". A PR with any other block is left off, because the merge pass skips it (repo_merge in bin/vibe). */
+/** The repo's ready PRs in merge order, or "none". A manual PR reads "by hand"; a PR with any other block is left off. */
 export function nextMerge(state: State, repo: string) {
   const prs = line(state, repo)
     .filter((j) => j.merge.blocks.every((b) => b === "manual"))
@@ -353,12 +352,12 @@ function created(job: Job) {
   return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() / 1000 : null;
 }
 
-/** The Time line: merged, runs, ended, or queued since its id time; a queued review round has no queue time, so no span. */
+/** The Time line: merged, runs, ended, or queued since its id time; a queued review round gives no span. */
 export function timeWords(job: Job, now: number) {
   if (job.merged_at) return `merged ${span(now - job.merged_at)} ago`;
   if (job.state === "running" && job.started_at) return `runs ${span(now - job.started_at)}`;
   if (job.ended_at) return `ended ${span(now - job.ended_at)} ago`;
-  if (job.state === "queued" && job.started_at) return "queued"; // started_at is the agent's start, the id time older still
+  if (job.state === "queued" && job.started_at) return "queued";
   const at = created(job);
   return at === null ? "–" : `${stateWord(job.state).toLowerCase()} ${span(now - at)}`;
 }
@@ -387,7 +386,7 @@ export function stageWords(job: Job, stage: Stage) {
 /** The second line of a phone row: the stage and the time; a queued, staged, merged, closed or archived job gives the time only. */
 export function rowLine(state: State, job: Job, now: number) {
   const time = timeWords(job, now);
-  // Only JobView reads an archived job's note file, which holds its failed stage, so its row names no stage.
+  // An archived row names no stage: only JobView reads its note file.
   if (job.archived || ["queued", "staged", "merged", "closed"].includes(job.state)) return time[0].toUpperCase() + time.slice(1);
   const { stages: list, focus } = stages(state, job);
   return `${stageWords(job, list.find((s) => s.key === focus)!)} · ${time}`;

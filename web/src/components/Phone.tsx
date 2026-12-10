@@ -24,7 +24,7 @@ export function Phone({ state, babysit, updated }: { state: State; babysit: Reac
     };
   }, []);
   useEffect(() => {
-    if (open && !job && history.state?.job === open) history.back(); // Its job left the state, so drop the entry.
+    if (open && !job && history.state?.job === open) history.back(); // Drop the entry of a job that left the state.
   }, [open, job]);
   const id = job?.id;
   useEffect(() => {
@@ -32,7 +32,7 @@ export function Phone({ state, babysit, updated }: { state: State; babysit: Reac
       if (history.state?.job !== id) history.pushState({ job: id }, "");
       last.current = id;
       scrollTo(0, 0);
-      document.querySelector<HTMLElement>("main h1")?.focus(); // the list that held the focus is hidden now
+      document.querySelector<HTMLElement>("main h1")?.focus();
     } else if (last.current) {
       document.querySelector<HTMLElement>(`[data-job="${CSS.escape(last.current)}"]`)?.focus(); // the focus goes back to the row that opened the job
       last.current = null;

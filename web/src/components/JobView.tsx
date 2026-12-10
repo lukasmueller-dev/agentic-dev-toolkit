@@ -32,7 +32,7 @@ function Evidence({ step, file }: { step: Step; file: string }) {
   );
 }
 
-/** The job's newest dir. A review round or verify runs there, so it holds the job's current state and its end. */
+/** The job's newest dir: its current state and its end. */
 function lastDirOf(job: Job) {
   const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])];
   return dirs[dirs.length - 1];
@@ -138,7 +138,7 @@ function Pipeline({ list, sel, onPick }: { list: Stage[]; sel: string; onPick: (
 
 /** The evidence of each step in the stage; the merge stage shows the merge line in words, and the PR stage points to the PR text. */
 function StageBody({ stage, merge }: { stage: Stage; merge: string }) {
-  // app and blast-radius share one verify dir and one **V** section, so show it once.
+  // Show the one **V** section of app and blast-radius once.
   const shown = stage.steps.flatMap((s) => {
     const file = evidenceFile(s);
     return file ? [{ s, file }] : [];
@@ -202,7 +202,7 @@ function Field({ name, children }: { name: string; children: ReactNode }) {
 
 /** One job, read-only, with its pipeline in the center. It fills the desk's main area. On a phone it is the job screen, with a back link and a vertical pipeline. */
 export function JobView({ job, state, now, phone = false }: { job: Job; state: State; now: number; phone?: boolean }) {
-  const note = useJobFile(job.archived ? lastDirOf(job) : null, "note").data; // the note file gives an archived job's end reason, because no needs-you item does
+  const note = useJobFile(job.archived ? lastDirOf(job) : null, "note").data; // an archived job's end reason
   const { stages: list, badge, focus } = stages(state, job, note);
   const [picked, setPicked] = useState<Stage["key"] | null>(null); // the clicked stage; null follows the job's focus stage
   const sel = list.find((s) => s.key === (picked ?? focus))!;
@@ -216,7 +216,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
     <div className="flex min-w-0 flex-1 flex-col bg-white max-lg:min-h-dvh">
       <div className="flex items-center gap-2 px-5 py-3 text-[13px] text-muted max-lg:border-b max-lg:border-line max-lg:px-[18px] max-lg:pt-4">
         {phone ? (
-          // The job screen has its own history entry, so Back closes it.
+          // Back closes the job screen.
           <a
             href="#/"
             onClick={(e) => {
