@@ -1951,7 +1951,7 @@ fixjob() { find "$Q" -mindepth 1 -maxdepth 1 ! -name 01-rep; }
 @test "report fix: fix queues one job from fix.md with the report's repo and model, no check=, after= or recurring=" {
   local r n
   r="$(make_repo proj)"
-  FIX="$(printf '# Cut two helpers\n\n**Done when:** bats tests/x.bats passes\n\n1. `bin/x:3` merge a and b.\n2. `bin/y:9` drop c.')" rpt "$r"
+  FIX="$(printf '# Cut two helpers\n\n**Done when:** bats tests/x.bats passes\n\n1. bin/x:3 merge a and b.\n2. bin/y:9 drop c.')" rpt "$r"
   run "$VIBE" queue choose 01-rep 3 fix
   [ "$status" -eq 0 ]
   n="$(fixjob)"
@@ -1963,8 +1963,8 @@ fixjob() { find "$Q" -mindepth 1 -maxdepth 1 ! -name 01-rep; }
   run grep -cE '^(check|after|recurring|output)=' "$n/job"
   [ "$output" = 0 ]
   grep -qxF -- '- **Done when:** bats tests/x.bats passes' "$n/prompt.md"
-  grep -qxF '1. `bin/x:3` merge a and b.' "$n/prompt.md"
-  grep -qxF '2. `bin/y:9` drop c.' "$n/prompt.md"
+  grep -qxF '1. bin/x:3 merge a and b.' "$n/prompt.md"
+  grep -qxF '2. bin/y:9 drop c.' "$n/prompt.md"
   no_slot "$n/prompt.md"
   [ "$(cat "$Q/01-rep/answered")" = "$(printf '3\tfix')" ]
 }
