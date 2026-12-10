@@ -34,7 +34,7 @@ const card = (page: Page, name: string) => job(page).getByRole("list").getByRole
 
 test("Desk: the sidebar lists the repos and their jobs; the page opens on the first job that needs you", async ({ page }) => {
   const writes = await open(page);
-  await expect(side(page).getByRole("region")).toHaveText([/^lab2Next merge: none/, /^thesis1Next merge: PR #31, by hand/, /^toolkit5Next merge: PR #250, then PR #251.*Finished · 2$/]);
+  await expect(side(page).getByRole("region")).toHaveText([/^lab2Next merge: none/, /^thesis1Next merge: PR #31, by hand/, /^toolkit5Next merge: none.*Finished · 2$/]);
   await expect(view(page, "Needs you")).toHaveText("Needs you4");
   await expect(view(page, "Running")).toHaveText("Running2");
   await expect(side(page)).toContainText("Read-only · updated 15:00");
@@ -201,7 +201,7 @@ test.describe("a phone, 390x844", () => {
   test("Phone: the list shows the top bar, the filter chips and the repos with two-line rows", async ({ page }) => {
     const writes = await open(page);
     await expect(list(page).getByRole("link", { name: /Babysit session/ })).toHaveAttribute("href", "https://claude.ai/code/session_01abc");
-    await expect(list(page).getByRole("region")).toHaveText([/^lab2Next merge: none/, /^thesis1Next merge: PR #31, by hand/, /^toolkit5Next merge: PR #250, then PR #251.*Finished · 2$/]);
+    await expect(list(page).getByRole("region")).toHaveText([/^lab2Next merge: none/, /^thesis1Next merge: PR #31, by hand/, /^toolkit5Next merge: none.*Finished · 2$/]);
     await expect(row(page, /Sweep the learning rate/)).toHaveText("Sweep the learning rateAgent · ended 20 min ago");
     await expect(row(page, /hooks: one more guard/)).toContainText("Queued 50 min");
     for (const r of await list(page).getByRole("region").getByRole("button").all()) expect((await r.boundingBox())!.height).toBeGreaterThanOrEqual(44);

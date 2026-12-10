@@ -34,11 +34,14 @@ export function mergedWith(state: State, job: Job): Job | undefined {
 /** True if the merge pass ordered the job's PR and reads this job for it. An older job on the PR keeps a stale merge file. */
 const inLine = (state: State, j: Job) => j.state === "done" && !j.archived && j.merge.order !== null && !!j.pr?.startsWith("http") && !mergedWith(state, j);
 
-/** `merge N of M`: its place among the repo's ready PRs; null before a merge pass or on a conflict. */
+/** The repo's PRs in line, in the order of the last merge pass. */
+const line = (state: State, repo: string) => state.jobs.filter((j) => j.repo === repo && inLine(state, j)).sort((a, b) => a.merge.order! - b.merge.order!);
+
+/** `merge N of M`: its rank among the repo's ready PRs, so a PR that left the line leaves no gap; null before a merge pass or on a conflict. */
 export function mergePlace(state: State, job: Job) {
   if (!inLine(state, job)) return null;
-  const all = state.jobs.filter((j) => j.repo === job.repo && inLine(state, j)).length;
-  return `merge ${job.merge.order} of ${all}`;
+  const all = line(state, job.repo);
+  return `merge ${all.findIndex((j) => j.id === job.id) + 1} of ${all.length}`;
 }
 
 /** Finished: archived, merged or closed. */
@@ -102,6 +105,7 @@ export function statusSentence(job: Job, needs: Need[], state: State): { text: s
   if (verifyFailed) parts.push(need ? `${need}.` : "A step failed.");
   if (job.pr && !job.pr.startsWith("http")) parts.push(`No PR: ${job.pr}.`);
   else if (job.pr && job.archived) parts.push("Archived: the runner does not merge it.");
+  else if (job.pr && mergedWith(state, job)) parts.push(`Merges with ${shortId(mergedWith(state, job)!)}.`); // its merge file is stale
   else if (job.pr) {
     const b = job.merge.blocks;
     if (b.includes("line")) parts.push("Merges after your answer.");
@@ -228,8 +232,10 @@ export function stages(state: State, job: Job): { stages: Stage[]; badge: Badge;
     .join(" · ");
 
   const prNumberText = prNumber(job.pr);
-  const prState = prSteps.length ? stepsBadge(prSteps, job) : prNumberText ? "done" : "skip";
-  const prNote = prSteps.find((s) => s.state === "failed")?.text ?? "";
+  // A missed PR with a later PR line on the branch is no failure: bin/vibe-state drops its needs-you item (with_pr).
+  const prLater = job.pr && !prNumberText ? state.jobs.find((j) => j.repo === job.repo && j.branch === job.branch && j.id > job.id && j.pr !== null) : undefined;
+  const prState = prLater ? "skip" : prSteps.length ? stepsBadge(prSteps, job) : prNumberText ? "done" : "skip";
+  const prNote = prLater ? `in ${shortId(prLater)}` : (prSteps.find((s) => s.state === "failed")?.text ?? "");
 
   const stage = (key: StageKey, badge: Badge, label: string, note: string, steps: Step[]): Stage => ({ key, name: STAGE_NAME[key], state: badge, label, note, steps });
   const m = mergeStage(state, job, report);
@@ -267,11 +273,10 @@ const NEEDS: Badge[] = ["ask", "fail"];
 const VIEW: Record<View, (r: DeskRow) => boolean> = { needs: (r) => NEEDS.includes(r.badge), running: (r) => r.badge === "run" };
 const DESK_RANK: Record<Badge, number> = { ask: 0, fail: 0, run: 1, wait: 2, todo: 2, done: 3, skip: 3 };
 
-/** The repo's ready PRs in merge order, a manual one marked "by hand", or "none" if no PR is ready. */
+/** The repo's ready PRs with no block in merge order, a manual one marked "by hand", or "none". The merge pass skips a blocked PR (repo_merge in bin/vibe). */
 export function nextMerge(state: State, repo: string) {
-  const prs = state.jobs
-    .filter((j) => j.repo === repo && inLine(state, j))
-    .sort((a, b) => a.merge.order! - b.merge.order!)
+  const prs = line(state, repo)
+    .filter((j) => j.merge.blocks.every((b) => b === "manual"))
     .map((j) => `PR #${prNumber(j.pr)}${j.merge.mode === "manual" ? ", by hand" : ""}`);
   return prs.length ? prs.join(", then ") : "none";
 }
