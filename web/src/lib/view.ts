@@ -24,7 +24,7 @@ const WORD: Record<JobState, string> = { running: "Running", done: "Done", block
 
 export const stateWord = (s: JobState) => WORD[s];
 
-/** The newest later job that the merge pass reads, or read, for JOB's PR: not archived, or archived as merged or closed. It has the same PR in any state, or it is queued or running on JOB's branch. See repo_merge in bin/vibe. */
+/** The newest later job for JOB's PR that is not archived, or is archived as merged or closed. It has the same PR, or it is queued or running on JOB's branch. See repo_merge in bin/vibe. */
 export function mergedWith(state: State, job: Job): Job | undefined {
   // A merge archives only the later job's chain, so JOB stays in the queue until the next pr_archive pass.
   const newer = state.jobs.filter((j) => j.repo === job.repo && j.id > job.id && (!j.archived || GONE.includes(j.state)));
@@ -238,7 +238,7 @@ export function stages(state: State, job: Job): { stages: Stage[]; badge: Badge;
     .join(" · ");
 
   const prNumberText = prNumber(job.pr);
-  // A missed PR with a later PR line on the branch is no failure: bin/vibe-state drops its needs-you item (with_pr).
+  // A missed PR with a later PR line on the branch is no failure, because bin/vibe-state drops its needs-you item (with_pr).
   const prLater = job.pr && !prNumberText ? state.jobs.find((j) => j.repo === job.repo && j.branch === job.branch && j.id > job.id && j.pr !== null) : undefined;
   const prState = prLater ? "skip" : prSteps.length ? stepsBadge(prSteps, job) : prNumberText ? "done" : "skip";
   const prNote = prLater ? `in ${shortId(prLater)}` : (prSteps.find((s) => s.state === "failed")?.text ?? "");

@@ -5,7 +5,7 @@ import { Sidebar } from "@/components/Sidebar";
 
 /** The phone: the list screen, or one job's screen on its own history entry; back closes the job screen. */
 export function Phone({ state, babysit, updated }: { state: State; babysit: ReactNode; updated: number }) {
-  // The open job follows the history entry: back, forward and a reload open or close it.
+  // The open job follows the history entry. Back, forward and a reload open or close it.
   const [open, setOpen] = useState<string | null>(() => history.state?.job ?? null);
   const job = state.jobs.find((j) => j.id === open);
   const last = useRef<string | null>(null);
@@ -17,14 +17,14 @@ export function Phone({ state, babysit, updated }: { state: State; babysit: Reac
     return () => {
       live.current = false;
       removeEventListener("popstate", on);
-      // The page got wide with a job open: drop its entry. The timeout skips StrictMode's remount.
+      // When the page gets wide with a job open, drop its entry. The timeout skips StrictMode's remount.
       setTimeout(() => {
         if (!live.current && history.state?.job) history.back();
       });
     };
   }, []);
   useEffect(() => {
-    if (open && !job && history.state?.job === open) history.back(); // its job left the state: drop the entry
+    if (open && !job && history.state?.job === open) history.back(); // Its job left the state, so drop the entry.
   }, [open, job]);
   const id = job?.id;
   useEffect(() => {

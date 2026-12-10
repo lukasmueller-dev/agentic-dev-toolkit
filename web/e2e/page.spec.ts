@@ -64,7 +64,7 @@ test("Desk: a view filters the sidebar; a Finished row opens the finished jobs",
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await side(page).getByRole("button", { name: /chore: archived by hand/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("chore: archived by hand");
-  await expect(job(page).getByRole("region", { name: "Log" })).toHaveCount(0); // never started: no log
+  await expect(job(page).getByRole("region", { name: "Log" })).toHaveCount(0); // The job never started, so it has no log.
   expect(writes).toEqual([]);
 });
 
@@ -268,7 +268,7 @@ test.describe("a phone, 390x844", () => {
     await page.goForward();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("docs: trim the README");
     await page.route("**/queue/api/state", (r) => r.fulfill({ json: { ...STATE, jobs: STATE.jobs.filter((j) => !j.id.endsWith("-docs")) } }));
-    await page.reload(); // a reload with the job open whose job then left the state
+    await page.reload(); // The open job left the state, so the reload shows the list.
     await expect(row(page, /Sweep the learning rate/)).toBeVisible();
     await expect.poll(() => page.evaluate(() => history.state)).toBeNull();
     await expect(job(page)).toHaveCount(0);

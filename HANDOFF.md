@@ -14,11 +14,11 @@
 
 ## State
 
-Milestones 1 to 3 are done. The desk (1024 px and wider) shows `Sidebar.tsx` and `JobView.tsx`. The phone shows `Phone.tsx`: the list screen is `Sidebar` with `phone`, the job screen is `JobView` with `phone`.
+Milestones 1 to 3 are done. The desk (1024 px and wider) shows `Sidebar.tsx` and `JobView.tsx`. The phone shows `Phone.tsx`. The list screen is `Sidebar` with `phone`. The job screen is `JobView` with `phone`.
 
 ## Next action
 
-Write milestone 4 of `SPEC.md`: the page part of `docs/vibe-queue.md` describes the new page. Done when `! grep -q 'Steps: a table' docs/vibe-queue.md && grep -q 'Pipeline' docs/vibe-queue.md`.
+Write milestone 4 of `SPEC.md`. It makes the page part of `docs/vibe-queue.md` describe the new page. Done when `! grep -q 'Steps: a table' docs/vibe-queue.md && grep -q 'Pipeline' docs/vibe-queue.md`.
 
 ## Blockers
 
@@ -27,6 +27,6 @@ None.
 ## Gotchas (unpromoted)
 
 - `SPEC-design/*.dc.html` are design-canvas files: markup with `{{ }}` holes and a `renderVals()` script with sample data. Read them for copy; never serve them.
-- The page has no tab bar now: on a phone, Recurring and Settings are icon links in the top bar of the list, with a "‹ vibe queue" link back.
+- The page has no tab bar now. On a phone, Recurring and Settings are icon links in the top bar of the list, with a "‹ vibe queue" link back.
 - `--radius-*: initial` in `theme.css`: `rounded-md`/`rounded-lg` give nothing; use `rounded-[8px]`.
 - A `fullPage: true` screenshot on the desk resizes the viewport and remounts `JobView`. Take viewport screenshots there.

@@ -35,9 +35,9 @@ function Evidence({ step, file }: { step: Step; file: string }) {
 /** The log of the job's newest dir; for a stopped job, the stream sends the last 30 lines and ends. */
 function useJobLog(job: Job) {
   const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])];
-  const lastDir = dirs[dirs.length - 1]; // the job's state is this dir's: a review round or verify runs here
+  const lastDir = dirs[dirs.length - 1]; // The job has this dir's state, because a review round or verify runs here.
   const last = useLogStream(job.started_at ? lastDir : null);
-  // A review or verify dir's log holds no agent text until a fix runs (the reviewer streams to review.json): show the job agent's log.
+  // The reviewer streams to review.json, so a review or verify log has no agent text until a fix runs. Show the job agent's log.
   const base = useLogStream(job.started_at && lastDir !== job.id && !last.length ? job.id : null);
   return last.length ? last : base;
 }
@@ -194,7 +194,7 @@ function Field({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-/** One job, read-only, its pipeline in the center: the desk's main area, or the phone's job screen with a back link and a vertical pipeline. */
+/** One job, read-only, with its pipeline in the center. It fills the desk's main area. On a phone it is the job screen, with a back link and a vertical pipeline. */
 export function JobView({ job, state, now, phone = false }: { job: Job; state: State; now: number; phone?: boolean }) {
   const { stages: list, badge, focus } = stages(state, job);
   const [picked, setPicked] = useState<Stage["key"] | null>(null); // the clicked stage; null follows the job's focus stage
@@ -209,7 +209,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
     <div className="flex min-w-0 flex-1 flex-col bg-white max-lg:min-h-dvh">
       <div className="flex items-center gap-2 px-5 py-3 text-[13px] text-muted max-lg:border-b max-lg:border-line max-lg:px-[18px] max-lg:pt-4">
         {phone ? (
-          // The job screen sits on its own history entry, so back is the way out.
+          // The job screen has its own history entry, so Back closes it.
           <a
             href="#/"
             onClick={(e) => {
