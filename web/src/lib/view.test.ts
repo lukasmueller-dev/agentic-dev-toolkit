@@ -345,7 +345,9 @@ describe("stages", () => {
     expect(r.badge).toBe("done");
   });
 
-  it("names a later job on the same branch by its time: its short id is the same", () => {
+  it("names a later job on the same branch by its title, or by its time on the same title", () => {
+    const titled = { ...job("intro"), id: "20261209-160000-thesis-intro", state: "failed" as const, title: "agent(intro): the second milestone" };
+    expect(mergeWords({ ...STATE, needs_you: [], jobs: [...STATE.jobs, titled] }, job("intro"), NOW)).toBe('No merge: "agent(intro): the second milestone" failed.');
     const fix = { ...job("intro"), id: "20261209-160000-thesis-intro", state: "failed" as const };
     const st = { ...STATE, needs_you: [], jobs: [...STATE.jobs, fix] };
     expect(mergeWords(st, job("intro"), NOW)).toBe("No merge: the job of 9 Dec 16:00 failed.");

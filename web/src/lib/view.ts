@@ -14,10 +14,11 @@ export function shortId(job: Pick<Job, "id" | "repo">) {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** OTHER's name on JOB's page is its short id. If both jobs share a branch, and so a short id, the name is `the job of 9 Dec 16:00`. */
-export function otherName(job: Pick<Job, "id" | "repo">, other: Pick<Job, "id" | "repo">) {
+/** OTHER's name on JOB's page is its short id. On a shared short id it is OTHER's title in quotes, or `the job of 9 Dec 16:00` on a shared title. */
+export function otherName(job: Pick<Job, "id" | "repo" | "title">, other: Pick<Job, "id" | "repo" | "title">) {
   const m = /^\d{4}(\d\d)(\d\d)-(\d\d)(\d\d)/.exec(other.id);
-  return shortId(other) !== shortId(job) || !m ? shortId(other) : `the job of ${+m[2]} ${MONTHS[+m[1] - 1]} ${m[3]}:${m[4]}`;
+  if (shortId(other) !== shortId(job)) return shortId(other);
+  return other.title !== job.title || !m ? `"${other.title}"` : `the job of ${+m[2]} ${MONTHS[+m[1] - 1]} ${m[3]}:${m[4]}`;
 }
 
 export const prNumber = (pr: string | null) => (pr?.startsWith("http") ? pr.replace(/\/+$/, "").split("/").pop() ?? null : null);
