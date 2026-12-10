@@ -54,6 +54,9 @@ LIB_PROG=vibe
 
 warn() { echo "vibe: warning: $*" >&2; }
 
+# mtime FILE — the epoch seconds of its last write, GNU or BSD stat; 0 when absent.
+mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0; }
+
 # default_branch REPO — origin's HEAD branch; main when origin names none.
 default_branch() {
   local ref
@@ -70,7 +73,7 @@ toolkit_state() {
   git -C "$t" rev-parse --git-dir >/dev/null 2>&1 || return 0
   cache="${XDG_CACHE_HOME:-$HOME/.cache}/vibe/last-fetch"
   now="$(date +%s)"
-  stamp="$(stat -c %Y "$cache" 2>/dev/null || stat -f %m "$cache" 2>/dev/null || echo 0)"
+  stamp="$(mtime "$cache")"
   if ((now - stamp >= ${VIBE_FETCH_INTERVAL:-300})); then
     mkdir -p "$(dirname "$cache")" && touch "$cache"
     GIT_TERMINAL_PROMPT=0 git -C "$t" fetch -q origin 2>/dev/null || true
@@ -153,6 +156,14 @@ QCONF="${XDG_CONFIG_HOME:-$HOME/.config}/vibe"
 
 # jget FILE KEY — the value of KEY=value in FILE; empty when absent.
 jget() { awk -v k="$2" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$1" 2>/dev/null || true; }
+# jset FILE KEY=VALUE — set KEY to VALUE on the last line of FILE; create FILE when it is missing.
+jset() {
+  {
+    grep -v "^${2%%=*}=" "$1" 2>/dev/null || true
+    echo "$2"
+  } >"$1.tmp.$$"
+  mv -f "$1.tmp.$$" "$1"
+}
 # jstate JOB NAME — first line of a job state file; empty when absent.
 jstate() { head -n 1 "$1/$2" 2>/dev/null || true; }
 # qconf KEY DEFAULT — KEY=value from ~/.config/vibe/queue.conf without a trailing ` # comment`, else DEFAULT.
@@ -379,15 +390,16 @@ pr_title_fallback() {
 # fetch: never the worktree or a ref the job could move) in the job's worktree,
 # unsandboxed, under the hang guard. Exit code: JOB/gate; output: JOB/gate.log (`$ <command>`, or `$ .vibe-jobs/gate` and the script, then the output).
 job_gate() {
-  local d="$1" wt cmd
+  local d="$1" wt cmd label
   wt="$(jstate "$d" worktree)"
   rm -f "$d/gate"
   agent_git -C "$wt" fetch -q origin "refs/heads/$(jstate "$d" base)" 2>/dev/null || return 0
   cmd="$(agent_git -C "$wt" show FETCH_HEAD:.vibe-jobs/gate 2>/dev/null || true)"
   [[ -n "$cmd" ]] || return 0
   # Line 1 of the log is the gate's command for the queue page: a multi-line script has no one command, so its name goes there.
-  if [[ "$cmd" == *$'\n'* ]]; then printf '$ .vibe-jobs/gate\n%s\n' "$cmd" >"$d/gate.log"; else printf '$ %s\n' "$cmd" >"$d/gate.log"; fi
-  guarded "$d" "$wt" "$cmd" "$d/gate.log" "$d/gate"
+  label="$cmd"
+  if [[ "$cmd" == *$'\n'* ]]; then label=".vibe-jobs/gate"$'\n'"$cmd"; fi
+  logged_run "$d" gate "$cmd" "$label"
 }
 
 # check_run JOB — the job's check= line in its worktree, unsandboxed, under the hang guard. Exit code: JOB/check; output: JOB/check.log.
@@ -396,8 +408,7 @@ check_run() {
   c="$(jget "$1/job" check)"
   rm -f "$1/check"
   [[ -n "$c" ]] || return 0
-  printf '$ %s\n' "$c" >"$1/check.log"
-  guarded "$1" "$(jstate "$1" worktree)" "$c" "$1/check.log" "$1/check"
+  logged_run "$1" check "$c"
 }
 
 # checks_red JOB — the gate, then check=. RED: the first red one (`.vibe-jobs/gate` or the check= line), empty when
@@ -443,15 +454,18 @@ job_checks() {
   return 1
 }
 
-# guarded JOB DIR CMD LOG RC — the shell line CMD in DIR, unsandboxed, in the job's memory scope; output appended
-# to LOG, exit code in RC. Its pid in JOB/agent-pid: stop and the hang guard TERM it.
-guarded() {
-  local rc=0
-  (cd "$2" && exec "${MEM_CMD[@]+"${MEM_CMD[@]}"}" bash -c "$3") </dev/null >>"$4" 2>&1 &
+# logged_run JOB NAME CMD [LABEL] — the shell line CMD in the job's worktree, unsandboxed, in the job's memory scope.
+# JOB/NAME.log: `$ LABEL` (default CMD), then the output; exit code in JOB/NAME. JOB/agent-pid holds the pid of CMD.
+# `stop` and the hang guard send TERM to that process.
+logged_run() {
+  local rc=0 wt log="$1/$2.log"
+  wt="$(jstate "$1" worktree)"
+  printf '$ %s\n' "${4:-$3}" >"$log"
+  (cd "$wt" && exec "${MEM_CMD[@]+"${MEM_CMD[@]}"}" bash -c "$3") </dev/null >>"$log" 2>&1 &
   echo "$!" >"$1/agent-pid"
   wait "$!" || rc=$?
   rm -f "$1/agent-pid"
-  echo "$rc" >"$5"
+  echo "$rc" >"$1/$2"
 }
 
 # branch_jobs REPO BRANCH — the job dirs in the queue on REPO's BRANCH, in id order, -review9 before -review10.
@@ -520,6 +534,22 @@ trust_line() {
   printf '%s%s%s' "${c:+$c · }" "${t:+$t · }" "$(if [[ -n "$b" ]]; then echo "blocks:$b"; else echo "merge auto"; fi)"
 }
 
+# fold_insert FILE [PAD] — print stdin, with FILE inserted before the last `</details>` line of stdin, else at the end.
+# PAD=1: an empty line before FILE when the line above is not empty.
+fold_insert() {
+  awk -v ins="$1" -v pad="${2:-}" '
+    function cat(f,  l) { while ((getline l < f) > 0) print l; close(f) }
+    { line[NR] = $0 }
+    /^<\/details>/ { last = NR }
+    END {
+      for (i = 1; i <= NR; i++) {
+        if (i == last) { if (pad && line[i - 1] != "") print ""; cat(ins) }
+        print line[i]
+      }
+      if (!last) cat(ins)
+    }'
+}
+
 # pr_body JOB — JOB/pr-body.md: pr.md without its title; the Why (context=) and Trust lines after its Changed line,
 # else first; the gate and check= logs and the job line at the end of its fold, else last.
 pr_body() {
@@ -530,21 +560,17 @@ pr_body() {
     printf '\n_agent job %s: %s%s_\n\n' "$(basename "$d")" "$(jstate "$d" result)" "${stats:+ · $stats}"
   } >"$d/pr-tail.md"
   { if [[ -f "$d/pr.md" ]]; then tail -n +2 "$d/pr.md"; fi; } |
-    WHY="${ctx:+**Why:** $ctx}" TRUST="**Trust:** $(trust_line "$d")" awk -v tail="$d/pr-tail.md" '
+    WHY="${ctx:+**Why:** $ctx}" TRUST="**Trust:** $(trust_line "$d")" awk '
       function head() { if (ENVIRON["WHY"] != "") print ENVIRON["WHY"]; print ENVIRON["TRUST"] }
-      function cat(f,  l) { while ((getline l < f) > 0) print l; close(f) }
       { line[NR] = $0 }
       /^\*\*Changed:\*\*/ && !ch { ch = NR }
-      /^<\/details>/ { last = NR }
       END {
         if (!ch) head()
         for (i = 1; i <= NR; i++) {
-          if (i == last) cat(tail)
           print line[i]
           if (i == ch) head()
         }
-        if (!last) cat(tail)
-      }' >"$d/pr-body.md"
+      }' | fold_insert "$d/pr-tail.md" >"$d/pr-body.md"
   rm -f "$d/pr-tail.md"
 }
 
@@ -723,11 +749,9 @@ job_after() {
 }
 
 # job_steps JOB — the job's steps in after= order, one per line, each once; `review` reads as `code`.
-# shortcut: the old verify key of a job queued before the upgrade (or copied by retry, fix) adds its check
-# steps last; queue add refuses the key. Delete once no queue holds such a job.
 job_steps() {
   local s a=()
-  IFS=, read -ra a <<<"$(job_after "$1"),$(jget "$1/job" verify)"
+  IFS=, read -ra a <<<"$(job_after "$1")"
   for s in "${a[@]+"${a[@]}"}"; do
     if [[ -z "$s" ]]; then continue; fi
     if [[ "$s" == review ]]; then s=code; fi
@@ -897,16 +921,7 @@ review_pr_md() {
       printf '\n<details>\n<summary>Details</summary>\n\n</details>\n'
     fi
   } >"$d/pr.base"
-  awk -v det="$d/round-details.md" '
-    function cat(f,  l) { while ((getline l < f) > 0) print l; close(f) }
-    { line[NR] = $0 }
-    /^<\/details>/ { last = NR }
-    END {
-      for (i = 1; i <= NR; i++) {
-        if (i == last) { if (line[i - 1] != "") print ""; cat(det) }
-        print line[i]
-      }
-    }' "$d/pr.base" >"$d/pr.md"
+  fold_insert "$d/round-details.md" 1 <"$d/pr.base" >"$d/pr.md"
   # An unslop round's agent/pr.md goes too: a repair session would copy it back over this pr.md.
   rm -f "$d/pr.base" "$d/agent/pr.md"
 }
@@ -1018,7 +1033,7 @@ job_verify() {
     fi
   fi
   if [[ -n "$skip" ]]; then v="${v:+$v, }$skip"; fi
-  # A verify dir with no check step left (none in after, none in the old verify key): a verdict, not an empty `V: `.
+  # A verify dir with no check step left in after= gets a failed verdict, not an empty `V: `.
   if [[ -z "$v" ]]; then v="verify failed: no check step in after="; fi
   echo "$v" >"$d/verify"
   prev="$(cat "$d/rounds" 2>/dev/null || true)"
@@ -1069,7 +1084,7 @@ job_quiet() {
   local f t m=0
   for f in log review.json verify.json gate.log check.log; do
     [[ -e "$1/$f" ]] || continue
-    t="$(stat -c %Y "$1/$f" 2>/dev/null || stat -f %m "$1/$f" 2>/dev/null || echo 0)"
+    t="$(mtime "$1/$f")"
     if ((t > m)); then m="$t"; fi
   done
   echo $(($(date +%s) - m))
@@ -1188,22 +1203,6 @@ mem_setup() {
   fi
 }
 
-# status_migrate — a job that ended `timeout` (the state before the hang guard) becomes `failed`, note `timeout: <note>`;
-# a job left in `gpu` (the GPU slot is gone) ends `failed`, note `GPU run dropped by upgrade`.
-# shortcut: runs at each runner start; delete once no queue or archive holds a `timeout` or `gpu` job.
-status_migrate() {
-  local f
-  for f in "$QDIR"/*/status "$QROOT"/archive/*/*/status; do
-    case "$(head -n 1 "$f" 2>/dev/null || true)" in
-      timeout)
-        echo "timeout: $(head -n 1 "${f%/status}/note" 2>/dev/null || true)" >"${f%/status}/note"
-        echo failed >"$f"
-        ;;
-      gpu) job_end "${f%/status}" failed "GPU run dropped by upgrade" ;;
-    esac
-  done
-}
-
 # shortcut: a fixed cap of running jobs (VIBE_RUN_MAX for the tests); make it a setting once a machine needs another number.
 RUN_MAX="${VIBE_RUN_MAX:-8}"
 
@@ -1228,7 +1227,6 @@ cmd_queue_run() {
   [[ -n "$AGENT" ]] || die "$use"
   agent_check "$AGENT"
   mkdir -p "$QDIR"
-  status_migrate
   mem_setup
   info "queue $QDIR: up to $RUN_MAX jobs at once"
   while :; do
@@ -1549,11 +1547,7 @@ cmd_queue_conf() {
   esac
   [[ "$v" =~ $re ]] || die "bad value for $k: '$v'"
   mkdir -p "$QCONF"
-  {
-    grep -v "^$k=" "$f" 2>/dev/null || true
-    echo "$k=$v"
-  } >"$f.tmp.$$"
-  mv -f "$f.tmp.$$" "$f"
+  jset "$f" "$k=$v"
   echo "$k=$v"
 }
 
@@ -1570,11 +1564,7 @@ cmd_queue_set() {
   d="$(queue_job "$1")"
   is_queued "$d" || die "${d##*/} is $(jstate "$d" status), not queued"
   if [[ "$kv" == after= ]]; then kv="after=$(check_steps "$d")"; fi
-  {
-    grep -v "^${2%%=*}=" "$d/job" || true
-    echo "$kv"
-  } >"$d/job.tmp.$$"
-  mv -f "$d/job.tmp.$$" "$d/job"
+  jset "$d/job" "$kv"
   echo "${d##*/}: $kv"
 }
 
@@ -1756,11 +1746,7 @@ fix_draft() {
 fix_queue() {
   local tmp kv
   tmp="$(follow_dir "$1")"
-  for kv in "${@:4}"; do
-    { grep -v "^${kv%%=*}=" "$tmp/job" || true; } >"$tmp/job.new"
-    echo "$kv" >>"$tmp/job.new"
-    mv -f "$tmp/job.new" "$tmp/job"
-  done
+  for kv in "${@:4}"; do jset "$tmp/job" "$kv"; done
   task_append "$tmp/prompt.md" "Fix on $2 (the task above is done; do only this): $3"
   queue_add "$tmp"
 }
@@ -1843,15 +1829,12 @@ job_prompt() {
 # follow_job FROM TO [KEY=value...] — TO/job: FROM's job file with follow=1, parent=FROM and the
 # KEY=value lines (they replace FROM's). TO waits for FROM's end (follow_ready).
 follow_job() {
-  local from="$1" to="$2" l keys="follow|parent"
+  local from="$1" to="$2" kv
   shift 2
-  for l in "$@"; do keys+="|${l%%=*}"; done
-  {
-    grep -Ev "^($keys)=" "$from/job" || true
-    echo "follow=1"
-    echo "parent=${from##*/}"
-    for l in "$@"; do echo "$l"; done
-  } >"$to/job"
+  # TO is in the queue. The runner must never read a job file without parent=.
+  cat "$from/job" >"$to/job.new" || true
+  for kv in follow=1 "parent=${from##*/}" "$@"; do jset "$to/job.new" "$kv"; done
+  mv -f "$to/job.new" "$to/job"
 }
 
 # follow_ready JOB — false while JOB is a follow-up whose parent job has no `ended` file.
