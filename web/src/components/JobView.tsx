@@ -181,7 +181,7 @@ function PrText({ job }: { job: Job }) {
       ))}
       {details && (
         <details>
-          <summary className="cursor-pointer text-muted">Details</summary>
+          <summary className="cursor-pointer text-muted max-lg:py-3">Details</summary>
           <div className="pt-2">
             <Markdown text={details} />
           </div>

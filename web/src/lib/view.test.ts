@@ -145,7 +145,7 @@ describe("the merge pass reads the newest job of a PR", () => {
     expect(stages(alone, a)).toMatchObject({ badge: "fail" });
     const later = { ...alone, jobs: [...alone.jobs, ui] };
     expect(stages(later, a)).toMatchObject({ badge: "done" });
-    expect(stages(later, a).stages[4]).toMatchObject({ state: "skip", note: "in queue-ui" });
+    expect(stages(later, a).stages[4]).toMatchObject({ state: "skip", note: "in the job of 9 Dec 10:00" }); // same branch, same short id: its time names it
   });
 });
 
@@ -155,6 +155,8 @@ describe("the phone", () => {
     expect(rowLine(STATE, job("docs"), NOW)).toBe("Agent · opus · high · runs 10 min");
     expect(rowLine(STATE, job("hooks"), NOW)).toBe("Queued 50 min");
     expect(rowLine(STATE, job("old"), NOW)).toBe("Merged 2 h ago");
+    const red = { ...job("lint"), state: "failed" as const, archived: true }; // its note, not a needs-you item, holds the red check
+    expect(rowLine({ ...STATE, needs_you: [] }, red, NOW)).toBe("Ended 30 min ago");
   });
 });
 
@@ -326,6 +328,15 @@ describe("stages", () => {
     const r = stages({ ...STATE, needs_you: [], jobs: [...STATE.jobs, m2] }, m1); // the merge pass writes no merge need for it
     expect(r.stages[5]).toMatchObject({ state: "todo", note: "with intro-m2" });
     expect(r.badge).toBe("done");
+  });
+
+  it("names a later job on the same branch by its time: its short id is the same", () => {
+    const fix = { ...job("intro"), id: "20261209-160000-thesis-intro", state: "failed" as const };
+    const st = { ...STATE, needs_you: [], jobs: [...STATE.jobs, fix] };
+    expect(mergeWords(st, job("intro"), NOW)).toBe("No merge: the job of 9 Dec 16:00 failed.");
+    expect(stages(st, job("intro")).stages[5].note).toBe("no merge: the job of 9 Dec 16:00 failed");
+    const queued = { ...fix, state: "queued" as const, wait: job("intro").id, pr: null };
+    expect(statusSentence(queued, [], { ...st, jobs: [...STATE.jobs, queued] }).text).toBe("Queued. Waits for the job of 8 Dec 09:00 to merge.");
   });
 
   it("says no merge for an earlier job whose later job on the PR failed or is blocked", () => {

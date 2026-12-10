@@ -12,6 +12,14 @@ export function shortId(job: Pick<Job, "id" | "repo">) {
   return id.startsWith(prefix) ? id.slice(prefix.length) : id;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** OTHER's name as JOB's page shows it: its short id, or `the job of 9 Dec 16:00` when it shares JOB's branch and so its short id. */
+export function otherName(job: Pick<Job, "id" | "repo">, other: Pick<Job, "id" | "repo">) {
+  const m = /^\d{4}(\d\d)(\d\d)-(\d\d)(\d\d)/.exec(other.id);
+  return shortId(other) !== shortId(job) || !m ? shortId(other) : `the job of ${+m[2]} ${MONTHS[+m[1] - 1]} ${m[3]}:${m[4]}`;
+}
+
 export const prNumber = (pr: string | null) => (pr?.startsWith("http") ? pr.replace(/\/+$/, "").split("/").pop() ?? null : null);
 
 /** The job a needs-you id names: `<dir>[:<line>]`, the dir a job or one of its steps. */
@@ -36,8 +44,8 @@ export function mergedWith(state: State, job: Job): Job | undefined {
 const laterStuck = (later: Job) => FAILED.includes(later.state) || later.state === "blocked";
 
 /** Says that JOB's PR merged, closed, merges with the later job LATER, or does not merge because LATER ended without a merge. */
-const withWords = (later: Job) =>
-  laterStuck(later) ? `No merge: ${shortId(later)} ${stateWord(later.state).toLowerCase()}.` : `${later.state === "merged" ? "Merged" : later.state === "closed" ? "Closed" : "Merges"} with ${shortId(later)}.`;
+const withWords = (job: Job, later: Job) =>
+  laterStuck(later) ? `No merge: ${otherName(job, later)} ${stateWord(later.state).toLowerCase()}.` : `${later.state === "merged" ? "Merged" : later.state === "closed" ? "Closed" : "Merges"} with ${otherName(job, later)}.`;
 
 /** True if the merge pass ordered the job's PR and reads this job for it. An older job on the PR keeps a stale merge file. */
 const inLine = (state: State, j: Job) => j.state === "done" && !j.archived && j.merge.order !== null && !!j.pr?.startsWith("http") && !mergedWith(state, j);
@@ -92,8 +100,8 @@ export function statusSentence(job: Job, needs: Need[], state: State): { text: s
         return { text: "Queued. Waits for a free slot.", fail: false };
       const blocks = waited.state === "closed" || (waited.state === "done" && !waited.pr?.startsWith("http"));
       if (FAILED.includes(waited.state) || waited.state === "blocked" || blocks)
-        return { text: `Queued. Waits for ${shortId(waited)}, which ended without a merge.`, fail: true };
-      return { text: `Queued. Waits for ${shortId(waited)} to merge.`, fail: false };
+        return { text: `Queued. Waits for ${otherName(job, waited)}, which ended without a merge.`, fail: true };
+      return { text: `Queued. Waits for ${otherName(job, waited)} to merge.`, fail: false };
     }
     case "staged":
       return { text: "Staged. A session starts it.", fail: false };
@@ -113,7 +121,7 @@ export function statusSentence(job: Job, needs: Need[], state: State): { text: s
   if (verifyFailed) parts.push(need ? `${need}.` : "A step failed.");
   if (job.pr && !job.pr.startsWith("http")) parts.push(`No PR: ${job.pr}.`);
   else if (job.pr && job.archived) parts.push("Archived: the runner does not merge it.");
-  else if (job.pr && mergedWith(state, job)) parts.push(withWords(mergedWith(state, job)!)); // its merge file is stale
+  else if (job.pr && mergedWith(state, job)) parts.push(withWords(job, mergedWith(state, job)!)); // its merge file is stale
   else if (job.pr) {
     const b = job.merge.blocks;
     if (b.includes("line")) parts.push("Merges after your answer.");
@@ -199,10 +207,10 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   if (!job.pr?.startsWith("http")) return job.state === "done" ? { state: "skip", label: "", note: "no PR" } : { state: "todo", label: "", note: "" };
   // An earlier job on the PR (a SPEC.md milestone, a fix) merges with the job the merge pass reads.
   const later = mergedWith(state, job);
-  if (later?.state === "merged") return { state: "done", label: "merged", note: `with ${shortId(later)}` };
-  if (later?.state === "closed") return { state: "fail", label: "closed", note: `with ${shortId(later)}` };
-  if (later && laterStuck(later)) return { state: "skip", label: "", note: `no merge: ${shortId(later)} ${stateWord(later.state).toLowerCase()}` };
-  if (later) return { state: "todo", label: "", note: `with ${shortId(later)}` };
+  if (later?.state === "merged") return { state: "done", label: "merged", note: `with ${otherName(job, later)}` };
+  if (later?.state === "closed") return { state: "fail", label: "closed", note: `with ${otherName(job, later)}` };
+  if (later && laterStuck(later)) return { state: "skip", label: "", note: `no merge: ${otherName(job, later)} ${stateWord(later.state).toLowerCase()}` };
+  if (later) return { state: "todo", label: "", note: `with ${otherName(job, later)}` };
   const m = job.merge;
   const label = m.mode === "manual" ? "manual" : (mergePlace(state, job)?.replace(/^merge /, "") ?? "");
   if (!m.blocks.length) return m.mode === "manual" ? { state: "ask", label, note: BLOCK_WORDS.manual } : { state: "todo", label, note: "in its turn" }; // no blocks before the first merge pass
@@ -248,7 +256,7 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
   // A missed PR with a later PR line on the branch is no failure, because bin/vibe-state drops its needs-you item (with_pr).
   const prLater = job.pr && !prNumberText ? state.jobs.find((j) => j.repo === job.repo && j.branch === job.branch && j.id > job.id && j.pr !== null) : undefined;
   const prState = prLater ? "skip" : prSteps.length ? stepsBadge(prSteps, job) : prNumberText ? "done" : "skip";
-  const prNote = prLater ? `in ${shortId(prLater)}` : (prSteps.find((s) => s.state === "failed")?.text ?? "");
+  const prNote = prLater ? `in ${otherName(job, prLater)}` : (prSteps.find((s) => s.state === "failed")?.text ?? "");
 
   const stage = (key: StageKey, badge: Badge, label: string, note: string, steps: Step[]): Stage => ({ key, name: STAGE_NAME[key], state: badge, label, note, steps });
   const m = mergeStage(state, job, report);
@@ -347,7 +355,7 @@ export function mergeWords(state: State, job: Job, now: number) {
   if (FAILED.includes(job.state) || job.state === "blocked") return `No merge: ${stateWord(job.state).toLowerCase()}.`;
   if (!job.pr?.startsWith("http")) return job.state === "done" ? (job.pr ? `No PR: ${job.pr}.` : "No PR.") : "After the PR.";
   const later = mergedWith(state, job);
-  if (later) return withWords(later);
+  if (later) return withWords(job, later);
   const place = mergePlace(state, job);
   const conflicts = job.merge.conflicts.length ? ` Conflicts with ${job.merge.conflicts.join(", ")}.` : "";
   return `${place ? `M${place.slice(1)}. ` : ""}${waitsFor(job)}${conflicts}`;
@@ -359,10 +367,11 @@ export function stageWords(job: Job, stage: Stage) {
   return stage.label ? `${stage.name} · ${stage.label}` : stage.name;
 }
 
-/** The second line of a phone row: the stage and the time; a queued, staged, merged or closed job gives the time only. */
+/** The second line of a phone row: the stage and the time; a queued, staged, merged, closed or archived job gives the time only. */
 export function rowLine(state: State, job: Job, now: number) {
   const time = timeWords(job, now);
-  if (["queued", "staged", "merged", "closed"].includes(job.state)) return time[0].toUpperCase() + time.slice(1);
+  // An archived job's failed stage needs its note file (JobView reads it), so its row names no stage.
+  if (job.archived || ["queued", "staged", "merged", "closed"].includes(job.state)) return time[0].toUpperCase() + time.slice(1);
   const { stages: list, focus } = stages(state, job);
   return `${stageWords(job, list.find((s) => s.key === focus)!)} · ${time}`;
 }

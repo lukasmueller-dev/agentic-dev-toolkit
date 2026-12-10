@@ -242,6 +242,7 @@ test.describe("a phone, 390x844", () => {
     await expect(job(page).getByRole("region", { name: "Stage" })).toHaveCount(1);
     await expect(job(page).getByRole("region", { name: "Log" })).toContainText("14:52 Edit: trim the README");
     await expect(job(page).getByRole("region", { name: "PR text" })).toContainText("Why: A calm page shows only decisions.");
+    expect((await job(page).getByRole("region", { name: "PR text" }).getByText("Details").boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await page.screenshot({ path: "test-results/phone-job.png" });
     await page.getByRole("link", { name: "‹ toolkit" }).click();
     await expect(job(page)).toHaveCount(0);
