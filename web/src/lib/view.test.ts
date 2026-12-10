@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Job } from "@/api";
 import { NOW, PR_BODY, STATE } from "@/lib/fixture";
-import { BABYSIT_PROMPT, babysitLink, evidenceFile, evidenceText, filterCount, finished, mergeLines, prParts, repos, stateGroups, statusSentence, summary, summaryLine } from "@/lib/view";
+import { BABYSIT_PROMPT, babysitLink, evidenceFile, evidenceText, filterCount, finished, mergeLines, prParts, repos, stages, stateGroups, statusSentence, summary, summaryLine } from "@/lib/view";
 
 const job = (id: string) => STATE.jobs.find((j) => j.id.endsWith(id))!;
 const ids = (f: Parameters<typeof repos>[1]) => repos(STATE, f).flatMap((g) => g.rows.map((r) => r.job.id.replace(/^\d{8}-\d{6}-/, "")));
@@ -138,6 +138,71 @@ describe("the panel", () => {
     expect(evidenceText(code, details)).toBe("**R1** — 2 findings → 2 fixed\n\na.ts:3 bug → fixed");
     expect(evidenceText({ ...code, name: "app", dir: "x-verify" }, details)).toBe("**V** — pass\n\n    $ npm test");
     expect(evidenceText({ ...code, dir: "x-review3" }, details)).toBe(""); // R3 cut off: R1's findings are not its evidence
+  });
+});
+
+describe("stages", () => {
+  const of = (id: string, patch: Partial<Job> = {}) => stages(STATE, { ...job(id), ...patch });
+  const at = (id: string, key: string, patch: Partial<Job> = {}) => of(id, patch).stages.find((s) => s.key === key)!;
+  const step = (name: string, state: Job["steps"][0]["state"], dir: string | null, text = "") => ({ name, state, text, dir, cmd: "" });
+
+  it("gives six stages in order", () => {
+    expect(of("queue-ui").stages.map((s) => s.name)).toEqual(["Agent", "Review", "Verify", "Checks", "PR", "Merge"]);
+  });
+
+  it("done: the step passed; a merged job", () => {
+    expect(at("queue-ui", "agent")).toMatchObject({ state: "done", label: "opus · high" });
+    expect(at("queue-ui", "pr")).toMatchObject({ state: "done", label: "#250" });
+    expect(of("old")).toMatchObject({ badge: "done", focus: "merge" });
+    expect(at("old", "merge")).toMatchObject({ state: "done", label: "merged" });
+  });
+
+  it("run: the job runs; it opens on the running stage", () => {
+    expect(of("docs")).toMatchObject({ badge: "run", focus: "agent" });
+    expect(at("docs", "agent").state).toBe("run");
+  });
+
+  it("fail: a failed step, a red check, a failed job", () => {
+    expect(of("lint")).toMatchObject({ badge: "fail", focus: "checks" });
+    expect(at("lint", "checks")).toMatchObject({ state: "fail", label: "gate", note: "exit 1" });
+    expect(at("lint", "merge")).toMatchObject({ state: "fail", label: "2 of 2", note: "a red check" });
+    expect(of("sweep").badge).toBe("fail");
+    expect(at("old", "merge", { state: "closed" }).state).toBe("fail");
+  });
+
+  it("ask: a needs-you line, a merge by hand, a question", () => {
+    expect(of("queue-ui")).toMatchObject({ badge: "ask", focus: "merge" });
+    expect(at("queue-ui", "merge")).toMatchObject({ state: "ask", label: "1 of 2", note: "your answer" });
+    expect(at("intro", "merge")).toMatchObject({ state: "ask", label: "manual", note: "your merge" });
+    const blocked = of("sweep", { state: "blocked", steps: [step("agent", "failed", "x")] });
+    expect(blocked).toMatchObject({ badge: "ask", focus: "agent" });
+    expect(blocked.stages[0].state).toBe("ask");
+  });
+
+  it("wait: a queued job; a stage whose next round waits for a slot", () => {
+    expect(of("hooks").badge).toBe("wait");
+    const between = [step("code 1", "done", "x-review1", "1 → 1 fixed"), step("unslop", "todo", null)];
+    expect(at("queue-ui", "review", { steps: between }).state).toBe("wait");
+  });
+
+  it("todo: a staged job; a step not started", () => {
+    expect(of("ideas").badge).toBe("todo");
+    expect(at("docs", "checks")).toMatchObject({ state: "todo", label: "gate" });
+    expect(at("docs", "pr").state).toBe("todo");
+  });
+
+  it("skip: a stage the job lacks; the merge of a report job", () => {
+    expect(at("docs", "verify")).toMatchObject({ state: "skip", label: "", steps: [] });
+    expect(at("docs", "review").state).toBe("skip");
+    const report = { state: "done" as const, steps: [step("agent", "done", "x"), step("report", "done", "x")] };
+    expect(at("hooks", "pr", report)).toMatchObject({ state: "done", label: "report" });
+    expect(at("hooks", "merge", report).state).toBe("skip");
+  });
+
+  it("makes all review rounds one stage: rounds per step, each round's result", () => {
+    const rounds = [step("agent", "done", "x"), step("code 1", "done", "x-review1", "3 → 3 fixed"), step("code 2", "running", "x-review2"), step("unslop", "todo", null)];
+    expect(at("docs", "review", { steps: rounds })).toMatchObject({ state: "run", label: "code ×2 · unslop", note: "R1: 3 → 3 fixed" });
+    expect(at("queue-ui", "review")).toMatchObject({ state: "done", label: "code ×1", note: "R1: 2 findings → 2 fixed" });
   });
 });
 

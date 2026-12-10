@@ -272,3 +272,109 @@ export function babysitLink(b: Babysit | null, phone: boolean): { text: string; 
   const href = !id ? b.url : phone ? `https://claude.ai/code/${id}` : `claude://claude.ai/code/${id}`;
   return { text: "Babysit session", href, live: b.state === "busy" || b.state === "idle" };
 }
+
+export type StageKey = "agent" | "review" | "verify" | "checks" | "pr" | "merge";
+/** A badge: done, running, failed, waits for you, queued, to do, not in this job. */
+export type Badge = "done" | "run" | "fail" | "ask" | "wait" | "todo" | "skip";
+export type Stage = { key: StageKey; name: string; state: Badge; label: string; note: string; steps: Step[] };
+
+const STAGE_NAME: Record<StageKey, string> = { agent: "Agent", review: "Review", verify: "Verify", checks: "Checks", pr: "PR", merge: "Merge" };
+const VERIFY = ["app", "blast-radius"];
+const CHECKS = ["gate", "check"];
+const kind = (s: Step) => s.name.split(" ")[0]; // a review round: `code 2`
+const round = (s: Step) => /-review(\d+)$/.exec(s.dir ?? "")?.[1];
+
+/** The badge of a stage from its steps: none, skip; a running or failed step wins; done and to do mixed: it runs, or waits for a slot. */
+function stepsBadge(steps: Step[], job: Job): Badge {
+  if (!steps.length) return "skip";
+  if (steps.some((s) => s.state === "running")) return "run";
+  if (steps.some((s) => s.state === "failed")) return "fail";
+  if (steps.every((s) => s.state === "done")) return "done";
+  if (steps.every((s) => s.state === "todo")) return "todo";
+  return job.state === "running" ? "run" : "wait";
+}
+
+const ASK_BLOCKS = ["line", "findings", "protect", "manual"]; // checks, conflict, merge: something failed
+
+/** The merge stage from the job's state, PR and merge pass. */
+function mergeStage(state: State, job: Job, report: boolean): { state: Badge; label: string; note: string } {
+  if (job.state === "merged") return { state: "done", label: "merged", note: "" };
+  if (job.state === "closed") return { state: "fail", label: "closed", note: "closed without a merge" };
+  if (report) return { state: "skip", label: "", note: "" };
+  if (!job.pr?.startsWith("http")) return { state: "todo", label: "", note: "" };
+  const m = job.merge;
+  const label = m.mode === "manual" ? "manual" : (mergePlace(state, job)?.replace(/^merge /, "") ?? "");
+  if (!m.blocks.length) return { state: "todo", label, note: "in its turn" };
+  const note = m.blocks.map((b) => BLOCK_WORDS[b] ?? b).join(", ");
+  return { state: m.blocks.every((b) => ASK_BLOCKS.includes(b)) ? "ask" : "fail", label, note };
+}
+
+/** The six stages of a job (Agent, Review, Verify, Checks, PR, Merge) from steps[], pr and merge; the job badge; the stage a page opens on. */
+export function stages(state: State, job: Job): { stages: Stage[]; badge: Badge; focus: StageKey } {
+  const by = (test: (s: Step) => boolean) => job.steps.filter(test);
+  const agentSteps = by((s) => s.name === "agent");
+  const reviewSteps = by((s) => ![...VERIFY, ...CHECKS, "agent", "report", "pr"].includes(kind(s)));
+  const verifySteps = by((s) => VERIFY.includes(s.name));
+  const checkSteps = by((s) => CHECKS.includes(s.name));
+  const prSteps = by((s) => s.name === "pr" || s.name === "report");
+  const report = prSteps.some((s) => s.name === "report");
+
+  // No agent step (an archived job): the job's state says how it went.
+  const agentFallback: Badge = job.state === "running" ? "run" : job.state === "queued" || job.state === "staged" ? "todo" : "done";
+  let agentState = agentSteps.length ? stepsBadge(agentSteps, job) : agentFallback;
+  if (job.state === "blocked" && agentState === "fail") agentState = "ask"; // a question, not a failure
+
+  const kinds = [...new Set(reviewSteps.map(kind))];
+  const reviewLabel = kinds
+    .map((k) => {
+      const ran = reviewSteps.filter((s) => kind(s) === k && s.dir).length;
+      return ran ? `${k} ×${ran}` : k;
+    })
+    .join(" · ");
+  const reviewNote = reviewSteps
+    .filter((s) => s.text)
+    .map((s) => (round(s) ? `R${round(s)}: ${s.text}` : s.text))
+    .join(" · ");
+
+  const prNumberText = prNumber(job.pr);
+  const prState = prSteps.length ? stepsBadge(prSteps, job) : prNumberText ? "done" : "skip";
+  const prNote = prSteps.find((s) => s.state === "failed")?.text ?? "";
+
+  const stage = (key: StageKey, badge: Badge, label: string, note: string, steps: Step[]): Stage => ({ key, name: STAGE_NAME[key], state: badge, label, note, steps });
+  const m = mergeStage(state, job, report);
+  const list = [
+    stage("agent", agentState, agentSteps[0]?.cmd ?? "", agentSteps[0]?.text ?? "", agentSteps),
+    stage("review", stepsBadge(reviewSteps, job), reviewLabel, reviewNote, reviewSteps),
+    stage("verify", stepsBadge(verifySteps, job), verifySteps.map((s) => s.name).join(" · "), verifySteps[0]?.text ?? "", verifySteps),
+    stage("checks", stepsBadge(checkSteps, job), checkSteps.map((s) => s.name).join(" · "), checkSteps.map((s) => s.text).filter(Boolean).join(" · "), checkSteps),
+    stage("pr", prState, prNumberText ? `#${prNumberText}` : report ? "report" : "", prNote, prSteps),
+    stage("merge", m.state, m.label, m.note, []),
+  ];
+  const focus = list.find((s) => s.state === "ask" || s.state === "fail" || s.state === "run") ?? [...list].reverse().find((s) => s.state === "done") ?? list[0];
+
+  return { stages: list, badge: jobBadge(state, job, list), focus: focus.key };
+}
+
+/** The job badge: its state; a done job with a needs-you item or a failed or asking stage waits for you or failed. */
+function jobBadge(state: State, job: Job, list: Stage[]): Badge {
+  switch (job.state) {
+    case "running":
+      return "run";
+    case "queued":
+      return "wait";
+    case "staged":
+      return "todo";
+    case "blocked":
+      return "ask";
+    case "failed":
+    case "skipped":
+    case "closed":
+      return "fail";
+    case "merged":
+      return "done";
+  }
+  const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
+  if (needs.some((n) => n.kind === "failed" || n.kind === "conflict") || list.some((s) => s.state === "fail")) return "fail";
+  if (needs.length || list.some((s) => s.state === "ask")) return "ask";
+  return "done";
+}
