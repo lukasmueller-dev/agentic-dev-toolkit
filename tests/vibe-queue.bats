@@ -408,6 +408,28 @@ EOF
   [ "$(jq -r '.jobs[] | "\(.branch) \(.state) \(.merged_at)"' "$BATS_TEST_TMPDIR/s.json" | tr '\n' ,)" = "task-a merged 1797000000,task-b closed null,task-c done null," ]
 }
 
+@test "archive prune: the runner deletes a job dir archived over 30 days ago and each empty month dir but the current one" {
+  local r a="$XDG_STATE_HOME/vibe/archive" m
+  r="$(make_repo proj)"
+  m="$a/$(date +%Y-%m)"
+  mkdir -p "$a/2020-01/00-old/agent" "$a/2020-02/00-new" "$a/2020-03" "$m"
+  echo x >"$a/2020-01/00-old/log"
+  touch -t 202001010000 "$a/2020-01/00-old"
+  drain
+  [ "$status" -eq 0 ]
+  [ ! -e "$a/2020-01" ]
+  [ -d "$a/2020-02/00-new" ]
+  [ ! -e "$a/2020-03" ]
+  [ -d "$m" ]
+  # An old job archived by hand counts its 30 days from the archive.
+  mkjob 01-a "$r" task-a ok
+  echo skipped >"$Q/01-a/status"
+  touch -t 202001010000 "$Q/01-a"
+  "$VIBE" queue archive 01-a
+  drain
+  [ -d "$m/01-a" ]
+}
+
 @test "memory: each agent runs in its own scope, capped at 100% ÷ the job cap; memory_max= overrides" {
   local r
   r="$(make_repo proj)"
