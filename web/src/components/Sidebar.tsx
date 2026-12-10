@@ -15,7 +15,7 @@ const LINKS = [
   ["settings", "Settings"],
 ] as const;
 
-/** A two-line job row: badge, title and state word, then the stage and the time. The shown job is a white card. */
+/** A two-line job row: badge, title and state word, then the stage name and the time. The shown job is a white card. */
 function JobRow({ row, current, onPick, sub }: { row: DeskRow; current: boolean; onPick: (id: string) => void; sub: string }) {
   return (
     <button
