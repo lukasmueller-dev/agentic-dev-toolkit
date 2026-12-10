@@ -6,7 +6,7 @@ import { Recurring } from "@/components/Recurring";
 import { Settings } from "@/components/Settings";
 import { Sidebar } from "@/components/Sidebar";
 import { cn } from "@/lib/utils";
-import { babysitLink, openJob } from "@/lib/view";
+import { babysitLink, openJob, type Filter } from "@/lib/view";
 
 const PHONE = "(max-width: 1023px)";
 
@@ -36,6 +36,7 @@ export function App() {
   const babysit = state.data && babysitLink(state.data.babysit, phone);
   const [tab, setTab] = useState(tabOf);
   const [picked, setPicked] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>("open"); // here, so a tab change keeps it
   useEffect(() => {
     const on = () => setTab(tabOf());
     window.addEventListener("hashchange", on);
@@ -81,7 +82,7 @@ export function App() {
     return (
       <div className="box-border pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
         {error}
-        {state.data && tab === "" && <Phone state={state.data} babysit={babysitA} updated={state.dataUpdatedAt} />}
+        {state.data && tab === "" && <Phone state={state.data} babysit={babysitA} updated={state.dataUpdatedAt} filter={filter} onFilter={setFilter} />}
         {other && (
           <main className="flex flex-col gap-4 px-5 pt-4 pb-10">
             <a href="#/" className="inline-flex min-h-11 items-center self-start pr-3 text-[13px] no-underline">
@@ -117,7 +118,7 @@ export function App() {
         <span className="ml-auto">{babysitA}</span>
       </header>
       <div className="flex min-h-0 flex-1">
-        {state.data && tab === "" && <Sidebar state={state.data} current={current?.id} onPick={setPicked} updated={state.dataUpdatedAt} />}
+        {state.data && tab === "" && <Sidebar state={state.data} current={current?.id} onPick={setPicked} filter={filter} onFilter={setFilter} updated={state.dataUpdatedAt} />}
         <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           {error && <div className="px-12 py-10">{error}</div>}
           {state.data && tab === "" && current && <JobView key={current.id} job={current} state={state.data} now={Date.now() / 1000} />}

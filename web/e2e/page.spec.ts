@@ -88,6 +88,9 @@ test("Desk: the filters Running, Open and Archived; one is always pressed; Archi
   await side(page).getByRole("button", { name: /chore: archived by hand/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("chore: archived by hand");
   await expect(job(page).getByRole("region", { name: "Log" })).toHaveCount(0); // The job never started, so it has no log.
+  await bar(page).getByRole("link", { name: "Settings" }).click();
+  await bar(page).getByRole("link", { name: "Home" }).click();
+  await expect(filter(page, "Archived")).toHaveAttribute("aria-pressed", "true"); // a tab change keeps the filter
   await filter(page, "Open").click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("chore: archived by hand"); // a filter does not move the page
   expect(writes).toEqual([]);

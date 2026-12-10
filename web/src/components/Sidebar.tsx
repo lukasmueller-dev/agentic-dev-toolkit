@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { State } from "@/api";
 import { Badge, Line } from "@/components/Icon";
 import { cn } from "@/lib/utils";
@@ -36,9 +36,8 @@ function JobRow({ row, current, onPick, sub }: { row: DeskRow; current: boolean;
 }
 
 /** The job list: Summary, the filters Running, Open and Archived, the repos with their job rows, the update time. On a phone it is the list screen, with a top row. */
-export function Sidebar(props: { state: State; current: string | undefined; onPick: (id: string) => void; babysit?: ReactNode; updated: number; phone?: boolean }) {
-  const { state, current, onPick, phone = false } = props;
-  const [filter, setFilter] = useState<Filter>("open");
+export function Sidebar(props: { state: State; current: string | undefined; onPick: (id: string) => void; filter: Filter; onFilter: (f: Filter) => void; babysit?: ReactNode; updated: number; phone?: boolean }) {
+  const { state, current, onPick, filter, onFilter: setFilter, phone = false } = props;
   const at = new Date(props.updated);
   const now = Date.now() / 1000;
   const repos = deskRepos(state, filter);
