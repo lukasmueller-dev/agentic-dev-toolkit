@@ -164,6 +164,30 @@ make_kit() {
   [ "$(cat "$STUBS/systemctl.log")" = "--user try-restart vibe-web.service" ]
 }
 
+@test "update: a failed install still reloads and restarts what changed, then fails" {
+  local t o
+  t="$(make_kit)"
+  o="$(clone_repo kit kit-other)"
+  printf '#!/bin/sh\necho "$@" >>"%s/systemctl.log"\n' "$STUBS" >"$STUBS/systemctl"
+  chmod +x "$STUBS/systemctl"
+  # As with a failed page build: the install fails, doctor passes.
+  # shellcheck disable=SC2016 # the fake installer's own $1
+  printf '#!/bin/sh\n[ "$1" = doctor ]\n' >"$o/install.sh"
+  mkdir -p "$o/bin" "$o/claude/systemd"
+  echo one >"$o/bin/vibe"
+  echo one >"$o/bin/vibe-web"
+  echo "[Unit]" >"$o/claude/systemd/vibe-queue.service"
+  git -C "$o" add install.sh bin claude
+  git -C "$o" commit -q -m "runner, endpoint, unit and a failing install"
+  git -C "$o" push -q origin main
+  mkdir -p "$HOME/.config/vibe"
+  echo server >"$HOME/.config/vibe/role"
+  VIBE_TOOLKIT="$t" run "$DEV" update
+  [ "$status" -ne 0 ]
+  [ "$(cat "$STUBS/systemctl.log")" = "$(printf -- '--user daemon-reload\n--user restart vibe-queue.service\n--user try-restart vibe-web.service')" ]
+  [[ "$output" == *"agentic-dev: install.sh failed" ]] || false
+}
+
 @test "update: on a server, a failed page build fails the update" {
   local t
   export XDG_STATE_HOME="$BATS_TEST_TMPDIR/state"
