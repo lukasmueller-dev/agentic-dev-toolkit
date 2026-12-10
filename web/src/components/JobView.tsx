@@ -45,7 +45,7 @@ function useJobLog(job: Job) {
   // The reviewer streams to review.json, so a review or verify log has no agent text until a fix runs. Show the job agent's log.
   const base = useLogStream(job.started_at && lastDir !== job.id && !last.length ? job.id : null);
   const lines = last.length ? last : base;
-  // A new dir or a reconnect empties the stream; without the old lines the log header unmounts and loses the focus.
+  // Keep the last lines while the stream is empty, or the log header unmounts and loses the focus.
   const kept = useRef(lines);
   if (lines.length) kept.current = lines;
   return kept.current;
