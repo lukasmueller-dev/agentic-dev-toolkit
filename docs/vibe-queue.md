@@ -7,7 +7,8 @@ and refill it whenever you like.
 | Skill | Does |
 | --- | --- |
 | [`/dev-queue-add`](../skills/dev-queue-add/SKILL.md) | the work just discussed: one item, a `SPEC.md` branch, or items that wait on each other (`wait=`); your approval starts it (`vibe queue stage --start`); "hold" only stages it |
-| [`/dev-queue-review`](../skills/dev-queue-review/SKILL.md) | the state of `vibe queue state`; per repo, per row start, keep, retry, fix, drop, archive; the babysit session ([Babysit](#babysit)) |
+| [`/dev-queue-review`](../skills/dev-queue-review/SKILL.md) | one review of every open row of `vibe queue state`; per repo, per row start, merge, keep, retry, fix, drop, archive |
+| [`/dev-queue-babysit`](../skills/dev-queue-babysit/SKILL.md) | the babysit session ([Babysit](#babysit)): news as it comes, one step per message, the row rules of the review |
 | 01:00 timer | adds due recurring jobs: [`vibe-jobs.md`](vibe-jobs.md) |
 
 ## Requirements
@@ -197,7 +198,7 @@ The Gemini adapter, [`gemini/vibe-job.sh`](../gemini/vibe-job.sh), reads none of
 
 One chat session watches the whole queue and takes the reviews. Sessions that add a job stop after `queued <id>`.
 
-- Start prompt: `Babysit the vibe queue: use the dev-queue-review skill.` (the page's "New babysit session" link).
+- Start prompt: `Babysit the vibe queue: use the dev-queue-babysit skill.` (the page's "New babysit session" link).
 - It runs `vibe queue babysit <its URL>`, then keeps `vibe queue wait` running in the background.
 - News: a job ends `done`, `failed`, `blocked` or `skipped`; its PR is `merged` or `closed`; a new `needs_you[]` entry. `wait` reads the state every 30 s (`VIBE_WAIT_EVERY`) and prints the lines not in `wait-seen`, the lines of its last read. A failed read exits 1.
 - One `wait` at a time: two share `wait-seen` and split the news.

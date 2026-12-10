@@ -62,7 +62,7 @@ browser. Setup and traps: `~/github/agentic-dev-toolkit/docs/remote-sessions.md`
   a worktree.
 - The day: one vibe queue runs all the time, up to 8 jobs at once. A session
   adds a job with the `dev-queue-add` skill, starts it on my approval and
-  stops. One babysit session (`dev-queue-review`) reports the news and takes
+  stops. One babysit session (`dev-queue-babysit`) reports the news and takes
   the reviews. The queue page only shows the state.
 - The toolkit is installed from `~/github/agentic-dev-toolkit` by symlink, so
   `agentic-dev update`, run by a session, updates the installed tools in

@@ -116,5 +116,5 @@ A job that waits for another: add the first; then put `wait=<id>` from the print
 
 Done when `vibe queue stage` printed one `queued` or `staged` line per job. Report in 2 lines:
 the job ids and the route; for a held job, that `dev-queue-review` starts it (`vibe queue start <id>...`).
-Then this session stops. Tell the user that the babysit session (`dev-queue-review`) reports on the job.
+Then this session stops. Tell the user that the babysit session (`dev-queue-babysit`) reports on the job.
 Do not watch the job.

@@ -21,14 +21,15 @@ The session makes the edits itself: one commit per item, after the user approves
 | --- | --- | --- |
 | 1 | `skills/dev-codebase-health` | done, commit `0637c68` |
 | 2 | `skills/dev-queue-add` | done |
-| 3 | `skills/dev-queue-review` | open |
+| 3 | `skills/dev-queue-review`, split: new `skills/dev-queue-babysit` | done |
 | 4 | `skills/dev-worktree-cleanup` | open |
 | 5 | `claude/CLAUDE.md` | open |
 | 6 | `memory/GLOBAL.md` | open |
+| 7 | the research skills (repo `agentic-research-toolkit`): inventory | open, the user added it on 2026-12-10 |
 
 ## Next action
 
-Audit item 3: show the findings in the chat, print the fixed text on request, commit on the user's word.
+Audit item 4: show the findings in the chat, print the fixed text before the commit, commit on the user's word.
 
 ## Blockers
 
@@ -38,5 +39,7 @@ None.
 
 - The user answers in the chat: no question box in this audit.
 - Open decision: rename `dev-codebase-health` and its job to `docs-drift` (touches the opt-in file of each repo).
-- Owed before the PR: one `PROJECT_STATUS.md` line for item 1 (the skill fixes with no approval stop, slash-only), with the PR branch as pointer.
+- Owed before the PR: `PROJECT_STATUS.md` lines for item 1 (the skill fixes with no approval stop, slash-only) and item 3 (the babysit skill split off), with the PR branch as pointer.
+- Item 5: `claude/CLAUDE.md` line 32 names "the `dev-queue-review` merge order"; the skill has no such list.
+- The page tests did not run (no `web/node_modules`); the start prompt constant in `web/src/lib/view.ts` changed.
 - The branch is not pushed and has no PR.
