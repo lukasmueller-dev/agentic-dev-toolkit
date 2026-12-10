@@ -367,10 +367,12 @@ export function summary(state: State, now: number): string[] {
   const next = state.recurring
     .filter((r) => r.next_run && r.state !== "invalid")
     .sort((a, b) => (a.next_run! < b.next_run! ? -1 : a.next_run! > b.next_run! ? 1 : 0))[0];
+  // Only an invalid row has no next run.
+  const none = state.recurring.length ? plural(state.recurring.length, "recurring job is invalid", "recurring jobs are invalid") : "No recurring job";
   return [
     `${plural(needs, "job needs you", "jobs need you")} · ${run} ${run === 1 ? "runs" : "run"} · ${wait} ${wait === 1 ? "waits" : "wait"}`,
     `${plural(merged, "PR", "PRs")} merged today · ${plural(failed, "job", "jobs")} failed today`,
-    next ? `Next recurring run: ${next.job} (${repoName(next.repo)}) on ${next.next_run}` : "No recurring job",
+    next ? `Next recurring run: ${next.job} (${repoName(next.repo)}) on ${next.next_run}` : none,
   ];
 }
 

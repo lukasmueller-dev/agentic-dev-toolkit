@@ -22,6 +22,9 @@ describe("the desk", () => {
     const fix = { ...job("old"), id: "20261209-090000-toolkit-old-fix" }; // a second job on PR #249 still counts as one PR
     expect(summary({ ...STATE, jobs: [...STATE.jobs, fix] }, NOW)[1]).toBe("1 PR merged today · 1 job failed today");
     expect(summary({ ...STATE, jobs: [], recurring: [] }, NOW)).toEqual(["0 jobs need you · 0 run · 0 wait", "0 PRs merged today · 0 jobs failed today", "No recurring job"]);
+    const bad = { ...STATE.recurring[0], next_run: null, state: "invalid" as const };
+    expect(summary({ ...STATE, recurring: [bad] }, NOW)[2]).toBe("1 recurring job is invalid");
+    expect(summary({ ...STATE, recurring: [bad, bad] }, NOW)[2]).toBe("2 recurring jobs are invalid");
   });
 
   it("groups open jobs by repo name; rows by rank, newest first, with the pill word; merge order per repo", () => {
