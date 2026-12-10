@@ -52,9 +52,9 @@ The app's new-session picker offers the repo on this machine.
 | Hand to an agent | `/dev-queue-add` adds a job and starts it on approval; `/dev-queue-review` starts a held one (`vibe queue start <id>`) |
 | Finish | commit, push, open a PR, merge; a clean worktree is removed when its session ends |
 | Leftovers | `/dev-worktree-cleanup` — removes merged worktrees and their branches after you approve |
-| Update the toolkit | a session runs `vibe update-toolkit`: pull (ff-only, clean `main` only), `install.sh`, `doctor`; reloads systemd if a unit in `claude/systemd/` changed; on a server restarts `vibe-queue.service` if `bin/vibe` or `skills/_lib/lib.sh` changed (running jobs keep going), and `vibe-web.service` if `bin/vibe-web` changed |
+| Update the toolkit | a session runs `agentic-dev update`: pull (ff-only, clean `main` only), `install.sh`, `doctor`; reloads systemd if a unit in `claude/systemd/` changed; on a server restarts `vibe-queue.service` if `bin/vibe` or `skills/_lib/lib.sh` changed (running jobs keep going), and `vibe-web.service` if `bin/vibe-web` changed |
 
-Settings → Toolkit shows the installed commit and whether the checkout is behind `origin/main`, off `main`, or dirty (fetch at most every 5 min). Fix: a session runs `vibe update-toolkit`.
+Settings → Toolkit shows the installed commit and whether the checkout is behind `origin/main`, off `main`, or dirty (fetch at most every 5 min). Fix: a session runs `agentic-dev update`.
 
 ## Remove a server
 
@@ -67,6 +67,8 @@ A `claude-rc@<repo>.service.d/` drop-in dir stays: a re-add keeps its settings.
 
 ## What breaks it
 
+- `agentic-dev: install.sh failed` after `the queue page build failed` or `npm not found` → repair the cause and run `agentic-dev update` again. The failed run already did the reload and the restarts.
+- `vibe: install.sh failed` on the update that first installs `agentic-dev` → repair the cause, run `agentic-dev update`, then `systemctl --user daemon-reload && systemctl --user try-restart vibe-queue.service vibe-web.service`.
 - `git-lfs: push by hand` from the runner → hooks are off, so the LFS upload hook does not run. Push that branch yourself.
 - `systemctl --user status claude-rc@<repo>` says `condition failed` → no
   `server` in `~/.config/vibe/role`; step 2.

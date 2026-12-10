@@ -5,7 +5,7 @@
 > snapshot, not a log — git history is the log, so finished work is removed
 > rather than archived here.
 
-_Last updated: 2026-12-09 · codebase-health_
+_Last updated: 2026-12-10 · rename-update-commands_
 
 ## Goal
 
@@ -20,6 +20,8 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-10: **`agentic-dev update` updates the toolkit**, with no alias under `vibe`.
+  A failed queue page build fails the update. Decisions: PR for `rename-update-commands`.
 - 2026-12-10: **a report job proposes one fix job**: `choose … fix` queues the job from its `fix-draft.md`;
   design findings go to a session; the weekly `quality-review` job uses this path. Decisions: PR for `report-fix-pipeline`.
 - 2026-12-10: **default review steps `after=code,unslop,blast-radius`**: `unslop` checks
