@@ -1345,7 +1345,7 @@ archive_chain() {
 }
 
 # archive_prune — delete each archived job dir with an mtime over 30 days old, then each empty month dir.
-# The current month stays: an rmdir between an archive's mkdir and mv renames the job dir to the month.
+# The current month stays. If rmdir removes it between an archive's mkdir and mv, that mv renames the job dir to the month.
 archive_prune() {
   local a="$QROOT/archive" d rc=0
   [[ -d "$a" ]] || return 0
@@ -1509,7 +1509,7 @@ cmd_queue_archive() {
     d="$(queue_job "$d")"
     job_settled "$d" || die "${d##*/} has not ended ($(jstate "$d" status)) — archive it once it has"
     mkdir -p "$a"
-    touch "$d" # mv keeps the mtime: without this, archive_prune deletes a long-idle job at once
+    touch "$d" # mv keeps the mtime. Without this, archive_prune deletes a job idle for over 30 days at once.
     mv "$d" "$a/"
     echo "archived ${d##*/}"
   done

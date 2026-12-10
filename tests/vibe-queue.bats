@@ -421,7 +421,7 @@ EOF
   [ -d "$a/2020-02/00-new" ]
   [ ! -e "$a/2020-03" ]
   [ -d "$m" ]
-  # An old job archived by hand counts its 30 days from the archive.
+  # For an old job archived by hand, the 30 days start at the archive.
   mkjob 01-a "$r" task-a ok
   echo skipped >"$Q/01-a/status"
   touch -t 202001010000 "$Q/01-a"
