@@ -5,6 +5,7 @@ import { Phone } from "@/components/Phone";
 import { Recurring } from "@/components/Recurring";
 import { Settings } from "@/components/Settings";
 import { Sidebar } from "@/components/Sidebar";
+import { Summary } from "@/components/Summary";
 import { cn } from "@/lib/utils";
 import { babysitLink, openJob, type Filter } from "@/lib/view";
 
@@ -61,7 +62,7 @@ export function App() {
       rel={babysit.copy ? "noreferrer" : undefined}
       onClick={babysit.copy ? () => void navigator.clipboard?.writeText(babysit.copy!).catch(() => {}) : undefined}
       title={babysit.copy ? "Copies the start prompt" : undefined}
-      className="flex items-center gap-1.5 text-[12px] text-muted no-underline max-lg:min-h-11"
+      className="flex items-center gap-1.5 text-[12px] text-muted no-underline max-lg:min-h-11 lg:h-7 lg:gap-2 lg:rounded-[6px] lg:border lg:border-line-strong lg:bg-white lg:px-2.5 lg:font-semibold lg:text-ink lg:shadow-card lg:hover:border-edge lg:hover:text-ink"
     >
       {babysit.dot && (
         <span data-testid="babysit-dot" role="img" aria-label={babysit.dot} className={cn("size-[7px] rounded-full", babysit.dot === "unknown" ? "bg-edge" : "bg-ink", babysit.dot === "busy" && "animate-pulse-dot")} />
@@ -102,13 +103,13 @@ export function App() {
         <a href="#/" className="text-[15px] font-bold text-ink no-underline hover:text-ink">
           vibe queue
         </a>
-        <nav aria-label="Tabs" className="flex gap-5 self-stretch">
+        <nav aria-label="Tabs" className="flex gap-1 self-stretch">
           {TABS.map(([key, name]) => (
             <a
               key={key}
               href={`#/${key}`}
               aria-current={tab === key ? "page" : undefined}
-              className={cn("flex items-center border-b-2 border-transparent text-muted no-underline hover:text-ink", tab === key && "border-ink font-semibold text-ink")}
+              className={cn("flex items-center border-b-2 border-transparent px-2.5 text-muted no-underline hover:text-ink", tab === key && "border-ink font-semibold text-ink")}
             >
               {name}
             </a>
@@ -121,6 +122,7 @@ export function App() {
         {state.data && tab === "" && <Sidebar state={state.data} current={current?.id} onPick={setPicked} filter={filter} onFilter={setFilter} updated={state.dataUpdatedAt} />}
         <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           {error && <div className="px-12 py-10">{error}</div>}
+          {state.data && tab === "" && <Summary state={state.data} now={Date.now() / 1000} />}
           {state.data && tab === "" && current && <JobView key={current.id} job={current} state={state.data} now={Date.now() / 1000} />}
           {state.data && tab === "" && !current && <p className="m-0 p-12 text-muted">No job yet.</p>}
           {other && <div className="px-12 py-10">{other}</div>}

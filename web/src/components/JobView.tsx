@@ -1,11 +1,14 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import { useJobFile, useLogStream, type Job, type State, type Step } from "@/api";
 import { Badge, badgeWord, Line } from "@/components/Icon";
 import { Markdown } from "@/components/Markdown";
 import { cn } from "@/lib/utils";
-import { evidenceFile, evidenceText, jobOf, mergeWords, pillWord, prDir, prNumber, prParts, repoName, stages, stageWords, statusSentence, timeWords, type Badge as BadgeKey, type Stage } from "@/lib/view";
+import { evidenceFile, evidenceText, jobOf, mergeWords, pillWord, prDir, prNumber, prParts, repoName, stages, type Badge as BadgeKey, type Stage } from "@/lib/view";
 
-const H2 = "m-0 text-[20px] leading-7 font-bold max-lg:mt-1 max-lg:text-[16px] max-lg:leading-[22px]";
+const H2 = "m-0 text-[16px] leading-6 font-bold max-lg:leading-[22px]";
+// The path row's links: buttons on the desk, 44 px targets on a phone.
+const PATH_LINK =
+  "max-lg:inline-flex max-lg:min-h-11 max-lg:items-center lg:flex lg:h-[26px] lg:items-center lg:rounded-[6px] lg:border lg:border-line-strong lg:bg-white lg:px-2.5 lg:text-[12px] lg:font-semibold lg:no-underline lg:shadow-card lg:hover:border-edge";
 const PRE = "m-0 max-h-72 overflow-y-auto rounded-[8px] bg-soft px-4 py-3.5 font-mono text-xs leading-[18px] whitespace-pre-wrap max-lg:px-3 max-lg:py-2.5 max-lg:text-[11px] max-lg:leading-4";
 /** A chevron that points down, or points right when `closed`. */
 const Chevron = ({ closed = false }: { closed?: boolean }) => (
@@ -18,7 +21,11 @@ const Chevron = ({ closed = false }: { closed?: boolean }) => (
 function Pill({ job, badge }: { job: Job; badge: BadgeKey }) {
   const text = pillWord(job, badge);
   const tone = badge === "ask" || badge === "fail" ? "bg-ink text-white" : badge === "run" ? "bg-hover text-ink" : "bg-soft text-muted";
-  return <span className={cn("inline-block rounded-[6px] px-2 font-semibold max-lg:px-[7px]", tone)}>{text}</span>;
+  return (
+    <span data-testid="pill" className={cn("flex-none rounded-[6px] px-2.5 text-[13px] leading-[26px] font-semibold max-lg:px-[7px] max-lg:text-[12px] max-lg:leading-[22px]", tone)}>
+      {text}
+    </span>
+  );
 }
 
 /** A step's evidence, fetched when shown, then every 3 s while the step runs. */
@@ -176,31 +183,25 @@ function PrText({ job }: { job: Job }) {
   const { fields, details } = md ? prParts(md) : { fields: [], details: "" };
   if (!fields.length && !details) return null;
   return (
-    <section aria-label="PR text" className="flex flex-col gap-2">
+    <section aria-label="PR text" className="flex flex-col gap-3">
       <h2 className={H2}>PR text</h2>
-      {fields.map((f) => (
-        <p key={f.label} className="m-0">
-          <strong>{f.label}:</strong> {f.text}
-        </p>
-      ))}
-      {details && (
-        <details>
-          <summary className="cursor-pointer text-muted max-lg:py-3">Details</summary>
-          <div className="pt-2">
-            <Markdown text={details} />
-          </div>
-        </details>
-      )}
+      <div className="rounded-[10px] border border-line bg-white shadow-card">
+        {fields.map((f, i) => (
+          <p key={f.label} className={cn("m-0 grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 px-4 py-[11px] max-lg:grid-cols-[72px_minmax(0,1fr)] max-lg:px-3.5", i > 0 && "border-t border-line")}>
+            <strong className="font-mono text-label leading-[22px] font-semibold text-muted uppercase">{f.label}</strong>
+            <span>{f.text}</span>
+          </p>
+        ))}
+        {details && (
+          <details className={cn(fields.length > 0 && "border-t border-line")}>
+            <summary className="cursor-pointer px-4 py-[11px] text-muted max-lg:px-3.5 max-lg:py-3">Details</summary>
+            <div className="px-4 pb-3.5 max-lg:px-3.5">
+              <Markdown text={details} />
+            </div>
+          </details>
+        )}
+      </div>
     </section>
-  );
-}
-
-function Field({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="py-1 text-muted max-lg:py-0">{name}</dt>
-      <dd className="m-0 py-1 max-lg:py-0">{children}</dd>
-    </>
   );
 }
 
@@ -219,92 +220,94 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
   const focusStage = list.find((s) => s.key === focus)!;
   return (
     <div className="flex min-w-0 flex-1 flex-col bg-white max-lg:min-h-dvh">
-      <div className="flex items-center gap-2 px-5 py-3 text-[13px] text-muted max-lg:border-b max-lg:border-line max-lg:px-[18px] max-lg:pt-4">
-        {phone ? (
-          // Back closes the job screen.
-          <a
-            href="#/"
-            onClick={(e) => {
-              e.preventDefault();
-              history.back();
-            }}
-            className="inline-flex min-h-11 items-center pr-3 no-underline"
-          >
-            ‹ {repoName(job.repo)}
-          </a>
-        ) : (
-          <>
-            <span title={job.repo}>{repoName(job.repo)}</span>
-            <span>/</span>
-            <span className="min-w-0 truncate text-ink">{job.title}</span>
-          </>
-        )}
-        <span className="ml-auto flex flex-none gap-4">
-          {link && (
-            <a href={link} target="_blank" rel="noreferrer" className="max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">
-              Job page ↗
+      <div className="flex-none border-b border-line">
+        <div className="mx-auto box-border flex w-full max-w-[1680px] items-center gap-2 px-12 text-[13px] text-muted lg:h-11 max-lg:px-[18px] max-lg:pt-4 max-lg:pb-3">
+          {phone ? (
+            // Back closes the job screen.
+            <a
+              href="#/"
+              onClick={(e) => {
+                e.preventDefault();
+                history.back();
+              }}
+              className="inline-flex min-h-11 items-center pr-3 no-underline"
+            >
+              ‹ {repoName(job.repo)}
             </a>
+          ) : (
+            <>
+              <span title={job.repo}>{repoName(job.repo)}</span>
+              <span className="text-edge">/</span>
+              <span className="min-w-0 truncate text-ink">{job.title}</span>
+            </>
           )}
-          {pr && (
-            <a href={pr} target="_blank" rel="noreferrer" className="max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">
-              PR #{prNumber(pr)} ↗
-            </a>
-          )}
-        </span>
+          <span className="ml-auto flex flex-none gap-4 lg:gap-2">
+            {link && (
+              <a href={link} target="_blank" rel="noreferrer" className={PATH_LINK}>
+                Job page ↗
+              </a>
+            )}
+            {pr && (
+              <a href={pr} target="_blank" rel="noreferrer" className={PATH_LINK}>
+                PR #{prNumber(pr)} ↗
+              </a>
+            )}
+          </span>
+        </div>
       </div>
       <article
         aria-label={job.title}
-        className="mx-auto box-border flex w-full max-w-[1680px] flex-col gap-5 px-12 pt-6 pb-14 text-[15px] leading-6 max-lg:gap-3.5 max-lg:px-[18px] max-lg:pt-4 max-lg:pb-7 max-lg:text-[14px] max-lg:leading-5"
+        className="mx-auto box-border flex w-full max-w-[1680px] flex-col gap-7 px-12 pt-7 pb-14 text-[15px] leading-6 max-lg:gap-3.5 max-lg:px-[18px] max-lg:pt-4 max-lg:pb-7 max-lg:text-[14px] max-lg:leading-5"
       >
-        <div className="contents max-lg:flex max-lg:items-center max-lg:gap-3.5">
-          <span className="relative grid size-[60px] flex-none place-items-center self-start rounded-[14px] bg-soft max-lg:size-11 max-lg:self-center max-lg:rounded-[12px]">
-            <Line name={focusStage.key} size={phone ? 22 : 28} width={1.8} />
-            <Badge state={badge} size={phone ? 18 : 22} className="absolute -right-1.5 -bottom-1.5 max-lg:-right-[5px] max-lg:-bottom-[5px]" />
-          </span>
-          <h1 tabIndex={-1} className="m-0 outline-none text-[32px] leading-10 font-bold max-lg:text-[20px] max-lg:leading-[26px]">{job.title}</h1>
+        <div className="flex flex-col gap-4 max-lg:gap-3.5">
+          <div className="flex items-center gap-4 max-lg:gap-3.5">
+            <span className="relative grid size-12 flex-none place-items-center rounded-[12px] bg-soft max-lg:size-11">
+              <Line name={focusStage.key} size={phone ? 22 : 24} width={1.8} />
+              <Badge state={badge} size={18} className="absolute -right-[5px] -bottom-[5px]" />
+            </span>
+            <div className="flex min-w-0 items-center gap-4 max-lg:flex-wrap max-lg:gap-x-2.5 max-lg:gap-y-1">
+              <h1 tabIndex={-1} className="m-0 min-w-0 text-[28px] leading-[34px] font-bold tracking-[-0.015em] outline-none max-lg:text-[20px] max-lg:leading-[26px]">
+                {job.title}
+              </h1>
+              <Pill job={job} badge={badge} />
+            </div>
+          </div>
+          {needs.map((n) => (
+            <aside key={n.id + n.kind} aria-label="Needs you" className="flex items-start gap-3 rounded-[10px] bg-soft px-4 py-3.5 max-lg:gap-2.5 max-lg:px-3.5 max-lg:py-3">
+              <span className="grid size-7 flex-none place-items-center rounded-[8px] bg-ink font-bold text-white max-lg:size-6 max-lg:rounded-[7px] max-lg:text-[13px]" aria-hidden="true">
+                ?
+              </span>
+              <span className="flex flex-col">
+                <span className="font-semibold">{n.text}</span>
+                {n.options.length > 0 && <span className="text-[14px] text-muted max-lg:text-[13px]">Options: {n.options.join(" · ")}</span>}
+              </span>
+            </aside>
+          ))}
         </div>
-        <dl className="m-0 grid grid-cols-[150px_minmax(0,1fr)] gap-x-3 gap-y-1 text-[14px] leading-[22px] max-lg:grid-cols-[64px_minmax(0,1fr)] max-lg:gap-x-2.5 max-lg:gap-y-1.5 max-lg:text-[13px] max-lg:leading-5">
-          <Field name="Status">
-            <Pill job={job} badge={badge} /> <span className="text-muted">{statusSentence(job, needs, state)}</span>
-          </Field>
-          <Field name="Stage">{stageWords(job, focusStage)}</Field>
-          <Field name="Time">{timeWords(job, now)}</Field>
-          <Field name="Merge">{merge}</Field>
-        </dl>
-        {needs.map((n) => (
-          <aside key={n.id + n.kind} aria-label="Needs you" className="flex items-start gap-3 rounded-[10px] bg-soft px-4 py-3.5 max-lg:gap-2.5 max-lg:px-3.5 max-lg:py-3">
-            <span className="grid size-7 flex-none place-items-center rounded-[8px] bg-ink font-bold text-white max-lg:size-6 max-lg:rounded-[7px] max-lg:text-[13px]" aria-hidden="true">
-              ?
-            </span>
-            <span className="flex flex-col">
-              <span className="font-semibold">{n.text}</span>
-              {n.options.length > 0 && <span className="text-[14px] text-muted max-lg:text-[13px]">Options: {n.options.join(" · ")}</span>}
-            </span>
-          </aside>
-        ))}
-        <div className="h-px bg-line max-lg:hidden" />
-        <h2 className={H2}>Pipeline</h2>
-        {phone ? (
-          <PhonePipeline list={list} sel={sel.key} onPick={setPicked} merge={merge} />
-        ) : (
-          <>
-            <Pipeline list={list} sel={sel.key} onPick={setPicked} />
-            <StageEvidence stage={sel} merge={merge} />
-          </>
-        )}
+        <section aria-label="Pipeline" className="flex flex-col gap-3 max-lg:gap-3.5">
+          <h2 className={H2}>Pipeline</h2>
+          {phone ? (
+            <PhonePipeline list={list} sel={sel.key} onPick={setPicked} merge={merge} />
+          ) : (
+            <>
+              <Pipeline list={list} sel={sel.key} onPick={setPicked} />
+              <StageEvidence stage={sel} merge={merge} />
+            </>
+          )}
+        </section>
         {log.length > 0 && (
-          <section aria-label="Log" className="flex flex-col gap-1.5">
+          <section aria-label="Log" className="flex flex-col gap-2.5">
             <button
               type="button"
               aria-expanded={logOpen}
               onClick={() => setLogOpen(!logOpen)}
-              className="flex cursor-pointer items-center gap-2.5 border-0 bg-transparent p-0 text-left text-ink max-lg:min-h-11 max-lg:gap-2"
+              className="flex cursor-pointer items-center gap-2 self-start border-0 bg-transparent p-0 text-left text-ink max-lg:min-h-11"
             >
               <Chevron closed={!logOpen} />
-              <span className="font-semibold">{job.state === "running" ? "Live log" : "Log"}</span>
+              <span className="text-[16px] leading-6 font-bold">{job.state === "running" ? "Live log" : "Log"}</span>
               {job.state === "running" && <span role="img" aria-label="live" className="box-border size-[9px] animate-pulse-dot rounded-full border-2 border-ink" />}
             </button>
-            {logOpen && <pre className={cn(PRE, "ml-6 max-lg:ml-0")}>{log.join("\n")}</pre>}
+            {logOpen && <pre className={cn(PRE, "rounded-[10px]")}>{log.join("\n")}</pre>}
           </section>
         )}
         {pr && <PrText job={job} />}

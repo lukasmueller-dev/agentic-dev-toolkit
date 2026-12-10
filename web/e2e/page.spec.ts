@@ -29,7 +29,8 @@ const at = (name: string, state: Step["state"], dir: string | null): Step => ({ 
 const side = (page: Page) => page.getByRole("navigation", { name: "Jobs by repo" });
 const bar = (page: Page) => page.getByRole("banner");
 const filter = (page: Page, name: string) => side(page).getByRole("group", { name: "Filter" }).getByRole("button", { name: new RegExp(`^${name}`) });
-const repos = (page: Page) => side(page).getByRole("region").filter({ hasNotText: /need you/ });
+const repos = (page: Page) => side(page).getByRole("region").filter({ hasNotText: /Next recurring run/ });
+const pill = (page: Page) => page.getByRole("main").getByRole("article").getByTestId("pill");
 const job = (page: Page) => page.getByRole("main").getByRole("article");
 // A card's name starts with its badge word, so find it by its text.
 const card = (page: Page, name: string) => job(page).getByRole("list").getByRole("button").filter({ hasText: new RegExp(`^${name}`) });
@@ -40,8 +41,8 @@ test("Desk: the top bar, then the job list and the job; the page opens on the fi
   await expect(bar(page).getByRole("navigation", { name: "Tabs" }).getByRole("link")).toHaveText(["Home", "Recurring", "Settings"]);
   await expect(bar(page).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await expect(bar(page).locator("svg")).toHaveCount(0); // no logo
-  await expect(side(page).getByRole("region", { name: "Summary" })).toHaveText("4 jobs need you · 2 run · 2 wait1 PR merged today · 1 job failed todayNext recurring run: proofread (thesis) on 2026-12-10");
-  await expect(repos(page)).toHaveText([/^lab2Next merge: none/, /^thesis1Next merge: PR #31, by hand/, /^toolkit5Next merge: none/]);
+  await expect(repos(page)).toHaveText([/^labSweep/, /^thesisNext merge: PR #31, by hand/, /^toolkitfix\(lint\)/]); // no job count; no Next merge line that says none
+  await expect(side(page)).not.toContainText("Next merge: none");
   await expect(filter(page, "Running")).toHaveText("Running2");
   await expect(filter(page, "Open")).toHaveText("Open8");
   await expect(filter(page, "Archived")).toHaveText("Archived2");
@@ -53,7 +54,8 @@ test("Desk: the top bar, then the job list and the job; the page opens on the fi
   await expect(sweep.getByRole("img")).toHaveAccessibleName("failed");
   await expect(side(page).getByRole("button", { name: /React queue page/ })).toContainText("Needs you");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sweep the learning rate");
-  await expect(job(page).getByRole("definition").first()).toContainText("Failed");
+  await expect(pill(page)).toHaveText("Failed");
+  await expect(job(page).getByRole("definition")).toHaveCount(0); // no Status, Stage, Time and Merge list
   await expect(card(page, "Checks")).toContainText("not in this job"); // a job with no check keeps a dashed Checks box
   await expect(page).toHaveTitle("(3) vibe queue");
   expect((await side(page).boundingBox())!.width).toBeCloseTo(1440 * 0.22, 0);
@@ -73,6 +75,21 @@ test("Desk: at 2560 px the list column stops at 440 px and the job article at 16
   await page.screenshot({ path: "test-results/desk-job-2560.png" });
 });
 
+test("Desk: the Summary band tops Home in each state: five counts, then the next recurring run", async ({ page }) => {
+  const writes = await open(page);
+  const band = page.getByRole("main").getByRole("region", { name: "Summary" });
+  await expect(band).toHaveText("4Need you2Running2Waiting1PRs merged today1Failed todayproofread (thesis) on 2026-12-10Next recurring run");
+  await expect(side(page).getByRole("region", { name: "Summary" })).toHaveCount(0);
+  expect((await band.boundingBox())!.y).toBeLessThan((await page.getByRole("heading", { level: 1 }).boundingBox())!.y);
+  await page.route("**/queue/api/state", (r) => r.fulfill({ json: { ...STATE, jobs: [], recurring: [] } }));
+  await page.reload();
+  await expect(page.getByRole("main").getByText("No job yet.")).toBeVisible();
+  await expect(band).toHaveText("0Need you0Running0Waiting0PRs merged today0Failed todayNo recurring jobNext recurring run");
+  await bar(page).getByRole("link", { name: "Recurring" }).click();
+  await expect(band).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
 test("Desk: the filters Running, Open and Archived; one is always pressed; Archived has no Next merge line", async ({ page }) => {
   const writes = await open(page);
   await filter(page, "Running").click();
@@ -82,7 +99,7 @@ test("Desk: the filters Running, Open and Archived; one is always pressed; Archi
   await filter(page, "Running").click();
   await expect(filter(page, "Running")).toHaveAttribute("aria-pressed", "true");
   await filter(page, "Archived").click();
-  await expect(repos(page)).toHaveText([/^toolkit2feat/]);
+  await expect(repos(page)).toHaveText([/^toolkitfeat/]);
   await expect(side(page)).not.toContainText("Next merge");
   await expect(repos(page).getByRole("button")).toHaveText(["feat(vibe): state JSONMergedMerged 2 h ago", "chore: archived by handDoneEnded 5 d ago"]);
   await side(page).getByRole("button", { name: /chore: archived by hand/ }).click();
@@ -96,15 +113,14 @@ test("Desk: the filters Running, Open and Archived; one is always pressed; Archi
   expect(writes).toEqual([]);
 });
 
-test("Desk: a job shows its status, the needs-you box, the pipeline, the stage evidence, the log and the PR text", async ({ page }) => {
+test("Desk: a job shows its status pill, the needs-you box, the pipeline, the stage evidence, the log and the PR text", async ({ page }) => {
   await page.route("**/queue/api/job/*-review1/round-details.md", (r) =>
     r.fulfill({ body: "**R1** — 2 findings → 2 fixed\n\nweb/a.ts:3 a bug → fixed\n\n**R2** — 0 findings\n", contentType: "text/plain" }),
   );
   const writes = await open(page);
   await page.route("**/queue/api/job/*-review1/log/stream", (r) => r.fulfill({ contentType: "text/event-stream", body: "event: end\ndata: \n\n" }));
   await side(page).getByRole("button", { name: /React queue page/ }).click();
-  const fields = job(page).getByRole("definition");
-  await expect(fields).toHaveText(["Needs you Done. Checks passed. Merges after your answer.", "Merge · 1 of 2", "ended 1 h ago", "Merge 1 of 2. Waits for your answer."]);
+  await expect(pill(page)).toHaveText("Needs you");
   await expect(job(page).getByRole("complementary", { name: "Needs you" })).toHaveText("?Keep the old page one more week?Options: yes · no");
   await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, /^\/code-review1 roundR1: 2 findings → 2 fixed$/, /^Checks/, /^PR/, /^Merge/]);
   await expect(card(page, "Merge")).toHaveAttribute("aria-pressed", "true");
@@ -119,7 +135,7 @@ test("Desk: a job shows its status, the needs-you box, the pipeline, the stage e
   const log = job(page).getByRole("region", { name: "Log" });
   await log.getByRole("button").click();
   await expect(log).toContainText("14:52 Edit: trim the README"); // the review dir has no agent text, so the log shows the job agent's lines
-  await expect(job(page).getByRole("region", { name: "PR text" })).toContainText("Why: A calm page shows only decisions.");
+  await expect(job(page).getByRole("region", { name: "PR text" })).toContainText("WhyA calm page shows only decisions.");
   await expect(page.getByRole("main").getByRole("link", { name: "PR #250 ↗" })).toHaveAttribute("href", "https://github.com/me/toolkit/pull/250");
   await page.screenshot({ path: "test-results/desk-job-1440.png" });
   expect(writes).toEqual([]);
@@ -220,9 +236,9 @@ test("Desk: a poll does not move the page to a job that needs you sooner", async
 
 test("Desk: the status pill of a skipped job says Skipped; a red check on a done job says Failed", async ({ page }) => {
   await open(page, { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-lab-sweep") ? { ...j, state: "skipped" as const } : j)) });
-  await expect(job(page).getByRole("definition").first()).toHaveText(/^Skipped /);
+  await expect(pill(page)).toHaveText("Skipped");
   await side(page).getByRole("button", { name: /shellcheck the hooks/ }).click();
-  await expect(job(page).getByRole("definition").first()).toHaveText(/^Failed /);
+  await expect(pill(page)).toHaveText("Failed");
 });
 
 test("Desk: a log stream that got a 404 (no log yet) connects again", async ({ page }) => {
@@ -291,11 +307,11 @@ test.describe("a phone, 390x844", () => {
   const row = (page: Page, title: RegExp) => list(page).getByRole("button", { name: title });
   const stage = (page: Page, name: string) => job(page).getByRole("list").getByRole("button").filter({ hasText: new RegExp(`^${name}`) });
 
-  test("Phone: the list shows the top row, the Summary, the filter chips and the repos with two-line rows", async ({ page }) => {
+  test("Phone: the list shows the top row, the Summary band, the filters and the repos with two-line rows", async ({ page }) => {
     const writes = await open(page);
     await expect(list(page).getByRole("link", { name: /Babysit session/ })).toHaveAttribute("href", "https://claude.ai/code/session_01abc");
-    await expect(list(page).getByRole("region", { name: "Summary" })).toContainText("4 jobs need you · 2 run · 2 wait");
-    await expect(repos(page)).toHaveText([/^lab2Next merge: none/, /^thesis1Next merge: PR #31, by hand/, /^toolkit5Next merge: none/]);
+    await expect(list(page).getByRole("region", { name: "Summary" })).toContainText("4Need you2Running2Waiting");
+    await expect(repos(page)).toHaveText([/^labSweep/, /^thesisNext merge: PR #31, by hand/, /^toolkitfix\(lint\)/]);
     await expect(row(page, /Sweep the learning rate/)).toHaveText("Sweep the learning rateFailedAgent · ended 20 min ago");
     await expect(row(page, /hooks: one more guard/)).toContainText("Queued 50 min");
     for (const r of await list(page).getByRole("region").getByRole("button").all()) expect((await r.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -324,7 +340,8 @@ test.describe("a phone, 390x844", () => {
     await expect(page.getByRole("main").getByRole("link", { name: "‹ toolkit" })).toBeVisible();
     for (const name of ["‹ toolkit", "PR #250 ↗"]) expect((await page.getByRole("main").getByRole("link", { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(page.getByRole("main").getByRole("link", { name: "PR #250 ↗" })).toHaveAttribute("href", "https://github.com/me/toolkit/pull/250");
-    await expect(job(page).getByRole("definition")).toHaveText(["Needs you Done. Checks passed. Merges after your answer.", "Merge · 1 of 2", "ended 1 h ago", "Merge 1 of 2. Waits for your answer."]);
+    await expect(pill(page)).toHaveText("Needs you");
+    await expect(job(page).getByRole("definition")).toHaveCount(0);
     await expect(job(page).getByRole("complementary", { name: "Needs you" })).toHaveText("?Keep the old page one more week?Options: yes · no");
     await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, /^\/code-review/, /^Checks/, /^PR/, /^Merge/]);
     await expect(stage(page, "Merge")).toHaveAttribute("aria-pressed", "true");
@@ -345,7 +362,7 @@ test.describe("a phone, 390x844", () => {
     await expect(line).toBeVisible();
     await header.click();
     await expect(line).toBeHidden();
-    await expect(job(page).getByRole("region", { name: "PR text" })).toContainText("Why: A calm page shows only decisions.");
+    await expect(job(page).getByRole("region", { name: "PR text" })).toContainText("WhyA calm page shows only decisions.");
     expect((await job(page).getByRole("region", { name: "PR text" }).getByText("Details").boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await page.screenshot({ path: "test-results/phone-job.png" });
     await page.getByRole("link", { name: "‹ toolkit" }).click();

@@ -45,6 +45,11 @@
   }
 }
 
+/* A card or button shadow: ink with alpha, no new colour token. */
+@utility shadow-card {
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+
 @layer base {
   /* OS dark mode changes nothing. */
   :root {
