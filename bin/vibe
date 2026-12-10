@@ -1470,9 +1470,11 @@ repo_merge() {
         info "${d##*/}: conflicts with origin/$base → repair ${n##*/}"
       fi
     fi
-    B[i]="${b# }"
+    B[i]="${b# }" b="${b# }"
+    # A refused PR keeps `merge` until its retry: if a pass drops it, `vibe queue wait` reports it as new again.
+    if [[ -z "$b" && "$(jget "$d/merge" blocks)" == merge ]]; then b=merge; fi
     printf 'mode=%s\nblocks=%s\norder=%s\nconflicts=%s\n' "$(jget "$d/job" merge | grep -x manual || echo auto)" \
-      "${B[$i]}" "${O[$i]}" "$c" >"$d/merge"
+      "$b" "${O[$i]}" "$c" >"$d/merge"
   done
   # One merge per repo per pass: the next pass orders the rest onto the new origin/<base>.
   for ((j = 1; j <= k; j++)); do

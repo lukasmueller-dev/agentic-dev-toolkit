@@ -1781,6 +1781,15 @@ EOF
   [ "$status" -eq 0 ]
   [ "$(merges)" = "$(printf 'pr merge 1 -R https://github.com/o/proj --merge --delete-branch\npr merge 2 -R https://github.com/o/proj --merge --delete-branch')" ]
   [ "$(cat "$Q/01-a/merge")" = "$(printf 'mode=auto\nblocks=merge\norder=1\nconflicts=')" ]
+  # A pass with no retry yet keeps the block.
+  echo IN_PROGRESS >"$STUBS/pr-state"
+  drain
+  [ "$(jget "$Q/01-a/merge" blocks)" = merge ]
+  # The block does not stop the retry.
+  rm "$STUBS/pr-state" "$STUBS/merge-fails"
+  drain
+  [ "$(merges | grep -c '^pr merge 1 ')" -eq 2 ]
+  [ ! -d "$Q/01-a" ]
 }
 
 @test "merge pass: each block keeps its PR open; a pending check waits; a failed newest job is left alone" {
