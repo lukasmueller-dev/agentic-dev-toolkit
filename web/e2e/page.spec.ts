@@ -224,7 +224,7 @@ test("Desk: a log stream that got a 404 (no log yet) connects again", async ({ p
   await expect(log).toContainText("15:10 Edit: fix the finding", { timeout: 10000 });
 });
 
-test("Desk: no button but the filters, job rows and stage boxes; Recurring and Settings fill the area below the top bar; the title leads back", async ({ page }) => {
+test("Desk: no button but the filters, job rows, stage boxes and the log header; Recurring and Settings fill the area below the top bar; the title leads back", async ({ page }) => {
   const writes = await open(page, { ...STATE, paused: true });
   await expect(bar(page).getByText("Paused")).toBeVisible();
   await expect(side(page).getByRole("region").getByRole("button")).toHaveCount(8); // the open jobs
@@ -246,6 +246,7 @@ test("Desk: no button but the filters, job rows and stage boxes; Recurring and S
   await bar(page).getByRole("link", { name: "Home" }).click();
   await side(page).getByRole("button", { name: /Train the small model/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Train the small model");
+  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4 + 1); // this job started, so it has the log header
   await expect(page).toHaveURL(/#\/$/);
   expect(writes).toEqual([]);
 });
