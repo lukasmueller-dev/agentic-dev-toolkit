@@ -23,6 +23,8 @@ export function otherName(job: Pick<Job, "id" | "repo" | "title">, other: Pick<J
 
 export const prNumber = (pr: string | null) => (pr?.startsWith("http") ? pr.replace(/\/+$/, "").split("/").pop() ?? null : null);
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 /** The job a needs-you id names: `<dir>[:<line>]`, the dir a job or one of its steps. */
 export function jobOf(state: State, id: string): Job | undefined {
   const dir = id.split(":")[0];
@@ -32,6 +34,9 @@ export function jobOf(state: State, id: string): Job | undefined {
 const WORD: Record<JobState, string> = { running: "Running", done: "Done", blocked: "Has a question", failed: "Failed", skipped: "Skipped", merged: "Merged", closed: "Closed", staged: "Staged", queued: "Queued" };
 
 export const stateWord = (s: JobState) => WORD[s];
+
+/** The word of a job row and the status pill: Needs you; Failed for a done job with a red check; else the state word. */
+export const pillWord = (job: Job, badge: Badge) => (badge === "ask" ? "Needs you" : badge === "fail" && job.state === "done" ? "Failed" : stateWord(job.state));
 
 /** The newest later job for JOB's PR that is not archived, or is archived as merged or closed. It has the same PR, or it is queued or running on JOB's branch. See repo_merge in bin/vibe. */
 export function mergedWith(state: State, job: Job): Job | undefined {
@@ -178,25 +183,27 @@ export function evidenceText(s: Step, text: string): string {
 
 export const BABYSIT_PROMPT = "Babysit the vibe queue: use the dev-queue-review skill.";
 
-/** The babysit link. It opens the babysit session, with an ink dot while live, else a new session. A desk opens the app, a phone the web. */
-export function babysitLink(b: Babysit | null, phone: boolean): { text: string; href: string; live?: boolean; copy?: string } {
+/** The babysit link. It opens the babysit session, with a dot for its state, else a new session. A desk opens the app, a phone the web. */
+export function babysitLink(b: Babysit | null, phone: boolean): { text: string; href: string; dot?: "busy" | "idle" | "unknown"; copy?: string } {
   if (!b || b.state === "gone") {
     return phone ? { text: "New babysit session", href: "https://claude.ai/code", copy: BABYSIT_PROMPT } : { text: "New babysit session", href: `claude://code/new?q=${encodeURIComponent(BABYSIT_PROMPT)}` };
   }
   const id = b.url.match(/session_[A-Za-z0-9]+/)?.[0];
   const href = !id ? b.url : phone ? `https://claude.ai/code/${id}` : `claude://claude.ai/code/${id}`;
-  return { text: "Babysit session", href, live: b.state === "busy" || b.state === "idle" };
+  return { text: "Babysit session", href, dot: b.state };
 }
 
-export type StageKey = "agent" | "review" | "verify" | "checks" | "pr" | "merge";
+/** agent, a skill step's kind (code, unslop, blast-radius, app), checks, pr or merge. */
+export type StageKey = string;
 /** A badge: done, running, failed, waits for you, queued, to do, not in this job. */
 export type Badge = "done" | "run" | "fail" | "ask" | "wait" | "todo" | "skip";
 export type Stage = { key: StageKey; name: string; state: Badge; label: string; note: string; steps: Step[] };
 
-const STAGE_NAME: Record<StageKey, string> = { agent: "Agent", review: "Review", verify: "Verify", checks: "Checks", pr: "PR", merge: "Merge" };
 const VERIFY = ["app", "blast-radius"];
 const CHECKS = ["gate", "check"];
 const kind = (s: Step) => s.name.split(" ")[0]; // a review round: `code 2`
+/** A skill box's name. Shortcut: app reads /verify-*, because the state does not name the repo's verify skill. */
+const skillName = (k: string) => (k === "code" ? "/code-review" : k === "app" ? "/verify-*" : `/${k}`);
 const round = (s: Step) => /-review(\d+)$/.exec(s.dir ?? "")?.[1];
 
 /** A stage's badge. No steps give skip. A running step gives run, else a failed step gives fail. A done/todo mix gives run for a running job, else wait. */
@@ -233,7 +240,7 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   return { state: m.blocks.every((b) => ASK_BLOCKS.includes(b)) ? "ask" : "fail", label, note };
 }
 
-/** Returns the six stages of a job, the job badge and the stage a page opens on. NOTE is the end reason of an archived job. */
+/** Returns the stages of a job (Agent, a box per skill in step order, Checks, PR, Merge), the job badge and the stage a page opens on. NOTE is the end reason of an archived job. */
 export function stages(state: State, job: Job, note?: string | null): { stages: Stage[]; badge: Badge; focus: StageKey } {
   // If the job's end reason is "check failed after repair", show failed steps in the red check's dir as done, except checks, pr, report and a failed verify verdict.
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
@@ -244,8 +251,7 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
   const steps = job.steps.map((s) => (s.state === "failed" && red.has(s.dir) && !own(s) ? { ...s, state: "done" as const } : s));
   const by = (test: (s: Step) => boolean) => steps.filter(test);
   const agentSteps = by((s) => s.name === "agent");
-  const reviewSteps = by((s) => ![...VERIFY, ...CHECKS, "agent", "report", "pr"].includes(kind(s)));
-  const verifySteps = by((s) => VERIFY.includes(s.name));
+  const skillSteps = by((s) => ![...CHECKS, "agent", "report", "pr"].includes(kind(s)));
   const checkSteps = by((s) => CHECKS.includes(s.name));
   const prSteps = by((s) => s.name === "pr" || s.name === "report");
   const report = prSteps.some((s) => s.name === "report");
@@ -255,17 +261,16 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
   let agentState = agentSteps.length ? stepsBadge(agentSteps, job) : agentFallback;
   if (job.state === "blocked" && agentState === "fail") agentState = "ask"; // a question, not a failure
 
-  const kinds = [...new Set(reviewSteps.map(kind))];
-  const reviewLabel = kinds
-    .map((k) => {
-      const ran = reviewSteps.filter((s) => kind(s) === k && s.dir && s.state !== "todo").length;
-      return ran ? `${k} ×${ran}` : k;
-    })
-    .join(" · ");
-  const reviewNote = reviewSteps
-    .filter((s) => s.text)
-    .map((s) => (round(s) ? `R${round(s)}: ${s.text}` : s.text))
-    .join(" · ");
+  const stage = (key: StageKey, name: string, badge: Badge, label: string, note: string, steps: Step[]): Stage => ({ key, name, state: badge, label, note, steps });
+  const skills = [...new Set(skillSteps.map(kind))].map((k) => {
+    const mine = skillSteps.filter((s) => kind(s) === k);
+    const ran = mine.filter((s) => s.dir && s.state !== "todo").length; // a queued round has a dir, but it did not run
+    const note = mine
+      .filter((s) => s.text)
+      .map((s) => (round(s) ? `R${round(s)}: ${s.text}` : s.text))
+      .join(" · ");
+    return stage(k, skillName(k), stepsBadge(mine, job), ran ? plural(ran, "round", "rounds") : "", note, mine);
+  });
 
   const prNumberText = prNumber(job.pr);
   // A missed PR is not a failure if a later job on the branch has a PR line, as in with_pr of bin/vibe-state.
@@ -273,15 +278,13 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
   const prState = prLater ? "skip" : prSteps.length ? stepsBadge(prSteps, job) : prNumberText ? "done" : "skip";
   const prNote = prLater ? `in ${otherName(job, prLater)}` : (prSteps.find((s) => s.state === "failed")?.text ?? "");
 
-  const stage = (key: StageKey, badge: Badge, label: string, note: string, steps: Step[]): Stage => ({ key, name: STAGE_NAME[key], state: badge, label, note, steps });
   const m = mergeStage(state, job, report);
   const list = [
-    stage("agent", agentState, agentSteps[0]?.cmd ?? "", agentSteps[0]?.text ?? "", agentSteps),
-    stage("review", stepsBadge(reviewSteps, job), reviewLabel, reviewNote, reviewSteps),
-    stage("verify", stepsBadge(verifySteps, job), verifySteps.map((s) => s.name).join(" · "), verifySteps[0]?.text ?? "", verifySteps),
-    stage("checks", stepsBadge(checkSteps, job), checkSteps.map((s) => s.name).join(" · "), checkSteps.map((s) => s.text).filter(Boolean).join(" · "), checkSteps),
-    stage("pr", prState, prNumberText ? `#${prNumberText}` : report ? "report" : "", prNote, prSteps),
-    stage("merge", m.state, m.label, m.note, []),
+    stage("agent", "Agent", agentState, agentSteps[0]?.cmd ?? "", agentSteps[0]?.text ?? "", agentSteps),
+    ...skills,
+    stage("checks", "Checks", stepsBadge(checkSteps, job), checkSteps.map((s) => s.name).join(" · "), checkSteps.map((s) => s.text).filter(Boolean).join(" · "), checkSteps),
+    stage("pr", "PR", prState, prNumberText ? `#${prNumberText}` : report ? "report" : "", prNote, prSteps),
+    stage("merge", "Merge", m.state, m.label, m.note, []),
   ];
   const focus = list.find((s) => s.state === "ask" || s.state === "fail" || s.state === "run") ?? [...list].reverse().find((s) => s.state === "done") ?? list[0];
 
@@ -302,12 +305,12 @@ function jobBadge(job: Job, needs: Need[], list: Stage[]): Badge {
   return "done";
 }
 
-export type View = "needs" | "running";
-export type DeskRow = { job: Job; badge: Badge };
-export type DeskRepo = { repo: string; name: string; next: string; rows: DeskRow[]; finished: DeskRow[] };
+export type Filter = "running" | "open" | "archived";
+export type DeskRow = { job: Job; badge: Badge; word: string };
+export type DeskRepo = { repo: string; name: string; next: string; rows: DeskRow[] };
 
 const NEEDS: Badge[] = ["ask", "fail"];
-const VIEW: Record<View, (r: DeskRow) => boolean> = { needs: (r) => NEEDS.includes(r.badge), running: (r) => r.badge === "run" };
+const MATCH: Record<Filter, (r: DeskRow) => boolean> = { running: (r) => !finished(r.job) && r.job.state === "running", open: (r) => !finished(r.job), archived: (r) => finished(r.job) };
 const DESK_RANK: Record<Badge, number> = { ask: 0, fail: 0, run: 1, wait: 2, todo: 2, done: 3, skip: 3 };
 
 /** The repo's ready PRs in merge order, or "none". A manual PR reads "by hand"; a PR with any other block is left off. */
@@ -318,26 +321,50 @@ export function nextMerge(state: State, repo: string) {
   return prs.length ? prs.join(", then ") : "none";
 }
 
-/** Returns the repos by name, each with its open rows in the view, sorted by rank and then newest first. Finished rows go in a separate list. Drops a repo with no row. */
-export function deskRepos(state: State, view: View | null): DeskRepo[] {
-  const all = state.jobs.map((job) => ({ job, badge: stages(state, job).badge })).sort((a, b) => DESK_RANK[a.badge] - DESK_RANK[b.badge] || byNewest(a.job, b.job));
-  const names = [...new Set(state.jobs.map((j) => j.repo))].sort((a, b) => repoName(a).localeCompare(repoName(b)));
-  return names
-    .map((repo) => {
-      const mine = all.filter((r) => r.job.repo === repo);
-      const rows = mine.filter((r) => !finished(r.job) && (!view || VIEW[view](r)));
-      return { repo, name: repoName(repo), next: nextMerge(state, repo), rows, finished: view ? [] : mine.filter((r) => finished(r.job)).sort((a, b) => byNewest(a.job, b.job)) };
+/** The repos by name, each with its rows in filter F: by rank, then newest first; Archived newest first. Drops a repo with no row. */
+export function deskRepos(state: State, f: Filter): DeskRepo[] {
+  const rows = state.jobs
+    .map((job) => {
+      const badge = stages(state, job).badge;
+      return { job, badge, word: pillWord(job, badge) };
     })
-    .filter((g) => g.rows.length || g.finished.length);
+    .filter(MATCH[f])
+    .sort((a, b) => (f === "archived" ? 0 : DESK_RANK[a.badge] - DESK_RANK[b.badge]) || byNewest(a.job, b.job));
+  const names = [...new Set(rows.map((r) => r.job.repo))].sort((a, b) => repoName(a).localeCompare(repoName(b)));
+  return names.map((repo) => ({ repo, name: repoName(repo), next: nextMerge(state, repo), rows: rows.filter((r) => r.job.repo === repo) }));
 }
 
-/** The number of open jobs a view shows. */
-export const viewCount = (state: State, view: View) => deskRepos(state, view).reduce((n, g) => n + g.rows.length, 0);
+/** The number of jobs filter F shows. */
+export const filterCount = (state: State, f: Filter) => deskRepos(state, f).reduce((n, g) => n + g.rows.length, 0);
 
-/** The job the page opens on: the first that needs you, else the first that runs, else the newest. */
+/** The job the page opens on: the first open job that needs you, else the first that runs, else the newest. */
 export function openJob(state: State): Job | undefined {
-  const rows = deskRepos(state, null).flatMap((g) => g.rows);
-  return (rows.find(VIEW.needs) ?? rows.find(VIEW.running))?.job ?? [...state.jobs].sort(byNewest)[0];
+  const rows = deskRepos(state, "open").flatMap((g) => g.rows);
+  return (rows.find((r) => NEEDS.includes(r.badge)) ?? rows.find((r) => r.badge === "run"))?.job ?? [...state.jobs].sort(byNewest)[0];
+}
+
+const startOfDay = (now: number) => {
+  const d = new Date(now * 1000);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime() / 1000;
+};
+
+/** The 3 summary lines: jobs that need you, run and wait; PRs merged and jobs failed today; the next recurring run. */
+export function summary(state: State, now: number): string[] {
+  const needs = deskRepos(state, "open").reduce((n, g) => n + g.rows.filter((r) => NEEDS.includes(r.badge)).length, 0);
+  const run = state.jobs.filter((j) => j.state === "running").length;
+  const wait = state.jobs.filter((j) => j.state === "queued" || j.state === "staged").length;
+  const today = startOfDay(now);
+  const merged = state.jobs.filter((j) => (j.merged_at ?? 0) >= today).length;
+  const failed = state.jobs.filter((j) => FAILED.includes(j.state) && (j.ended_at ?? 0) >= today).length;
+  const next = state.recurring
+    .filter((r) => r.next_run && r.state !== "invalid")
+    .sort((a, b) => (a.next_run! < b.next_run! ? -1 : a.next_run! > b.next_run! ? 1 : 0))[0];
+  return [
+    `${plural(needs, "job needs you", "jobs need you")} · ${run} ${run === 1 ? "runs" : "run"} · ${wait} ${wait === 1 ? "waits" : "wait"}`,
+    `${plural(merged, "PR", "PRs")} merged today · ${plural(failed, "job", "jobs")} failed today`,
+    next ? `Next recurring run: ${next.job} (${repoName(next.repo)}) on ${next.next_run}` : "No recurring job",
+  ];
 }
 
 /** A duration in words: 10 min, 3 h, 2 d. */
@@ -383,7 +410,7 @@ export function stageWords(job: Job, stage: Stage) {
   return stage.label ? `${stage.name} · ${stage.label}` : stage.name;
 }
 
-/** The second line of a phone row: the stage and the time; a queued, staged, merged, closed or archived job gives the time only. */
+/** The second line of a job row: the stage and the time; a queued, staged, merged, closed or archived job gives the time only. */
 export function rowLine(state: State, job: Job, now: number) {
   const time = timeWords(job, now);
   // An archived row names no stage, because only JobView reads its note file.
