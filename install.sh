@@ -868,7 +868,6 @@ if want claude; then
   install_claude_settings
   install_claude_plugins
 fi
-if want bin && ((DRY == 0)); then install_web; fi
 
 # --- PATH check -------------------------------------------------------------
 if ((DRY == 0)); then
@@ -881,6 +880,9 @@ if ((DRY == 0)); then
       ;;
   esac
 fi
+
+# After the PATH check: a failed page build ends the run here.
+if want bin && ((DRY == 0)); then install_web; fi
 
 printf '\n'
 if ((DRY)); then
