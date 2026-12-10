@@ -20,7 +20,7 @@ The session makes the edits itself: one commit per item, after the user approves
 | # | Item | State |
 | --- | --- | --- |
 | 1 | `skills/dev-codebase-health` | done, commit `0637c68` |
-| 2 | `skills/dev-queue-add` | findings shown, no decision yet |
+| 2 | `skills/dev-queue-add` | done |
 | 3 | `skills/dev-queue-review` | open |
 | 4 | `skills/dev-worktree-cleanup` | open |
 | 5 | `claude/CLAUDE.md` | open |
@@ -28,7 +28,7 @@ The session makes the edits itself: one commit per item, after the user approves
 
 ## Next action
 
-Get the user's decision on the 8 findings of item 2 (in the chat of 2026-12-10), edit, commit. Then audit item 3.
+Audit item 3: show the findings in the chat, print the fixed text on request, commit on the user's word.
 
 ## Blockers
 
