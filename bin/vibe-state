@@ -182,7 +182,8 @@ def steps(b, chain, kv):
     if vdir:
         last = vdir[0]
         v = first(last, "verify") or (first(last, "note") if status(last) in FINAL else "")
-        out += [step(k, "failed" if verify_failed(last) else mark(last), v, last) for k in checks]
+        skip = first(last, "verify-skip")  # set: the repo has no verify skill, so `app` does not run
+        out += [step(k, "done", skip, last) if k == "app" and skip else step(k, "failed" if verify_failed(last) else mark(last), v, last) for k in checks]
     elif checks and status(last) not in FINAL:
         out += [step(k, "todo") for k in checks]
     g, open_ = first(last, "gate"), status(last) not in FINAL
