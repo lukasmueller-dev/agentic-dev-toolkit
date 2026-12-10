@@ -116,8 +116,8 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.jobs[] | select(.branch == "r") | .steps | map("\(.name)=\(.cmd)") | join(",")')" = "agent=sonnet,report=report.md" ]
 }
 
-@test "archived jobs: merged or closed in the last 7 days stay in jobs[] with their times; none needs you" {
-  local a="$XDG_STATE_HOME/vibe/archive/2026-12" old
+@test "archived jobs: ended, merged or closed in the last day stay in jobs[] with their times; none needs you" {
+  local a="$XDG_STATE_HOME/vibe/archive/2026-12" old now
   rjob "$a" 20261207-100000-proj-m "done" /x/proj m
   echo https://github.com/o/proj/pull/3 >"$a/20261207-100000-proj-m/pr"
   printf '2026-12-07 10:00:00
@@ -128,12 +128,16 @@ q() { jq -r "$1" "$DOC"; }
   date '+%F %T' >"$a/20261207-100000-proj-x/ended"
   echo 1797000000 >"$a/20261207-100000-proj-x/closed"
   rjob "$a" 20261101-100000-proj-o "done" /x/proj o
-  old="$(date -d '8 days ago' '+%F %T' 2>/dev/null || date -v-8d '+%F %T')"
+  old="$(date -d '2 days ago' '+%F %T' 2>/dev/null || date -v-2d '+%F %T')"
   echo "$old" >"$a/20261101-100000-proj-o/ended"
+  now="$(date +%s)"
+  rjob "$a" 20261207-100000-proj-l "done" /x/proj l # ended 2 days ago, merged now: stays
+  echo "$old" >"$a/20261207-100000-proj-l/ended"
+  echo "$now" >"$a/20261207-100000-proj-l/merged"
   rjob "$a" 20261207-100000-proj-f failed /x/proj f
   date '+%F %T' >"$a/20261207-100000-proj-f/ended"
   state
-  [ "$(q '.jobs[] | "\(.id) \(.state) \(.merged_at)"' | tr '\n' ,)" = "20261207-100000-proj-f failed null,20261207-100000-proj-m merged 1797000000,20261207-100000-proj-x closed null," ]
+  [ "$(q '.jobs[] | "\(.id) \(.state) \(.merged_at)"' | tr '\n' ,)" = "20261207-100000-proj-f failed null,20261207-100000-proj-l merged $now,20261207-100000-proj-m merged 1797000000,20261207-100000-proj-x closed null," ]
   [ "$(q '.jobs[] | select(.branch == "m") | .started_at')" = "$(date -d '2026-12-07 10:00:00' +%s 2>/dev/null || date -j -f '%Y-%m-%d %H:%M:%S' '2026-12-07 10:00:00' +%s)" ]
   [ "$(q '.jobs[] | select(.branch == "m") | .ended_at')" -le "$(date +%s)" ]
   [ "$(q '.needs_you | length')" = 0 ]
