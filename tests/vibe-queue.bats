@@ -1695,6 +1695,7 @@ prjob() {
   git -C "$r" checkout -q main
   echo "done" >"$Q/$id/status"
   date '+%F %T' >"$Q/$id/ended"
+  touch -t 200001010000 "$Q/$id/ended" # the merge pass waits on a job that ended under 60 s ago
   echo "https://github.com/o/proj/pull/$n" | tee "$Q/$id/pr" >>"$STUBS/ready-prs"
 }
 
@@ -1757,6 +1758,17 @@ EOF
   grep -q -- '^pr list --state open --label agent --limit 200 --json url,isDraft' "$STUBS/gh.log"
   [ -s "$a/01-a/merged" ]
   [ "$(cat "$Q/02-b/merge")" = "$(printf 'mode=auto\nblocks=\norder=2\nconflicts=')" ]
+}
+
+@test "merge pass: a PR whose job ended under 60 s ago waits, so GitHub can list its checks" {
+  local r
+  r="$(make_repo proj)"
+  prjob 01-a "$r" task-a 1 a.txt a
+  touch "$Q/01-a/ended"
+  drain
+  [ "$status" -eq 0 ]
+  [ -z "$(merges)" ]
+  [ "$(cat "$Q/01-a/merge")" = "$(printf 'mode=auto\nblocks=\norder=1\nconflicts=')" ]
 }
 
 @test "merge pass: a PR GitHub refuses gets block merge; the next PR in order merges" {

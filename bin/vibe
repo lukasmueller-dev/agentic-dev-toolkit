@@ -1460,6 +1460,8 @@ repo_merge() {
     if [[ "$(jget "$d/job" merge)" == manual ]]; then b+=" manual"; fi
     ck="$(pr_check "${U[$i]}")"
     if [[ "$ck" == checks ]]; then b+=" checks"; fi
+    # GitHub lists the checks that `gh pr ready` starts a few seconds late, and an empty list reads as green.
+    if [[ -z "$ck" ]] && (($(date +%s) - $(mtime "$d/ended") < 60)); then ck=pending; fi
     P[i]="$ck"
     if [[ "$c" == main ]]; then
       if repaired "$d"; then
