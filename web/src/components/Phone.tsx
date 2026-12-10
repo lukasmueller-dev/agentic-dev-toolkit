@@ -41,7 +41,7 @@ export function Phone({ state, babysit, updated }: { state: State; babysit: Reac
   return (
     <>
       <div hidden={!!job}>
-        <Sidebar phone state={state} tab="" current={id} onPick={setOpen} babysit={babysit} updated={updated} />
+        <Sidebar phone state={state} current={id} onPick={setOpen} babysit={babysit} updated={updated} />
       </div>
       {job && (
         <main>

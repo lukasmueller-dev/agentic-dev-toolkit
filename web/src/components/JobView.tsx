@@ -3,7 +3,7 @@ import { useJobFile, useLogStream, type Job, type State, type Step } from "@/api
 import { Badge, badgeWord, Line } from "@/components/Icon";
 import { Markdown } from "@/components/Markdown";
 import { cn } from "@/lib/utils";
-import { evidenceFile, evidenceText, jobOf, mergeWords, prDir, prNumber, prParts, repoName, stages, stageWords, statusSentence, stateWord, timeWords, type Badge as BadgeKey, type Stage } from "@/lib/view";
+import { evidenceFile, evidenceText, jobOf, mergeWords, pillWord, prDir, prNumber, prParts, repoName, stages, stageWords, statusSentence, timeWords, type Badge as BadgeKey, type Stage } from "@/lib/view";
 
 const H2 = "m-0 text-[20px] leading-7 font-bold max-lg:mt-1 max-lg:text-[16px] max-lg:leading-[22px]";
 const PRE = "m-0 max-h-72 overflow-y-auto rounded-[8px] bg-soft px-4 py-3.5 font-mono text-xs leading-[18px] whitespace-pre-wrap max-lg:px-3 max-lg:py-2.5 max-lg:text-[11px] max-lg:leading-4";
@@ -15,8 +15,7 @@ const Chevron = () => (
 
 /** The status pill: what the job badge means, in ink or grey. */
 function Pill({ job, badge }: { job: Job; badge: BadgeKey }) {
-  // A done job with a red check has a fail badge and reads Failed. Failed, skipped and closed jobs keep their own word.
-  const text = badge === "ask" ? "Needs you" : badge === "fail" && job.state === "done" ? "Failed" : stateWord(job.state);
+  const text = pillWord(job, badge);
   const tone = badge === "ask" || badge === "fail" ? "bg-ink text-white" : badge === "run" ? "bg-hover text-ink" : "bg-soft text-muted";
   return <span className={cn("inline-block rounded-[6px] px-2 font-semibold max-lg:px-[7px]", tone)}>{text}</span>;
 }
@@ -58,7 +57,7 @@ const TILE: Record<BadgeKey, string> = {
   skip: "bg-white text-edge border-line-strong border-dashed",
 };
 
-/** The phone's six stage rows, joined by a dotted line that is dark below a done stage; the selected row shows its evidence below it. */
+/** The phone's stage rows, joined by a dotted line that is dark below a done stage; the selected row shows its evidence below it. */
 function PhonePipeline({ list, sel, onPick, merge }: { list: Stage[]; sel: string; onPick: (key: Stage["key"]) => void; merge: string }) {
   let dark = false;
   return (
@@ -100,7 +99,7 @@ function PhonePipeline({ list, sel, onPick, merge }: { list: Stage[]; sel: strin
   );
 }
 
-/** The six stage cards, joined by a dotted line that is dark up to the last done stage. */
+/** The stage boxes, which share the article's width, joined by a dotted line that is dark up to the last done stage. */
 function Pipeline({ list, sel, onPick }: { list: Stage[]; sel: string; onPick: (key: Stage["key"]) => void }) {
   let dark = false;
   return (
@@ -108,7 +107,7 @@ function Pipeline({ list, sel, onPick }: { list: Stage[]; sel: string; onPick: (
       {list.map((s, i) => {
         if (s.state !== "skip") dark = s.state === "done";
         return (
-          <li key={s.key} className="flex min-w-[112px] flex-1 items-center">
+          <li key={s.key} className="flex min-w-[96px] flex-1 items-center">
             <button
               type="button"
               aria-pressed={s.key === sel}
@@ -138,7 +137,7 @@ function Pipeline({ list, sel, onPick }: { list: Stage[]; sel: string; onPick: (
 
 /** The evidence of each step in the stage; the merge stage shows the merge line in words, and the PR stage points to the PR text. */
 function StageBody({ stage, merge }: { stage: Stage; merge: string }) {
-  // Show the shared **V** section of app and blast-radius once.
+  // Show a section that two steps share once.
   const shown = stage.steps.flatMap((s) => {
     const file = evidenceFile(s);
     return file ? [{ s, file }] : [];
@@ -249,7 +248,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
       </div>
       <article
         aria-label={job.title}
-        className="mx-auto box-border flex w-full max-w-[1000px] flex-col gap-5 px-12 pt-6 pb-14 text-[15px] leading-6 max-lg:gap-3.5 max-lg:px-[18px] max-lg:pt-4 max-lg:pb-7 max-lg:text-[14px] max-lg:leading-5"
+        className="mx-auto box-border flex w-full max-w-[1680px] flex-col gap-5 px-12 pt-6 pb-14 text-[15px] leading-6 max-lg:gap-3.5 max-lg:px-[18px] max-lg:pt-4 max-lg:pb-7 max-lg:text-[14px] max-lg:leading-5"
       >
         <div className="contents max-lg:flex max-lg:items-center max-lg:gap-3.5">
           <span className="relative grid size-[60px] flex-none place-items-center self-start rounded-[14px] bg-soft max-lg:size-11 max-lg:self-center max-lg:rounded-[12px]">
@@ -292,7 +291,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
             <div className="flex items-center gap-2.5 max-lg:gap-2">
               <Chevron />
               <span className="font-semibold">{job.state === "running" ? "Live log" : "Log"}</span>
-              {job.state === "running" && <span role="img" aria-label="live" className="size-[7px] animate-pulse-dot rounded-full bg-ink" />}
+              {job.state === "running" && <span role="img" aria-label="live" className="box-border size-[9px] animate-pulse-dot rounded-full border-2 border-ink" />}
             </div>
             <pre className={cn(PRE, "ml-6 max-lg:ml-0")}>{log.join("\n")}</pre>
           </section>

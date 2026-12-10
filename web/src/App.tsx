@@ -22,6 +22,12 @@ function usePhone() {
   return phone;
 }
 
+const TABS = [
+  ["", "Home"],
+  ["recurring", "Recurring"],
+  ["settings", "Settings"],
+] as const;
+
 const tabOf = () => (location.hash.replace(/^#\/?/, "") === "recurring" ? "recurring" : location.hash.replace(/^#\/?/, "") === "settings" ? "settings" : "");
 
 export function App() {
@@ -56,8 +62,8 @@ export function App() {
       title={babysit.copy ? "Copies the start prompt" : undefined}
       className="flex items-center gap-1.5 text-[12px] text-muted no-underline max-lg:min-h-11"
     >
-      {babysit.live !== undefined && (
-        <span data-testid="babysit-dot" role="img" aria-label={babysit.live ? "live" : "not live"} className={cn("size-[7px] rounded-full", babysit.live ? "bg-ink" : "bg-edge")} />
+      {babysit.dot && (
+        <span data-testid="babysit-dot" role="img" aria-label={babysit.dot} className={cn("size-[7px] rounded-full", babysit.dot === "unknown" ? "bg-edge" : "bg-ink", babysit.dot === "busy" && "animate-pulse-dot")} />
       )}
       {babysit.text}
     </a>
@@ -88,28 +94,37 @@ export function App() {
     );
   }
 
-  // Desk: the sidebar, then one job, or Recurring or Settings.
+  // Desk: the top bar, then Home (the job list and one job), Recurring or Settings.
   return (
-    <div className="mx-auto box-border flex min-h-dvh max-w-[1440px] bg-white">
-      {state.data && (
-        <Sidebar
-          state={state.data}
-          tab={tab}
-          current={tab === "" ? current?.id : undefined}
-          onPick={(id) => {
-            setPicked(id);
-            if (tab) location.hash = "#/";
-          }}
-          babysit={babysitA}
-          updated={state.dataUpdatedAt}
-        />
-      )}
-      <main className="flex min-w-0 flex-1 flex-col">
-        {error}
-        {state.data && tab === "" && current && <JobView key={current.id} job={current} state={state.data} now={Date.now() / 1000} />}
-        {state.data && tab === "" && !current && <p className="m-0 p-12 text-muted">No job yet.</p>}
-        {other && <div className="px-12 py-10">{other}</div>}
-      </main>
+    <div className="box-border flex h-dvh flex-col bg-white">
+      <header className="flex h-12 flex-none items-center gap-6 border-b border-line bg-soft px-5">
+        <a href="#/" className="text-[15px] font-bold text-ink no-underline hover:text-ink">
+          vibe queue
+        </a>
+        <nav aria-label="Tabs" className="flex gap-5 self-stretch">
+          {TABS.map(([key, name]) => (
+            <a
+              key={key}
+              href={`#/${key}`}
+              aria-current={tab === key ? "page" : undefined}
+              className={cn("flex items-center border-b-2 border-transparent text-muted no-underline hover:text-ink", tab === key && "border-ink font-semibold text-ink")}
+            >
+              {name}
+            </a>
+          ))}
+        </nav>
+        {state.data?.paused && <span className="text-[12px] text-muted">Paused</span>}
+        <span className="ml-auto">{babysitA}</span>
+      </header>
+      <div className="flex min-h-0 flex-1">
+        {state.data && tab === "" && <Sidebar state={state.data} current={current?.id} onPick={setPicked} updated={state.dataUpdatedAt} />}
+        <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+          {error && <div className="px-12 py-10">{error}</div>}
+          {state.data && tab === "" && current && <JobView key={current.id} job={current} state={state.data} now={Date.now() / 1000} />}
+          {state.data && tab === "" && !current && <p className="m-0 p-12 text-muted">No job yet.</p>}
+          {other && <div className="px-12 py-10">{other}</div>}
+        </main>
+      </div>
     </div>
   );
 }
