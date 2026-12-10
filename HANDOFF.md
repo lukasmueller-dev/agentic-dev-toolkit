@@ -22,14 +22,14 @@ The session makes the edits itself: one commit per item, after the user approves
 | 1 | `skills/dev-codebase-health` | done, commit `0637c68` |
 | 2 | `skills/dev-queue-add` | done |
 | 3 | `skills/dev-queue-review`, split: new `skills/dev-queue-babysit` | done |
-| 4 | `skills/dev-worktree-cleanup` | open |
+| 4 | `skills/dev-worktree-cleanup` | done |
 | 5 | `claude/CLAUDE.md` | open |
 | 6 | `memory/GLOBAL.md` | open |
 | 7 | the research skills (repo `agentic-research-toolkit`): inventory | open, the user added it on 2026-12-10 |
 
 ## Next action
 
-Audit item 4: show the findings in the chat, print the fixed text before the commit, commit on the user's word.
+Audit item 5: show the findings in the chat, print the fixed text before the commit, commit on the user's word.
 
 ## Blockers
 
