@@ -2104,8 +2104,8 @@ job_next() {
   at_time "$t" %F
 }
 
-# job_rows REPO — per job REPO opted into, split by \037 (a tab IFS collapses an empty field): repo, job, schedule, day, output, last run, next run
-# (YYYY-MM-DD; empty when unset), state: invalid, queued (a copy is in the queue), due or not due.
+# job_rows REPO — one JSON object per job REPO opted into: repo, job, schedule, day, output, last_run, next_run
+# (YYYY-MM-DD), state: invalid, queued (a copy is in the queue), due or not due. An unset value is null.
 job_rows() {
   local job last next st
   while IFS= read -r job; do
@@ -2120,15 +2120,17 @@ job_rows() {
         st=due
       fi
     fi
-    printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n' "$1" "$job" "$(job_key "$1" "$job" schedule "")" "$(job_key "$1" "$job" day "")" \
-      "$(job_key "$1" "$job" output pr)" "$last" "$next" "$st"
+    jq -nc --arg repo "$1" --arg job "$job" --arg schedule "$(job_key "$1" "$job" schedule "")" \
+      --arg day "$(job_key "$1" "$job" day "")" --arg output "$(job_key "$1" "$job" output pr)" \
+      --arg last_run "$last" --arg next_run "$next" --arg state "$st" \
+      '$ARGS.named | map_values(if . == "" then null else . end)'
   done < <(job_names "$1")
 }
 
-# recurring_rows — job_rows of every repo with an opt-in.
+# recurring_rows — job_rows of every repo with an opt-in, as one JSON array.
 recurring_rows() {
   local r
-  while IFS= read -r r; do job_rows "$r"; done < <(job_repos)
+  while IFS= read -r r; do job_rows "$r"; done < <(job_repos) | jq -sc .
 }
 
 # job_write DIR REPO JOB — the job dir: `job` and the rendered prompt.
@@ -2176,15 +2178,15 @@ job_queue() {
 
 # vibe job due [--dry] — add every due job to the queue.
 cmd_job_due() {
-  local repo job st dry=0 picked=()
+  local item dry=0 picked=()
   case "${1:-}" in
     "") ;;
     --dry) dry=1 ;;
     *) die "usage: vibe job due [--dry]" ;;
   esac
-  while IFS=$'\037' read -r repo job _ _ _ _ _ st; do
-    if [[ "$st" == due ]]; then picked+=("$repo $job"); fi
-  done < <(recurring_rows)
+  while IFS= read -r item; do
+    picked+=("$item")
+  done < <(recurring_rows | jq -r '.[] | select(.state == "due") | "\(.repo) \(.job)"')
   job_queue "$dry" "${picked[@]+"${picked[@]}"}"
 }
 

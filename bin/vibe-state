@@ -227,9 +227,8 @@ def short_id(d, repo):
 
 
 def recurring():
-    """One object per row of $VIBE_RECURRING, fields split by \\037; an empty field is null."""
-    names = ("repo", "job", "schedule", "day", "output", "last_run", "next_run", "state")
-    return [{k: v or None for k, v in zip(names, line.split("\x1f"))} for line in os.environ.get("VIBE_RECURRING", "").splitlines() if line]
+    """The JSON array in $VIBE_RECURRING (recurring_rows in bin/vibe); unset or empty: no jobs."""
+    return json.loads(os.environ.get("VIBE_RECURRING") or "[]")
 
 
 def session_state(url):
