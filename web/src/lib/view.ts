@@ -107,7 +107,7 @@ export function statusSentence(job: Job, needs: Need[], state: State): string {
       return `Running${step ? `: ${step.name}` : ""}.`;
     }
     case "queued": {
-      const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // gone from state: archived over 7 days ago
+      const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // gone from state: archived over 1 day ago
       // wait_ok from the chain's state and pr: merged or done with no PR starts it; closed or a no-PR reason blocks it.
       // An archived PR can be merged without the `merged` state. The queued job then counts as ready; the runner blocks it if GitHub says the PR is not merged.
       if (!waited || waited.state === "merged" || (waited.state === "done" && (!waited.pr || (waited.archived && waited.pr.startsWith("http")))))
