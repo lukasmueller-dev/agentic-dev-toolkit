@@ -164,6 +164,26 @@ make_kit() {
   [ "$(cat "$STUBS/systemctl.log")" = "--user try-restart vibe-web.service" ]
 }
 
+@test "update: on a server, a failed page build fails the update" {
+  local t
+  export XDG_STATE_HOME="$BATS_TEST_TMPDIR/state"
+  # The real installer, in a toolkit checkout of its own.
+  t="$(make_repo kit)"
+  git -C "$REPO_ROOT" ls-files | tar -C "$REPO_ROOT" -cf - -T - | tar -C "$t" -xf -
+  git -C "$t" add -A
+  git -C "$t" commit -q -m "toolkit"
+  git -C "$t" push -q origin main
+  printf '#!/bin/sh\nexit 1\n' >"$STUBS/npm"
+  printf '#!/bin/sh\n' >"$STUBS/claude"
+  printf '#!/bin/sh\n' >"$STUBS/systemctl"
+  chmod +x "$STUBS/npm" "$STUBS/claude" "$STUBS/systemctl"
+  mkdir -p "$HOME/.config/vibe"
+  echo server >"$HOME/.config/vibe/role"
+  VIBE_TOOLKIT="$t" run "$DEV" update
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"the queue page build failed"*"agentic-dev: install.sh failed"* ]] || false
+}
+
 @test "an unknown command, or none, prints one line that lists the commands" {
   run "$DEV" upgrade
   [ "$status" -ne 0 ]

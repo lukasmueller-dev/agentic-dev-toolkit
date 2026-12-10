@@ -67,6 +67,8 @@ A `claude-rc@<repo>.service.d/` drop-in dir stays: a re-add keeps its settings.
 
 ## What breaks it
 
+- `agentic-dev: install.sh failed` after `the queue page build failed` or `npm not found` → repair the cause and run `agentic-dev update` again.
+  The second run sees no new commit and restarts nothing. Run `systemctl --user daemon-reload && systemctl --user try-restart vibe-queue.service vibe-web.service`.
 - `git-lfs: push by hand` from the runner → hooks are off, so the LFS upload hook does not run. Push that branch yourself.
 - `systemctl --user status claude-rc@<repo>` says `condition failed` → no
   `server` in `~/.config/vibe/role`; step 2.

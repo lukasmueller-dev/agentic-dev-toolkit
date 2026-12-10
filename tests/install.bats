@@ -1050,7 +1050,7 @@ plugin update vastai@vast-ai" ]
   [ "$(cat "$HOME/.claude/settings.json")" = 'not json {{{' ]
 }
 
-@test "install: a server gets web/dist in the page folder; a failed build leaves a page that says how; no server, no build" {
+@test "install: a server gets web/dist in the page folder; a failed build or no npm fails and leaves a page that says how; no server, no build" {
   local copy="$BATS_TEST_TMPDIR/repo" out="$BATS_TEST_TMPDIR/state/vibe/web"
   export XDG_STATE_HOME="$BATS_TEST_TMPDIR/state"
   mkdir -p "$copy" && git -C "$REPO_ROOT" ls-files | tar -C "$REPO_ROOT" -cf - -T - | tar -C "$copy" -xf - # no web/node_modules
@@ -1064,8 +1064,8 @@ plugin update vastai@vast-ai" ]
   mkdir -p "$HOME/.config/vibe" && echo server >"$HOME/.config/vibe/role"
   touch "$HOME/npm-fails"
   run "$copy/install.sh" bin
-  [ "$status" -eq 0 ]
-  grep -q 'Run ./install.sh to build the page.' "$out/index.html"
+  [ "$status" -ne 0 ]
+  grep -q 'Run agentic-dev update to build the page.' "$out/index.html"
   [[ "$output" == *"npm is not on the PATH of vibe-queue: a check= with npm fails"*"/stub/{node,npm,npx} ~/.local/bin/"* ]] || false
   rm "$HOME/npm-fails"
   mkdir -p "$out/fonts" && touch "$out/page.js"
@@ -1077,14 +1077,21 @@ plugin update vastai@vast-ai" ]
   [ ! -e "$out/page.js" ]
   touch "$HOME/npm-fails"
   run "$copy/install.sh" bin
+  [ "$status" -ne 0 ]
   [ "$(cat "$out/index.html")" = built ] # a failed build keeps the last page
   rm "$HOME/npm-fails"
+  PATH="$(path_without npm)" run "$copy/install.sh" bin
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"npm not found: the queue page is not built"* ]] || false
+  [ "$(cat "$out/index.html")" = built ]
   git -C "$copy" init -q && git -C "$copy" add -A && git -C "$copy" -c user.name=t -c user.email=t@t commit -qm init
   run "$copy/install.sh" bin
   : >"$HOME/npm.log"
   run "$copy/install.sh" bin
   [ "$status" -eq 0 ]
   [ ! -s "$HOME/npm.log" ] # web/ unchanged: no build
+  PATH="$(path_without npm)" run "$copy/install.sh" bin
+  [ "$status" -eq 0 ] # an up-to-date page needs no npm
   echo '// changed' >>"$copy/web/src/main.tsx"
   run "$copy/install.sh" bin
   [ -s "$HOME/npm.log" ]

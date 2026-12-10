@@ -766,7 +766,7 @@ run_doctor() {
 }
 
 # install_web — on a server (~/.config/vibe/role): web/ built into the folder tailscale serves at /queue.
-# No npm or a failed build with no page in place: a page that says how to build it. An unchanged committed web/ skips the build.
+# No npm or a failed build returns 1; with no page in place, it leaves one that says how to build it. An unchanged committed web/ skips the build.
 install_web() {
   local out="${XDG_STATE_HOME:-$HOME/.local/state}/vibe/web"
   grep -qx server "$HOME/.config/vibe/role" 2>/dev/null || return 0
@@ -797,8 +797,9 @@ install_web() {
   fi
   if [[ ! -d "$out/assets" ]]; then
     mkdir -p "$out"
-    printf '<!doctype html>\n<title>vibe queue</title>\n<p>Run ./install.sh to build the page.</p>\n' >"$out/index.html"
+    printf '<!doctype html>\n<title>vibe queue</title>\n<p>Run agentic-dev update to build the page.</p>\n' >"$out/index.html"
   fi
+  return 1
 }
 
 # ---------------------------------------------------------------------------
