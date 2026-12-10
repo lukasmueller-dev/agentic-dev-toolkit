@@ -1231,10 +1231,11 @@ cmd_queue_run() {
   info "queue $QDIR: up to $RUN_MAX jobs at once"
   while :; do
     if ((SECONDS >= next_arch)); then
-      next_arch=$((SECONDS + ARCHIVE_EVERY))
       pr_archive || warn "the archive pass failed"
       archive_prune || warn "the archive prune failed"
       merge_pass || warn "the merge pass failed"
+      # Set after the pass. Set before it, a pass of 30 s or more runs again on each poll.
+      next_arch=$((SECONDS + ARCHIVE_EVERY))
     fi
     running=0 waiting=0 busy="" queued=()
     for d in "$QDIR"/*/; do
@@ -1303,7 +1304,7 @@ cmd_queue_run() {
   info "queue drained"
 }
 
-ARCHIVE_EVERY="${VIBE_ARCHIVE_EVERY:-60}" # seconds between two pr_archive and merge_pass runs of the runner
+ARCHIVE_EVERY="${VIBE_ARCHIVE_EVERY:-60}" # seconds from the end of a pr_archive and merge_pass run to the next one
 
 # pr_archive — each settled job whose PR is merged or closed goes to the archive (archive_chain); one gh call per
 # repo, cut after 60 s: the runner waits on it.
