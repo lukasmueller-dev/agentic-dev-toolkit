@@ -179,7 +179,7 @@ test("Desk: no button but the views, job rows, Finished rows and stage cards; Re
   expect(writes).toEqual([]);
 });
 
-test("Desk: the babysit link with an ink dot; with none, a link to start one; no job: a muted line", async ({ page }) => {
+test("Desk: the babysit link with an ink dot; with none, a link to start one; no job: a muted line, also in the sidebar", async ({ page }) => {
   const writes = await open(page);
   await expect(side(page).getByRole("link", { name: /Babysit session/ })).toHaveAttribute("href", "claude://claude.ai/code/session_01abc");
   await expect(side(page).getByTestId("babysit-dot")).toHaveClass(/bg-ink/);
@@ -188,7 +188,10 @@ test("Desk: the babysit link with an ink dot; with none, a link to start one; no
   await expect(side(page).getByTestId("babysit-dot")).toHaveCount(0);
   await page.route("**/queue/api/state", (r) => r.fulfill({ json: { ...STATE, jobs: [] } }));
   await page.reload();
-  await expect(page.getByText("No job yet.")).toBeVisible();
+  await expect(page.getByRole("main").getByText("No job yet.")).toBeVisible();
+  await expect(side(page).getByText("No job yet.")).toBeVisible();
+  await view(page, "Running").click();
+  await expect(side(page).getByText("No job runs.")).toBeVisible();
   expect(writes).toEqual([]);
 });
 

@@ -8,6 +8,7 @@ const VIEWS: [View, string][] = [
   ["needs", "Needs you"],
   ["running", "Running"],
 ];
+const EMPTY: Record<View | "all", string> = { needs: "No job needs you.", running: "No job runs.", all: "No job yet." };
 const ROW = "flex w-full cursor-pointer items-center gap-2 rounded-[6px] border-0 bg-transparent py-[5px] pr-2 pl-7 text-left text-ink hover:bg-hover max-lg:rounded-[8px]";
 const LINKS = [
   ["recurring", "Recurring"],
@@ -49,6 +50,7 @@ export function Sidebar(props: { state: State; tab: string; current: string | un
   const [view, setView] = useState<View | null>(null);
   const [open, setOpen] = useState<string[]>([]); // repos whose Finished row is open
   const at = new Date(props.updated);
+  const repos = deskRepos(state, view);
   const sub = (r: DeskRow) => (phone ? rowLine(state, r.job, Date.now() / 1000) : undefined);
   return (
     <nav
@@ -119,7 +121,8 @@ export function Sidebar(props: { state: State; tab: string; current: string | un
       </div>
       <div className="flex flex-col gap-3">
         {!phone && <span className="px-2 text-[12px] font-semibold text-muted">Repos</span>}
-        {deskRepos(state, view).map((g) => {
+        {repos.length === 0 && <p className="m-0 px-2 text-[13px] text-muted max-lg:px-1.5">{EMPTY[view ?? "all"]}</p>}
+        {repos.map((g) => {
           const shown = open.includes(g.repo);
           return (
             <section key={g.repo} aria-label={g.name} className="flex flex-col gap-px">
