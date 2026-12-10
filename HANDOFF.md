@@ -14,11 +14,11 @@
 
 ## State
 
-Milestones 1 to 3 are done. The desk (1024 px and wider) shows `Sidebar.tsx` and `JobView.tsx`. The phone shows `Phone.tsx`. The list screen is `Sidebar` with the `phone` prop. The job screen is `JobView` with the `phone` prop.
+Milestones 1 to 4 are done. `docs/vibe-queue.md` step 3 describes the new page. The desk (1024 px and wider) shows `Sidebar.tsx` and `JobView.tsx`. The phone shows `Phone.tsx`. The list screen is `Sidebar` with the `phone` prop. The job screen is `JobView` with the `phone` prop.
 
 ## Next action
 
-Do milestone 4 of `SPEC.md`. Update the page part of `docs/vibe-queue.md` to describe the new page. Done when `! grep -q 'Steps: a table' docs/vibe-queue.md && grep -q 'Pipeline' docs/vibe-queue.md`.
+Do milestone 5 of `SPEC.md`, the end action: delete `SPEC.md`, `HANDOFF.md` and `SPEC-design/`; move each decision to the PR body. Done when `test ! -e SPEC.md && test ! -e HANDOFF.md && test ! -e SPEC-design`.
 
 ## Blockers
 
