@@ -108,6 +108,55 @@ export function repos(state: State, f: Filter): { repo: string; name: string; ro
   return [...out].map(([repo, rows]) => ({ repo, name: repoName(repo), rows }));
 }
 
+/** The phone's summary line: what runs and waits, what merged today. */
+export function summaryLine(state: State, now: number) {
+  const [runs, today] = summary(state, now);
+  return `${runs} · ${today.split(" · ")[0]}`;
+}
+
+export type Mark = "help" | "x" | "spin" | "clock" | "dashed" | "check";
+export type PhoneRow = { job: Job; meta: string; mark: Mark; tone: Tone };
+export type StateGroup = { name: "Needs you" | "Running" | "Waits" | "Done"; rows: PhoneRow[] };
+
+const MARK: Record<JobState, Mark> = { running: "spin", queued: "clock", staged: "dashed", done: "check", merged: "check", blocked: "help", failed: "x", skipped: "x", closed: "x" };
+const byNewest = (a: Job, b: Job) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+
+/** A phone row: its mark, and `repo · PR #n · what it is`; a question or a failure is red. */
+function phoneRow(state: State, job: Job): PhoneRow {
+  const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
+  const own = stateWord(job.state);
+  const question = job.state === "blocked" || needs.some((n) => n.kind === "line");
+  const bad = needs.find((n) => n.kind === "failed" || n.kind === "conflict"); // a conflict line: its repair failed
+  const red = needs.length > 0 && job.merge.blocks.some((b) => b === "checks" || b === "merge"); // a red check, or GitHub refused the merge
+  const failed = FAILED.includes(job.state) || bad !== undefined || red;
+  const merge = needs.length && job.pr?.startsWith("http") ? waitsFor(job).slice(0, -1) : undefined; // a merge line
+  const need = FAILED.includes(job.state) ? undefined : (bad?.text.replace(/^PR #\d+: /, "") ?? merge); // the meta names the PR
+  const word = question ? "Has a question" : (need ?? own.word);
+  const pr = prNumber(job.pr);
+  return {
+    job,
+    meta: [repoName(job.repo), pr && `PR #${pr}`, word].filter(Boolean).join(" · "),
+    mark: question ? "help" : failed ? "x" : MARK[job.state],
+    tone: question || failed ? "fail" : own.tone,
+  };
+}
+
+/** The phone's groups of open jobs, empty ones left out: Needs you (failed, skipped, blocked, a needs-you line), Running, Waits, Done; then the finished jobs. */
+export function stateGroups(state: State): { groups: StateGroup[]; finished: PhoneRow[] } {
+  const needs = new Set(state.needs_you.map((n) => jobOf(state, n.id)?.id));
+  const groups: StateGroup[] = [
+    { name: "Needs you", rows: [] },
+    { name: "Running", rows: [] },
+    { name: "Waits", rows: [] },
+    { name: "Done", rows: [] },
+  ];
+  for (const job of state.jobs.filter((j) => !finished(j)).sort(byNewest)) {
+    const at = FAILED.includes(job.state) || job.state === "blocked" || needs.has(job.id) ? 0 : job.state === "running" ? 1 : job.state === "queued" || job.state === "staged" ? 2 : 3;
+    groups[at].rows.push(phoneRow(state, job));
+  }
+  return { groups: groups.filter((g) => g.rows.length), finished: state.jobs.filter(finished).sort(byNewest).map((j) => phoneRow(state, j)) };
+}
+
 const BLOCK_WORDS: Record<string, string> = {
   line: "your answer",
   findings: "open review findings",

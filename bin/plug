@@ -5,6 +5,7 @@
 # Usage:
 #   plug sync            make vendor/ match plugins.conf + plugins.lock
 #   plug sync --check    verify vendor/ against the lock, offline; exit 1 on drift
+#   plug verify          sync --check, plus each lock tree against its pinned commit (network on cache miss)
 #   plug update [src]    re-resolve refs (every source, or one), then sync
 #   plug help            this text
 #

@@ -8,6 +8,9 @@
 #   vibe queue add [--now] <dir>... queue prepared job dirs (job, prompt.md); --now starts them first
 #   vibe queue new [--now] [--model M] <repo> <branch> <done-when> <task>...
 #                                   queue a job rendered from dev-queue-add's job-prompt.md
+#   vibe queue stage [--start] <dir>...
+#                                   queue prepared job dirs as staged (the runner starts none); --start queues them as add does
+#   vibe queue start <id>...        staged jobs become queued
 #   vibe queue archive <id>...      move reviewed jobs out of the queue
 #   vibe queue pause | resume       stop or allow new starts; running jobs finish
 #   vibe queue settings             the Settings tab's facts as lines: commit, toolkit, server, conf
@@ -131,8 +134,14 @@ open_worktree() {
     WT="$(worktree_dir "$branch")"
     [[ ! -e "$WT" ]] || die "$WT exists but does not hold branch '$branch'"
     ensure_worktree "$main" "$branch" "$WT" "origin/$def"
-  elif [[ -z "$(agent_git -C "$WT" status --porcelain)" ]]; then
+  fi
+  # A new worktree on a leftover local branch starts at its old tip too.
+  if [[ -z "$(agent_git -C "$WT" status --porcelain)" ]]; then
     agent_git -C "$WT" merge -q --ff-only '@{u}' 2>/dev/null || true
+    # No own commits (a report job): start from the newest default branch.
+    if [[ -z "$(agent_git -C "$WT" rev-list "origin/$def..HEAD" 2>/dev/null || true)" ]]; then
+      agent_git -C "$WT" merge -q --ff-only "origin/$def" 2>/dev/null || true
+    fi
   fi
 }
 
@@ -467,7 +476,9 @@ job_checks() {
       echo "Repair the cause in a new commit. Do not change result or pr.md. Do not push."
     } >"$d/repair.md"
     echo "$RED" >"$d/check-repair"
+    : >"$d/repairing" # the queue page: the agent runs again
     job_agent "$d" "$d/repair.md" "$(jstate "$d" session)" || true
+    rm -f "$d/repairing"
     if stopped "$d" || hung "$d"; then return 1; fi
     checks_red "$d"
     if stopped "$d" || hung "$d"; then return 1; fi
@@ -1267,6 +1278,8 @@ cmd_queue_run() {
           elif [[ ! -e "$d/requeued" ]]; then
             # Died once (oomd, reboot): run again in its own worktree, one time.
             date '+%F %T' >"$d/requeued"
+            # Else the queue page shows the dead run's checks while the job waits and runs again.
+            rm -f "$d/gate" "$d/gate.log" "$d/check" "$d/check.log" "$d/repairing"
             echo queued >"$d/status"
             echo "job process died — re-queued once" >"$d/note"
             rm -f "$d/pid"

@@ -35,7 +35,7 @@ function PrText({ job }: { job: Job }) {
       </dl>
       {details && (
         <details>
-          <summary className="cursor-pointer text-muted">Details</summary>
+          <summary className="cursor-pointer text-muted max-lg:py-3">Details</summary>
           <div className="pt-2">
             <Markdown text={details} />
           </div>
@@ -92,7 +92,7 @@ function StepRow({ step }: { step: Step }) {
   }
   return (
     <details className="border-t border-line" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className={cn(ROW, "cursor-pointer list-none pl-4 hover:bg-soft [&::-webkit-details-marker]:hidden")}>
+      <summary className={cn(ROW, "cursor-pointer list-none pl-4 max-lg:min-h-11 hover:bg-soft [&::-webkit-details-marker]:hidden")}>
         <StepCells step={step} open={open} />
       </summary>
       {open && (
@@ -120,8 +120,8 @@ function StepTable({ steps }: { steps: Step[] }) {
   );
 }
 
-/** The right column: one job, read-only; a session acts on it. */
-export function JobPanel({ job, state }: { job: Job; state: State }) {
+/** The right column (a phone: the sheet): one job, read-only; a session acts on it. */
+export function JobPanel({ job, state, className }: { job: Job; state: State; className?: string }) {
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
   const status = statusSentence(job, needs, state);
   const merge = mergeLines(job);
@@ -134,7 +134,7 @@ export function JobPanel({ job, state }: { job: Job; state: State }) {
   const base = useLogStream(job.started_at && lastDir !== job.id && !last.length ? job.id : null);
   const log = last.length ? last : base;
   return (
-    <article aria-label={job.title} className="flex flex-col gap-6 rounded-sm border border-line bg-white p-6">
+    <article aria-label={job.title} className={cn("flex flex-col gap-6 rounded-sm border border-line bg-white p-6", className)}>
       <header className="flex flex-col gap-2">
         <span className="font-mono text-xs text-muted">
           {repoName(job.repo)} / {shortId(job)}
@@ -142,7 +142,7 @@ export function JobPanel({ job, state }: { job: Job; state: State }) {
         <h2 className="m-0 text-lg leading-6 font-semibold">{job.title}</h2>
         <p className={cn("m-0", status.fail && "text-danger")}>{status.text}</p>
         {(pr || link) && (
-          <p className="m-0 flex flex-wrap gap-4 text-[13px]">
+          <p className="m-0 flex flex-wrap gap-4 text-[13px] max-lg:text-[15px] max-lg:[&>a]:py-3">
             {pr && (
               <a href={pr} target="_blank" rel="noreferrer">
                 PR ↗

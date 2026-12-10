@@ -23,6 +23,7 @@ case "\$mode" in
     printf 'job(health): tidy\n\n**Changed:** work.txt added.\n' >"\$VIBE_JOB_DIR/pr.md"
     echo "done: work.txt added" >"\$VIBE_JOB_DIR/result"
     ;;
+  head) git log --format=%s >"$STUBS/head-\${PWD##*/}" ;;
   crash) exit 3 ;;
   sleep) sleep 30 ;;
 esac
@@ -198,6 +199,31 @@ rec() {
   [[ "$output" == *"no schedule"* ]] || false
   run "$VIBE" job run "$r" health --dry
   [[ "$output" == *"usage: vibe job run <repo> <job>"* ]] || false
+}
+
+@test "recurring: a reused worktree with no own commits moves to origin/main" {
+  local r
+  r="$(make_repo proj)"
+  printf -- '---\nschedule: weekly\n---\n\nMODE=head\n' >"$VIBE_JOBS_CATALOGUE/report.md"
+  optin "$r" report
+  optin "$r" health
+  "$VIBE" job run "$r" report >/dev/null
+  "$VIBE" job run "$r" health >/dev/null
+  drain
+  git -C "$r" commit -q --allow-empty -m "next" && git -C "$r" push -q origin main
+  sed -i.bak 's/^MODE=ok$/MODE=head/' "$VIBE_JOBS_CATALOGUE/health.md"
+  "$VIBE" job run "$r" report >/dev/null
+  "$VIBE" job run "$r" health >/dev/null
+  drain
+  [ "$(head -n 1 "$STUBS/head-report")" = "next" ]
+  # Own commits: the worktree stays on its branch at the agent's start.
+  [ "$(head -n 1 "$STUBS/head-health")" = "feat: work" ]
+  # A removed worktree whose local branch is left: the new worktree moves too.
+  git -C "$r" worktree remove "$r/.claude/worktrees/jobs/report"
+  git -C "$r" commit -q --allow-empty -m "third" && git -C "$r" push -q origin main
+  "$VIBE" job run "$r" report >/dev/null
+  drain
+  [ "$(head -n 1 "$STUBS/head-report")" = "third" ]
 }
 
 @test "job run: the key after reaches the job file from the job's one file; sota-digest turns the review off" {

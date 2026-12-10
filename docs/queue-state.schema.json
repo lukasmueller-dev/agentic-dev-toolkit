@@ -82,7 +82,7 @@
               "required": ["name", "state", "text", "dir", "cmd"],
               "additionalProperties": false,
               "properties": {
-                "name": { "type": "string", "description": "agent, report, gate, check (check= of the job file), pr, or an after= entry: code (one step per review round), app, blast-radius" },
+                "name": { "type": "string", "description": "agent, report, gate, check (check= of the job file), pr, or an after= entry: app, blast-radius, and a fix step (code, a skill) once per review round as `<step> <n>` (code 1, code 2); a fix step not yet run has no number" },
                 "state": { "enum": ["todo", "running", "done", "failed"] },
                 "text": { "type": "string" },
                 "dir": { "type": ["string", "null"], "description": "the queue dir of the step: <id>, <id>-review<N>, <id>-verify; null while todo" },
@@ -96,7 +96,7 @@
           "ended_at": { "type": ["integer", "null"], "description": "epoch s its last step ended" },
           "merged_at": { "type": ["integer", "null"], "description": "epoch s its PR merged" },
           "archived": { "type": "boolean", "description": "its last dir is in archive/: the job is finished" },
-          "link": { "type": ["string", "null"], "description": "link= of the job file: a page of the job (research sets its page URL)" },
+          "link": { "type": ["string", "null"], "description": "link= of the job file: a page of the job" },
           "wait": { "type": ["string", "null"], "description": "wait= of the job file: the id of the job whose PR merge this job waits for; null: it waits for a free slot" },
           "merge": {
             "type": "object",
