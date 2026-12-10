@@ -19,7 +19,7 @@ describe("the desk", () => {
 
   it("says what needs you, runs and waits, what merged and failed today, and the next recurring run", () => {
     expect(summary(STATE, NOW)).toEqual(["4 jobs need you · 2 run · 2 wait", "1 PR merged today · 1 job failed today", "Next recurring run: proofread (thesis) on 2026-12-10"]);
-    const fix = { ...job("old"), id: "20261209-090000-toolkit-old-fix" }; // a second job on PR #249: one PR
+    const fix = { ...job("old"), id: "20261209-090000-toolkit-old-fix" }; // a second job on PR #249 still counts as one PR
     expect(summary({ ...STATE, jobs: [...STATE.jobs, fix] }, NOW)[1]).toBe("1 PR merged today · 1 job failed today");
     expect(summary({ ...STATE, jobs: [], recurring: [] }, NOW)).toEqual(["0 jobs need you · 0 run · 0 wait", "0 PRs merged today · 0 jobs failed today", "No recurring job"]);
   });

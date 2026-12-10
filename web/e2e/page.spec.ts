@@ -92,7 +92,7 @@ test("Desk: the filters Running, Open and Archived; one is always pressed; Archi
   await bar(page).getByRole("link", { name: "Home" }).click();
   await expect(filter(page, "Archived")).toHaveAttribute("aria-pressed", "true"); // a tab change keeps the filter
   await filter(page, "Open").click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("chore: archived by hand"); // a filter does not move the page
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("chore: archived by hand"); // a filter does not change the shown job
   expect(writes).toEqual([]);
 });
 
@@ -203,7 +203,7 @@ test("Desk: no button but the filters, job rows and stage boxes; Recurring and S
   const writes = await open(page, { ...STATE, paused: true });
   await expect(bar(page).getByText("Paused")).toBeVisible();
   await expect(side(page).getByRole("region").getByRole("button")).toHaveCount(8); // the open jobs
-  await expect(job(page).getByRole("list").getByRole("button")).toHaveCount(4); // Agent, Checks, PR, Merge: the job has no skill step
+  await expect(job(page).getByRole("list").getByRole("button")).toHaveCount(4); // only Agent, Checks, PR and Merge, because the job has no skill step
   await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4);
   await bar(page).getByRole("link", { name: "Recurring" }).click();
   await expect(bar(page).getByRole("link", { name: "Recurring" })).toHaveAttribute("aria-current", "page");

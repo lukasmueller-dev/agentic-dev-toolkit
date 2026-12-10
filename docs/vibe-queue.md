@@ -69,11 +69,11 @@ On a phone, tap Share in Safari, then Add to Home Screen. The new icon opens the
 The page is a read-only monitor. A session acts on the queue: `dev-queue-add` adds and starts on approval; `dev-queue-review` starts a held job, retries, answers and archives.
 
 - Desk, 1024 px and wider: a top bar over the full width, then Home, Recurring or Settings. The page fills the screen width.
-- Top bar: "vibe queue" (links Home), the tabs Home, Recurring and Settings, a grey "Paused" while the queue is paused, and the babysit link at the right.
+- Top bar: "vibe queue", which links to Home, the tabs Home, Recurring and Settings, a grey "Paused" while the queue is paused, and the babysit link at the right.
 - Home: the job list at the left, `clamp(280px, 22vw, 440px)` wide, and the job area, which shows one job. The page opens on the first job that needs you, else the first running job, else the newest. A poll or a filter does not change which job the page shows.
 - Job list, top to bottom: the Summary, the filters, one group per repo, then "Read-only · updated HH:MM".
   - Summary: jobs that need you, run and wait; PRs merged and jobs failed today; the next recurring run.
-  - Filters: Running, Open and Archived, with counts. One filter is always on; Open is the default. Archived is `archived`, `merged` or `closed`, newest first.
+  - Filters: Running, Open and Archived, with counts. One filter is always on; Open is the default. The Archived filter shows `archived`, `merged` and `closed` jobs, newest first.
   - Repo group: the name, the job count and "Next merge: …" (not under Archived). A job row has two lines: the badge, the title and the state word, then the stage and the time.
 - Babysit link: "Babysit session" links the babysit session. Its dot blinks while the session is `busy`, is ink when `idle` and grey when `unknown`. Desk: `claude://claude.ai/code/<id>`; phone: `https://claude.ai/code/<id>`.
   No babysit or a `gone` one: "New babysit session" opens `claude://code/new?q=<start prompt>`; a phone copies the start prompt and opens `https://claude.ai/code`.
@@ -89,9 +89,9 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   - The PR text: Changed, Why and Trust, with the details folded.
 
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
-- Pipeline: Agent, one box per skill step of the job in step order, then Checks, PR and Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
+- Pipeline: Agent, one box per skill of the job in step order, then Checks, PR and Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
   A skill box is named `/<skill>`: `code` reads `/code-review`, `app` reads `/verify-*`. It shows its round count and each round's result. A skill the job lacks gets no box.
-  `app` and `blast-radius` run as one verify with one verdict, so both boxes read "shared verdict". With no `verify-*` skill in the repo, `/verify-*` reads "no verify skill".
+  `app` and `blast-radius` run as one verify step with one verdict, so both boxes read "shared verdict". With no `verify-*` skill in the repo, `/verify-*` reads "no verify skill".
   Checks holds `gate` and `check`; a job with no check shows a dashed Checks box. A report job's PR box reads `report`. A box the job lacks reads "Not in this job".
   The page selects the first box that needs you, has failed or is running. If there is none, it selects the last done box.
   The job article is at most 1680 px wide, and the boxes share its width.

@@ -132,7 +132,7 @@ q() { jq -r "$1" "$DOC"; }
   echo "$old" >"$a/20261101-100000-proj-o/ended"
   rjob "$a" 20261207-100000-proj-f failed /x/proj f
   date '+%F %T' >"$a/20261207-100000-proj-f/ended"
-  rjob "$a" 20261101-110000-proj-l "done" /x/proj l # ended 8 days ago, merged now: it stays
+  rjob "$a" 20261101-110000-proj-l "done" /x/proj l # ended 8 days ago but merged now, so it stays
   echo "$old" >"$a/20261101-110000-proj-l/ended"
   date +%s >"$a/20261101-110000-proj-l/merged"
   state

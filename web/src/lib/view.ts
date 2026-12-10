@@ -184,7 +184,7 @@ export function evidenceText(s: Step, text: string): string {
 
 export const BABYSIT_PROMPT = "Babysit the vibe queue: use the dev-queue-review skill.";
 
-/** The babysit link. It opens the babysit session, with a dot for its state, else a new session. A desk opens the app, a phone the web. */
+/** The babysit link. It opens the babysit session and shows a dot for its state. With no live session, it opens a new one. A desk opens the app, a phone the web. */
 export function babysitLink(b: Babysit | null, phone: boolean): { text: string; href: string; dot?: "busy" | "idle" | "unknown"; copy?: string } {
   if (!b || b.state === "gone") {
     return phone ? { text: "New babysit session", href: "https://claude.ai/code", copy: BABYSIT_PROMPT } : { text: "New babysit session", href: `claude://code/new?q=${encodeURIComponent(BABYSIT_PROMPT)}` };
@@ -301,7 +301,7 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
 function jobBadge(job: Job, needs: Need[], list: Stage[]): Badge {
   if (FAILED.includes(job.state) || job.state === "closed") return "fail";
   if (job.state === "merged") return "done";
-  if (job.archived && job.state === "blocked") return "fail"; // archived by a retry or by hand: no question is left
+  if (job.archived && job.state === "blocked") return "fail"; // a retry or a person archived it, so no question is left
   if (job.state === "blocked" || (job.state !== "done" && needs.length)) return "ask"; // a needs-you line while the job runs or waits
   if (job.state === "running") return "run";
   if (job.state === "queued") return "wait";
@@ -328,7 +328,7 @@ export function nextMerge(state: State, repo: string) {
   return prs.length ? prs.join(", then ") : "none";
 }
 
-/** The repos by name, each with its rows in filter F: by rank, then newest first; Archived newest first. Drops a repo with no row. */
+/** The repos by name, each with its rows in filter F. Rows sort by rank, then newest first. Archived rows sort by newest only. Drops a repo with no row. */
 export function deskRepos(state: State, f: Filter): DeskRepo[] {
   const rows = state.jobs
     .map((job) => {

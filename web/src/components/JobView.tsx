@@ -137,7 +137,7 @@ function Pipeline({ list, sel, onPick }: { list: Stage[]; sel: string; onPick: (
 
 /** The evidence of each step in the stage; the merge stage shows the merge line in words, and the PR stage points to the PR text. */
 function StageBody({ stage, merge }: { stage: Stage; merge: string }) {
-  // Show a section that two steps share once.
+  // When two steps share a section, show it once.
   const shown = stage.steps.flatMap((s) => {
     const file = evidenceFile(s);
     return file ? [{ s, file }] : [];
@@ -204,7 +204,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
   const note = useJobFile(job.archived ? lastDirOf(job) : null, "note").data; // an archived job's end reason
   const { stages: list, badge, focus } = stages(state, job, note);
   const [picked, setPicked] = useState<Stage["key"] | null>(null); // the clicked stage; null follows the job's focus stage
-  const sel = list.find((s) => s.key === picked) ?? list.find((s) => s.key === focus)!; // a clicked box can leave the list on a poll: the focus box then
+  const sel = list.find((s) => s.key === picked) ?? list.find((s) => s.key === focus)!; // if a poll removes the clicked box, select the focus box
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
   const pr = job.pr?.startsWith("http") ? job.pr : null;
   const link = job.link && /^https?:\/\//.test(job.link) ? job.link : null;
