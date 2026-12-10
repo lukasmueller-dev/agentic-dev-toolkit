@@ -1236,7 +1236,7 @@ cmd_queue_run() {
       archive_prune || warn "the archive prune failed"
       merge_pass || warn "the merge pass failed"
     fi
-    # Read `alive` before the pass. Else --drain can exit and miss a follow-up from a job that ends during the pass.
+    # Read `alive` before the job loop. Else --drain can exit and miss a follow-up job from a job that ends during the job loop.
     alive="$(jobs -rp)"
     running=0 waiting=0 busy="" queued=()
     for d in "$QDIR"/*/; do
@@ -1909,8 +1909,8 @@ cmd_queue_state() {
   VIBE_RECURRING="$(recurring_rows)" exec "$SELF_ROOT/bin/vibe-state"
 }
 
-# vibe queue settings — one JSON object: commit (the toolkit's, "" without one), toolkit (the toolkit_state lines),
-# servers (the rc_servers names), conf ($QCONF, $HOME as ~).
+# vibe queue settings — one JSON object: commit (the toolkit's HEAD commit, "" if git finds no commit),
+# toolkit (the toolkit_state lines), servers (the rc_servers names), conf ($QCONF, $HOME as ~).
 cmd_queue_settings() {
   local conf="$QCONF"
   [[ $# -eq 0 ]] || die "usage: vibe queue settings"
