@@ -45,6 +45,7 @@ The page's Recurring tab shows the same rows, read-only. A session runs `vibe jo
 | `codebase-health` | weekly, sat | pr | `dev-codebase-health` unattended: docs-drift fixes as commits |
 | `toolkit-check` | weekly, sat | report | toolkit repo: `install.sh doctor`, `plug verify`, upstream vendor commits, lint, tests |
 | `sota-digest` | weekly, sat | pr | toolkit repo: the week's `docs/sota/<week>.md` by the repo-local `sota-digest` skill |
+| `quality-review` | weekly, sat | report | `thermo-nuclear-code-quality-review` over last week's merges and the files they touch; a `fix-draft.md` for the plain code fixes |
 
 New entry: copy `jobs/_template.md`.
 
@@ -68,6 +69,7 @@ Rules the dispatcher keeps:
 - A reused worktree that is clean and has no commits outside `origin/<default>` moves to `origin/<default>` before each run. A report job never commits, so it reads the newest tree.
 - `after`: the review steps before the PR opens. A job without it gets the queue's default ([steps](vibe-queue.md)). `after:` empty skips them; `sota-digest` does, a digest has no correctness to review.
 - A job whose PR merged or closed: the runner archives it ([archive](vibe-queue.md)).
+- A report job may end with `Fix <n> findings in one PR? [fix] [skip]` and a `fix-draft.md`. The answer `fix` queues one fix job ([choose](vibe-queue.md)).
 
 ## What breaks it
 
