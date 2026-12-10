@@ -227,7 +227,7 @@ def short_id(d, repo):
 
 
 def recurring():
-    """Return the JSON array in $VIBE_RECURRING from recurring_rows in bin/vibe, or [] if it is unset or empty."""
+    """Return the recurring_rows array in $VIBE_RECURRING, or [] if the variable is unset or empty."""
     return json.loads(os.environ.get("VIBE_RECURRING") or "[]")
 
 
