@@ -7,7 +7,7 @@ import { evidenceFile, evidenceText, jobOf, mergeWords, pillWord, prDir, prNumbe
 
 const H2 = "m-0 text-[20px] leading-7 font-bold max-lg:mt-1 max-lg:text-[16px] max-lg:leading-[22px]";
 const PRE = "m-0 max-h-72 overflow-y-auto rounded-[8px] bg-soft px-4 py-3.5 font-mono text-xs leading-[18px] whitespace-pre-wrap max-lg:px-3 max-lg:py-2.5 max-lg:text-[11px] max-lg:leading-4";
-/** Points down; right when `closed`. */
+/** A chevron that points down, or points right when `closed`. */
 const Chevron = ({ closed = false }: { closed?: boolean }) => (
   <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" className={cn("flex-none self-center", closed && "-rotate-90")}>
     <path d="M6 9l6 6l6-6" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
