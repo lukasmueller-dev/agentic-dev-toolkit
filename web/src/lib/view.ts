@@ -126,7 +126,7 @@ export function statusSentence(job: Job, needs: Need[], state: State): string {
     case "staged":
       return "Staged. A session starts it.";
     case "blocked":
-      return `Has a question${need ? `: ${need}` : "."}`;
+      return job.archived ? "Blocked, then archived." : `Has a question${need ? `: ${need}` : "."}`;
     case "failed":
     case "skipped":
       return `${stateWord(job.state)}${need ? `: ${need}` : "."}`;
@@ -260,7 +260,7 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
   // A job with no agent step, such as an archived one, takes its agent badge from the job's state.
   const agentFallback: Badge = job.state === "running" ? "run" : job.state === "queued" || job.state === "staged" ? "todo" : "done";
   let agentState = agentSteps.length ? stepsBadge(agentSteps, job) : agentFallback;
-  if (job.state === "blocked" && agentState === "fail") agentState = "ask"; // a question, not a failure
+  if (job.state === "blocked" && !job.archived && agentState === "fail") agentState = "ask"; // an open question, not a failure
 
   const stage = (key: StageKey, name: string, badge: Badge, label: string, note: string, steps: Step[]): Stage => ({ key, name, state: badge, label, note, steps });
   // job_verify in bin/vibe skips app in a repo with no verify-* skill, and runs app and blast-radius as one verify with one verdict.

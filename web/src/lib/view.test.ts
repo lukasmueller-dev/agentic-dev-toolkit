@@ -285,6 +285,13 @@ describe("stages", () => {
     expect(blocked.stages.find((s) => s.key === "agent")!.state).toBe("ask");
   });
 
+  it("an archived blocked job has no open question", () => {
+    const retried = { state: "blocked" as const, archived: true, steps: [step("agent", "failed", "x")] };
+    expect(of("sweep", retried)).toMatchObject({ badge: "fail", focus: "agent" });
+    expect(at("sweep", "agent", retried).state).toBe("fail");
+    expect(statusSentence({ ...job("sweep"), ...retried }, [], STATE)).toBe("Blocked, then archived.");
+  });
+
   it("wait: a queued job; a stage whose next round waits for a slot", () => {
     expect(of("hooks").badge).toBe("wait");
     const between = [step("code 1", "done", "x-review1", "1 → 1 fixed"), step("code 2", "todo", "x-review2")];
