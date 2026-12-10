@@ -14,11 +14,11 @@
 
 ## State
 
-Milestones 1 and 2 are done. The desk (1024 px and wider) shows `Sidebar.tsx` and `JobView.tsx`. The phone still shows the old `Home.tsx` list and the `JobPanel.tsx` sheet.
+Milestones 1 to 3 are done. The desk (1024 px and wider) shows `Sidebar.tsx` and `JobView.tsx`. The phone shows `Phone.tsx`: the list screen is `Sidebar` with `phone`, the job screen is `JobView` with `phone`.
 
 ## Next action
 
-Build milestone 3 of `SPEC.md`, the phone page (list and job screens), as in `SPEC-design/phone.dc.html`. Done when `cd web && npx playwright test --trace off -g Phone` passes.
+Write milestone 4 of `SPEC.md`: the page part of `docs/vibe-queue.md` describes the new page. Done when `! grep -q 'Steps: a table' docs/vibe-queue.md && grep -q 'Pipeline' docs/vibe-queue.md`.
 
 ## Blockers
 
@@ -26,11 +26,7 @@ None.
 
 ## Gotchas (unpromoted)
 
-- `SPEC-design/*.dc.html` are design-canvas files: markup with `{{ }}` holes, `<sc-for>`/`<sc-if>`, and a `renderVals()` script with sample data. Read them for sizes, colors and copy; never serve them.
-- Line icons and badges are `Line` and `Badge` in `web/src/components/Icon.tsx`; the old `Icon` and its `Mark` names serve only the phone.
-- `JobView.tsx` imports `Evidence` and `useJobLog` from `JobPanel.tsx`: move them before you delete `JobPanel.tsx`.
-- Phone-only code in `view.ts` after milestone 3 may have no caller: `summary`, `summaryLine`, `stateGroups`, `mergeLines`, `MARK`. Delete what the new phone does not use.
-- Theme colors in `style`/`var()` are empty unless a class uses them: Tailwind emits only used theme variables. Use classes (`fill-on-ink`).
+- `SPEC-design/*.dc.html` are design-canvas files: markup with `{{ }}` holes and a `renderVals()` script with sample data. Read them for copy; never serve them.
+- The page has no tab bar now: on a phone, Recurring and Settings are icon links in the top bar of the list, with a "‹ vibe queue" link back.
 - `--radius-*: initial` in `theme.css`: `rounded-md`/`rounded-lg` give nothing; use `rounded-[8px]`.
-- A `fullPage: true` screenshot on the desk resizes the viewport and remounts `JobView` (the stage pick and the log reset). Take viewport screenshots there.
-- The `open()` e2e helper waits for "Sweep the learning rate": a state without that job must not use it.
+- A `fullPage: true` screenshot on the desk resizes the viewport and remounts `JobView`. Take viewport screenshots there.
