@@ -156,7 +156,7 @@ QCONF="${XDG_CONFIG_HOME:-$HOME/.config}/vibe"
 
 # jget FILE KEY — the value of KEY=value in FILE; empty when absent.
 jget() { awk -v k="$2" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$1" 2>/dev/null || true; }
-# jset FILE KEY=VALUE — KEY's line goes to the end of FILE with VALUE; creates FILE when it is missing.
+# jset FILE KEY=VALUE — set KEY to VALUE on the last line of FILE; create FILE when it is missing.
 jset() {
   {
     grep -v "^${2%%=*}=" "$1" 2>/dev/null || true
@@ -455,8 +455,8 @@ job_checks() {
 }
 
 # logged_run JOB NAME CMD [LABEL] — the shell line CMD in the job's worktree, unsandboxed, in the job's memory scope.
-# JOB/NAME.log: `$ LABEL` (default CMD), then the output; exit code in JOB/NAME. JOB/agent-pid holds its pid, and
-# `stop` and the hang guard send it TERM.
+# JOB/NAME.log: `$ LABEL` (default CMD), then the output; exit code in JOB/NAME. JOB/agent-pid holds the pid of CMD.
+# `stop` and the hang guard send TERM to that process.
 logged_run() {
   local rc=0 wt log="$1/$2.log"
   wt="$(jstate "$1" worktree)"
@@ -534,8 +534,8 @@ trust_line() {
   printf '%s%s%s' "${c:+$c · }" "${t:+$t · }" "$(if [[ -n "$b" ]]; then echo "blocks:$b"; else echo "merge auto"; fi)"
 }
 
-# fold_insert FILE [PAD] — stdin with FILE before its last `</details>` line, else at the end. PAD=1: an empty line
-# before FILE when the line above is not empty.
+# fold_insert FILE [PAD] — print stdin, with FILE inserted before the last `</details>` line of stdin, else at the end.
+# PAD=1: an empty line before FILE when the line above is not empty.
 fold_insert() {
   awk -v ins="$1" -v pad="${2:-}" '
     function cat(f,  l) { while ((getline l < f) > 0) print l; close(f) }
@@ -1836,7 +1836,7 @@ job_prompt() {
 follow_job() {
   local from="$1" to="$2" kv
   shift 2
-  # TO is in the queue. The runner must never see a job file without parent=.
+  # TO is in the queue. The runner must never read a job file without parent=.
   cat "$from/job" >"$to/job.new" || true
   for kv in follow=1 "parent=${from##*/}" "$@"; do jset "$to/job.new" "$kv"; done
   mv -f "$to/job.new" "$to/job"
