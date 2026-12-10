@@ -24,12 +24,12 @@ The session makes the edits itself: one commit per item, after the user approves
 | 3 | `skills/dev-queue-review`, split: new `skills/dev-queue-babysit` | done |
 | 4 | `skills/dev-worktree-cleanup` | done |
 | 5 | `claude/CLAUDE.md` | done |
-| 6 | `memory/GLOBAL.md` | open |
+| 6 | `memory/GLOBAL.md` | done, but "Slide decks" and the `RESEARCH.md` row wait for item 7 |
 | 7 | the research skills (repo `agentic-research-toolkit`): inventory | open, the user added it on 2026-12-10 |
 
 ## Next action
 
-Audit item 6: show the findings in the chat, print the fixed text before the commit, commit on the user's word.
+Item 7, the inventory of the research skills: show the findings in the chat, print the fixed text before the commit, commit on the user's word.
 
 ## Blockers
 
@@ -42,3 +42,5 @@ None.
 - Owed before the PR: `PROJECT_STATUS.md` lines for item 1 (the skill fixes with no approval stop, slash-only) and item 3 (the babysit skill split off), with the PR branch as pointer.
 - The page tests did not run (no `web/node_modules`); the start prompt constant in `web/src/lib/view.ts` changed.
 - The branch is not pushed and has no PR.
+- Item 7 owes two moves out of `memory/GLOBAL.md`: "Slide decks" to a skill that loads on demand (the research toolkit), and a decision on the `RESEARCH.md` row.
+- Not checked: the Gemini job runner (`agy`) reads `~/.gemini/GEMINI.md`.
