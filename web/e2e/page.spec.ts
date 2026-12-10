@@ -248,6 +248,17 @@ test("Desk: a queued job says which job it waits for", async ({ page }) => {
   await expect(job(page)).toContainText("Queued. Waits for docs to merge.");
 });
 
+test("Desk: a long title with no break wraps and stays left of the pill", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 });
+  const title = "fix_the_very_long_unbreakable_identifier_name_in_the_queue_runner_state_module_x";
+  await open(page, { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-hooks") ? { ...j, title } : j)) });
+  await side(page).getByRole("button", { name: /fix_the_very_long/ }).click();
+  const h1 = page.getByRole("heading", { level: 1 });
+  await expect(h1).toHaveText(title);
+  expect(await h1.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  expect((await h1.boundingBox())!.x + (await h1.boundingBox())!.width).toBeLessThanOrEqual((await pill(page).boundingBox())!.x);
+});
+
 test("Desk: a log stream that got a 404 (no log yet) connects again", async ({ page }) => {
   let calls = 0;
   await open(page);

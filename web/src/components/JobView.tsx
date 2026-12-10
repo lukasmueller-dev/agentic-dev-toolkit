@@ -266,7 +266,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
               <Badge state={badge} size={18} className="absolute -right-[5px] -bottom-[5px]" />
             </span>
             <div className="flex min-w-0 items-center gap-4 max-lg:flex-wrap max-lg:gap-x-2.5 max-lg:gap-y-1">
-              <h1 tabIndex={-1} className="m-0 min-w-0 text-[28px] leading-[34px] font-bold tracking-[-0.015em] outline-none max-lg:text-[20px] max-lg:leading-[26px]">
+              <h1 tabIndex={-1} className="m-0 min-w-0 text-[28px] leading-[34px] [overflow-wrap:anywhere] font-bold tracking-[-0.015em] outline-none max-lg:text-[20px] max-lg:leading-[26px]">
                 {job.title}
               </h1>
               <Pill job={job} badge={badge} />
