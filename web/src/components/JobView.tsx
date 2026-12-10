@@ -189,7 +189,7 @@ function PrText({ job }: { job: Job }) {
         {fields.map((f, i) => (
           <p key={f.label} className={cn("m-0 grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 px-4 py-[11px] max-lg:grid-cols-[72px_minmax(0,1fr)] max-lg:px-3.5", i > 0 && "border-t border-line")}>
             <strong className="font-mono text-label leading-[22px] font-semibold text-muted uppercase">{f.label}</strong>
-            <span>{f.text}</span>
+            <span className="[overflow-wrap:anywhere]">{f.text}</span>
           </p>
         ))}
         {details && (

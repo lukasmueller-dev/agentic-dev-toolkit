@@ -389,6 +389,15 @@ test.describe("a phone, 390x844", () => {
     expect(writes).toEqual([]);
   });
 
+  test("Phone: a long word in the PR text wraps inside its card", async ({ page }) => {
+    await open(page);
+    const word = "fix_the_very_long_unbreakable_identifier_name_in_the_queue_runner_state_module_x";
+    await page.route("**/queue/api/job/*/pr-body.md", (r) => r.fulfill({ body: PR_BODY.replace("A calm page shows only decisions.", word), contentType: "text/plain" }));
+    await row(page, /React queue page/).click();
+    await expect(job(page).getByRole("region", { name: "PR text" })).toContainText(word);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
   test("Phone: back closes the job screen, not the page; its entry goes when its job leaves the state; a reload keeps it", async ({ page }) => {
     await open(page);
     await row(page, /Sweep the learning rate/).click();
