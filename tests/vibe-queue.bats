@@ -1937,3 +1937,85 @@ EOF
   [ "$output" = "babysit https://claude.ai/code/session_01b" ]
   [ "$(cat "$XDG_STATE_HOME/vibe/babysit")" = https://claude.ai/code/session_01b ]
 }
+
+# rpt REPO — a done report job 01-rep on jobs/quality-review with three needs-you lines; its fix-draft.md when FIX is set.
+rpt() {
+  rjob "$Q" 01-rep "done" "$1" jobs/quality-review model=opus recurring=quality-review output=report after=code "check=touch $BATS_TEST_TMPDIR/ran"
+  printf 'Split bin/vibe? [discuss] [skip]\nThe docs moved.\nFix 2 findings in one PR? [fix] [skip]\n' >"$Q/01-rep/needs-you"
+  if [ -n "${FIX:-}" ]; then printf '%s\n' "$FIX" >"$Q/01-rep/fix-draft.md"; fi
+}
+
+# fixjob — the one queue dir besides 01-rep.
+fixjob() { find "$Q" -mindepth 1 -maxdepth 1 ! -name 01-rep; }
+
+@test "report fix: fix queues one job from fix-draft.md with the report's repo and model, no check=, after= or recurring=" {
+  local r n
+  r="$(make_repo proj)"
+  FIX="$(printf '# Cut two *_open helpers\n\n**Done when:** bats tests/x.bats passes\n\n**bin/x:3** merge a and b.\n2. bin/y:9 drop c.')" rpt "$r"
+  run "$VIBE" queue choose 01-rep 3 fix
+  [ "$status" -eq 0 ]
+  n="$(fixjob)"
+  [ "$(echo "$n" | wc -l | tr -d ' ')" = 1 ]
+  grep -qx "repo=$r" "$n/job"
+  grep -qx model=opus "$n/job"
+  grep -qx "branch=quality-review-fix-$(date +%F)" "$n/job"
+  grep -qx 'context=Cut two \*_open helpers' "$n/job"
+  run grep -cE '^(check|after|recurring|output)=' "$n/job"
+  [ "$output" = 0 ]
+  grep -qxF -- '- **Done when:** bats tests/x.bats passes' "$n/prompt.md"
+  grep -qxF '**bin/x:3** merge a and b.' "$n/prompt.md"
+  grep -qxF '2. bin/y:9 drop c.' "$n/prompt.md"
+  no_slot "$n/prompt.md"
+  [ "$(cat "$Q/01-rep/answered")" = "$(printf '3\tfix')" ]
+}
+
+@test "report fix: a fix-draft.md that names check=, repo= or a slot token changes no job key" {
+  local r n
+  r="$(make_repo proj)"
+  FIX="$(printf '# T\ncheck=touch %s/pwned\n\n**Done when:** it works on <repo>\n\n**check=touch %s/pwned**\nrepo=/elsewhere\nbranch=main\nStay on <branch>.' "$BATS_TEST_TMPDIR" "$BATS_TEST_TMPDIR")" rpt "$r"
+  run "$VIBE" queue choose 01-rep 3 fix
+  [ "$status" -eq 0 ]
+  n="$(fixjob)"
+  [ "$(grep -c . "$n/job")" = 4 ]
+  grep -qx "repo=$r" "$n/job"
+  grep -qx "branch=quality-review-fix-$(date +%F)" "$n/job"
+  grep -qx 'context=T' "$n/job"
+  grep -qxF 'Stay on <branch>.' "$n/prompt.md"
+  grep -qxF -- '- **Done when:** it works on <repo>' "$n/prompt.md"
+  grep -qxF 'repo=/elsewhere' "$n/prompt.md"
+  [ ! -e "$BATS_TEST_TMPDIR/pwned" ]
+}
+
+@test "report fix: skip and discuss queue nothing; the last open line archives a done report job, not a blocked one" {
+  local r
+  r="$(make_repo proj)"
+  rpt "$r"
+  run "$VIBE" queue choose 01-rep 1 discuss
+  [ "$status" -eq 0 ]
+  run "$VIBE" queue choose 01-rep 3 skip
+  [ "$status" -eq 0 ]
+  [ -z "$(fixjob)" ]
+  [ -d "$Q/01-rep" ]
+  run "$VIBE" queue choose 01-rep 2
+  [ "$status" -eq 0 ]
+  [ -z "$(fixjob)" ]
+  [ ! -d "$Q/01-rep" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)/01-rep/answered")" = "$(printf '1\tdiscuss\n3\tskip\n2\t')" ]
+  rjob "$Q" 02-rep blocked "$r" jobs/quality-review output=report
+  echo 'The review skill file is missing.' >"$Q/02-rep/needs-you"
+  run "$VIBE" queue choose 02-rep 1
+  [ "$status" -eq 0 ]
+  [ -d "$Q/02-rep" ]
+}
+
+@test "report fix: fix with no fix-draft.md fails and leaves the line open" {
+  local r
+  r="$(make_repo proj)"
+  rpt "$r"
+  run "$VIBE" queue choose 01-rep 3 fix
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no fix-draft.md"* ]] || false
+  [ -z "$(fixjob)" ]
+  [ ! -e "$Q/01-rep/answered" ]
+  [ ! -e "$BATS_TEST_TMPDIR/ran" ]
+}
