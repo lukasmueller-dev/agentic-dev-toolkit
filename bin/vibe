@@ -1400,7 +1400,7 @@ review_blocks() {
 # file in each job (mode, blocks, order, conflicts), one conflict repair per PR, then a merge of the first unblocked PR
 # in order. Blocks: line and findings (review_blocks), protect (the diff touches a
 # pathspec of origin's .vibe-jobs/protect), manual (merge=manual), checks (pr_check), conflict (the repair is used),
-# merge (gh pr merge failed this pass).
+# merge (the last gh pr merge failed, in this pass or an earlier one).
 repo_merge() {
   local repo="$1" base url d i j k=0 n=0 t c b ck cur more spec
   local D=() U=() H=() O=() B=() P=() specs=()
