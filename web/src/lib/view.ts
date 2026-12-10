@@ -337,11 +337,12 @@ function created(job: Job) {
   return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() / 1000 : null;
 }
 
-/** The Time line: merged, runs, ended, or queued since its id time. */
+/** The Time line: merged, runs, ended, or queued since its id time; a queued review round has no queue time, so no span. */
 export function timeWords(job: Job, now: number) {
   if (job.merged_at) return `merged ${span(now - job.merged_at)} ago`;
   if (job.state === "running" && job.started_at) return `runs ${span(now - job.started_at)}`;
   if (job.ended_at) return `ended ${span(now - job.ended_at)} ago`;
+  if (job.state === "queued" && job.started_at) return "queued"; // started_at is the agent's start, the id time older still
   const at = created(job);
   return at === null ? "–" : `${stateWord(job.state).toLowerCase()} ${span(now - at)}`;
 }

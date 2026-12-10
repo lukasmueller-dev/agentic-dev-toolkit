@@ -50,6 +50,7 @@ describe("the desk", () => {
 
   it("says the time, the stage and the merge in words", () => {
     expect(["queue-ui", "docs", "hooks", "ideas", "old", "intro"].map((id) => timeWords(job(id), NOW))).toEqual(["ended 1 h ago", "runs 10 min", "queued 50 min", "staged 40 min", "merged 2 h ago", "ended 26 h ago"]);
+    expect(timeWords({ ...job("hooks"), started_at: NOW - 5 * 3600 }, NOW)).toBe("queued"); // a review round waits for a slot: no queue time
     expect(["queue-ui", "lint", "intro", "docs", "sweep", "old"].map((id) => mergeWords(STATE, job(id), NOW))).toEqual([
       "Merge 1 of 2. Waits for your answer.",
       "Merge 2 of 2. Waits for a red check.",
