@@ -241,6 +241,13 @@ test("Desk: the status pill of a skipped job says Skipped; a red check on a done
   await expect(pill(page)).toHaveText("Failed");
 });
 
+test("Desk: a queued job says which job it waits for", async ({ page }) => {
+  await open(page, { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-hooks") ? { ...j, wait: DOCS } : j)) });
+  await side(page).getByRole("button", { name: /hooks: one more guard/ }).click();
+  await expect(pill(page)).toHaveText("Queued");
+  await expect(job(page)).toContainText("Queued. Waits for docs to merge.");
+});
+
 test("Desk: a log stream that got a 404 (no log yet) connects again", async ({ page }) => {
   let calls = 0;
   await open(page);

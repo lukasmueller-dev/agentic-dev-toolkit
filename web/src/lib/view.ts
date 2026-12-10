@@ -101,6 +101,17 @@ export function waitsFor(state: State, job: Job) {
   return job.merge.mode === "manual" ? "Waits for your merge." : "Waits for nothing: it merges in its turn.";
 }
 
+/** What a queued job waits for: a free slot, the merge of the job in `wait=`, or that job ended without a merge. */
+export function queuedWords(state: State, job: Job): string {
+  const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // gone from state: archived over 1 day ago
+  // wait_ok from the chain's state and pr: merged or done with no PR starts it; closed or a no-PR reason blocks it.
+  // An archived PR can be merged without the `merged` state. The queued job then counts as ready; the runner blocks it if GitHub says the PR is not merged.
+  if (!waited || waited.state === "merged" || (waited.state === "done" && (!waited.pr || (waited.archived && waited.pr.startsWith("http"))))) return "Queued. Waits for a free slot.";
+  const blocks = waited.state === "closed" || (waited.state === "done" && !waited.pr?.startsWith("http"));
+  if (FAILED.includes(waited.state) || waited.state === "blocked" || blocks) return `Queued. Waits for ${otherName(job, waited)}, which ended without a merge.`;
+  return `Queued. Waits for ${otherName(job, waited)} to merge.`;
+}
+
 /** The PR text: Changed, Why and Trust as label and text; the <details> body as Markdown. */
 export function prParts(md: string): { fields: { label: string; text: string }[]; details: string } {
   const fields = [...md.matchAll(/^\*\*(Changed|Why|Trust):\*\* ?(.*)$/gm)].map((m) => ({ label: m[1], text: m[2] }));

@@ -3,7 +3,7 @@ import { useJobFile, useLogStream, type Job, type State, type Step } from "@/api
 import { Badge, badgeWord, Line } from "@/components/Icon";
 import { Markdown } from "@/components/Markdown";
 import { cn } from "@/lib/utils";
-import { evidenceFile, evidenceText, jobOf, mergeWords, pillWord, prDir, prNumber, prParts, repoName, stages, type Badge as BadgeKey, type Stage } from "@/lib/view";
+import { evidenceFile, evidenceText, jobOf, mergeWords, pillWord, prDir, prNumber, prParts, queuedWords, repoName, stages, type Badge as BadgeKey, type Stage } from "@/lib/view";
 
 const H2 = "m-0 text-[16px] leading-6 font-bold max-lg:leading-[22px]";
 // The path row's links: buttons on the desk, 44 px targets on a phone.
@@ -272,6 +272,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
               <Pill job={job} badge={badge} />
             </div>
           </div>
+          {job.state === "queued" && <p className="m-0 text-muted">{queuedWords(state, job)}</p>}
           {needs.map((n) => (
             <aside key={n.id + n.kind} aria-label="Needs you" className="flex items-start gap-3 rounded-[10px] bg-soft px-4 py-3.5 max-lg:gap-2.5 max-lg:px-3.5 max-lg:py-3">
               <span className="grid size-7 flex-none place-items-center rounded-[8px] bg-ink font-bold text-white max-lg:size-6 max-lg:rounded-[7px] max-lg:text-[13px]" aria-hidden="true">

@@ -83,6 +83,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Job area, top to bottom:
   - A path row with the repo and title, then the buttons "Job page ↗" (`link=`) and "PR #n ↗".
   - The icon of the stage the page selects on open, with the job badge, then the title and the status pill.
+  - A queued job only: what it waits for, a free slot or the merge of the job in `wait=`.
   - One Needs-you box per item.
   - The Pipeline, with the selected stage's evidence below it.
   - The live log, closed by default. A click on its header opens or closes it.

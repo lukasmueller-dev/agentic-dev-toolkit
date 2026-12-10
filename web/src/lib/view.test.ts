@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Job, State } from "@/api";
 import { NOW, PR_BODY, STATE } from "@/lib/fixture";
-import { BABYSIT_PROMPT, babysitLink, deskRepos, evidenceFile, evidenceText, filterCount, finished, mergeWords, nextMerge, openJob, prParts, rowLine, stages, summary, timeWords } from "@/lib/view";
+import { BABYSIT_PROMPT, babysitLink, deskRepos, evidenceFile, evidenceText, filterCount, finished, mergeWords, nextMerge, openJob, prParts, rowLine, queuedWords, stages, summary, timeWords } from "@/lib/view";
 
 const job = (id: string) => STATE.jobs.find((j) => j.id.endsWith(id))!;
 
@@ -180,6 +180,26 @@ describe("the job rows", () => {
 });
 
 describe("the panel", () => {
+  it("says what a queued job waits for: a free slot, a job's merge, or a job that ended without a merge", () => {
+    const waits = (wait: string | null, waited?: Job["state"], pr: string | null = null, archived = false) => {
+      const queued = { ...job("hooks"), wait };
+      const jobs = waited ? STATE.jobs.map((j) => (j.id === wait ? { ...j, state: waited, pr, archived } : j)) : STATE.jobs;
+      return queuedWords({ ...STATE, jobs }, queued);
+    };
+    const docs = job("docs").id;
+    const ended = "Queued. Waits for docs, which ended without a merge.";
+    expect(waits(null)).toBe("Queued. Waits for a free slot.");
+    expect(waits(docs)).toBe("Queued. Waits for docs to merge.");
+    expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1")).toBe("Queued. Waits for docs to merge.");
+    expect(waits(docs, "done")).toBe("Queued. Waits for a free slot.");
+    expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1", true)).toBe("Queued. Waits for a free slot."); // merged by hand, then archived
+    expect(waits(docs, "done", "push failed")).toBe(ended);
+    expect(waits(docs, "done", "push failed", true)).toBe(ended);
+    for (const s of ["failed", "skipped", "blocked", "closed"] as const) expect(waits(docs, s)).toBe(ended);
+    expect(waits(docs, "merged")).toBe("Queued. Waits for a free slot.");
+    expect(waits("20261101-000000-toolkit-archived")).toBe("Queued. Waits for a free slot.");
+  });
+
   it("splits the PR text into Changed, Why, Trust and the details", () => {
     const p = prParts(PR_BODY);
     expect(p.fields.map((f) => f.label)).toEqual(["Changed", "Why", "Trust"]);
@@ -349,6 +369,8 @@ describe("stages", () => {
     const st = { ...STATE, needs_you: [], jobs: [...STATE.jobs, fix] };
     expect(mergeWords(st, job("intro"), NOW)).toBe("No merge: the job of 9 Dec 16:00 failed.");
     expect(stages(st, job("intro")).stages.find((s) => s.key === "merge")!.note).toBe("no merge: the job of 9 Dec 16:00 failed");
+    const queued = { ...fix, state: "queued" as const, wait: job("intro").id, pr: null };
+    expect(queuedWords({ ...st, jobs: [...STATE.jobs, queued] }, queued)).toBe("Queued. Waits for the job of 8 Dec 09:00 to merge.");
   });
 
   it("says no merge for an earlier job whose later job on the PR failed or is blocked", () => {
