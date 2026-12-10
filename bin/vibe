@@ -1211,7 +1211,7 @@ RUN_MAX="${VIBE_RUN_MAX:-8}"
 # starts jobs while fewer than RUN_MAX run. --drain stops
 # once nothing runs, waits or may start.
 cmd_queue_run() {
-  local drain=0 d pid apid running waiting busy started queued=() order next_arch=0 use="usage: vibe queue run --<agent> [--drain], e.g. --claude"
+  local drain=0 d pid apid alive running waiting busy started queued=() order next_arch=0 use="usage: vibe queue run --<agent> [--drain], e.g. --claude"
   AGENT=""
   while (($#)); do
     case "$1" in
@@ -1237,6 +1237,8 @@ cmd_queue_run() {
       pr_archive || warn "the archive pass failed"
       merge_pass || warn "the merge pass failed"
     fi
+    # Read before the pass: a job that ends during it may queue a follow-up the pass misses, and --drain would exit.
+    alive="$(jobs -rp)"
     running=0 waiting=0 busy="" queued=()
     for d in "$QDIR"/*/; do
       d="${d%/}"
@@ -1280,7 +1282,7 @@ cmd_queue_run() {
       esac
     done
     order="$(queue_order "${queued[@]+"${queued[@]}"}")"
-    if ((drain && running == 0 && waiting == 0)) && [[ -z "$order" ]]; then break; fi
+    if ((drain && running == 0 && waiting == 0)) && [[ -z "$alive$order" ]]; then break; fi
     started=0
     while IFS= read -r d; do
       [[ -n "$d" ]] || continue
@@ -1298,7 +1300,7 @@ cmd_queue_run() {
       info "started ${d##*/}"
     done <<<"$order"
     # A drain whose only startable jobs wait on a busy branch must not spin.
-    if ((drain && running == 0 && waiting == 0 && !started)); then break; fi
+    if ((drain && running == 0 && waiting == 0 && !started)) && [[ -z "$alive" ]]; then break; fi
     sleep "${VIBE_QUEUE_POLL:-30}"
   done
   info "queue drained"
