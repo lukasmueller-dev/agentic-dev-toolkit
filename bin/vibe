@@ -1234,7 +1234,7 @@ cmd_queue_run() {
       pr_archive || warn "the archive pass failed"
       archive_prune || warn "the archive prune failed"
       merge_pass || warn "the merge pass failed"
-      # Set after the pass. Set before it, a pass of 30 s or more runs again on each poll.
+      # Set next_arch after the pass, or a pass of 30 s or more runs again on each poll.
       next_arch=$((SECONDS + ARCHIVE_EVERY))
     fi
     running=0 waiting=0 busy="" queued=()
@@ -1461,7 +1461,7 @@ repo_merge() {
     if [[ "$(jget "$d/job" merge)" == manual ]]; then b+=" manual"; fi
     ck="$(pr_check "${U[$i]}")"
     if [[ "$ck" == checks ]]; then b+=" checks"; fi
-    # GitHub lists the checks that `gh pr ready` starts a few seconds late, and an empty list reads as green.
+    # `gh pr ready` starts checks that GitHub lists only seconds later; until then the empty list counts as green.
     if [[ -z "$ck" ]] && (($(date +%s) - $(mtime "$d/ended") < 60)); then ck=pending; fi
     P[i]="$ck"
     if [[ "$c" == main ]]; then
@@ -1472,7 +1472,7 @@ repo_merge() {
       fi
     fi
     B[i]="${b# }" b="${b# }"
-    # A refused PR keeps `merge` until its retry: if a pass drops it, `vibe queue wait` reports it as new again.
+    # A refused PR keeps `merge` until its retry. If a pass drops it, `vibe queue wait` reports it as new again.
     if [[ -z "$b" && "$(jget "$d/merge" blocks)" == merge ]]; then b=merge; fi
     printf 'mode=%s\nblocks=%s\norder=%s\nconflicts=%s\n' "$(jget "$d/job" merge | grep -x manual || echo auto)" \
       "$b" "${O[$i]}" "$c" >"$d/merge"
