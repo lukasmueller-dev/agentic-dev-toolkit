@@ -39,7 +39,7 @@ The queue page (`web/`) shows a repo sidebar and one job in focus, with its six-
 ## Milestones
 
 - [x] Stage model: `stages()` in `web/src/lib/view.ts` maps `steps[]`, `pr` and `merge` to the six stages (state, label, note, steps) and gives the job badge state — done when `cd web && npx vitest run -t stages` passes with a case for each of the seven badge states
-- [ ] Desk page: sidebar, job area, line icons and badges, as `SPEC-design/desk.dc.html` — done when `cd web && npm run build && npx playwright test --trace off -g Desk` passes
+- [x] Desk page: sidebar, job area, line icons and badges, as `SPEC-design/desk.dc.html` — done when `cd web && npm run build && npx playwright test --trace off -g Desk` passes
 - [ ] Phone page: list and job screens, as `SPEC-design/phone.dc.html` — done when `cd web && npx playwright test --trace off -g Phone` passes
 - [ ] Docs: the page part of `docs/vibe-queue.md` describes the new page — done when `! grep -q 'Steps: a table' docs/vibe-queue.md && grep -q 'Pipeline' docs/vibe-queue.md`
 - [ ] End action — done when `test ! -e SPEC.md && test ! -e HANDOFF.md && test ! -e SPEC-design`

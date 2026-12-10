@@ -14,11 +14,11 @@
 
 ## State
 
-Milestone 1 is done. `stages(state, job)` in `web/src/lib/view.ts` gives the six stages, the job badge and `focus` (the stage the page opens on). The components do not use it yet.
+Milestones 1 and 2 are done. The desk (1024 px and wider) shows `Sidebar.tsx` and `JobView.tsx`. The phone still shows the old `Home.tsx` list and the `JobPanel.tsx` sheet.
 
 ## Next action
 
-Milestone 2 of `SPEC.md`: the desk page (sidebar, job area, line icons and badges) as `SPEC-design/desk.dc.html`. Done when `cd web && npm run build && npx playwright test --trace off -g Desk` passes.
+Milestone 3 of `SPEC.md`: the phone page (list and job screens) as `SPEC-design/phone.dc.html`. Done when `cd web && npx playwright test --trace off -g Phone` passes.
 
 ## Blockers
 
@@ -27,5 +27,10 @@ None.
 ## Gotchas (unpromoted)
 
 - `SPEC-design/*.dc.html` are design-canvas files: markup with `{{ }}` holes, `<sc-for>`/`<sc-if>`, and a `renderVals()` script with sample data. Read them for sizes, colors and copy; never serve them.
-- The icon paths and badge shapes are in the `SETS` and `BADGE` constants of `SPEC-design/desk.dc.html`; `Badge` in `view.ts` uses the same seven keys.
-- The Needs-you filter shows each job with badge `ask` or `fail`, unless `finished(job)` is true. A closed job also has the `fail` badge.
+- Line icons and badges are `Line` and `Badge` in `web/src/components/Icon.tsx`; the old `Icon` and its `Mark` names serve only the phone.
+- `JobView.tsx` imports `Evidence` and `useJobLog` from `JobPanel.tsx`: move them before you delete `JobPanel.tsx`.
+- Phone-only code in `view.ts` after milestone 3 may have no caller: `summary`, `summaryLine`, `stateGroups`, `mergeLines`, `MARK`. Delete what the new phone does not use.
+- Theme colors in `style`/`var()` are empty unless a class uses them: Tailwind emits only used theme variables. Use classes (`fill-on-ink`).
+- `--radius-*: initial` in `theme.css`: `rounded-md`/`rounded-lg` give nothing; use `rounded-[8px]`.
+- A `fullPage: true` screenshot on the desk resizes the viewport and remounts `JobView` (the stage pick and the log reset). Take viewport screenshots there.
+- The `open()` e2e helper waits for "Sweep the learning rate": a state without that job must not use it.
