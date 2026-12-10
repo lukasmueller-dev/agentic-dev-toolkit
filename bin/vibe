@@ -2,7 +2,6 @@
 #
 # vibe — the engine: the job queue and recurring jobs, driven by agent sessions; the queue page shows it.
 #
-#   vibe update-toolkit             pull the toolkit checkout, install, doctor
 #   vibe server-remove <name>       stop and disable claude-rc@<name>, delete its unit symlink; a .service.d/ drop-in stays
 #   vibe queue state                the queue as one JSON document (docs/queue-state.schema.json)
 #   vibe queue add [--now] <dir>... queue prepared job dirs (job, prompt.md); --now starts them first
@@ -141,52 +140,6 @@ open_worktree() {
     # No own commits (a report job): start from the newest default branch.
     if [[ -z "$(agent_git -C "$WT" rev-list "origin/$def..HEAD" 2>/dev/null || true)" ]]; then
       agent_git -C "$WT" merge -q --ff-only "origin/$def" 2>/dev/null || true
-    fi
-  fi
-}
-
-cmd_update_toolkit() {
-  local t="$TOOLKIT" def units before after rbefore rafter wbefore wafter ud
-  [[ $# -eq 0 ]] || die "usage: vibe update-toolkit"
-  git -C "$t" rev-parse --git-dir >/dev/null 2>&1 || die "$t is not a git checkout"
-  def="$(default_branch "$t")"
-  [[ "$(git -C "$t" rev-parse --abbrev-ref HEAD)" == "$def" ]] || die "$t is not on $def"
-  [[ -z "$(git -C "$t" status --porcelain --untracked-files=no)" ]] || die "$t has uncommitted changes"
-  units="claude/systemd" # each unit is linked: a changed one needs daemon-reload
-  before="$(git -C "$t" rev-parse -q --verify "HEAD:$units" || true)"
-  rbefore="$(git -C "$t" ls-tree HEAD -- bin/vibe skills/_lib/lib.sh)"
-  wbefore="$(git -C "$t" ls-tree HEAD -- bin/vibe-web)"
-  git -C "$t" pull -q --ff-only origin "$def" || die "pull failed — $t has diverged from origin/$def"
-  after="$(git -C "$t" rev-parse -q --verify "HEAD:$units" || true)"
-  rafter="$(git -C "$t" ls-tree HEAD -- bin/vibe skills/_lib/lib.sh)"
-  wafter="$(git -C "$t" ls-tree HEAD -- bin/vibe-web)"
-  echo "toolkit at $(git -C "$t" log -1 --format='%h %s')"
-  "$t/install.sh" || die "install.sh failed"
-  "$t/install.sh" doctor || die "doctor reports problems"
-  if [[ "$before" != "$after" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then
-    systemctl --user daemon-reload
-    echo "units reloaded; a changed claude-rc@ unit takes effect after: systemctl --user restart 'claude-rc@*' (stops running sessions)"
-  fi
-  # Triage is gone: a server with vibe-triage.timer linked or enabled stops and disables it. The update that removed it ran the old bin/vibe.
-  ud="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-  if grep -qx server "$HOME/.config/vibe/role" 2>/dev/null &&
-    [[ -L "$ud/vibe-triage.timer" || -L "$ud/timers.target.wants/vibe-triage.timer" ]]; then
-    systemctl --user disable --now vibe-triage.timer vibe-triage.service >/dev/null 2>&1 || true
-    rm -f "$ud/timers.target.wants/vibe-triage.timer" "$ud/vibe-triage.timer" "$ud/vibe-triage.service"
-    systemctl --user daemon-reload || true
-    echo "triage timer stopped and disabled: vibe-triage.timer"
-  fi
-  # The runner holds bin/vibe and the lib in memory; running jobs survive (KillMode=process).
-  if [[ "$rbefore" != "$rafter" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then
-    systemctl --user restart vibe-queue.service
-    echo "runner restarted: vibe-queue.service"
-  fi
-  # A changed bin/vibe-web restarts the page endpoint.
-  if [[ "$wbefore" != "$wafter" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then
-    if systemctl --user try-restart vibe-web.service; then
-      echo "page endpoint restarted if it was running: vibe-web.service"
-    else
-      warn "vibe-web.service not restarted"
     fi
   fi
 }
@@ -2253,15 +2206,11 @@ bounded() {
       shift
       cmd_job "$@"
       ;;
-    update-toolkit)
-      shift
-      cmd_update_toolkit "$@"
-      ;;
     server-remove)
       shift
       cmd_server_remove "$@"
       ;;
-    *) die "unknown command '${1:-}' — usage: vibe queue|job|update-toolkit|server-remove" ;;
+    *) die "unknown command '${1:-}' — usage: vibe queue|job|server-remove" ;;
   esac
   exit
 }

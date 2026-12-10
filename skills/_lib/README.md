@@ -6,7 +6,7 @@ makes `install.sh` and `skill-lint` skip this directory, exactly like
 
 | File | Holds | Used by |
 | --- | --- | --- |
-| `lib.sh` | `die`/`info`, `render_template`, git and worktree helpers | `bin/vibe`, `dev-worktree-cleanup`; the research repo's seed scripts |
+| `lib.sh` | `die`/`info`, `render_template`, git and worktree helpers | `bin/vibe`, `bin/agentic-dev`, `dev-worktree-cleanup`; the research repo's seed scripts |
 
 ## Sourcing it
 

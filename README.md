@@ -2,7 +2,7 @@
 
 Personal tooling for agentic development on one always-on workstation, driven
 from the Claude app through one Remote Control server per repo
-([docs](docs/remote-sessions.md)). Installed by symlink; `vibe update-toolkit`,
+([docs](docs/remote-sessions.md)). Installed by symlink; `agentic-dev update`,
 run by a session, updates it in place.
 Inspired by [this video](https://www.youtube.com/watch?v=trg1FRbpnys).
 
@@ -17,6 +17,7 @@ cd ~/github/agentic-dev-toolkit && ./install.sh
 | Component | What it is |
 | --- | --- |
 | [`bin/vibe`](bin/vibe) | The engine for agent sessions and the queue page: `queue` runs unattended agent jobs; `job` queues recurring ones. [Docs](docs/remote-sessions.md), [queue](docs/vibe-queue.md), [jobs](docs/vibe-jobs.md) |
+| [`bin/agentic-dev`](bin/agentic-dev) | `update` updates the installed toolkit. [Docs](docs/remote-sessions.md#task-flow) |
 | [`bin/plug`](bin/plug) | Vendors external skills into `vendor/skills/`, pinned in `plugins.lock`. [Docs](docs/vendoring-external-skills.md) |
 | [`bin/skill-lint`](bin/skill-lint) | Lints `SKILL.md` files. [Docs](docs/skill-lint.md) |
 | [`skills/`](skills/) | Agent Skills (open `SKILL.md` format, not agent-specific) |

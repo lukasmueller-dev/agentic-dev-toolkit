@@ -65,7 +65,7 @@ browser. Setup and traps: `~/github/agentic-dev-toolkit/docs/remote-sessions.md`
   stops. One babysit session (`dev-queue-review`) reports the news and takes
   the reviews. The queue page only shows the state.
 - The toolkit is installed from `~/github/agentic-dev-toolkit` by symlink, so
-  `vibe update-toolkit`, run by a session, updates the installed tools in
+  `agentic-dev update`, run by a session, updates the installed tools in
   place (pull, install, doctor).
 
 ## What this means for you

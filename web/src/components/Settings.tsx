@@ -19,7 +19,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Queue, Toolkit and Session servers, read-only: a session changes them (`vibe queue conf`, `vibe update-toolkit`). */
+/** Queue, Toolkit and Session servers, read-only: a session changes them (`vibe queue conf`, `agentic-dev update`). */
 export function Settings({ state }: { state: State }) {
   const settings = useSettings().data;
   const toolkit = settings?.commit

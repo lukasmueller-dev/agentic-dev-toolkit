@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+#
+# agentic-dev — the installed toolkit itself.
+#
+#   agentic-dev update    pull the toolkit checkout, install, doctor; on a server restart what changed
+#
+# Docs: docs/remote-sessions.md.
+# shellcheck disable=SC2317  # the closing exit makes shellcheck read every function as unreachable
+set -euo pipefail
+
+script_dir() {
+  local src="${BASH_SOURCE[0]}" dir
+  while [[ -L "$src" ]]; do
+    dir="$(cd -P "$(dirname "$src")" && pwd)"
+    src="$(readlink "$src")"
+    [[ "$src" != /* ]] && src="$dir/$src"
+  done
+  cd -P "$(dirname "$src")" && pwd
+}
+
+SELF_ROOT="$(dirname "$(script_dir)")"
+# shellcheck disable=SC2034  # read by the lib's die/info message prefix
+LIB_PROG=agentic-dev
+# shellcheck disable=SC1091  # path only exists at runtime, resolved above
+. "$SELF_ROOT/skills/_lib/lib.sh"
+
+warn() { echo "agentic-dev: warning: $*" >&2; }
+
+# default_branch REPO — origin's HEAD branch; main when origin names none.
+default_branch() {
+  local ref
+  ref="$(git -C "$1" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)"
+  ref="${ref:-origin/main}"
+  echo "${ref#origin/}"
+}
+
+TOOLKIT="$(cd -P "${VIBE_TOOLKIT:-$SELF_ROOT}" 2>/dev/null && pwd || echo "${VIBE_TOOLKIT:-$SELF_ROOT}")"
+
+cmd_update() {
+  local t="$TOOLKIT" def units before after rbefore rafter wbefore wafter ud
+  [[ $# -eq 0 ]] || die "usage: agentic-dev update"
+  git -C "$t" rev-parse --git-dir >/dev/null 2>&1 || die "$t is not a git checkout"
+  def="$(default_branch "$t")"
+  [[ "$(git -C "$t" rev-parse --abbrev-ref HEAD)" == "$def" ]] || die "$t is not on $def"
+  [[ -z "$(git -C "$t" status --porcelain --untracked-files=no)" ]] || die "$t has uncommitted changes"
+  units="claude/systemd" # each unit is linked: a changed one needs daemon-reload
+  before="$(git -C "$t" rev-parse -q --verify "HEAD:$units" || true)"
+  rbefore="$(git -C "$t" ls-tree HEAD -- bin/vibe skills/_lib/lib.sh)"
+  wbefore="$(git -C "$t" ls-tree HEAD -- bin/vibe-web)"
+  git -C "$t" pull -q --ff-only origin "$def" || die "pull failed — $t has diverged from origin/$def"
+  after="$(git -C "$t" rev-parse -q --verify "HEAD:$units" || true)"
+  rafter="$(git -C "$t" ls-tree HEAD -- bin/vibe skills/_lib/lib.sh)"
+  wafter="$(git -C "$t" ls-tree HEAD -- bin/vibe-web)"
+  echo "toolkit at $(git -C "$t" log -1 --format='%h %s')"
+  "$t/install.sh" || die "install.sh failed"
+  "$t/install.sh" doctor || die "doctor reports problems"
+  if [[ "$before" != "$after" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then
+    systemctl --user daemon-reload
+    echo "units reloaded; a changed claude-rc@ unit takes effect after: systemctl --user restart 'claude-rc@*' (stops running sessions)"
+  fi
+  # Triage is gone: a server with vibe-triage.timer linked or enabled stops and disables it. The update that removed it ran the old bin/vibe.
+  ud="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  if grep -qx server "$HOME/.config/vibe/role" 2>/dev/null &&
+    [[ -L "$ud/vibe-triage.timer" || -L "$ud/timers.target.wants/vibe-triage.timer" ]]; then
+    systemctl --user disable --now vibe-triage.timer vibe-triage.service >/dev/null 2>&1 || true
+    rm -f "$ud/timers.target.wants/vibe-triage.timer" "$ud/vibe-triage.timer" "$ud/vibe-triage.service"
+    systemctl --user daemon-reload || true
+    echo "triage timer stopped and disabled: vibe-triage.timer"
+  fi
+  # The runner holds bin/vibe and the lib in memory; running jobs survive (KillMode=process).
+  if [[ "$rbefore" != "$rafter" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then
+    systemctl --user restart vibe-queue.service
+    echo "runner restarted: vibe-queue.service"
+  fi
+  # A changed bin/vibe-web restarts the page endpoint.
+  if [[ "$wbefore" != "$wafter" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then
+    if systemctl --user try-restart vibe-web.service; then
+      echo "page endpoint restarted if it was running: vibe-web.service"
+    else
+      warn "vibe-web.service not restarted"
+    fi
+  fi
+}
+
+# One group ending in exit: the pull writes over this file, so bash must never read it again.
+{
+  case "${1:-}" in
+    update)
+      shift
+      cmd_update "$@"
+      ;;
+    *) die "unknown command '${1:-}' — usage: agentic-dev update" ;;
+  esac
+  exit
+}
