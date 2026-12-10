@@ -43,7 +43,7 @@ const Chevron = ({ open = true }: { open?: boolean }) => (
   </svg>
 );
 
-/** The desk sidebar: title, the two views, the links, the repos with their job rows, the update time. A phone: the list screen, its views as chips and its links as icons in the top bar. */
+/** The desk sidebar: title, the two views, the links, the repos with their job rows, the update time. On a phone it is the list screen. The views are chips, and the links are icons in the top bar. */
 export function Sidebar(props: { state: State; tab: string; current: string | undefined; onPick: (id: string) => void; babysit: ReactNode; updated: number; phone?: boolean }) {
   const { state, tab, current, onPick, phone = false } = props;
   const [view, setView] = useState<View | null>(null);

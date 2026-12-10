@@ -35,7 +35,7 @@ function Evidence({ step, file }: { step: Step; file: string }) {
 /** The log of the job's newest dir; for a stopped job, the stream sends the last 30 lines and ends. */
 function useJobLog(job: Job) {
   const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])];
-  const lastDir = dirs[dirs.length - 1]; // The job has this dir's state, because a review round or verify runs here.
+  const lastDir = dirs[dirs.length - 1]; // A review round or verify runs in the newest dir, so that dir shows the job's current state.
   const last = useLogStream(job.started_at ? lastDir : null);
   // The reviewer streams to review.json, so a review or verify log has no agent text until a fix runs. Show the job agent's log.
   const base = useLogStream(job.started_at && lastDir !== job.id && !last.length ? job.id : null);

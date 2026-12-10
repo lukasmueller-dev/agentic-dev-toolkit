@@ -14,11 +14,11 @@
 
 ## State
 
-Milestones 1 to 3 are done. The desk (1024 px and wider) shows `Sidebar.tsx` and `JobView.tsx`. The phone shows `Phone.tsx`. The list screen is `Sidebar` with `phone`. The job screen is `JobView` with `phone`.
+Milestones 1 to 3 are done. The desk (1024 px and wider) shows `Sidebar.tsx` and `JobView.tsx`. The phone shows `Phone.tsx`. The list screen is `Sidebar` with the `phone` prop. The job screen is `JobView` with the `phone` prop.
 
 ## Next action
 
-Write milestone 4 of `SPEC.md`. It makes the page part of `docs/vibe-queue.md` describe the new page. Done when `! grep -q 'Steps: a table' docs/vibe-queue.md && grep -q 'Pipeline' docs/vibe-queue.md`.
+Do milestone 4 of `SPEC.md`. Update the page part of `docs/vibe-queue.md` to describe the new page. Done when `! grep -q 'Steps: a table' docs/vibe-queue.md && grep -q 'Pipeline' docs/vibe-queue.md`.
 
 ## Blockers
 

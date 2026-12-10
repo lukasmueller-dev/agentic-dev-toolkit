@@ -32,7 +32,7 @@ export function mergedWith(state: State, job: Job): Job | undefined {
   return newer.filter((j) => (job.pr !== null && j.pr === job.pr) || live(j)).sort(byNewest)[0];
 }
 
-/** What JOB's PR does through the later job LATER: merged, closed, or merges with it. */
+/** Says that JOB's PR merged, closed or merges with the later job LATER. */
 const withWords = (later: Job) => `${later.state === "merged" ? "Merged" : later.state === "closed" ? "Closed" : "Merges"} with ${shortId(later)}.`;
 
 /** True if the merge pass ordered the job's PR and reads this job for it. An older job on the PR keeps a stale merge file. */
@@ -279,7 +279,7 @@ const NEEDS: Badge[] = ["ask", "fail"];
 const VIEW: Record<View, (r: DeskRow) => boolean> = { needs: (r) => NEEDS.includes(r.badge), running: (r) => r.badge === "run" };
 const DESK_RANK: Record<Badge, number> = { ask: 0, fail: 0, run: 1, wait: 2, todo: 2, done: 3, skip: 3 };
 
-/** The repo's ready PRs with no block in merge order, a manual one marked "by hand", or "none". The merge pass skips a blocked PR (repo_merge in bin/vibe). */
+/** The repo's ready PRs in merge order, or "none". A manual PR reads "by hand". A PR with any other block is left off, because the merge pass skips it (repo_merge in bin/vibe). */
 export function nextMerge(state: State, repo: string) {
   const prs = line(state, repo)
     .filter((j) => j.merge.blocks.every((b) => b === "manual"))
@@ -287,7 +287,7 @@ export function nextMerge(state: State, repo: string) {
   return prs.length ? prs.join(", then ") : "none";
 }
 
-/** The sidebar: repos by name, open rows of the view by rank and newest first, the finished rows apart; a repo with no row is left out. */
+/** Returns the repos by name, each with its open rows in the view, sorted by rank and then newest first. Finished rows go in a separate list. Drops a repo with no row. */
 export function deskRepos(state: State, view: View | null): DeskRepo[] {
   const all = state.jobs.map((job) => ({ job, badge: stages(state, job).badge })).sort((a, b) => DESK_RANK[a.badge] - DESK_RANK[b.badge] || byNewest(a.job, b.job));
   const names = [...new Set(state.jobs.map((j) => j.repo))].sort((a, b) => repoName(a).localeCompare(repoName(b)));
