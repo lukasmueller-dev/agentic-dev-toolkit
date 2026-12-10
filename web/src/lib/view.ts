@@ -235,7 +235,7 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
 
 /** Returns the six stages of a job, the job badge and the stage a page opens on. NOTE is the end reason of an archived job. */
 export function stages(state: State, job: Job, note?: string | null): { stages: Stage[]; badge: Badge; focus: StageKey } {
-  // After "check failed after repair", show failed steps in the red check's dir as done, except checks, pr, report and a failed verify verdict.
+  // If the job's end reason is "check failed after repair", show failed steps in the red check's dir as done, except checks, pr, report and a failed verify verdict.
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
   const RED = "check failed after repair";
   const redEnd = needs.some((n) => n.kind === "failed" && n.text.startsWith(RED)) || !!note?.startsWith(RED);
