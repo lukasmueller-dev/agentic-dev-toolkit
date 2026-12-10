@@ -111,7 +111,7 @@ curl -s -H 'Tailscale-User-Login: <web_login>' http://127.0.0.1:7341/settings   
 
 ```bash
 vibe queue state                                    # the queue as one JSON document: docs/queue-state.schema.json (bin/vibe-state)
-vibe queue settings                                 # the Settings page's facts as lines: commit, toolkit, server, conf
+vibe queue settings                                 # the Settings page's facts as JSON: commit, toolkit, servers, conf
 vibe queue wait                                     # blocks until news, then one line each: `<state> <id> <pr|->`, `needs-you <id> <text>`
 vibe queue babysit https://claude.ai/code/<id>      # records the babysit session for the page; a new call writes over it
 journalctl --user -u vibe-queue -f                 # the runner's log

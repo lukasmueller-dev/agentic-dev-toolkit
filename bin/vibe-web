@@ -122,23 +122,14 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(404, {"error": "no route"})
 
     def read(self, what):
-        """GET state: `vibe queue state` as it is; GET settings: the lines of `vibe queue settings` as an object."""
+        """GET state, GET settings: the JSON of `vibe queue state` or `vibe queue settings` as it is."""
         try:
             r = subprocess.run([VIBE, "queue", what], stdin=subprocess.DEVNULL, capture_output=True, check=False, timeout=TIMEOUT)
         except (subprocess.TimeoutExpired, OSError) as e:
             return self.reply(500, {"error": str(e)})
         if r.returncode:
             return self.reply(500, {"error": r.stderr.decode("utf-8", "replace")[-2000:]})
-        if what == "state":
-            return self.reply(200, r.stdout)
-        out = {"commit": "", "toolkit": [], "servers": [], "conf": ""}
-        for line in r.stdout.decode("utf-8", "replace").splitlines():
-            k, _, v = line.partition("\t")
-            if k in ("commit", "conf"):
-                out[k] = v
-            elif k in ("toolkit", "server"):
-                out["toolkit" if k == "toolkit" else "servers"].append(v)
-        return self.reply(200, out)
+        return self.reply(200, r.stdout)
 
     def log_stream(self, qid):
         """GET job/<id>/log/stream: SSE, one `data: "<text>"` event per log_line of the job's log, the last 30 first; ends after the job stops running."""
