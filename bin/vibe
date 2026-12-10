@@ -723,11 +723,9 @@ job_after() {
 }
 
 # job_steps JOB — the job's steps in after= order, one per line, each once; `review` reads as `code`.
-# shortcut: the old verify key of a job queued before the upgrade (or copied by retry, fix) adds its check
-# steps last; queue add refuses the key. Delete once no queue holds such a job.
 job_steps() {
   local s a=()
-  IFS=, read -ra a <<<"$(job_after "$1"),$(jget "$1/job" verify)"
+  IFS=, read -ra a <<<"$(job_after "$1")"
   for s in "${a[@]+"${a[@]}"}"; do
     if [[ -z "$s" ]]; then continue; fi
     if [[ "$s" == review ]]; then s=code; fi
@@ -1018,7 +1016,7 @@ job_verify() {
     fi
   fi
   if [[ -n "$skip" ]]; then v="${v:+$v, }$skip"; fi
-  # A verify dir with no check step left (none in after, none in the old verify key): a verdict, not an empty `V: `.
+  # A verify dir with no check step left in after= gets a failed verdict, not an empty `V: `.
   if [[ -z "$v" ]]; then v="verify failed: no check step in after="; fi
   echo "$v" >"$d/verify"
   prev="$(cat "$d/rounds" 2>/dev/null || true)"
@@ -1188,22 +1186,6 @@ mem_setup() {
   fi
 }
 
-# status_migrate — a job that ended `timeout` (the state before the hang guard) becomes `failed`, note `timeout: <note>`;
-# a job left in `gpu` (the GPU slot is gone) ends `failed`, note `GPU run dropped by upgrade`.
-# shortcut: runs at each runner start; delete once no queue or archive holds a `timeout` or `gpu` job.
-status_migrate() {
-  local f
-  for f in "$QDIR"/*/status "$QROOT"/archive/*/*/status; do
-    case "$(head -n 1 "$f" 2>/dev/null || true)" in
-      timeout)
-        echo "timeout: $(head -n 1 "${f%/status}/note" 2>/dev/null || true)" >"${f%/status}/note"
-        echo failed >"$f"
-        ;;
-      gpu) job_end "${f%/status}" failed "GPU run dropped by upgrade" ;;
-    esac
-  done
-}
-
 # shortcut: a fixed cap of running jobs (VIBE_RUN_MAX for the tests); make it a setting once a machine needs another number.
 RUN_MAX="${VIBE_RUN_MAX:-8}"
 
@@ -1228,7 +1210,6 @@ cmd_queue_run() {
   [[ -n "$AGENT" ]] || die "$use"
   agent_check "$AGENT"
   mkdir -p "$QDIR"
-  status_migrate
   mem_setup
   info "queue $QDIR: up to $RUN_MAX jobs at once"
   while :; do

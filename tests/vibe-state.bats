@@ -61,16 +61,6 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.needs_you[] | select(.text == "note failed") | .id')" = 20261207-100005-proj-failed ]
 }
 
-@test "a job left in timeout or gpu before the upgrade reads failed and needs you" {
-  rjob "$Q" 20261207-100001-proj-t timeout /x/proj t
-  echo "stopped after 2h" >"$Q/20261207-100001-proj-t/note"
-  rjob "$Q" 20261207-100002-proj-g gpu /x/proj g
-  echo "queued: training" >"$Q/20261207-100002-proj-g/note"
-  state
-  [ "$(q '[.jobs[].state] | join(" ")')" = "failed failed" ]
-  [ "$(q '[.needs_you[] | "\(.kind) \(.text)"] | sort | join(",")')" = "failed queued: training,failed stopped after 2h" ]
-}
-
 @test "a done job: a step per after= entry and check=, each with its dir; a missed PR needs you" {
   local b="$Q/20261207-100000-proj-a"
   rjob "$Q" "${b##*/}" "done" /x/proj a after=review,app check=true
@@ -147,16 +137,6 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.jobs[] | select(.branch == "m") | .started_at')" = "$(date -d '2026-12-07 10:00:00' +%s 2>/dev/null || date -j -f '%Y-%m-%d %H:%M:%S' '2026-12-07 10:00:00' +%s)" ]
   [ "$(q '.jobs[] | select(.branch == "m") | .ended_at')" -le "$(date +%s)" ]
   [ "$(q '.needs_you | length')" = 0 ]
-}
-
-@test "a job with the old verify key: its check steps and its verify dir are steps" {
-  local b="$Q/20261207-100000-proj-v"
-  rjob "$Q" "${b##*/}" "done" /x/proj v after=code verify=app
-  rjob "$Q" "${b##*/}-review1" "done" /x/proj v review=1
-  rjob "$Q" "${b##*/}-verify" "done" /x/proj v review=verify
-  echo dirty >"$b-verify/verify"
-  state
-  [ "$(q '.jobs[0].steps | map("\(.name) \(.dir | ltrimstr("20261207-100000-"))") | join(",")')" = "agent proj-v,code 1 proj-v-review1,app proj-v-verify" ]
 }
 
 @test "a SPEC.md chain: one group, progress from the ticked milestones of its worktree" {
@@ -355,16 +335,16 @@ q() { jq -r "$1" "$DOC"; }
 @test "recurring: one object per opted-in job; a catalogue name runs the catalogue entry, last and next run, invalid" {
   local r="$BATS_TEST_TMPDIR/proj" today
   today="$(date +%F)"
-  mkdir -p "$r/.vibe-jobs" "$XDG_STATE_HOME/vibe/jobs/proj/toolkit-check"
-  echo "ignored" >"$r/.vibe-jobs/toolkit-check.md"
+  mkdir -p "$r/.vibe-jobs" "$XDG_STATE_HOME/vibe/jobs/proj/vendor-check"
+  echo "ignored" >"$r/.vibe-jobs/vendor-check.md"
   printf -- '---\nschedule: daily\noutput: report\n---\n\nCheck it.\n' >"$r/.vibe-jobs/mine.md"
   printf -- '---\nschedule: hourly\n---\n\nCheck it.\n' >"$r/.vibe-jobs/bad.md"
-  date +%s >"$XDG_STATE_HOME/vibe/jobs/proj/toolkit-check/last-run"
+  date +%s >"$XDG_STATE_HOME/vibe/jobs/proj/vendor-check/last-run"
   state
   [ "$(q '.recurring | length')" = 3 ]
   [ "$(q '.recurring[] | select(.job == "mine") | "\(.repo) \(.schedule) \(.day) \(.output) \(.last_run) \(.next_run) \(.state)"')" = "$r daily null report null $today due" ]
-  [ "$(q '.recurring[] | select(.job == "toolkit-check") | "\(.schedule) \(.day) \(.output) \(.last_run) \(.state)"')" = "weekly sat report $today not due" ]
-  [ "$(q '.recurring[] | select(.job == "toolkit-check") | .next_run')" \> "$today" ]
+  [ "$(q '.recurring[] | select(.job == "vendor-check") | "\(.schedule) \(.day) \(.output) \(.last_run) \(.state)"')" = "weekly sat report $today not due" ]
+  [ "$(q '.recurring[] | select(.job == "vendor-check") | .next_run')" \> "$today" ]
   [ "$(q '.recurring[] | select(.job == "bad") | "\(.next_run) \(.state)"')" = "null invalid" ]
 }
 

@@ -25,8 +25,6 @@ systemctl --user link ~/.claude/systemd/vibe-jobs.service ~/.claude/systemd/vibe
 systemctl --user enable --now vibe-jobs.timer
 ```
 
-Each `agentic-dev update` stops and disables a linked `vibe-triage.timer`, because triage is gone.
-
 ## 3. Verify
 
 ```bash
@@ -43,7 +41,7 @@ The page's Recurring tab shows the same rows, read-only. A session runs `vibe jo
 | Job | Schedule | Output | Does |
 | --- | --- | --- | --- |
 | `codebase-health` | weekly, sat | pr | `dev-codebase-health` unattended: docs-drift fixes as commits |
-| `toolkit-check` | weekly, sat | report | toolkit repo: `install.sh doctor`, `plug verify`, upstream vendor commits, lint, tests |
+| `vendor-check` | weekly, sat | report | a repo with `plugins.lock`: `plug verify`, upstream commits newer than each pin |
 | `sota-digest` | weekly, sat | pr | toolkit repo: the week's `docs/sota/<week>.md` by the repo-local `sota-digest` skill |
 | `quality-review` | weekly, sat | report | `thermo-nuclear-code-quality-review` over last week's merges and the files they touch; a `fix-draft.md` for the plain code fixes |
 
