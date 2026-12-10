@@ -199,6 +199,37 @@ describe("stages", () => {
     expect(at("hooks", "merge", report).state).toBe("skip");
   });
 
+  it("asks for a running or queued job with a needs-you line", () => {
+    const line = { kind: "line" as const, id: `${job("docs").id}:1`, text: "Keep the old API?", options: ["yes", "no"] };
+    expect(stages({ ...STATE, needs_you: [line] }, job("docs")).badge).toBe("ask");
+    expect(stages({ ...STATE, needs_you: [{ ...line, id: job("hooks").id }] }, job("hooks")).badge).toBe("ask");
+  });
+
+  it("asks for a manual merge before the merge pass writes its blocks", () => {
+    const manual = { merge: { mode: "manual" as const, blocks: [], order: null, conflicts: [] } };
+    expect(at("intro", "merge", manual)).toMatchObject({ state: "ask", label: "manual", note: "your merge" });
+    expect(of("intro", manual).badge).toBe("ask");
+  });
+
+  it("opens a red gate on Checks: the dir it failed passed its own step", () => {
+    const red = [step("agent", "done", "x"), step("blast-radius", "failed", "x-verify", "pass"), step("gate", "failed", "x-verify", "exit 1"), step("pr", "done", "x-verify")];
+    const r = of("lint", { state: "failed", steps: red });
+    expect(r.focus).toBe("checks");
+    expect(r.stages.map((s) => s.state)).toEqual(["done", "skip", "done", "fail", "done", "skip"]);
+    const agentRed = of("lint", { state: "failed", steps: [step("agent", "failed", "x"), step("gate", "failed", "x", "exit 1")] });
+    expect(agentRed.stages[0].state).toBe("done");
+    expect(agentRed.focus).toBe("checks");
+    const verdict = [step("app", "failed", "x-verify", "fail: the page is blank"), step("gate", "failed", "x-verify", "exit 1")];
+    expect(at("lint", "verify", { state: "failed", steps: verdict }).state).toBe("fail");
+  });
+
+  it("says no merge for a failed or blocked job with a PR, and for a done job with no PR", () => {
+    expect(at("lint", "merge", { state: "failed", merge: { mode: "auto", blocks: [], order: null, conflicts: [] } })).toMatchObject({ state: "skip", note: "no merge: failed" });
+    expect(at("lint", "merge", { state: "blocked" })).toMatchObject({ state: "skip", note: "no merge: has a question" });
+    expect(at("lint", "merge", { pr: null, steps: [step("agent", "done", "x")] })).toMatchObject({ state: "skip", note: "no PR" });
+    expect(at("docs", "merge").state).toBe("todo");
+  });
+
   it("makes all review rounds one stage: rounds per step, each round's result", () => {
     const rounds = [step("agent", "done", "x"), step("code 1", "done", "x-review1", "3 → 3 fixed"), step("code 2", "running", "x-review2"), step("unslop", "todo", null)];
     expect(at("docs", "review", { steps: rounds })).toMatchObject({ state: "run", label: "code ×2 · unslop", note: "R1: 3 → 3 fixed" });

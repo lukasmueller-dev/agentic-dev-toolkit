@@ -301,17 +301,22 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   if (job.state === "merged") return { state: "done", label: "merged", note: "" };
   if (job.state === "closed") return { state: "fail", label: "closed", note: "closed without a merge" };
   if (report) return { state: "skip", label: "", note: "" };
-  if (!job.pr?.startsWith("http")) return { state: "todo", label: "", note: "" };
+  if (FAILED.includes(job.state) || job.state === "blocked") return { state: "skip", label: "", note: `no merge: ${stateWord(job.state).word.toLowerCase()}` }; // the merge pass skips it
+  if (!job.pr?.startsWith("http")) return job.state === "done" ? { state: "skip", label: "", note: "no PR" } : { state: "todo", label: "", note: "" };
   const m = job.merge;
   const label = m.mode === "manual" ? "manual" : (mergePlace(state, job)?.replace(/^merge /, "") ?? "");
-  if (!m.blocks.length) return { state: "todo", label, note: "in its turn" };
+  if (!m.blocks.length) return m.mode === "manual" ? { state: "ask", label, note: BLOCK_WORDS.manual } : { state: "todo", label, note: "in its turn" }; // before a merge pass: no blocks yet
   const note = m.blocks.map((b) => BLOCK_WORDS[b] ?? b).join(", ");
   return { state: m.blocks.every((b) => ASK_BLOCKS.includes(b)) ? "ask" : "fail", label, note };
 }
 
 /** The six stages of a job (Agent, Review, Verify, Checks, PR, Merge) from steps[], pr and merge; the job badge; the stage a page opens on. */
 export function stages(state: State, job: Job): { stages: Stage[]; badge: Badge; focus: StageKey } {
-  const by = (test: (s: Step) => boolean) => job.steps.filter(test);
+  // A red gate or check fails the dir that ran it: the agent, a review round or the verify step there passed unless its own verdict failed.
+  const red = new Set(job.steps.filter((s) => CHECKS.includes(s.name) && s.state === "failed").map((s) => s.dir));
+  const own = (s: Step) => VERIFY.includes(s.name) && /^(fail|dirty|verify failed)/.test(s.text);
+  const steps = job.steps.map((s) => (s.state === "failed" && !CHECKS.includes(s.name) && red.has(s.dir) && !own(s) ? { ...s, state: "done" as const } : s));
+  const by = (test: (s: Step) => boolean) => steps.filter(test);
   const agentSteps = by((s) => s.name === "agent");
   const reviewSteps = by((s) => ![...VERIFY, ...CHECKS, "agent", "report", "pr"].includes(kind(s)));
   const verifySteps = by((s) => VERIFY.includes(s.name));
@@ -355,25 +360,15 @@ export function stages(state: State, job: Job): { stages: Stage[]; badge: Badge;
   return { stages: list, badge: jobBadge(state, job, list), focus: focus.key };
 }
 
-/** The job badge: its state; a done job with a needs-you item or a failed or asking stage waits for you or failed. */
+/** The job badge: its state; a needs-you item asks; a done job with a failed or asking stage failed or waits for you. */
 function jobBadge(state: State, job: Job, list: Stage[]): Badge {
-  switch (job.state) {
-    case "running":
-      return "run";
-    case "queued":
-      return "wait";
-    case "staged":
-      return "todo";
-    case "blocked":
-      return "ask";
-    case "failed":
-    case "skipped":
-    case "closed":
-      return "fail";
-    case "merged":
-      return "done";
-  }
+  if (FAILED.includes(job.state) || job.state === "closed") return "fail";
+  if (job.state === "merged") return "done";
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
+  if (job.state === "blocked" || (job.state !== "done" && needs.length)) return "ask"; // a needs-you line while the job runs or waits
+  if (job.state === "running") return "run";
+  if (job.state === "queued") return "wait";
+  if (job.state === "staged") return "todo";
   if (needs.some((n) => n.kind === "failed" || n.kind === "conflict") || list.some((s) => s.state === "fail")) return "fail";
   if (needs.length || list.some((s) => s.state === "ask")) return "ask";
   return "done";
