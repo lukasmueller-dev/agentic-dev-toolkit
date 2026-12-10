@@ -390,15 +390,16 @@ pr_title_fallback() {
 # fetch: never the worktree or a ref the job could move) in the job's worktree,
 # unsandboxed, under the hang guard. Exit code: JOB/gate; output: JOB/gate.log (`$ <command>`, or `$ .vibe-jobs/gate` and the script, then the output).
 job_gate() {
-  local d="$1" wt cmd
+  local d="$1" wt cmd label
   wt="$(jstate "$d" worktree)"
   rm -f "$d/gate"
   agent_git -C "$wt" fetch -q origin "refs/heads/$(jstate "$d" base)" 2>/dev/null || return 0
   cmd="$(agent_git -C "$wt" show FETCH_HEAD:.vibe-jobs/gate 2>/dev/null || true)"
   [[ -n "$cmd" ]] || return 0
   # Line 1 of the log is the gate's command for the queue page: a multi-line script has no one command, so its name goes there.
-  if [[ "$cmd" == *$'\n'* ]]; then printf '$ .vibe-jobs/gate\n%s\n' "$cmd" >"$d/gate.log"; else printf '$ %s\n' "$cmd" >"$d/gate.log"; fi
-  guarded "$d" "$wt" "$cmd" "$d/gate.log" "$d/gate"
+  label="$cmd"
+  if [[ "$cmd" == *$'\n'* ]]; then label=".vibe-jobs/gate"$'\n'"$cmd"; fi
+  logged_run "$d" gate "$cmd" "$label"
 }
 
 # check_run JOB — the job's check= line in its worktree, unsandboxed, under the hang guard. Exit code: JOB/check; output: JOB/check.log.
@@ -407,8 +408,7 @@ check_run() {
   c="$(jget "$1/job" check)"
   rm -f "$1/check"
   [[ -n "$c" ]] || return 0
-  printf '$ %s\n' "$c" >"$1/check.log"
-  guarded "$1" "$(jstate "$1" worktree)" "$c" "$1/check.log" "$1/check"
+  logged_run "$1" check "$c"
 }
 
 # checks_red JOB — the gate, then check=. RED: the first red one (`.vibe-jobs/gate` or the check= line), empty when
@@ -454,15 +454,18 @@ job_checks() {
   return 1
 }
 
-# guarded JOB DIR CMD LOG RC — the shell line CMD in DIR, unsandboxed, in the job's memory scope; output appended
-# to LOG, exit code in RC. Its pid in JOB/agent-pid: stop and the hang guard TERM it.
-guarded() {
-  local rc=0
-  (cd "$2" && exec "${MEM_CMD[@]+"${MEM_CMD[@]}"}" bash -c "$3") </dev/null >>"$4" 2>&1 &
+# logged_run JOB NAME CMD [LABEL] — the shell line CMD in the job's worktree, unsandboxed, in the job's memory scope.
+# JOB/NAME.log: `$ LABEL` (default CMD), then the output; exit code in JOB/NAME. Its pid in JOB/agent-pid: stop and
+# the hang guard TERM it.
+logged_run() {
+  local rc=0 wt log="$1/$2.log"
+  wt="$(jstate "$1" worktree)"
+  printf '$ %s\n' "${4:-$3}" >"$log"
+  (cd "$wt" && exec "${MEM_CMD[@]+"${MEM_CMD[@]}"}" bash -c "$3") </dev/null >>"$log" 2>&1 &
   echo "$!" >"$1/agent-pid"
   wait "$!" || rc=$?
   rm -f "$1/agent-pid"
-  echo "$rc" >"$5"
+  echo "$rc" >"$1/$2"
 }
 
 # branch_jobs REPO BRANCH — the job dirs in the queue on REPO's BRANCH, in id order, -review9 before -review10.
