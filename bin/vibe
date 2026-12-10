@@ -1304,7 +1304,7 @@ cmd_queue_run() {
   info "queue drained"
 }
 
-ARCHIVE_EVERY="${VIBE_ARCHIVE_EVERY:-60}" # seconds from the end of a pr_archive and merge_pass run to the next one
+ARCHIVE_EVERY="${VIBE_ARCHIVE_EVERY:-60}" # seconds from the end of one archive and merge pass to the start of the next
 
 # pr_archive — each settled job whose PR is merged or closed goes to the archive (archive_chain); one gh call per
 # repo, cut after 60 s: the runner waits on it.
