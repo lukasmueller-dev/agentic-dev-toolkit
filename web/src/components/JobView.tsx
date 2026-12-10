@@ -256,7 +256,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
             <Line name={focusStage.key} size={phone ? 22 : 28} width={1.8} />
             <Badge state={badge} size={phone ? 18 : 22} className="absolute -right-1.5 -bottom-1.5 max-lg:-right-[5px] max-lg:-bottom-[5px]" />
           </span>
-          <h1 className="m-0 text-[32px] leading-10 font-bold max-lg:text-[20px] max-lg:leading-[26px]">{job.title}</h1>
+          <h1 tabIndex={-1} className="m-0 outline-none text-[32px] leading-10 font-bold max-lg:text-[20px] max-lg:leading-[26px]">{job.title}</h1>
         </div>
         <dl className="m-0 grid grid-cols-[150px_minmax(0,1fr)] gap-x-3 gap-y-1 text-[14px] leading-[22px] max-lg:grid-cols-[64px_minmax(0,1fr)] max-lg:gap-x-2.5 max-lg:gap-y-1.5 max-lg:text-[13px] max-lg:leading-5">
           <Field name="Status">

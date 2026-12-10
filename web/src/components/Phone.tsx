@@ -32,6 +32,7 @@ export function Phone({ state, babysit, updated }: { state: State; babysit: Reac
       if (history.state?.job !== id) history.pushState({ job: id }, "");
       last.current = id;
       scrollTo(0, 0);
+      document.querySelector<HTMLElement>("main h1")?.focus(); // the list that held the focus is hidden now
     } else if (last.current) {
       document.querySelector<HTMLElement>(`[data-job="${CSS.escape(last.current)}"]`)?.focus(); // the focus goes back to the row that opened the job
       last.current = null;

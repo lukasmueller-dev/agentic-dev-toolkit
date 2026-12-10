@@ -279,12 +279,13 @@ test.describe("a phone, 390x844", () => {
     await expect(job(page)).toHaveCount(0);
   });
 
-  test("Phone: closing the job screen gives the focus back to its row", async ({ page }) => {
+  test("Phone: the job screen takes the focus; closing it gives the focus back to its row", async ({ page }) => {
     await open(page);
     const r = row(page, /Train the small model/);
     await r.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Train the small model");
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
     await page.goBack();
     await expect(r).toBeFocused();
   });
