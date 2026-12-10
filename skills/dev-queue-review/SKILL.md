@@ -49,7 +49,7 @@ A box answers one row or one step, and approves that row or step only.
 4. Commands take job dirs only. A `line` `id` is `<dir>:<line number>`.
    The dirs of a job are the distinct `dir` values of its `steps[]`, in order: steps share a dir, and `vibe queue archive` stops at a repeated one.
 5. For each row, read the last dir of the job (the last of step 4) under `~/.local/state/vibe/queue/` (under `$XDG_STATE_HOME` when set):
-   `pr.md` (title and Changed line), `pr-body.md` (its Why and Trust lines), `report.md`, `result`, and the tail of `log` for `failed`.
+   `pr.md` (title and Changed line), `pr-body.md` (its Why and Trust lines), `report.md`, `fix-draft.md`, `result`, and the tail of `log` for `failed`.
 
 ## Phase 2 — Propose
 
@@ -58,7 +58,7 @@ One action per row:
 | Row | Actions | Command |
 | --- | --- | --- |
 | staged job | `start`, `cancel` | `vibe queue start <id>...`, `vibe queue cancel <id>` |
-| `line` | `choose` an option, `clear` | `vibe queue choose <dir> <n> [<option>]`: a done job with a PR gets a fix job, else a retry; no option clears it |
+| `line` | `choose` an option, `clear` | `vibe queue choose <dir> <n> [<option>]`: a done job with a PR gets a fix job, else a retry; no option clears it; a report job below |
 | `failed`, job state `blocked` | `retry` with the answer, `drop` | `vibe queue retry <id> <answer>`: it sends the answer to a `HANDOFF.md` |
 | `failed`, job state `failed` or `skipped` | `retry` with the cause, `drop` | `vibe queue retry <id> [<note>]` |
 | `failed`, job `pr` `push failed` or `PR not created` | `restage`, `drop` | `dev-queue-add` |
@@ -74,6 +74,14 @@ One action per row:
 - `restage`: the runner could not push or open the PR. `dev-queue-add` one job on the same branch; its runner pushes and opens the PR.
   `V: dirty` with an uncommitted change: `dev-queue-add` refuses the worktree, and this skill changes no code.
   Show the worktree (the `worktree` file of the job dir) and `git -C <worktree> status`. The user commits or discards the change; then `restage`.
+- A `line` of a report job (`output=report`): ask the lines of one job in file order.
+  - `fix`: `choose` queues one fix job from `fix-draft.md`. Show its title and its done-when before you ask.
+  - `skip`: `choose` records the answer only.
+  - `discuss`: start a session in the job's repo and give its link. If you have no tool for that, show the start prompt as text.
+    The start prompt holds the line and its finding from `report.md`. It says: discuss the design with the user; the user queues the result;
+    a decision to keep the code as it is goes to `PROJECT_STATUS.md`.
+    After you start the session or show the prompt, run `vibe queue choose <dir> <n> discuss`.
+  - `choose` archives a `done` report job when you answer its last open line.
 - A chain (`groups[]`) is one decision. A job of it queued or running: no action; show its `progress`.
 
 Show the whole action table grouped by repo: one `### <repo>` heading per repo,
