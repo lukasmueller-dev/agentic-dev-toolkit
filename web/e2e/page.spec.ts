@@ -43,6 +43,7 @@ test("Desk: the sidebar lists the repos and their jobs; the page opens on the fi
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sweep the learning rate");
   await expect(job(page).getByRole("definition").first()).toContainText("Failed");
   await expect(page).toHaveTitle("(3) vibe queue");
+  // No fullPage on the desk: it resizes the viewport and remounts JobView.
   await page.screenshot({ path: "test-results/desk-1440.png" });
   expect(writes).toEqual([]);
 });
