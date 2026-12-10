@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vibe-state — the queue state as one JSON document on stdout; `vibe queue state` runs it.
 
-Reads $XDG_STATE_HOME/vibe (queue/, archive/ of the last 7 days, paused, limit, babysit), ~/.config/vibe/queue.conf,
+Reads $XDG_STATE_HOME/vibe (queue/, archive/ ended, merged or closed in the last 7 days, paused, limit, babysit), ~/.config/vibe/queue.conf,
 the agent's sessions/*.json and the recurring-job rows `vibe queue state` passes in $VIBE_RECURRING (recurring_rows in bin/vibe); writes nothing.
 Contract: docs/queue-state.schema.json. Standard library only: the symlink install has no venv.
 """
@@ -17,7 +17,7 @@ ROOT = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.l
 QDIR = os.path.join(ROOT, "queue")
 CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "vibe", "queue.conf")
 FINAL = {"done", "blocked", "failed", "skipped"}
-KEEP = 7 * 86400  # an archived job stays in jobs[] this long after its end
+KEEP = 7 * 86400  # an archived job stays in jobs[] this long after its end, merge or close
 YOU = FINAL - {"done"}
 LIVE = {"queued", "running"}  # not staged: it never moves by itself, so a done PR beside it needs review
 
@@ -257,7 +257,7 @@ def babysit():
 def main():
     dirs = sorted(p[:-4] for p in glob.glob(os.path.join(QDIR, "*", "job")))
     now = time.time()
-    archived = {p[:-4] for p in glob.glob(os.path.join(ROOT, "archive", "*", "*", "job")) if now - (epoch(p[:-4], "ended") or 0) < KEEP}
+    archived = {p[:-4] for p in glob.glob(os.path.join(ROOT, "archive", "*", "*", "job")) if now - max(epoch(p[:-4], "ended") or 0, num(p[:-4], "merged") or 0, num(p[:-4], "closed") or 0) < KEEP}
     jobs_kv = {d: keys(d + "/job") for d in dirs + sorted(archived)}
     branch = {}  # (repo, branch) -> every dir on it, id order (by basename: queue and archive mixed), -review9 before -review10
     for d in sorted(jobs_kv, key=lambda d: re.sub(r"-review(\d)$", r"-review0\1", os.path.basename(d))):
