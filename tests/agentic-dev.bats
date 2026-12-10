@@ -164,7 +164,7 @@ make_kit() {
   [ "$(cat "$STUBS/systemctl.log")" = "--user try-restart vibe-web.service" ]
 }
 
-@test "update: a failed install still reloads and restarts what changed, then fails" {
+@test "update: a failed install or doctor still reloads and restarts what changed, then fails" {
   local t o
   t="$(make_kit)"
   o="$(clone_repo kit kit-other)"
@@ -186,6 +186,27 @@ make_kit() {
   [ "$status" -ne 0 ]
   [ "$(cat "$STUBS/systemctl.log")" = "$(printf -- '--user daemon-reload\n--user restart vibe-queue.service\n--user try-restart vibe-web.service')" ]
   [[ "$output" == *"agentic-dev: install.sh failed" ]] || false
+  # Both fail. The message names the install.
+  rm "$STUBS/systemctl.log"
+  printf '#!/bin/sh\nexit 1\n' >"$o/install.sh"
+  echo two >"$o/bin/vibe"
+  git -C "$o" commit -q -am "doctor fails too"
+  git -C "$o" push -q origin main
+  VIBE_TOOLKIT="$t" run "$DEV" update
+  [ "$status" -ne 0 ]
+  [ "$(cat "$STUBS/systemctl.log")" = "--user restart vibe-queue.service" ]
+  [[ "$output" == *"agentic-dev: install.sh failed" ]] || false
+  # Only doctor fails.
+  rm "$STUBS/systemctl.log"
+  # shellcheck disable=SC2016 # the fake installer's own $1
+  printf '#!/bin/sh\n[ "$1" != doctor ]\n' >"$o/install.sh"
+  echo three >"$o/bin/vibe"
+  git -C "$o" commit -q -am "only doctor fails"
+  git -C "$o" push -q origin main
+  VIBE_TOOLKIT="$t" run "$DEV" update
+  [ "$status" -ne 0 ]
+  [ "$(cat "$STUBS/systemctl.log")" = "--user restart vibe-queue.service" ]
+  [[ "$output" == *"agentic-dev: doctor reports problems" ]] || false
 }
 
 @test "update: on a server, a failed page build fails the update" {

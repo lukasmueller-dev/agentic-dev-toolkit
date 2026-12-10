@@ -37,7 +37,7 @@ default_branch() {
 TOOLKIT="$(cd -P "${VIBE_TOOLKIT:-$SELF_ROOT}" 2>/dev/null && pwd || echo "${VIBE_TOOLKIT:-$SELF_ROOT}")"
 
 cmd_update() {
-  local t="$TOOLKIT" def units before after rbefore rafter wbefore wafter ud failed=0
+  local t="$TOOLKIT" def units before after rbefore rafter wbefore wafter ud failed=""
   [[ $# -eq 0 ]] || die "usage: agentic-dev update"
   git -C "$t" rev-parse --git-dir >/dev/null 2>&1 || die "$t is not a git checkout"
   def="$(default_branch "$t")"
@@ -52,9 +52,9 @@ cmd_update() {
   rafter="$(git -C "$t" ls-tree HEAD -- bin/vibe skills/_lib/lib.sh)"
   wafter="$(git -C "$t" ls-tree HEAD -- bin/vibe-web)"
   echo "toolkit at $(git -C "$t" log -1 --format='%h %s')"
-  # After a failed install, exit only after the restarts, because a rerun restarts nothing.
-  "$t/install.sh" || failed=1
-  "$t/install.sh" doctor || die "doctor reports problems"
+  # After a failed install or doctor, exit only after the restarts, because a rerun restarts nothing.
+  "$t/install.sh" || failed="install.sh failed"
+  "$t/install.sh" doctor || failed="${failed:-doctor reports problems}"
   if [[ "$before" != "$after" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then
     systemctl --user daemon-reload
     echo "units reloaded; a changed claude-rc@ unit takes effect after: systemctl --user restart 'claude-rc@*' (stops running sessions)"
@@ -81,7 +81,7 @@ cmd_update() {
       warn "vibe-web.service not restarted"
     fi
   fi
-  ((failed == 0)) || die "install.sh failed"
+  [[ -z "$failed" ]] || die "$failed"
 }
 
 # The group ends in `exit` because the pull overwrites this file and bash must not read it again.
