@@ -2099,7 +2099,7 @@ job_next() {
 }
 
 # job_rows REPO — one JSON object per job REPO opted into: repo, job, schedule, day, output, last_run, next_run
-# (YYYY-MM-DD), state: invalid, queued (a copy is in the queue), due or not due. An unset value is null.
+# (YYYY-MM-DD), state. `state` is invalid, queued (a copy is in the queue), due or not due. An unset value is null.
 job_rows() {
   local job last next st
   while IFS= read -r job; do
