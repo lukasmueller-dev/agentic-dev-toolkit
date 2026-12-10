@@ -25,8 +25,6 @@ systemctl --user link ~/.claude/systemd/vibe-jobs.service ~/.claude/systemd/vibe
 systemctl --user enable --now vibe-jobs.timer
 ```
 
-Each `agentic-dev update` stops and disables a linked `vibe-triage.timer`, because triage is gone.
-
 ## 3. Verify
 
 ```bash
