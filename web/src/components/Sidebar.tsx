@@ -14,7 +14,7 @@ const LINKS = [
   ["settings", "Settings"],
 ] as const;
 
-/** A job row: badge and title, on a phone a second line under the title; the shown job is bold on a grey ground. */
+/** A job row shows a badge and the title. A phone adds a second line. The shown job is bold on a grey background. */
 function JobRow({ row, current, onPick, sub }: { row: DeskRow; current: boolean; onPick: (id: string) => void; sub?: string }) {
   return (
     <button
@@ -43,7 +43,7 @@ const Chevron = ({ open = true }: { open?: boolean }) => (
   </svg>
 );
 
-/** The desk sidebar: title, the two views, the links, the repos with their job rows, the update time. On a phone it is the list screen. The views are chips, and the links are icons in the top bar. */
+/** The desk sidebar: title, the two filters, the links, the repos with their job rows, the update time. On a phone it is the list screen. The filters are chips, and the links are icons in the top bar. */
 export function Sidebar(props: { state: State; tab: string; current: string | undefined; onPick: (id: string) => void; babysit: ReactNode; updated: number; phone?: boolean }) {
   const { state, tab, current, onPick, phone = false } = props;
   const [view, setView] = useState<View | null>(null);

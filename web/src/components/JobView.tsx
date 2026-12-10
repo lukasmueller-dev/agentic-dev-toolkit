@@ -15,7 +15,7 @@ const Chevron = () => (
 
 /** The status pill: what the job badge means, in ink or grey. */
 function Pill({ job, badge }: { job: Job; badge: BadgeKey }) {
-  // A done job with a fail badge (a red check) reads Failed; failed, skipped and closed jobs keep their own word.
+  // A done job with a red check has a fail badge and reads Failed. Failed, skipped and closed jobs keep their own word.
   const text = badge === "ask" ? "Needs you" : badge === "fail" && job.state === "done" ? "Failed" : stateWord(job.state);
   const tone = badge === "ask" || badge === "fail" ? "bg-ink text-white" : badge === "run" ? "bg-hover text-ink" : "bg-soft text-muted";
   return <span className={cn("inline-block rounded-[6px] px-2 font-semibold max-lg:px-[7px]", tone)}>{text}</span>;

@@ -14,7 +14,7 @@ export function shortId(job: Pick<Job, "id" | "repo">) {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** OTHER's name as JOB's page shows it: its short id, or `the job of 9 Dec 16:00` when it shares JOB's branch and so its short id. */
+/** OTHER's name on JOB's page is its short id. If both jobs share a branch, and so a short id, the name is `the job of 9 Dec 16:00`. */
 export function otherName(job: Pick<Job, "id" | "repo">, other: Pick<Job, "id" | "repo">) {
   const m = /^\d{4}(\d\d)(\d\d)-(\d\d)(\d\d)/.exec(other.id);
   return shortId(other) !== shortId(job) || !m ? shortId(other) : `the job of ${+m[2]} ${MONTHS[+m[1] - 1]} ${m[3]}:${m[4]}`;
@@ -143,7 +143,7 @@ export const prDir = (job: Job) => job.steps.find((s) => s.name === "pr" && s.di
 
 const EVIDENCE: Record<string, string | null> = { agent: "result", gate: "gate.log", check: "check.log", pr: null, report: "report.md" };
 
-/** The job file a step row opens with. Returns null for a step with no dir, and for `pr` because the PR text shows it. A fix step (code, a skill) and an app or blast-radius check give round-details.md. */
+/** The job file a step row opens with. Returns null for a step with no dir, and for `pr` because the PR text shows it. A code or skill fix step and an app or blast-radius check give round-details.md. */
 export function evidenceFile(s: Step): string | null {
   return s.dir ? (s.name in EVIDENCE ? EVIDENCE[s.name] : "round-details.md") : null;
 }
@@ -205,7 +205,7 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   if (job.archived) return { state: "skip", label: "", note: "archived: no runner merge" }; // the merge pass reads only queue/
   if (FAILED.includes(job.state) || job.state === "blocked") return { state: "skip", label: "", note: `no merge: ${stateWord(job.state).toLowerCase()}` }; // the merge pass skips it
   if (!job.pr?.startsWith("http")) return job.state === "done" ? { state: "skip", label: "", note: "no PR" } : { state: "todo", label: "", note: "" };
-  // An earlier job on the PR (a SPEC.md milestone, a fix) merges with the job the merge pass reads.
+  // An earlier job on the PR, such as a SPEC.md milestone or a fix, merges with the job the merge pass reads.
   const later = mergedWith(state, job);
   if (later?.state === "merged") return { state: "done", label: "merged", note: `with ${otherName(job, later)}` };
   if (later?.state === "closed") return { state: "fail", label: "closed", note: `with ${otherName(job, later)}` };
@@ -235,7 +235,7 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
   const prSteps = by((s) => s.name === "pr" || s.name === "report");
   const report = prSteps.some((s) => s.name === "report");
 
-  // With no agent step (an archived job), the agent badge comes from the job's state.
+  // A job with no agent step, such as an archived one, takes its agent badge from the job's state.
   const agentFallback: Badge = job.state === "running" ? "run" : job.state === "queued" || job.state === "staged" ? "todo" : "done";
   let agentState = agentSteps.length ? stepsBadge(agentSteps, job) : agentFallback;
   if (job.state === "blocked" && agentState === "fail") agentState = "ask"; // a question, not a failure
@@ -370,7 +370,7 @@ export function stageWords(job: Job, stage: Stage) {
 /** The second line of a phone row: the stage and the time; a queued, staged, merged, closed or archived job gives the time only. */
 export function rowLine(state: State, job: Job, now: number) {
   const time = timeWords(job, now);
-  // An archived job's failed stage needs its note file (JobView reads it), so its row names no stage.
+  // Only JobView reads an archived job's note file, which holds its failed stage, so its row names no stage.
   if (job.archived || ["queued", "staged", "merged", "closed"].includes(job.state)) return time[0].toUpperCase() + time.slice(1);
   const { stages: list, focus } = stages(state, job);
   return `${stageWords(job, list.find((s) => s.key === focus)!)} · ${time}`;

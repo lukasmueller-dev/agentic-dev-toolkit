@@ -68,18 +68,25 @@ On a phone, tap Share in Safari, then Add to Home Screen. The new icon opens the
 
 The page is a read-only monitor. A session acts on the queue: `dev-queue-add` adds and starts on approval; `dev-queue-review` starts a held job, retries, answers and archives.
 
-- Desk, 1024 px and wider: a repo sidebar and the job area, which shows one job. The page opens on the first job that needs you, else the first running job, else the newest. A poll keeps the shown job.
+- Desk, 1024 px and wider: a repo sidebar and the job area, which shows one job. The page opens on the first job that needs you, else the first running job, else the newest. A poll does not change which job the page shows.
 - Sidebar: "vibe queue", a grey "Paused" while the queue is paused, and the babysit link. Below are the filters `Needs you` and `Running`, which are toggles with counts, then the links Recurring and Settings. Each repo shows its name, its job count, "Next merge: …" and one row per job with a badge and the title. The sidebar ends with "Read-only · updated HH:MM".
 - Babysit link: "Babysit session" links the babysit session, with an ink dot while it is `busy` or `idle` and a grey dot when `unknown`. Desk: `claude://claude.ai/code/<id>`; phone: `https://claude.ai/code/<id>`.
   No babysit or a `gone` one: "New babysit session" opens `claude://code/new?q=<start prompt>`; a phone copies the start prompt and opens `https://claude.ai/code`.
 - Row order in a repo: needs you or failed; running; queued or staged; done; newest id first within each. A finished job is `archived`, `merged` or `closed`. Finished jobs fold into one "Finished · n" row at the end of the repo, newest first.
 - Next merge: the repo's ready PRs in the order of the last merge pass, or "none". A manual PR reads "by hand".
-- Job area: the repo and title, "Job page ↗" (`link=`) and "PR #n ↗"; the focus stage's icon with the job badge; the title; Status, Stage, Time and Merge in words; one Needs-you box per item; the Pipeline with the selected stage's evidence; the live log; the PR text, where Changed, Why and Trust show and Details fold.
+- Job area, top to bottom:
+  - A top line with the repo and title, "Job page ↗" (`link=`) and "PR #n ↗".
+  - The focus stage's icon with the job badge, then the title.
+  - Status, Stage, Time and Merge in words.
+  - One Needs-you box per item.
+  - The Pipeline, with the selected stage's evidence below it.
+  - The live log.
+  - The PR text. The PR text shows Changed, Why and Trust. Details are folded.
 
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
 - Pipeline: six stages in this order: Agent, Review, Verify, Checks, PR, Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
   Review holds every review round ("code ×2 · unslop ×1"). Verify holds `app` and `blast-radius`. Checks holds `gate` and `check`. A report job's PR stage reads `report`. A stage the job lacks reads "Not in this job".
-  The page selects the first stage that needs you, failed or runs, else the last done stage.
+  The page selects the first stage that needs you, has failed or is running. If there is none, it selects the last done stage.
 - Badges: the shape gives the state. Done: ✓ on a grey disc. Running: ▶ in a pulsing ring. Failed: ✕ on ink. Waits for you: ? on ink. Queued: a clock. To do: an empty ring. Not in this job: a dashed ring.
   No state colors: labels, badges and the pipeline line are ink or grey. Blue marks only links, focus and the selected stage.
 - Stage evidence: a click on a stage shows its evidence. The page fetches it then, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. Review: each round's section of `round-details.md`. Verify: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
