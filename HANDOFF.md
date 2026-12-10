@@ -15,11 +15,11 @@
 ## State
 
 Content audit of the own skills and the installed global memory, one item at a time, in the chat.
-The session makes no more skill edits: one queue job at the end carries out every approved finding.
+The session makes the edits itself: one commit per item, after the user approves the findings.
 
 | # | Item | State |
 | --- | --- | --- |
-| 1 | `skills/dev-codebase-health` | applied here as commit `0637c68` (before the bundle decision) |
+| 1 | `skills/dev-codebase-health` | done, commit `0637c68` |
 | 2 | `skills/dev-queue-add` | findings shown, no decision yet |
 | 3 | `skills/dev-queue-review` | open |
 | 4 | `skills/dev-worktree-cleanup` | open |
@@ -28,8 +28,7 @@ The session makes no more skill edits: one queue job at the end carries out ever
 
 ## Next action
 
-Get the user's decision on the item 2 findings and record the approved ones here. Then audit item 3.
-After item 6: draft one queue job for the skill changes (the user starts `/dev-queue-add`).
+Get the user's decision on the 8 findings of item 2 (in the chat of 2026-12-10), edit, commit. Then audit item 3.
 
 ## Blockers
 
@@ -41,5 +40,3 @@ None.
 - Open decision: rename `dev-codebase-health` and its job to `docs-drift` (touches the opt-in file of each repo).
 - Owed before the PR: one `PROJECT_STATUS.md` line for item 1 (the skill fixes with no approval stop, slash-only), with the PR branch as pointer.
 - The branch is not pushed and has no PR.
-- Open: the job starts from commit `0637c68` (push this branch) or repeats item 1. Settle it with the job draft.
-- Open: items 5 and 6 are not skills. Ask if they go in the same job.
