@@ -64,20 +64,34 @@ Serve it on the tailnet once:
 sudo tailscale serve --bg --set-path /queue ~/.local/state/vibe/web   # root: a path, not a port
 ```
 
-Phone: below 1024 px the page has its own layout; Safari's Share → Add to Home Screen opens it full screen.
+On a phone, tap Share in Safari, then Add to Home Screen. The new icon opens the page full screen.
 
 The page is a read-only monitor. A session acts on the queue: `dev-queue-add` adds and starts on approval; `dev-queue-review` starts a held job, retries, answers and archives.
 
-- Header: "Babysit session" links the babysit session; a green dot while it is `busy` or `idle`, grey when `unknown`. Desk: `claude://claude.ai/code/<id>`; phone (≤1023 px): `https://claude.ai/code/<id>`.
+- Desk, 1024 px and wider: a repo sidebar and the job area, which shows one job. The page opens on the first job that needs you, else the first running job, else the newest. A poll does not change which job the page shows.
+- Sidebar: "vibe queue", a grey "Paused" while the queue is paused, and the babysit link. Below are the filters `Needs you` and `Running`, which are toggles with counts, then the links Recurring and Settings. Each repo shows its name, its job count, "Next merge: …" and one row per job with a badge and the title. The sidebar ends with "Read-only · updated HH:MM".
+- Babysit link: "Babysit session" links the babysit session, with an ink dot while it is `busy` or `idle` and a grey dot when `unknown`. Desk: `claude://claude.ai/code/<id>`; phone: `https://claude.ai/code/<id>`.
   No babysit or a `gone` one: "New babysit session" opens `claude://code/new?q=<start prompt>`; a phone copies the start prompt and opens `https://claude.ai/code`.
-
-- Home: a filter row, `Running` (on each load), `Open`, `Finished`. Finished: `archived`, `merged` or `closed`.
-- Row order: `failed`, `skipped`, `blocked`; `running`; `queued`, `staged`; `done`; newest id first within each. Finished rows: newest id first.
+- Row order in a repo: needs you or failed; running; queued or staged; done; newest id first within each. A finished job is `archived`, `merged` or `closed`. Finished jobs fold into one "Finished · n" row at the end of the repo, newest first.
+- Next merge: the repo's ready PRs in the order of the last merge pass, or "none". A manual PR reads "by hand".
+- Job area, top to bottom:
+  - A top line with the repo and title, "Job page ↗" (`link=`) and "PR #n ↗".
+  - The icon of the stage the page selects on open, with the job badge, then the title.
+  - Status, Stage, Time and Merge in words.
+  - One Needs-you box per item.
+  - The Pipeline, with the selected stage's evidence below it.
+  - The live log.
+  - The PR text: Changed, Why and Trust, with the details folded.
 
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
-- Steps: a table, one row per step of `steps[]`: the mark and name, `cmd` (one truncated line), the result `text`.
-  ✓ done, ● running, ○ to come, ✗ failed (the row is red). A report job shows `agent · report`.
-- A row with a `dir` opens on its evidence, fetched on open and every 3 s while its step runs (none yet: "No evidence yet."): code or unslop round, its section of `round-details.md`; app, blast-radius, the `**V**` section; gate, check, the last 20 lines of `gate.log`, `check.log`; agent, the `result` line.
+- Pipeline: six stages in this order: Agent, Review, Verify, Checks, PR, Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
+  Review holds every review round ("code ×2 · unslop ×1"). Verify holds `app` and `blast-radius`. Checks holds `gate` and `check`. A report job's PR stage reads `report`. A stage the job lacks reads "Not in this job".
+  The page selects the first stage that needs you, has failed or is running. If there is none, it selects the last done stage.
+- Badges: the shape gives the state. Done: ✓ on a grey disc. Running: ▶ in a pulsing ring. Failed: ✕ on ink. Waits for you: ? on ink. Queued: a clock. To do: an empty ring. Not in this job: a dashed ring.
+  No state colors: labels, badges and the pipeline line are ink or grey. Blue marks only links, focus and the selected stage.
+- Stage evidence: a click on a stage shows its evidence. The page fetches it then, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. Review: each round's section of `round-details.md`. Verify: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
+- Phone, below 1024 px: a list screen and a job screen. The list screen starts with a top bar that holds the babysit link and icons for Recurring and Settings. Below the top bar are the filter chips, then the repo groups. Each job row has two lines: the title, then the stage and the time.
+  The job screen has a "‹ repo" back link and a vertical pipeline; a tap on a stage shows its evidence below it. Back closes the job screen.
 
 The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.
 
@@ -96,7 +110,7 @@ curl -s -H 'Tailscale-User-Login: <web_login>' http://127.0.0.1:7341/settings   
 
 ```bash
 vibe queue state                                    # the queue as one JSON document: docs/queue-state.schema.json (bin/vibe-state)
-vibe queue settings                                 # the Settings tab's facts as JSON: commit, toolkit, servers, conf
+vibe queue settings                                 # the Settings page's facts as JSON: commit, toolkit, servers, conf
 vibe queue wait                                     # blocks until news, then one line each: `<state> <id> <pr|->`, `needs-you <id> <text>`
 vibe queue babysit https://claude.ai/code/<id>      # records the babysit session for the page; a new call writes over it
 journalctl --user -u vibe-queue -f                 # the runner's log
@@ -125,7 +139,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - Repair: a red gate or check after a `done` agent or the last review round resumes the job's session once with the command and its last 40 lines, then runs both again. Still red: push, a draft PR, `failed`, note `check failed after repair: <command>`.
 - Hang guard: the runner kills the agent, review, gate or check when the job's logs get no new output for 1 h (`VIBE_HANG` s). The commits go out with a draft PR; `failed`, note `no output for 1 h`. A hung fix session or a verifier that moved HEAD: no push, note `…; fix cut off, no push`.
 - A job pushes nothing itself; the runner pushes and opens a draft PR (label `agent`) when it committed, or replaces the body of the PR open on the branch.
-- Archive: every 10 min one `gh pr list --state all --label agent` per repo; a settled job whose PR merged or closed (its review rounds and verify step too) gets `merged` or `closed` (epoch s), then moves to `archive/<YYYY-MM>/`. `vibe queue state` keeps it in `jobs[]` for 7 days.
+- Archive: every 10 min one `gh pr list --state all --label agent` per repo; a settled job whose PR merged or closed (its review rounds and verify step too) gets `merged` or `closed` (epoch s), then moves to `archive/<YYYY-MM>/`. `vibe queue state` keeps it in `jobs[]` for 7 days. The runner deletes each job dir 30 days after its archive. It also deletes each empty month dir except the current one. After the runner deletes a job dir, `vibe queue fix` on that job's PR says `no job has PR`, and a job with `wait=<that id>` ends `blocked`.
 - Merge-in: before the final gate and check (no review round follows, or after the last one), the runner merges `origin/<base>` into the branch. On a conflict the runner aborts the merge, pushes the branch as it is and queues the conflict repair. The job ends `done`, note `origin/<base> conflicts → repair <id>`.
 - Ready: a `done` job with a green gate and check gets `gh pr ready`. An open `SPEC.md` milestone keeps the draft until the last one.
 - Blocks keep a ready PR open: `line` (an open `needs-you` line in a job dir of the branch), `findings` (the last review round of a fix step left one open, or failed), `protect`, `manual` (`merge=manual` in the job file, by `dev-queue-add`), `checks` (a red GitHub check, or `SPEC.md` or `HANDOFF.md` in the diff), `conflict` (its one repair did not hold), `merge` (GitHub refused the merge; the next PR in order gets its turn). A pending check waits.
@@ -154,9 +168,9 @@ vibe queue run --claude --drain                     # by hand, without the servi
 
 | Where | Route | Source |
 | ----- | ----- | ------ |
-| Every tab | `GET state`, `GET settings` | `vibe queue state`; `vibe queue settings` as `{commit, toolkit, servers, conf}` |
-| Job panel: Log | `GET job/<id>/log/stream` | SSE: one `data: "<text>"` per agent text or tool call of `log`, the last 30 first; `event: end` once the job stops. A stopped job: the last 30, then `end` |
-| Job panel: PR, Steps | `GET job/<id>/<file>` | `report.md`, `pr.md`, `pr-body.md`, `gate.log`, `check.log`, `round-details.md`, `result`, `note` as text; a log: its last 64 KiB from a line start; a job in `archive/` too |
+| Every view | `GET state`, `GET settings` | `vibe queue state`; `vibe queue settings` as `{commit, toolkit, servers, conf}` |
+| Job: Log | `GET job/<id>/log/stream` | SSE: one `data: "<text>"` per agent text or tool call of `log`, the last 30 first; `event: end` once the job stops. A stopped job: the last 30, then `end` |
+| Job: Pipeline, PR text | `GET job/<id>/<file>` | `report.md`, `pr.md`, `pr-body.md`, `gate.log`, `check.log`, `round-details.md`, `result`, `note` as text; a log: its last 64 KiB from a line start; a job in `archive/` too |
 
 Not on the page: every write. A session runs it: `vibe queue start|retry|choose|archive` through `dev-queue-review`, `vibe queue conf`, `agentic-dev update`.
 
@@ -166,7 +180,7 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 
 | Path | Holds |
 | --- | --- |
-| `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `check=` `context=` `now=` `wait=` `follow=` `parent=` `after=` `review=` `step=` `review_model=` `link=` (a page of the job: the panel's Job page ↗); the job prompt |
+| `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `check=` `context=` `now=` `wait=` `follow=` `parent=` `after=` `review=` `step=` `review_model=` `link=` (a page of the job: the job's Job page ↗); the job prompt |
 | `queue/<id>/status`, `note` | `staged` `queued` `running` `done` `blocked` `failed` `skipped`; why |
 | `queue/<id>/worktree`, `base`, `log`, `pr`, `milestones` | worktree, base branch, agent stream-json, PR URL, open `SPEC.md` milestones at start |
 | `queue/<id>/agent/` | `$VIBE_JOB_DIR`, the one job-state dir the job sandbox may write; copies of `job`, `base`, `worktree`, fresh each session |
@@ -178,7 +192,7 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 | `queue/<id>/requeued` | time the runner queued the job again after its process died; a second death ends it `failed` |
 | `queue/<id>-review<n>/` | review round `n`: `review.json` (reviewer stream-json, then its result event), `findings`, `verdicts` (`<n>=fixed <sha>` / `rejected <reason>` / `open`), `rounds`, `round-details.md` |
 | `queue/<id>-verify/` | the verify step: `verify.json` (checker stream-json, then its result event), `verify` (the `V:` verdict), `agent/evidence/` (screenshots, logs) |
-| `archive/<YYYY-MM>/<id>/` | reviewed jobs (`vibe queue archive`) |
+| `archive/<YYYY-MM>/<id>/` | reviewed jobs (`vibe queue archive`); the runner deletes each after 30 days |
 | `web/` | the queue page: the React build of the repo's `web/` (`install.sh`) |
 | `paused` | `vibe queue pause` |
 | `limit` | reset epoch of the last usage limit; no starts before it |
