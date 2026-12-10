@@ -345,7 +345,7 @@ function created(job: Job) {
   return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() / 1000 : null;
 }
 
-/** The Time line: merged, runs, ended, or queued since its id time; a queued review round gives no span. */
+/** The time words of a job row: merged, runs, ended, or queued since its id time; a queued review round gives no span. */
 export function timeWords(job: Job, now: number) {
   if (job.merged_at) return `merged ${span(now - job.merged_at)} ago`;
   if (job.state === "running" && job.started_at) return `runs ${span(now - job.started_at)}`;
