@@ -1,17 +1,12 @@
 import { useEffect, useState } from "react";
 import { useQueueState } from "@/api";
-import { Home } from "@/components/Home";
-import { Icon } from "@/components/Icon";
+import { JobView } from "@/components/JobView";
+import { Phone } from "@/components/Phone";
 import { Recurring } from "@/components/Recurring";
 import { Settings } from "@/components/Settings";
+import { Sidebar } from "@/components/Sidebar";
 import { cn } from "@/lib/utils";
-import { babysitLink } from "@/lib/view";
-
-const TABS = [
-  ["", "Home", "list"],
-  ["recurring", "Recurring", "repeat"],
-  ["settings", "Settings", "sliders"],
-] as const;
+import { babysitLink, openJob } from "@/lib/view";
 
 const PHONE = "(max-width: 1023px)";
 
@@ -45,18 +40,12 @@ export function App() {
     document.title = n ? `(${n}) vibe queue` : "vibe queue";
   }, [n]);
 
-  const main = (
-    <main>
-      {state.error && !state.data && (
-        <p role="alert" className="m-0 text-danger">
-          The queue state did not load: {state.error.message}
-        </p>
-      )}
-      {state.data && tab === "" && <Home state={state.data} picked={picked} onPick={setPicked} phone={phone} />}
-      {state.data && tab === "recurring" && <Recurring rows={state.data.recurring} phone={phone} />}
-      {state.data && tab === "settings" && <Settings state={state.data} />}
-    </main>
+  const error = state.error && !state.data && (
+    <p role="alert" className="m-0 text-danger">
+      The queue state did not load: {state.error.message}
+    </p>
   );
+  const other = state.data && tab === "recurring" ? <Recurring rows={state.data.recurring} phone={phone} /> : state.data && tab === "settings" ? <Settings state={state.data} /> : null;
 
   const babysitA = babysit && (
     <a
@@ -65,65 +54,62 @@ export function App() {
       rel={babysit.copy ? "noreferrer" : undefined}
       onClick={babysit.copy ? () => void navigator.clipboard?.writeText(babysit.copy!).catch(() => {}) : undefined}
       title={babysit.copy ? "Copies the start prompt" : undefined}
-      className="flex items-center gap-2 max-lg:min-h-11 max-lg:text-[16px]"
+      className="flex items-center gap-1.5 text-[12px] text-muted no-underline max-lg:min-h-11"
     >
       {babysit.live !== undefined && (
-        <span data-testid="babysit-dot" role="img" aria-label={babysit.live ? "live" : "not live"} className={cn("size-2 rounded-full", babysit.live ? "bg-pass" : "bg-edge")} />
+        <span data-testid="babysit-dot" role="img" aria-label={babysit.live ? "live" : "not live"} className={cn("size-[7px] rounded-full", babysit.live ? "bg-ink" : "bg-edge")} />
       )}
       {babysit.text}
     </a>
   );
 
+  const current = state.data && (state.data.jobs.find((j) => j.id === picked) ?? openJob(state.data));
+  // Pin the shown job across polls.
+  const shown = current?.id;
+  useEffect(() => {
+    if (shown && shown !== picked) setPicked(shown);
+  }, [shown, picked]);
+
+  // Phone: the list or one job; Recurring and Settings open from the top bar icons and link back to the list.
   if (phone) {
     return (
-      <div className="box-border flex flex-col gap-4 pr-[max(20px,env(safe-area-inset-right))] pl-[max(20px,env(safe-area-inset-left))] pt-[max(12px,env(safe-area-inset-top))] pb-[calc(80px+env(safe-area-inset-bottom))]">
-        {tab === "" && (
-          <header className="flex items-end justify-between gap-4 pt-4">
-            <h1 className="m-0 text-[32px] leading-[38px] font-semibold">Queue</h1>
-            {state.data?.paused && <span className="self-center text-muted">Paused</span>}
-            {babysitA}
-          </header>
-        )}
-        {main}
-        <nav aria-label="Tabs" className="fixed inset-x-0 bottom-0 z-10 flex justify-around border-t border-line bg-white pt-1.5 pr-[max(16px,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)] pl-[max(16px,env(safe-area-inset-left))]">
-          {TABS.map(([key, name, icon]) => (
-            <a
-              key={key}
-              href={`#/${key}`}
-              aria-current={tab === key ? "page" : undefined}
-              className={cn("flex min-h-11 w-20 flex-col items-center gap-0.5 pb-1 text-[11px] leading-4 text-muted no-underline", tab === key && "font-semibold text-accent")}
-            >
-              <Icon name={icon} />
-              {name}
+      <div className="box-border pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
+        {error}
+        {state.data && tab === "" && <Phone state={state.data} babysit={babysitA} updated={state.dataUpdatedAt} />}
+        {other && (
+          <main className="flex flex-col gap-4 px-5 pt-4 pb-10">
+            <a href="#/" className="inline-flex min-h-11 items-center self-start pr-3 text-[13px] no-underline">
+              ‹ vibe queue
             </a>
-          ))}
-        </nav>
+            {other}
+          </main>
+        )}
       </div>
     );
   }
 
+  // Desk: the sidebar, then one job, or Recurring or Settings.
   return (
-    <div className="mx-auto box-border flex max-w-[1440px] flex-col gap-10 px-5 py-6 lg:px-10">
-      <header className="flex flex-wrap items-center gap-x-8 gap-y-3">
-        <span className="font-mono text-[15px] font-semibold">vibe queue</span>
-        <nav aria-label="Tabs" className="flex gap-1">
-          {TABS.map(([key, name]) => (
-            <a
-              key={key}
-              href={`#/${key}`}
-              aria-current={tab === key ? "page" : undefined}
-              className={cn("rounded-sm px-3 py-1 text-muted no-underline hover:bg-hover hover:text-ink", tab === key && "bg-hover font-semibold text-ink")}
-            >
-              {name}
-            </a>
-          ))}
-        </nav>
-        <div className="ml-auto flex items-center gap-6">
-          {state.data?.paused && <span className="text-muted">Paused</span>}
-          {babysitA}
-        </div>
-      </header>
-      {main}
+    <div className="mx-auto box-border flex min-h-dvh max-w-[1440px] bg-white">
+      {state.data && (
+        <Sidebar
+          state={state.data}
+          tab={tab}
+          current={tab === "" ? current?.id : undefined}
+          onPick={(id) => {
+            setPicked(id);
+            if (tab) location.hash = "#/";
+          }}
+          babysit={babysitA}
+          updated={state.dataUpdatedAt}
+        />
+      )}
+      <main className="flex min-w-0 flex-1 flex-col">
+        {error}
+        {state.data && tab === "" && current && <JobView key={current.id} job={current} state={state.data} now={Date.now() / 1000} />}
+        {state.data && tab === "" && !current && <p className="m-0 p-12 text-muted">No job yet.</p>}
+        {other && <div className="px-12 py-10">{other}</div>}
+      </main>
     </div>
   );
 }

@@ -1,100 +1,183 @@
 import { describe, expect, it } from "vitest";
-import type { Job } from "@/api";
+import type { Job, State } from "@/api";
 import { NOW, PR_BODY, STATE } from "@/lib/fixture";
-import { BABYSIT_PROMPT, babysitLink, evidenceFile, evidenceText, filterCount, finished, mergeLines, prParts, repos, stateGroups, statusSentence, summary, summaryLine } from "@/lib/view";
+import { BABYSIT_PROMPT, babysitLink, deskRepos, evidenceFile, evidenceText, finished, mergeWords, nextMerge, openJob, prParts, rowLine, stages, stageWords, statusSentence, timeWords, viewCount } from "@/lib/view";
 
 const job = (id: string) => STATE.jobs.find((j) => j.id.endsWith(id))!;
-const ids = (f: Parameters<typeof repos>[1]) => repos(STATE, f).flatMap((g) => g.rows.map((r) => r.job.id.replace(/^\d{8}-\d{6}-/, "")));
 
-describe("summary", () => {
-  it("says what runs and waits, what merged and failed today, and the next recurring run", () => {
-    expect(summary(STATE, NOW)).toEqual(["2 jobs run · 2 wait", "1 PR merged today · 1 job failed today", "Next recurring run: proofread (thesis) on 2026-12-10"]);
-    expect(summary({ ...STATE, jobs: [], recurring: [] }, NOW)).toEqual(["0 jobs run · 0 wait", "0 PRs merged today · 0 jobs failed today", "No recurring job"]);
-  });
-
-  it("counts a blocked job as a question, not as failed", () => {
-    const blocked = { ...STATE, jobs: STATE.jobs.map((j) => (j.state === "failed" ? { ...j, state: "blocked" as const } : j)) };
-    expect(summary(blocked, NOW)[1]).toBe("1 PR merged today · 0 jobs failed today");
-  });
-});
-
-describe("filters", () => {
+describe("finished", () => {
   it("call a job finished when archived, merged or closed", () => {
     expect(STATE.jobs.filter(finished).map((j) => j.state)).toEqual(["merged", "done"]);
     expect(finished({ ...job("docs"), state: "closed" } as Job)).toBe(true);
     expect(finished({ ...job("docs"), archived: true })).toBe(true);
   });
 
-  it("count each filter: Running, Open, Finished", () => {
-    expect((["running", "open", "finished"] as const).map((f) => filterCount(STATE, f))).toEqual([2, 8, 2]);
-  });
+});
 
-  it("show only the filter's rows; a repo with none is left out; the count is the shown rows", () => {
-    expect(repos(STATE, "running").map((g) => [g.name, g.rows.length])).toEqual([
-      ["toolkit", 1],
-      ["lab", 1],
+describe("the desk", () => {
+  const names = (g: ReturnType<typeof deskRepos>[0]["rows"]) => g.map((r) => r.job.id.replace(/^\d{8}-\d{6}-/, ""));
+
+  it("groups jobs by repo name; open rows by rank, newest first; finished rows apart; merge order per repo", () => {
+    const g = deskRepos(STATE, null);
+    expect(g.map((r) => [r.name, r.next])).toEqual([
+      ["lab", "none"],
+      ["thesis", "PR #31, by hand"],
+      ["toolkit", "none"], // #250 waits for an answer, #251 for a red check
     ]);
-    expect(ids("finished")).toEqual(["toolkit-old", "toolkit-stale"]);
-    expect(repos({ ...STATE, jobs: STATE.jobs.filter((j) => j.state !== "running") }, "running")).toEqual([]);
+    expect(names(g[2].rows)).toEqual(["toolkit-lint", "toolkit-queue-ui", "toolkit-docs", "toolkit-ideas", "toolkit-hooks"]);
+    expect(g[2].rows.map((r) => r.badge)).toEqual(["fail", "ask", "run", "todo", "wait"]);
+    expect(names(g[2].finished)).toEqual(["toolkit-old", "toolkit-stale"]);
+    const closed = { ...job("stale"), id: "20261130-090000-toolkit-closed", state: "closed" as const, archived: true };
+    expect(names(deskRepos({ ...STATE, jobs: [...STATE.jobs, closed] }, null)[2].finished)).toEqual(["toolkit-old", "toolkit-stale", "toolkit-closed"]); // newest first, not failed first
   });
 
-  it("sort open rows by rank: failed, skipped, blocked; running; queued, staged; done; newest id first within a rank", () => {
-    expect(ids("open")).toEqual(["lab-sweep", "lab-train", "toolkit-docs", "toolkit-ideas", "toolkit-hooks", "toolkit-lint", "toolkit-queue-ui", "thesis-intro"]);
-    const g = repos(STATE, "open");
-    expect(g.map((r) => r.name)).toEqual(["lab", "toolkit", "thesis"]);
-    expect(g[1].rows[0]).toMatchObject({ meta: "docs", word: "Running", tone: "run" });
-    expect(g[1].rows[4].meta).toBe("queue-ui · PR #250 · merge 1 of 2");
-    const mixed: Job[] = (["done", "queued", "blocked", "running", "skipped"] as const).map((state, i) => ({ ...job("docs"), id: `2026120${i}-000000-toolkit-${state}`, state }));
-    expect(repos({ ...STATE, jobs: mixed }, "open")[0].rows.map((r) => r.job.state)).toEqual(["skipped", "blocked", "running", "queued", "done"]);
+  it("shows only the view's open rows; a repo with none is left out", () => {
+    expect(deskRepos(STATE, "running").map((g) => [g.name, names(g.rows), g.finished.length])).toEqual([
+      ["lab", ["lab-train"], 0],
+      ["toolkit", ["toolkit-docs"], 0],
+    ]);
+    expect(viewCount(STATE, "needs")).toBe(4);
+    expect(viewCount(STATE, "running")).toBe(2);
+  });
+
+  it("opens on the first job that needs you, else the first that runs, else the newest", () => {
+    expect(openJob(STATE)?.id).toMatch(/lab-sweep$/);
+    const calm = STATE.jobs.filter((j) => j.state !== "failed" && j.state !== "done");
+    expect(openJob({ ...STATE, jobs: calm })?.id).toMatch(/lab-train$/);
+    expect(openJob({ ...STATE, jobs: calm.filter((j) => j.state !== "running") })?.id).toMatch(/toolkit-ideas$/);
+    expect(openJob({ ...STATE, jobs: [] })).toBeUndefined();
+  });
+
+  it("says the time, the stage and the merge in words", () => {
+    expect(["queue-ui", "docs", "hooks", "ideas", "old", "intro"].map((id) => timeWords(job(id), NOW))).toEqual(["ended 1 h ago", "runs 10 min", "queued 50 min", "staged 40 min", "merged 2 h ago", "ended 26 h ago"]);
+    expect(timeWords({ ...job("hooks"), started_at: NOW - 5 * 3600 }, NOW)).toBe("queued"); // a review round waits for a slot, so it shows no queue time
+    expect(["queue-ui", "lint", "intro", "docs", "sweep", "old"].map((id) => mergeWords(STATE, job(id), NOW))).toEqual([
+      "Merge 1 of 2. Waits for your answer.",
+      "Merge 2 of 2. Waits for a red check.",
+      "Merge 1 of 1. Waits for your merge.",
+      "After the PR.",
+      "No merge: failed.",
+      "Merged 2 h ago.",
+    ]);
+    const words = (id: string) => {
+      const s = stages(STATE, job(id));
+      return stageWords(job(id), s.stages.find((x) => x.key === s.focus)!);
+    };
+    expect(["queue-ui", "lint", "hooks", "old"].map(words)).toEqual(["Merge · 1 of 2", "Checks · gate", "Queued", "Merged"]);
+  });
+});
+
+describe("the merge pass reads the newest job of a PR", () => {
+  const ui = job("queue-ui");
+  const follow = (patch: Partial<Job>): State => ({ ...STATE, jobs: [...STATE.jobs, { ...ui, id: "20261209-160000-toolkit-queue-ui-fix", ...patch }] });
+
+  it("a failed job with a PR does not merge, though its merge file has no block", () => {
+    const red = { ...ui, state: "failed" as const, merge: { mode: "auto" as const, blocks: [], order: null, conflicts: [] } };
+    expect(mergeWords(STATE, red, NOW)).toBe("No merge: failed.");
+    expect(stages(STATE, red).stages[5]).toMatchObject({ state: "skip", note: "no merge: failed" });
+  });
+
+  it("a follow-up done on the same PR: the PR is once in the merge line, the older job merges with it", () => {
+    const s = follow({ merge: { mode: "auto", blocks: [], order: 1, conflicts: [] } });
+    expect(nextMerge(s, ui.repo)).toBe("PR #250");
+    expect(mergeWords(s, ui, NOW)).toBe("Merges with queue-ui-fix.");
+    expect(statusSentence(ui, [], s)).toBe("Done. Checks passed. Merges with queue-ui-fix."); // not the stale merge file's block
+    expect(stages(s, ui).stages[5]).toMatchObject({ state: "todo", note: "with queue-ui-fix" });
+    expect(mergeWords(s, job("lint"), NOW)).toBe("Merge 2 of 2. Waits for a red check.");
+  });
+
+  it("a staged or failed follow-up with no PR: the merge pass still reads the older job", () => {
+    const intro = job("intro");
+    for (const state of ["staged", "failed"] as const) {
+      const s = { ...STATE, jobs: [...STATE.jobs, { ...intro, id: "20261209-160000-thesis-intro-fix", state, pr: null }] };
+      expect(stages(s, intro)).toMatchObject({ badge: "ask", focus: "merge" });
+      expect(stages(s, intro).stages[5]).toMatchObject({ state: "ask", note: "your merge" });
+    }
+  });
+
+  it("a failed follow-up: the pass skips the PR; an archived one left the queue, so the pass reads the older job", () => {
+    const intro = job("intro");
+    const fix = { ...intro, id: "20261209-160000-thesis-intro-fix", merge: { mode: "manual" as const, blocks: [], order: null, conflicts: [] } };
+    const failed = { ...STATE, jobs: [...STATE.jobs, { ...fix, state: "failed" as const }] };
+    expect(stages(failed, intro).stages[5]).toMatchObject({ state: "skip", note: "no merge: intro-fix failed" });
+    expect(nextMerge(failed, intro.repo)).toBe("none");
+    const archived = { ...STATE, jobs: [...STATE.jobs, { ...fix, state: "done" as const, archived: true }] };
+    expect(stages(archived, intro).stages[5]).toMatchObject({ state: "ask", note: "your merge" });
+    expect(nextMerge(archived, intro.repo)).toBe("PR #31, by hand");
+  });
+
+  it("an archived job with an open PR: the runner does not merge it", () => {
+    const old = { ...job("intro"), archived: true };
+    const calm = { ...STATE, needs_you: [] }; // the needs-you list holds only jobs in the queue
+    expect(stages(calm, old)).toMatchObject({ badge: "done" });
+    expect(stages(STATE, old).stages[5]).toMatchObject({ state: "skip", note: "archived: no runner merge" });
+    expect(mergeWords(STATE, old, NOW)).toBe("Archived: the runner does not merge it.");
+    expect(statusSentence(old, [], STATE)).toBe("Done. Archived: the runner does not merge it.");
+  });
+
+  it("a running follow-up on the branch: the older job merges with it", () => {
+    const s = follow({ state: "running", pr: null, merge: { mode: "auto", blocks: [], order: null, conflicts: [] } });
+    expect(stages(s, ui).stages[5]).toMatchObject({ state: "todo", note: "with queue-ui-fix" });
+    expect(nextMerge(s, ui.repo)).toBe("none");
+    expect(mergeWords(s, job("lint"), NOW)).toBe("Merge 1 of 1. Waits for a red check."); // its rank, not the stale order 2
+  });
+
+  it("a merged follow-up on the same PR, archived: the older job is out of the line, its PR merged", () => {
+    const s = follow({ state: "merged", archived: true, merge: { mode: "auto", blocks: [], order: null, conflicts: [] } });
+    const solo = { ...s, jobs: s.jobs.filter((j) => j !== job("lint")) };
+    expect(nextMerge(solo, ui.repo)).toBe("none");
+    expect(mergeWords(solo, ui, NOW)).toBe("Merged with queue-ui-fix.");
+    expect(statusSentence(ui, [], solo)).toBe("Done. Checks passed. Merged with queue-ui-fix.");
+    expect(stages({ ...solo, needs_you: [] }, ui)).toMatchObject({ badge: "done" });
+    expect(stages(solo, ui).stages[5]).toMatchObject({ state: "done", label: "merged", note: "with queue-ui-fix" });
+  });
+
+  it("a PR that conflicts with an earlier PR waits for its merge; a conflict with main waits for a repair", () => {
+    const b = { ...job("queue-ui"), merge: { mode: "auto" as const, blocks: [], order: null, conflicts: [job("lint").id + "-review1"] } };
+    const s = { ...STATE, jobs: STATE.jobs.map((j) => (j.id === b.id ? b : j)), needs_you: [] };
+    const lint = { ...job("lint"), steps: [...job("lint").steps, { name: "code 1", state: "done" as const, text: "", dir: job("lint").id + "-review1", cmd: "" }] };
+    const s2 = { ...s, jobs: s.jobs.map((j) => (j.id === lint.id ? lint : j)) };
+    expect(mergeWords(s2, b, NOW)).toBe("Waits for the merge of lint, which it conflicts with.");
+    expect(statusSentence(b, [], s2)).toBe("Done. Checks passed. Waits for the merge of lint, which it conflicts with.");
+    expect(stages(s2, b).stages[5]).toMatchObject({ state: "wait", label: "", note: "the merge of lint, which it conflicts with" });
+    const m = { ...b, merge: { ...b.merge, conflicts: ["main"] } };
+    expect(mergeWords(s2, m, NOW)).toBe("Waits for a conflict repair.");
+  });
+
+  it("names as next merge only a PR with no block but manual: the merge pass skips a blocked PR", () => {
+    const s = {
+      ...STATE,
+      jobs: STATE.jobs.map((j) => (j === ui ? { ...j, merge: { ...j.merge, blocks: [], order: 2 } } : j === job("lint") ? { ...j, merge: { ...j.merge, order: 1 } } : j)),
+    };
+    expect(nextMerge(s, ui.repo)).toBe("PR #250");
+  });
+
+  it("a missed PR is no failure once a later job on the branch has a PR line", () => {
+    const a = { ...ui, id: "20261209-090000-toolkit-queue-ui", pr: "push failed", steps: [ui.steps[0], { ...ui.steps[3], state: "failed" as const, text: "push failed" }] };
+    const alone = { ...STATE, needs_you: [], jobs: [...STATE.jobs.filter((j) => j !== ui), a] };
+    expect(stages(alone, a)).toMatchObject({ badge: "fail" });
+    const later = { ...alone, jobs: [...alone.jobs, ui] };
+    expect(stages(later, a)).toMatchObject({ badge: "done" });
+    expect(stages(later, a).stages[4]).toMatchObject({ state: "skip", note: "in the job of 9 Dec 10:00" }); // the jobs share a branch and a short id, so the time names the other job
   });
 });
 
 describe("the phone", () => {
-  it("says the summary in one line", () => {
-    expect(summaryLine(STATE, NOW)).toBe("2 jobs run · 2 wait · 1 PR merged today");
-  });
-
-  it("groups the open jobs by state: Needs you first; then the finished jobs", () => {
-    const { groups, finished } = stateGroups(STATE);
-    const short = (rows: { job: Job }[]) => rows.map((r) => r.job.id.replace(/^\d{8}-\d{6}-/, ""));
-    expect(groups.map((g) => [g.name, short(g.rows)])).toEqual([
-      ["Needs you", ["lab-sweep", "toolkit-lint", "toolkit-queue-ui", "thesis-intro"]],
-      ["Running", ["toolkit-docs", "lab-train"]],
-      ["Waits", ["toolkit-ideas", "toolkit-hooks"]],
-    ]);
-    expect(groups[0].rows.map((r) => [r.mark, r.tone, r.meta])).toEqual([
-      ["x", "fail", "lab · Failed"],
-      ["x", "fail", "toolkit · PR #251 · Checks failed (exit 1)"],
-      ["help", "fail", "toolkit · PR #250 · Has a question"],
-      ["check", "pass", "thesis · PR #31 · Waits for your merge"],
-    ]);
-    expect(groups[2].rows.map((r) => r.mark)).toEqual(["dashed", "clock"]);
-    const checks = { kind: "merge" as const, id: job("intro").id, text: "PR #31 waits: checks", options: [] };
-    const red = { ...STATE, needs_you: [checks], jobs: STATE.jobs.map((j) => (j === job("intro") ? { ...j, merge: { ...j.merge, mode: "auto" as const, blocks: ["checks"] } } : j)) };
-    expect(stateGroups(red).groups[0].rows.find((r) => r.job.id === job("intro").id)).toMatchObject({ mark: "x", tone: "fail", meta: "thesis · PR #31 · Waits for a red check" });
-    const conflict = { kind: "conflict" as const, id: job("intro").id, text: "PR #31: its conflict repair failed; merge it by hand", options: [] };
-    expect(stateGroups({ ...STATE, needs_you: [conflict] }).groups[0].rows.find((r) => r.job === job("intro"))).toMatchObject({
-      mark: "x",
-      tone: "fail",
-      meta: "thesis · PR #31 · its conflict repair failed; merge it by hand",
-    });
-    expect(short(finished)).toEqual(["toolkit-old", "toolkit-stale"]);
-    const calm = { ...STATE, needs_you: [] };
-    expect(stateGroups(calm).groups.map((g) => [g.name, g.rows.length])).toEqual([
-      ["Needs you", 1],
-      ["Running", 2],
-      ["Waits", 2],
-      ["Done", 3],
-    ]);
+  it("gives a row's second line: the stage and the time, or the time only for a queued, staged, merged or closed job", () => {
+    expect(rowLine(STATE, job("lint"), NOW)).toBe("Checks · gate · ended 30 min ago");
+    expect(rowLine(STATE, job("docs"), NOW)).toBe("Agent · opus · high · runs 10 min");
+    expect(rowLine(STATE, job("hooks"), NOW)).toBe("Queued 50 min");
+    expect(rowLine(STATE, job("old"), NOW)).toBe("Merged 2 h ago");
+    const red = { ...job("lint"), state: "failed" as const, archived: true }; // its note, not a needs-you item, holds the red check
+    expect(rowLine({ ...STATE, needs_you: [] }, red, NOW)).toBe("Ended 30 min ago");
   });
 });
 
 describe("the panel", () => {
-  it("says one status sentence; red on failure", () => {
-    expect(statusSentence(job("queue-ui"), [], STATE)).toEqual({ text: "Done. Checks passed. Merges after your answer.", fail: false });
-    expect(statusSentence(job("lint"), STATE.needs_you.slice(1, 2), STATE)).toEqual({ text: "Done. Checks failed. Waits for a red check.", fail: true });
-    expect(statusSentence(job("sweep"), [], STATE).fail).toBe(true);
-    expect(statusSentence(job("intro"), [], STATE).text).toBe("Done. Waits for your merge.");
+  it("says one status sentence", () => {
+    expect(statusSentence(job("queue-ui"), [], STATE)).toBe("Done. Checks passed. Merges after your answer.");
+    expect(statusSentence(job("lint"), STATE.needs_you.slice(1, 2), STATE)).toBe("Done. Checks failed. Waits for a red check.");
+    expect(statusSentence(job("intro"), [], STATE)).toBe("Done. Waits for your merge.");
   });
 
   it("says what a queued job waits for: a free slot, a job's merge, or a job that ended without a merge", () => {
@@ -104,22 +187,17 @@ describe("the panel", () => {
       return statusSentence(queued, [], { ...STATE, jobs });
     };
     const docs = job("docs").id;
-    const ended = { text: "Queued. Waits for docs, which ended without a merge.", fail: true };
-    expect(waits(null)).toEqual({ text: "Queued. Waits for a free slot.", fail: false });
-    expect(waits(docs)).toEqual({ text: "Queued. Waits for docs to merge.", fail: false });
-    expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1").text).toBe("Queued. Waits for docs to merge.");
-    expect(waits(docs, "done").text).toBe("Queued. Waits for a free slot.");
-    expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1", true)).toEqual({ text: "Queued. Waits for a free slot.", fail: false }); // merged by hand, then archived
-    expect(waits(docs, "done", "push failed")).toEqual(ended);
-    expect(waits(docs, "done", "push failed", true)).toEqual(ended);
-    for (const s of ["failed", "skipped", "blocked", "closed"] as const) expect(waits(docs, s)).toEqual(ended);
-    expect(waits(docs, "merged").text).toBe("Queued. Waits for a free slot.");
-    expect(waits("20261101-000000-toolkit-archived").text).toBe("Queued. Waits for a free slot.");
-  });
-
-  it("gives the merge lines", () => {
-    expect(mergeLines(job("intro"))).toEqual(["manual · order 1 · no conflict", "Waits for your merge."]);
-    expect(mergeLines(job("docs"))).toBeNull();
+    const ended = "Queued. Waits for docs, which ended without a merge.";
+    expect(waits(null)).toBe("Queued. Waits for a free slot.");
+    expect(waits(docs)).toBe("Queued. Waits for docs to merge.");
+    expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1")).toBe("Queued. Waits for docs to merge.");
+    expect(waits(docs, "done")).toBe("Queued. Waits for a free slot.");
+    expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1", true)).toBe("Queued. Waits for a free slot."); // merged by hand, then archived
+    expect(waits(docs, "done", "push failed")).toBe(ended);
+    expect(waits(docs, "done", "push failed", true)).toBe(ended);
+    for (const s of ["failed", "skipped", "blocked", "closed"] as const) expect(waits(docs, s)).toBe(ended);
+    expect(waits(docs, "merged")).toBe("Queued. Waits for a free slot.");
+    expect(waits("20261101-000000-toolkit-archived")).toBe("Queued. Waits for a free slot.");
   });
 
   it("splits the PR text into Changed, Why, Trust and the details", () => {
@@ -138,6 +216,168 @@ describe("the panel", () => {
     expect(evidenceText(code, details)).toBe("**R1** — 2 findings → 2 fixed\n\na.ts:3 bug → fixed");
     expect(evidenceText({ ...code, name: "app", dir: "x-verify" }, details)).toBe("**V** — pass\n\n    $ npm test");
     expect(evidenceText({ ...code, dir: "x-review3" }, details)).toBe(""); // R3 cut off: R1's findings are not its evidence
+    const report = { ...agent, name: "report" };
+    expect(evidenceFile(report)).toBe("report.md");
+    expect(evidenceText(report, "# Report\n\n- a finding\n")).toBe("# Report\n\n- a finding");
+  });
+});
+
+describe("stages", () => {
+  const of = (id: string, patch: Partial<Job> = {}) => stages(STATE, { ...job(id), ...patch });
+  const at = (id: string, key: string, patch: Partial<Job> = {}) => of(id, patch).stages.find((s) => s.key === key)!;
+  const step = (name: string, state: Job["steps"][0]["state"], dir: string | null, text = "") => ({ name, state, text, dir, cmd: "" });
+
+  it("gives six stages in order", () => {
+    expect(of("queue-ui").stages.map((s) => s.name)).toEqual(["Agent", "Review", "Verify", "Checks", "PR", "Merge"]);
+  });
+
+  it("done: the step passed; a merged job", () => {
+    expect(at("queue-ui", "agent")).toMatchObject({ state: "done", label: "opus · high" });
+    expect(at("queue-ui", "pr")).toMatchObject({ state: "done", label: "#250" });
+    expect(of("old")).toMatchObject({ badge: "done", focus: "merge" });
+    expect(at("old", "merge")).toMatchObject({ state: "done", label: "merged" });
+  });
+
+  it("run: the job runs; it opens on the running stage", () => {
+    expect(of("docs")).toMatchObject({ badge: "run", focus: "agent" });
+    expect(at("docs", "agent").state).toBe("run");
+  });
+
+  it("fail: a failed step, a red check, a failed job", () => {
+    const noCommits = { ...job("lint"), id: "20261209-111000-toolkit-nocommits", pr: null, merge: { mode: "auto" as const, blocks: [], order: null, conflicts: [] } };
+    expect(stages(STATE, noCommits)).toMatchObject({ badge: "done", focus: "checks" }); // its red gate is a note, not a needs-you item
+    expect(viewCount({ ...STATE, jobs: [...STATE.jobs, noCommits] }, "needs")).toBe(viewCount(STATE, "needs"));
+    expect(of("lint")).toMatchObject({ badge: "fail", focus: "checks" });
+    expect(at("lint", "checks")).toMatchObject({ state: "fail", label: "gate", note: "exit 1" });
+    expect(at("lint", "merge")).toMatchObject({ state: "fail", label: "2 of 2", note: "a red check" });
+    expect(of("sweep").badge).toBe("fail");
+    expect(at("old", "merge", { state: "closed" }).state).toBe("fail");
+  });
+
+  it("ask: a needs-you line, a merge by hand, a question", () => {
+    expect(of("queue-ui")).toMatchObject({ badge: "ask", focus: "merge" });
+    expect(at("queue-ui", "merge")).toMatchObject({ state: "ask", label: "1 of 2", note: "your answer" });
+    expect(at("intro", "merge")).toMatchObject({ state: "ask", label: "manual", note: "your merge" });
+    const blocked = of("sweep", { state: "blocked", steps: [step("agent", "failed", "x")] });
+    expect(blocked).toMatchObject({ badge: "ask", focus: "agent" });
+    expect(blocked.stages[0].state).toBe("ask");
+  });
+
+  it("wait: a queued job; a stage whose next round waits for a slot", () => {
+    expect(of("hooks").badge).toBe("wait");
+    const between = [step("code 1", "done", "x-review1", "1 → 1 fixed"), step("unslop", "todo", null)];
+    expect(at("queue-ui", "review", { steps: between }).state).toBe("wait");
+  });
+
+  it("todo: a staged job; a step not started", () => {
+    expect(of("ideas").badge).toBe("todo");
+    expect(at("docs", "checks")).toMatchObject({ state: "todo", label: "gate" });
+    expect(at("docs", "pr").state).toBe("todo");
+  });
+
+  it("skip: a stage the job lacks; the merge of a report job", () => {
+    expect(at("docs", "verify")).toMatchObject({ state: "skip", label: "", steps: [] });
+    expect(at("docs", "review").state).toBe("skip");
+    const report = { state: "done" as const, steps: [step("agent", "done", "x"), step("report", "done", "x")] };
+    expect(at("hooks", "pr", report)).toMatchObject({ state: "done", label: "report" });
+    expect(at("hooks", "merge", report).state).toBe("skip");
+    const running = { ...job("hooks"), state: "running" as const, steps: [step("agent", "running", "x"), step("report", "todo", null)] };
+    expect(mergeWords(STATE, running, NOW)).toBe("No PR: the job writes a report.");
+  });
+
+  it("asks for a running or queued job with a needs-you line", () => {
+    const line = { kind: "line" as const, id: `${job("docs").id}:1`, text: "Keep the old API?", options: ["yes", "no"] };
+    expect(stages({ ...STATE, needs_you: [line] }, job("docs")).badge).toBe("ask");
+    expect(stages({ ...STATE, needs_you: [{ ...line, id: job("hooks").id }] }, job("hooks")).badge).toBe("ask");
+  });
+
+  it("asks for a manual merge before the merge pass writes its blocks", () => {
+    const manual = { merge: { mode: "manual" as const, blocks: [], order: null, conflicts: [] } };
+    expect(at("intro", "merge", manual)).toMatchObject({ state: "ask", label: "manual", note: "your merge" });
+    expect(of("intro", manual).badge).toBe("ask");
+  });
+
+  it("opens a red gate on Checks: the dir it failed passed its own step", () => {
+    const end = (text: string) => ({ ...STATE, needs_you: [{ kind: "failed" as const, id: "x-verify", text, options: [] }] });
+    const red = end("check failed after repair: gate exit 1");
+    const run = (st: typeof STATE, steps: Job["steps"], state: Job["state"] = "failed") => {
+      const x = { ...job("lint"), id: "x", state, steps };
+      return stages({ ...st, jobs: [x] }, x);
+    };
+    const verify = [step("agent", "done", "x"), step("blast-radius", "failed", "x-verify", "pass"), step("gate", "failed", "x-verify", "exit 1"), step("pr", "done", "x-verify")];
+    expect(run(red, verify).focus).toBe("checks");
+    expect(run(red, verify).stages.map((s) => s.state)).toEqual(["done", "skip", "done", "fail", "done", "skip"]);
+    const agentRed = run({ ...red, needs_you: [{ ...red.needs_you[0], id: "x" }] }, [step("agent", "failed", "x"), step("gate", "failed", "x", "exit 1")]);
+    expect(agentRed.stages[0].state).toBe("done");
+    expect(agentRed.focus).toBe("checks");
+    const verdict = [step("app", "failed", "x-verify", "fail: the page is blank"), step("gate", "failed", "x-verify", "exit 1")];
+    expect(run(red, verdict).stages[2].state).toBe("fail");
+    const push = [...verify.slice(0, 3), step("pr", "failed", "x-verify", "push failed")];
+    expect(run(red, push).stages[4]).toMatchObject({ state: "fail", note: "push failed" });
+  });
+
+  it("reads the red check of an archived job from its note: it has no needs-you item", () => {
+    const x = { ...job("lint"), id: "x", state: "merged" as const, archived: true, steps: [step("agent", "failed", "x"), step("gate", "failed", "x", "exit 1")] };
+    const st = { ...STATE, jobs: [x], needs_you: [] };
+    expect(stages(st, x).stages[0].state).toBe("fail");
+    expect(stages(st, x, "check failed after repair: gate exit 1").stages.map((s) => s.state).slice(0, 4)).toEqual(["done", "skip", "skip", "fail"]);
+    expect(stages(st, x, "agent exit 1: boom").stages[0].state).toBe("fail");
+  });
+
+  it("keeps the agent's own end when the gate is red too: a question, exit 1, SIGKILL", () => {
+    const steps = [step("agent", "failed", "x"), step("gate", "failed", "x", "exit 1")];
+    const run = (text: string, state: Job["state"]) => {
+      const x = { ...job("lint"), id: "x", state, steps };
+      return stages({ ...STATE, jobs: [x], needs_you: [{ kind: "failed", id: "x", text, options: [] }] }, x);
+    };
+    expect(run("Keep the old API?", "blocked")).toMatchObject({ badge: "ask", focus: "agent" });
+    expect(run("Keep the old API?", "blocked").stages[0].state).toBe("ask");
+    expect(run("agent exit 1: boom", "failed")).toMatchObject({ focus: "agent" });
+    expect(run("agent killed (SIGKILL): past its memory cap", "failed").stages[0].state).toBe("fail");
+  });
+
+  it("merges an earlier job on the branch with the newest one, never on its own", () => {
+    const manual = { merge: { mode: "manual" as const, blocks: [], order: null, conflicts: [] } };
+    const m1 = { ...job("intro"), ...manual };
+    const m2 = { ...job("intro"), id: "20261209-150000-thesis-intro-m2", state: "running" as const, pr: null };
+    const r = stages({ ...STATE, needs_you: [], jobs: [...STATE.jobs, m2] }, m1); // the merge pass writes no merge need for it
+    expect(r.stages[5]).toMatchObject({ state: "todo", note: "with intro-m2" });
+    expect(r.badge).toBe("done");
+  });
+
+  it("names a later job on the same branch by its title, or by its time on the same title", () => {
+    const titled = { ...job("intro"), id: "20261209-160000-thesis-intro", state: "failed" as const, title: "agent(intro): the second milestone" };
+    expect(mergeWords({ ...STATE, needs_you: [], jobs: [...STATE.jobs, titled] }, job("intro"), NOW)).toBe('No merge: "agent(intro): the second milestone" failed.');
+    const fix = { ...job("intro"), id: "20261209-160000-thesis-intro", state: "failed" as const };
+    const st = { ...STATE, needs_you: [], jobs: [...STATE.jobs, fix] };
+    expect(mergeWords(st, job("intro"), NOW)).toBe("No merge: the job of 9 Dec 16:00 failed.");
+    expect(stages(st, job("intro")).stages[5].note).toBe("no merge: the job of 9 Dec 16:00 failed");
+    const queued = { ...fix, state: "queued" as const, wait: job("intro").id, pr: null };
+    expect(statusSentence(queued, [], { ...st, jobs: [...STATE.jobs, queued] })).toBe("Queued. Waits for the job of 8 Dec 09:00 to merge.");
+  });
+
+  it("says no merge for an earlier job whose later job on the PR failed or is blocked", () => {
+    const m2 = { ...job("intro"), id: "20261209-150000-thesis-intro-m2", state: "failed" as const };
+    const st = { ...STATE, needs_you: [], jobs: [...STATE.jobs, m2] };
+    expect(stages(st, job("intro")).stages[5]).toMatchObject({ state: "skip", note: "no merge: intro-m2 failed" });
+    expect(mergeWords(st, job("intro"), NOW)).toBe("No merge: intro-m2 failed.");
+    const blocked = { ...STATE, needs_you: [], jobs: [...STATE.jobs, { ...m2, state: "blocked" as const }] };
+    expect(mergeWords(blocked, job("intro"), NOW)).toBe("No merge: intro-m2 has a question.");
+  });
+
+  it("says no merge for a failed or blocked job with a PR, and for a done job with no PR", () => {
+    expect(at("lint", "merge", { state: "failed", merge: { mode: "auto", blocks: [], order: null, conflicts: [] } })).toMatchObject({ state: "skip", note: "no merge: failed" });
+    expect(at("lint", "merge", { state: "blocked" })).toMatchObject({ state: "skip", note: "no merge: has a question" });
+    expect(at("lint", "merge", { pr: null, steps: [step("agent", "done", "x")] })).toMatchObject({ state: "skip", note: "no PR" });
+    expect(at("docs", "merge").state).toBe("todo");
+  });
+
+  it("makes all review rounds one stage: rounds per step, each round's result", () => {
+    const rounds = [step("agent", "done", "x"), step("code 1", "done", "x-review1", "3 → 3 fixed"), step("code 2", "running", "x-review2"), step("unslop", "todo", null)];
+    expect(at("docs", "review", { steps: rounds })).toMatchObject({ state: "run", label: "code ×2 · unslop", note: "R1: 3 → 3 fixed" });
+    expect(at("queue-ui", "review")).toMatchObject({ state: "done", label: "code ×1", note: "R1: 2 findings → 2 fixed" });
+    const queued = [step("agent", "done", "x"), step("code 1", "done", "x-review1"), step("code 2", "todo", "x-review2")];
+    expect(at("hooks", "review", { steps: queued }).label).toBe("code ×1"); // a queued round has a dir, but it did not run
   });
 });
 
