@@ -76,12 +76,12 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Next merge: the repo's ready PRs in the order of the last merge pass, or "none". A manual PR reads "by hand".
 - Job area, top to bottom:
   - A top line with the repo and title, "Job page ↗" (`link=`) and "PR #n ↗".
-  - The focus stage's icon with the job badge, then the title.
+  - The icon of the stage the page selects on open, with the job badge, then the title.
   - Status, Stage, Time and Merge in words.
   - One Needs-you box per item.
   - The Pipeline, with the selected stage's evidence below it.
   - The live log.
-  - The PR text. The PR text shows Changed, Why and Trust. Details are folded.
+  - The PR text: Changed, Why and Trust, with the details folded.
 
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
 - Pipeline: six stages in this order: Agent, Review, Verify, Checks, PR, Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
@@ -90,7 +90,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Badges: the shape gives the state. Done: ✓ on a grey disc. Running: ▶ in a pulsing ring. Failed: ✕ on ink. Waits for you: ? on ink. Queued: a clock. To do: an empty ring. Not in this job: a dashed ring.
   No state colors: labels, badges and the pipeline line are ink or grey. Blue marks only links, focus and the selected stage.
 - Stage evidence: a click on a stage shows its evidence. The page fetches it then, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. Review: each round's section of `round-details.md`. Verify: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
-- Phone, below 1024 px: a list screen and a job screen. The list has a top bar with the babysit link and icons for Recurring and Settings, the filter chips, and the repo groups with two-line rows: the title, then the stage and time.
+- Phone, below 1024 px: a list screen and a job screen. The list screen starts with a top bar that holds the babysit link and icons for Recurring and Settings. Below the top bar are the filter chips, then the repo groups. Each job row has two lines: the title, then the stage and the time.
   The job screen has a "‹ repo" back link and a vertical pipeline; a tap on a stage shows its evidence below it. Back closes the job screen.
 
 The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.

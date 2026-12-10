@@ -32,7 +32,7 @@ function Evidence({ step, file }: { step: Step; file: string }) {
   );
 }
 
-/** The job's newest dir: its current state and its end. */
+/** Returns the job's newest dir, which holds its current state and end reason. */
 function lastDirOf(job: Job) {
   const dirs = [...new Set([job.id, ...job.steps.flatMap((s) => (s.dir ? [s.dir] : []))])];
   return dirs[dirs.length - 1];
@@ -138,7 +138,7 @@ function Pipeline({ list, sel, onPick }: { list: Stage[]; sel: string; onPick: (
 
 /** The evidence of each step in the stage; the merge stage shows the merge line in words, and the PR stage points to the PR text. */
 function StageBody({ stage, merge }: { stage: Stage; merge: string }) {
-  // Show the one **V** section of app and blast-radius once.
+  // Show the shared **V** section of app and blast-radius once.
   const shown = stage.steps.flatMap((s) => {
     const file = evidenceFile(s);
     return file ? [{ s, file }] : [];

@@ -95,7 +95,7 @@ export function waitsFor(state: State, job: Job) {
   return job.merge.mode === "manual" ? "Waits for your merge." : "Waits for nothing: it merges in its turn.";
 }
 
-/** The panel's one status sentence. */
+/** The job view's status sentence. */
 export function statusSentence(job: Job, needs: Need[], state: State): string {
   const need = needs.find((n) => n.kind === "failed")?.text;
   const checks = job.steps.filter((s) => s.name === "gate" || s.name === "check");
@@ -109,7 +109,7 @@ export function statusSentence(job: Job, needs: Need[], state: State): string {
     case "queued": {
       const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // gone from state: archived over 7 days ago
       // wait_ok from the chain's state and pr: merged or done with no PR starts it; closed or a no-PR reason blocks it.
-      // An archived PR can be merged with no `merged` state (`vibe queue archive`): it starts the job; the runner asks GitHub and blocks an unmerged one.
+      // An archived PR can be merged without the `merged` state. The queued job then counts as ready; the runner blocks it if GitHub says the PR is not merged.
       if (!waited || waited.state === "merged" || (waited.state === "done" && (!waited.pr || (waited.archived && waited.pr.startsWith("http")))))
         return "Queued. Waits for a free slot.";
       const blocks = waited.state === "closed" || (waited.state === "done" && !waited.pr?.startsWith("http"));
@@ -157,7 +157,7 @@ export const prDir = (job: Job) => job.steps.find((s) => s.name === "pr" && s.di
 
 const EVIDENCE: Record<string, string | null> = { agent: "result", gate: "gate.log", check: "check.log", pr: null, report: "report.md" };
 
-/** The job file a step row opens with: null for a step with no dir and for `pr`; round-details.md for a fix step or an app or blast-radius check. */
+/** The job file that holds a step's evidence. Null for a step with no dir and for `pr`; round-details.md for a fix step or an app or blast-radius check. */
 export function evidenceFile(s: Step): string | null {
   return s.dir ? (s.name in EVIDENCE ? EVIDENCE[s.name] : "round-details.md") : null;
 }
@@ -178,7 +178,7 @@ export function evidenceText(s: Step, text: string): string {
 
 export const BABYSIT_PROMPT = "Babysit the vibe queue: use the dev-queue-review skill.";
 
-/** The header link: the babysit session (live: an ink dot), else a new one; a desk opens the app, a phone the web. */
+/** The babysit link. It opens the babysit session, with an ink dot while live, else a new session. A desk opens the app, a phone the web. */
 export function babysitLink(b: Babysit | null, phone: boolean): { text: string; href: string; live?: boolean; copy?: string } {
   if (!b || b.state === "gone") {
     return phone ? { text: "New babysit session", href: "https://claude.ai/code", copy: BABYSIT_PROMPT } : { text: "New babysit session", href: `claude://code/new?q=${encodeURIComponent(BABYSIT_PROMPT)}` };
@@ -268,7 +268,7 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
     .join(" · ");
 
   const prNumberText = prNumber(job.pr);
-  // A missed PR with a later PR line on the branch: no failure, as in with_pr of bin/vibe-state.
+  // A missed PR is not a failure if a later job on the branch has a PR line, as in with_pr of bin/vibe-state.
   const prLater = job.pr && !prNumberText ? state.jobs.find((j) => j.repo === job.repo && j.branch === job.branch && j.id > job.id && j.pr !== null) : undefined;
   const prState = prLater ? "skip" : prSteps.length ? stepsBadge(prSteps, job) : prNumberText ? "done" : "skip";
   const prNote = prLater ? `in ${otherName(job, prLater)}` : (prSteps.find((s) => s.state === "failed")?.text ?? "");
@@ -386,7 +386,7 @@ export function stageWords(job: Job, stage: Stage) {
 /** The second line of a phone row: the stage and the time; a queued, staged, merged, closed or archived job gives the time only. */
 export function rowLine(state: State, job: Job, now: number) {
   const time = timeWords(job, now);
-  // An archived row names no stage: only JobView reads its note file.
+  // An archived row names no stage, because only JobView reads its note file.
   if (job.archived || ["queued", "staged", "merged", "closed"].includes(job.state)) return time[0].toUpperCase() + time.slice(1);
   const { stages: list, focus } = stages(state, job);
   return `${stageWords(job, list.find((s) => s.key === focus)!)} · ${time}`;
