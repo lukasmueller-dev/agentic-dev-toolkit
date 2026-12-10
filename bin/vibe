@@ -156,6 +156,14 @@ QCONF="${XDG_CONFIG_HOME:-$HOME/.config}/vibe"
 
 # jget FILE KEY — the value of KEY=value in FILE; empty when absent.
 jget() { awk -v k="$2" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$1" 2>/dev/null || true; }
+# jset FILE KEY=VALUE — KEY's line goes to the end of FILE with VALUE; makes a missing FILE.
+jset() {
+  {
+    grep -v "^${2%%=*}=" "$1" 2>/dev/null || true
+    echo "$2"
+  } >"$1.tmp.$$"
+  mv -f "$1.tmp.$$" "$1"
+}
 # jstate JOB NAME — first line of a job state file; empty when absent.
 jstate() { head -n 1 "$1/$2" 2>/dev/null || true; }
 # qconf KEY DEFAULT — KEY=value from ~/.config/vibe/queue.conf without a trailing ` # comment`, else DEFAULT.
@@ -1538,11 +1546,7 @@ cmd_queue_conf() {
   esac
   [[ "$v" =~ $re ]] || die "bad value for $k: '$v'"
   mkdir -p "$QCONF"
-  {
-    grep -v "^$k=" "$f" 2>/dev/null || true
-    echo "$k=$v"
-  } >"$f.tmp.$$"
-  mv -f "$f.tmp.$$" "$f"
+  jset "$f" "$k=$v"
   echo "$k=$v"
 }
 
@@ -1559,11 +1563,7 @@ cmd_queue_set() {
   d="$(queue_job "$1")"
   is_queued "$d" || die "${d##*/} is $(jstate "$d" status), not queued"
   if [[ "$kv" == after= ]]; then kv="after=$(check_steps "$d")"; fi
-  {
-    grep -v "^${2%%=*}=" "$d/job" || true
-    echo "$kv"
-  } >"$d/job.tmp.$$"
-  mv -f "$d/job.tmp.$$" "$d/job"
+  jset "$d/job" "$kv"
   echo "${d##*/}: $kv"
 }
 
@@ -1745,11 +1745,7 @@ fix_draft() {
 fix_queue() {
   local tmp kv
   tmp="$(follow_dir "$1")"
-  for kv in "${@:4}"; do
-    { grep -v "^${kv%%=*}=" "$tmp/job" || true; } >"$tmp/job.new"
-    echo "$kv" >>"$tmp/job.new"
-    mv -f "$tmp/job.new" "$tmp/job"
-  done
+  for kv in "${@:4}"; do jset "$tmp/job" "$kv"; done
   task_append "$tmp/prompt.md" "Fix on $2 (the task above is done; do only this): $3"
   queue_add "$tmp"
 }
@@ -1832,15 +1828,12 @@ job_prompt() {
 # follow_job FROM TO [KEY=value...] — TO/job: FROM's job file with follow=1, parent=FROM and the
 # KEY=value lines (they replace FROM's). TO waits for FROM's end (follow_ready).
 follow_job() {
-  local from="$1" to="$2" l keys="follow|parent"
+  local from="$1" to="$2" kv
   shift 2
-  for l in "$@"; do keys+="|${l%%=*}"; done
-  {
-    grep -Ev "^($keys)=" "$from/job" || true
-    echo "follow=1"
-    echo "parent=${from##*/}"
-    for l in "$@"; do echo "$l"; done
-  } >"$to/job"
+  # TO is in the queue: the runner must never see a job file without parent=.
+  cat "$from/job" >"$to/job.new" || true
+  for kv in follow=1 "parent=${from##*/}" "$@"; do jset "$to/job.new" "$kv"; done
+  mv -f "$to/job.new" "$to/job"
 }
 
 # follow_ready JOB — false while JOB is a follow-up whose parent job has no `ended` file.
