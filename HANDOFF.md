@@ -14,7 +14,7 @@
 
 ## State
 
-Milestone 1 is done: `stages(state, job)` in `web/src/lib/view.ts` gives the six stages, the job badge and `focus` (the stage the page opens on). The components do not use it yet.
+Milestone 1 is done. `stages(state, job)` in `web/src/lib/view.ts` gives the six stages, the job badge and `focus` (the stage the page opens on). The components do not use it yet.
 
 ## Next action
 

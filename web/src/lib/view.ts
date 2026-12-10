@@ -284,7 +284,7 @@ const CHECKS = ["gate", "check"];
 const kind = (s: Step) => s.name.split(" ")[0]; // a review round: `code 2`
 const round = (s: Step) => /-review(\d+)$/.exec(s.dir ?? "")?.[1];
 
-/** A stage's badge. No steps give skip, a running or failed step wins, and a done/todo mix gives run for a running job, else wait. */
+/** A stage's badge. No steps give skip. A running step gives run, else a failed step gives fail. A done/todo mix gives run for a running job, else wait. */
 function stepsBadge(steps: Step[], job: Job): Badge {
   if (!steps.length) return "skip";
   if (steps.some((s) => s.state === "running")) return "run";
@@ -303,12 +303,12 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   if (report) return { state: "skip", label: "", note: "" };
   if (FAILED.includes(job.state) || job.state === "blocked") return { state: "skip", label: "", note: `no merge: ${stateWord(job.state).word.toLowerCase()}` }; // the merge pass skips it
   if (!job.pr?.startsWith("http")) return job.state === "done" ? { state: "skip", label: "", note: "no PR" } : { state: "todo", label: "", note: "" };
-  // The merge pass reads only a PR's newest job: an earlier job on the branch (a SPEC.md milestone) merges with it.
+  // The merge pass reads only a PR's newest job. An earlier job on the branch (a SPEC.md milestone) merges with it.
   const later = state.jobs.filter((j) => j.repo === job.repo && j.branch === job.branch && j.id > job.id).sort(byNewest)[0];
   if (later) return { state: "todo", label: "", note: `with ${shortId(later)}` };
   const m = job.merge;
   const label = m.mode === "manual" ? "manual" : (mergePlace(state, job)?.replace(/^merge /, "") ?? "");
-  if (!m.blocks.length) return m.mode === "manual" ? { state: "ask", label, note: BLOCK_WORDS.manual } : { state: "todo", label, note: "in its turn" }; // before a merge pass: no blocks yet
+  if (!m.blocks.length) return m.mode === "manual" ? { state: "ask", label, note: BLOCK_WORDS.manual } : { state: "todo", label, note: "in its turn" }; // no blocks before the first merge pass
   const note = m.blocks.map((b) => BLOCK_WORDS[b] ?? b).join(", ");
   return { state: m.blocks.every((b) => ASK_BLOCKS.includes(b)) ? "ask" : "fail", label, note };
 }
