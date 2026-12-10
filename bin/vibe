@@ -1016,7 +1016,7 @@ job_verify() {
     fi
   fi
   if [[ -n "$skip" ]]; then v="${v:+$v, }$skip"; fi
-  # A verify dir with no check step left in after=: a verdict, not an empty `V: `.
+  # A verify dir with no check step left in after= gets a failed verdict, not an empty `V: `.
   if [[ -z "$v" ]]; then v="verify failed: no check step in after="; fi
   echo "$v" >"$d/verify"
   prev="$(cat "$d/rounds" 2>/dev/null || true)"
