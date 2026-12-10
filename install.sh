@@ -766,7 +766,7 @@ run_doctor() {
 }
 
 # install_web — on a server (~/.config/vibe/role): web/ built into the folder tailscale serves at /queue.
-# Returns 1 if npm is missing or the build fails, and leaves a how-to-build page if no page exists. An unchanged committed web/ skips the build.
+# Returns 1 if npm is missing or the build fails, and leaves a how-to-build page if no page exists. Skips the build if the committed web/ is unchanged.
 install_web() {
   local out="${XDG_STATE_HOME:-$HOME/.local/state}/vibe/web"
   grep -qx server "$HOME/.config/vibe/role" 2>/dev/null || return 0
