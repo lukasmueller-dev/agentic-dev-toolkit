@@ -24,7 +24,8 @@
 #   vibe queue stop <id>            the runner stops a running job: failed, note stopped, no requeue
 #   vibe queue fix <pr-url> <text>  a follow-up job on the PR's branch: fix <text>
 #   vibe queue choose <id> <n> [<option>]
-#                                   answer needs-you line n: fix on the branch's PR, else retry; no option clears it
+#                                   answer needs-you line n: fix on the branch's PR, else retry; no option clears it;
+#                                   a report job: fix queues one fix job from its fix.md, skip and discuss only record
 #   vibe queue wait                 block until news: one line per job end, PR merge or close, new needs-you entry
 #   vibe queue babysit <url>        record the babysit session's https:// URL for the page
 #   vibe queue run --<agent> [--drain]
@@ -732,7 +733,7 @@ agent_exec() {
   wait "$!" || rc=$?
   rm -f "$d/agent-pid"
   # A link would read host files, a FIFO blocks a read.
-  for x in result pr.md report.md verdicts needs-you; do
+  for x in result pr.md report.md fix.md verdicts needs-you; do
     if [[ -f "$d/agent/$x" && ! -L "$d/agent/$x" ]]; then cp "$d/agent/$x" "$d/$x"; fi
   done
   return "$rc"
@@ -1732,9 +1733,10 @@ cmd_queue_fix() {
 
 # vibe queue choose ID N [OPTION] — answer the open needs-you line N of ID (open_lines). OPTION, one of the line's
 # [options]: a done ID with a PR on its branch gets `vibe queue fix` of `<line> → <option>`; else `vibe queue retry ID <option>`.
+# An output=report ID: fix queues one fix job (fix_draft), skip and discuss only record; its last answered line archives it.
 # No option clears the line. ID/answered records it first; a failed fix or retry takes the record back.
 cmd_queue_choose() {
-  local d n="${2:-}" opt="${3:-}" line text j url="" old="" rc=0
+  local d n="${2:-}" opt="${3:-}" line text j url="" old="" rc=0 rep=0
   (($# == 2 || $# == 3)) || die "usage: vibe queue choose <id> <line-number> [<option>]"
   d="$(queue_job "$1")"
   line="$(open_lines "$d" | awk -v n="$n" 'index($0, n ". ") == 1 { print substr($0, length(n) + 3); exit }' || true)"
@@ -1743,6 +1745,8 @@ cmd_queue_choose() {
   if [[ -n "$opt" ]] && ! { grep -oE '\[[^]]*\]' <<<"${line:${#text}}" || true; } | grep -qxF -- "[$opt]"; then
     die "line $n of ${d##*/} has no option [$opt]"
   fi
+  if [[ "$(jget "$d/job" output)" == report ]]; then rep=1; fi
+  if ((rep)) && [[ "$opt" == fix && ! -s "$d/fix.md" ]]; then die "${d##*/} has no fix.md — no fix job to queue"; fi
   while IFS= read -r j; do
     if [[ -n "$j" && "$(jstate "$j" pr)" == http* ]]; then url="$(jstate "$j" pr)"; fi
   done < <(branch_jobs "$(jget "$d/job" repo)" "$(jget "$d/job" branch)")
@@ -1750,9 +1754,11 @@ cmd_queue_choose() {
   printf '%s\t%s\n' "$n" "$opt" >>"$d/answered"
   if [[ -z "$opt" ]]; then
     echo "cleared line $n of ${d##*/}"
-    return 0
-  fi
-  if [[ -n "$url" && "$(jstate "$d" status)" == "done" ]]; then
+  elif ((rep)) && [[ "$opt" == skip || "$opt" == discuss ]]; then
+    echo "line $n of ${d##*/}: $opt"
+  elif ((rep)) && [[ "$opt" == fix ]]; then
+    fix_draft "$d" || rc=$?
+  elif [[ -n "$url" && "$(jstate "$d" status)" == "done" ]]; then
     "$SELF_ROOT/bin/vibe" queue fix "$url" "$text → $opt" || rc=$?
   else
     "$SELF_ROOT/bin/vibe" queue retry "${d##*/}" "$opt" || rc=$?
@@ -1761,6 +1767,19 @@ cmd_queue_choose() {
     if [[ -n "$old" ]]; then printf '%s\n' "$old" >"$d/answered"; else rm -f "$d/answered"; fi
     exit 1
   fi
+  if ((rep)) && [[ -d "$d" && -z "$(open_lines "$d")" ]] && job_settled "$d"; then cmd_queue_archive "$d"; fi
+}
+
+# fix_draft JOB — `vibe queue new` of one fix job from JOB/fix.md (templates/job-fix.md): its title, done-when and task as
+# text, no job key. JOB's repo and model; branch <JOB's branch without jobs/>-fix-<date>; the default steps.
+fix_draft() {
+  local f="$1/fix.md" b title dw task
+  b="$(jget "$1/job" branch)"
+  title="$(awk 'sub(/^# +/, "") { print; exit }' "$f")"
+  dw="$(awk 'sub(/^\*\*Done when:\*\* */, "") { print; exit }' "$f")"
+  task="$(awk '!t && /^# / { t = 1; next } !w && /^\*\*Done when:\*\*/ { w = 1; next } NF { s = 1 } s' "$f")"
+  "$SELF_ROOT/bin/vibe" queue new --model "$(jget "$1/job" model)" "$(jget "$1/job" repo)" "${b#jobs/}-fix-$(date +%F)" \
+    "$dw" "**$title**"$'\n\n'"$task"
 }
 
 # fix_queue JOB URL TEXT [KEY=value...] — queue a follow-up job of JOB: fix TEXT on the PR at URL; each KEY=value
@@ -1824,6 +1843,8 @@ cmd_queue_new() {
   branch_ok "$branch" || die "bad branch '$branch': a slug"
   title="$(sed -nE 's/^\*\*([^*]+)\*\*.*/\1/p' <<<"$task")"
   if [[ -z "$title" ]]; then title="${task:0:80}"; fi
+  # One line: a second one would be a key of the job file (check= runs unsandboxed).
+  title="${title%%$'\n'*}"
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/vibe-job.XXXXXX")"
   printf 'repo=%s\nbranch=%s\nmodel=%s\ncontext=%s\n' "$repo" "$branch" "$model" "$title" >"$tmp/job"
   (branch_idle "$tmp") || {
@@ -2170,7 +2191,8 @@ job_write() {
     '<last-result>' "${last:-none}" \
     '<instructions>' "$(fm_body "$f")" \
     '<pr-template>' "$(cat "$SELF_ROOT/templates/job-pr.md")" \
-    '<report-template>' "$(cat "$SELF_ROOT/templates/job-report.md")" >"$d/prompt.md"
+    '<report-template>' "$(cat "$SELF_ROOT/templates/job-report.md")" \
+    '<fix-template>' "$(cat "$SELF_ROOT/templates/job-fix.md")" >"$d/prompt.md"
 }
 
 # job_queue DRY "REPO JOB"... — add the jobs to the queue; each one's last-run is the time it is queued.
