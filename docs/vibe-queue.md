@@ -72,22 +72,21 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Desk, 1024 px and wider: a top bar over the full width, then Home, Recurring or Settings. The page fills the screen width.
 - Top bar: "vibe queue", the tabs Home, Recurring and Settings, a grey "Paused" while the queue is paused, and the babysit link at the right. "vibe queue" links to Home.
 - Home: the job list at the left, `clamp(280px, 22vw, 440px)` wide, and the job area, which shows one job. The page opens on the first job that needs you, else the first running job, else the newest. A poll or a filter does not change which job the page shows.
-- Job list, top to bottom: the Summary, the filters, one group per repo, then "Read-only · updated HH:MM".
-  - Summary: jobs that need you, run and wait; PRs merged and jobs failed today; the next recurring run.
+- Summary band, on top of the job area in each Home state: Need you, Running, Waiting, PRs merged today, Failed today, and at the right the next recurring run.
+- Job list, top to bottom: the filters, one group per repo, then "Read-only · updated HH:MM".
   - Filters: Running, Open and Archived, with counts. One filter is always on; Open is the default. The Archived filter shows `archived`, `merged` and `closed` jobs, newest first.
-  - Repo group: the name, the job count and "Next merge: …". The Archived filter hides "Next merge". A job row has two lines: the badge, the title and the state word, then the stage and the time.
+  - Repo group: the name, then "Next merge: …" if a PR is in line. The Archived filter hides "Next merge". A job row has two lines: the badge, the title and the state word, then the stage name and the time.
 - Babysit link: "Babysit session" links the babysit session. Its dot blinks while the session is `busy`, is ink when `idle` and grey when `unknown`. Desk: `claude://claude.ai/code/<id>`; phone: `https://claude.ai/code/<id>`.
   No babysit or a `gone` one: "New babysit session" opens `claude://code/new?q=<start prompt>`; a phone copies the start prompt and opens `https://claude.ai/code`.
 - Row order in a repo: needs you or failed; running; queued or staged; done; newest id first within each.
-- Next merge: the repo's ready PRs in the order of the last merge pass, or "none". A manual PR reads "by hand".
+- Next merge: the repo's ready PRs in the order of the last merge pass. A manual PR reads "by hand".
 - Job area, top to bottom:
-  - A top line with the repo and title, "Job page ↗" (`link=`) and "PR #n ↗".
-  - The icon of the stage the page selects on open, with the job badge, then the title.
-  - Status, Stage, Time and Merge in words.
+  - A path row with the repo and title, then the buttons "Job page ↗" (`link=`) and "PR #n ↗".
+  - The icon of the stage the page selects on open, with the job badge, then the title and the status pill.
   - One Needs-you box per item.
   - The Pipeline, with the selected stage's evidence below it.
   - The live log, closed by default. A click on its header opens or closes it.
-  - The PR text: Changed, Why and Trust, with the details folded.
+  - The PR text in a panel: Changed, Why and Trust, with the details folded.
 
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
 - Pipeline: Agent, one box per skill of the job in step order, then Checks, PR and Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
@@ -99,8 +98,8 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Badges are plain dots. Done: a grey disc. Failed and waits for you: an ink disc; the row's state word tells them apart. Running: an empty ink ring that pulses. Queued: a thin grey ring. To do: a thin light ring. Not in this job: a dashed ring.
   No state colors: labels, badges and the pipeline line are ink or grey. Blue marks only links, focus and the selected box.
 - Stage evidence: a click on a box shows its evidence. The page fetches it then, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
-- Phone, below 1024 px: a list screen and a job screen. The list screen starts with a top row that holds the babysit link and icons for Recurring and Settings. Below it are the Summary, the filter chips and the repo groups with the two-line job rows.
-  The job screen has a "‹ repo" back link and a vertical pipeline; a tap on a box shows its evidence below it. Back closes the job screen.
+- Phone, below 1024 px: a list screen and a job screen. The list screen starts with a top row that holds the babysit link and icons for Recurring and Settings. Below it are the summary band, its cells wrapped, the filters and the repo groups with the two-line job rows.
+  The job screen has a "‹ repo" back link, the status pill beside or below the title, and a vertical pipeline; a tap on a box shows its evidence below it. Back closes the job screen.
 
 The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.
 

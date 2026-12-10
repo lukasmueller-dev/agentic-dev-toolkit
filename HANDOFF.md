@@ -10,15 +10,15 @@
 - **Repo:** agentic-dev-toolkit
 - **Branch:** `queue-page-polish`
 - **Worktree:** /home/lukas-mueller/github/agentic-dev-toolkit/.claude/worktrees/queue-page-polish
-- **Last updated:** 2026-12-11 · turing
+- **Last updated:** 2026-12-11
 
 ## State
 
-Nothing is built. `SPEC.md` and `spec-mock/` (the approved mockup, six HTML files) are on the branch.
+Milestone 1 (Layout) of `SPEC.md` is done and ticked. The desk still shows the old pipeline boxes with the stage panel below them.
 
 ## Next action
 
-Milestone 1 of `SPEC.md` (Layout). Done when the suite passes and `grep -q "Summary band" web/e2e/page.spec.ts` holds.
+Milestone 2 of `SPEC.md` (Graph). Done when the suite passes, `test -f web/src/lib/graph.test.ts` holds and `grep -q "open box" web/e2e/page.spec.ts` holds.
 
 ## Blockers
 
@@ -27,4 +27,6 @@ None.
 ## Gotchas (unpromoted)
 
 - `spec-mock/*.html` show system fonts until `npm ci` ran in `web/`.
-- `web/e2e/page.spec.ts` counts the buttons of the page in two tests; each new button changes the counts.
+- `npm` in the sandbox: set `npm_config_cache=$TMPDIR/npm-cache`, else `EROFS` on `~/.npm`.
+- `web/e2e/page.spec.ts` counts the buttons of the page in two tests; each new button (zoom, Fit) changes the counts.
+- `pill()` in the e2e file finds the status pill by `data-testid="pill"`.
