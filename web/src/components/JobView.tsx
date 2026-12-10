@@ -260,7 +260,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
         </div>
         <dl className="m-0 grid grid-cols-[150px_minmax(0,1fr)] gap-x-3 gap-y-1 text-[14px] leading-[22px] max-lg:grid-cols-[64px_minmax(0,1fr)] max-lg:gap-x-2.5 max-lg:gap-y-1.5 max-lg:text-[13px] max-lg:leading-5">
           <Field name="Status">
-            <Pill job={job} badge={badge} /> <span className="text-muted">{statusSentence(job, needs, state).text}</span>
+            <Pill job={job} badge={badge} /> <span className="text-muted">{statusSentence(job, needs, state)}</span>
           </Field>
           <Field name="Stage">{stageWords(job, focusStage)}</Field>
           <Field name="Time">{timeWords(job, now)}</Field>

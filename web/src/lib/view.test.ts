@@ -80,7 +80,7 @@ describe("the merge pass reads the newest job of a PR", () => {
     const s = follow({ merge: { mode: "auto", blocks: [], order: 1, conflicts: [] } });
     expect(nextMerge(s, ui.repo)).toBe("PR #250");
     expect(mergeWords(s, ui, NOW)).toBe("Merges with queue-ui-fix.");
-    expect(statusSentence(ui, [], s).text).toBe("Done. Checks passed. Merges with queue-ui-fix."); // not the stale merge file's block
+    expect(statusSentence(ui, [], s)).toBe("Done. Checks passed. Merges with queue-ui-fix."); // not the stale merge file's block
     expect(stages(s, ui).stages[5]).toMatchObject({ state: "todo", note: "with queue-ui-fix" });
     expect(mergeWords(s, job("lint"), NOW)).toBe("Merge 2 of 2. Waits for a red check.");
   });
@@ -111,7 +111,7 @@ describe("the merge pass reads the newest job of a PR", () => {
     expect(stages(calm, old)).toMatchObject({ badge: "done" });
     expect(stages(STATE, old).stages[5]).toMatchObject({ state: "skip", note: "archived: no runner merge" });
     expect(mergeWords(STATE, old, NOW)).toBe("Archived: the runner does not merge it.");
-    expect(statusSentence(old, [], STATE).text).toBe("Done. Archived: the runner does not merge it.");
+    expect(statusSentence(old, [], STATE)).toBe("Done. Archived: the runner does not merge it.");
   });
 
   it("a running follow-up on the branch: the older job merges with it", () => {
@@ -126,7 +126,7 @@ describe("the merge pass reads the newest job of a PR", () => {
     const solo = { ...s, jobs: s.jobs.filter((j) => j !== job("lint")) };
     expect(nextMerge(solo, ui.repo)).toBe("none");
     expect(mergeWords(solo, ui, NOW)).toBe("Merged with queue-ui-fix.");
-    expect(statusSentence(ui, [], solo).text).toBe("Done. Checks passed. Merged with queue-ui-fix.");
+    expect(statusSentence(ui, [], solo)).toBe("Done. Checks passed. Merged with queue-ui-fix.");
     expect(stages({ ...solo, needs_you: [] }, ui)).toMatchObject({ badge: "done" });
     expect(stages(solo, ui).stages[5]).toMatchObject({ state: "done", label: "merged", note: "with queue-ui-fix" });
   });
@@ -161,11 +161,10 @@ describe("the phone", () => {
 });
 
 describe("the panel", () => {
-  it("says one status sentence; red on failure", () => {
-    expect(statusSentence(job("queue-ui"), [], STATE)).toEqual({ text: "Done. Checks passed. Merges after your answer.", fail: false });
-    expect(statusSentence(job("lint"), STATE.needs_you.slice(1, 2), STATE)).toEqual({ text: "Done. Checks failed. Waits for a red check.", fail: true });
-    expect(statusSentence(job("sweep"), [], STATE).fail).toBe(true);
-    expect(statusSentence(job("intro"), [], STATE).text).toBe("Done. Waits for your merge.");
+  it("says one status sentence", () => {
+    expect(statusSentence(job("queue-ui"), [], STATE)).toBe("Done. Checks passed. Merges after your answer.");
+    expect(statusSentence(job("lint"), STATE.needs_you.slice(1, 2), STATE)).toBe("Done. Checks failed. Waits for a red check.");
+    expect(statusSentence(job("intro"), [], STATE)).toBe("Done. Waits for your merge.");
   });
 
   it("says what a queued job waits for: a free slot, a job's merge, or a job that ended without a merge", () => {
@@ -175,17 +174,17 @@ describe("the panel", () => {
       return statusSentence(queued, [], { ...STATE, jobs });
     };
     const docs = job("docs").id;
-    const ended = { text: "Queued. Waits for docs, which ended without a merge.", fail: true };
-    expect(waits(null)).toEqual({ text: "Queued. Waits for a free slot.", fail: false });
-    expect(waits(docs)).toEqual({ text: "Queued. Waits for docs to merge.", fail: false });
-    expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1").text).toBe("Queued. Waits for docs to merge.");
-    expect(waits(docs, "done").text).toBe("Queued. Waits for a free slot.");
-    expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1", true)).toEqual({ text: "Queued. Waits for a free slot.", fail: false }); // merged by hand, then archived
-    expect(waits(docs, "done", "push failed")).toEqual(ended);
-    expect(waits(docs, "done", "push failed", true)).toEqual(ended);
-    for (const s of ["failed", "skipped", "blocked", "closed"] as const) expect(waits(docs, s)).toEqual(ended);
-    expect(waits(docs, "merged").text).toBe("Queued. Waits for a free slot.");
-    expect(waits("20261101-000000-toolkit-archived").text).toBe("Queued. Waits for a free slot.");
+    const ended = "Queued. Waits for docs, which ended without a merge.";
+    expect(waits(null)).toBe("Queued. Waits for a free slot.");
+    expect(waits(docs)).toBe("Queued. Waits for docs to merge.");
+    expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1")).toBe("Queued. Waits for docs to merge.");
+    expect(waits(docs, "done")).toBe("Queued. Waits for a free slot.");
+    expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1", true)).toBe("Queued. Waits for a free slot."); // merged by hand, then archived
+    expect(waits(docs, "done", "push failed")).toBe(ended);
+    expect(waits(docs, "done", "push failed", true)).toBe(ended);
+    for (const s of ["failed", "skipped", "blocked", "closed"] as const) expect(waits(docs, s)).toBe(ended);
+    expect(waits(docs, "merged")).toBe("Queued. Waits for a free slot.");
+    expect(waits("20261101-000000-toolkit-archived")).toBe("Queued. Waits for a free slot.");
   });
 
   it("splits the PR text into Changed, Why, Trust and the details", () => {
@@ -336,7 +335,7 @@ describe("stages", () => {
     expect(mergeWords(st, job("intro"), NOW)).toBe("No merge: the job of 9 Dec 16:00 failed.");
     expect(stages(st, job("intro")).stages[5].note).toBe("no merge: the job of 9 Dec 16:00 failed");
     const queued = { ...fix, state: "queued" as const, wait: job("intro").id, pr: null };
-    expect(statusSentence(queued, [], { ...st, jobs: [...STATE.jobs, queued] }).text).toBe("Queued. Waits for the job of 8 Dec 09:00 to merge.");
+    expect(statusSentence(queued, [], { ...st, jobs: [...STATE.jobs, queued] })).toBe("Queued. Waits for the job of 8 Dec 09:00 to merge.");
   });
 
   it("says no merge for an earlier job whose later job on the PR failed or is blocked", () => {

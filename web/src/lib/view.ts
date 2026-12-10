@@ -81,8 +81,8 @@ export function waitsFor(job: Job) {
   return job.merge.mode === "manual" ? "Waits for your merge." : "Waits for nothing: it merges in its turn.";
 }
 
-/** The panel's one status sentence; fail: it shows red. */
-export function statusSentence(job: Job, needs: Need[], state: State): { text: string; fail: boolean } {
+/** The panel's one status sentence. */
+export function statusSentence(job: Job, needs: Need[], state: State): string {
   const need = needs.find((n) => n.kind === "failed")?.text;
   const checks = job.steps.filter((s) => s.name === "gate" || s.name === "check");
   const checksFailed = checks.some((s) => s.state === "failed");
@@ -90,30 +90,30 @@ export function statusSentence(job: Job, needs: Need[], state: State): { text: s
   switch (job.state) {
     case "running": {
       const step = job.steps.find((s) => s.state === "running");
-      return { text: `Running${step ? `: ${step.name}` : ""}.`, fail: false };
+      return `Running${step ? `: ${step.name}` : ""}.`;
     }
     case "queued": {
       const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // gone from state: archived over 7 days ago
       // wait_ok from the chain's state and pr: merged or done with no PR starts it; closed or a no-PR reason blocks it.
-      // An archived PR can be merged with no `merged` state (`vibe queue archive`): not red; the runner asks GitHub and blocks an unmerged one.
+      // An archived PR can be merged with no `merged` state (`vibe queue archive`): it starts the job; the runner asks GitHub and blocks an unmerged one.
       if (!waited || waited.state === "merged" || (waited.state === "done" && (!waited.pr || (waited.archived && waited.pr.startsWith("http")))))
-        return { text: "Queued. Waits for a free slot.", fail: false };
+        return "Queued. Waits for a free slot.";
       const blocks = waited.state === "closed" || (waited.state === "done" && !waited.pr?.startsWith("http"));
       if (FAILED.includes(waited.state) || waited.state === "blocked" || blocks)
-        return { text: `Queued. Waits for ${otherName(job, waited)}, which ended without a merge.`, fail: true };
-      return { text: `Queued. Waits for ${otherName(job, waited)} to merge.`, fail: false };
+        return `Queued. Waits for ${otherName(job, waited)}, which ended without a merge.`;
+      return `Queued. Waits for ${otherName(job, waited)} to merge.`;
     }
     case "staged":
-      return { text: "Staged. A session starts it.", fail: false };
+      return "Staged. A session starts it.";
     case "blocked":
-      return { text: `Has a question${need ? `: ${need}` : "."}`, fail: true };
+      return `Has a question${need ? `: ${need}` : "."}`;
     case "failed":
     case "skipped":
-      return { text: `${stateWord(job.state)}${need ? `: ${need}` : "."}`, fail: true };
+      return `${stateWord(job.state)}${need ? `: ${need}` : "."}`;
     case "merged":
-      return { text: "Merged.", fail: false };
+      return "Merged.";
     case "closed":
-      return { text: "Closed without a merge.", fail: false };
+      return "Closed without a merge.";
   }
   const parts = ["Done."];
   if (checksFailed) parts.push("Checks failed.");
@@ -128,7 +128,7 @@ export function statusSentence(job: Job, needs: Need[], state: State): { text: s
     else if (b.length || job.merge.mode === "manual") parts.push(waitsFor(job));
     else parts.push("Merges in its turn.");
   }
-  return { text: parts.join(" "), fail: checksFailed || verifyFailed || (job.pr !== null && !job.pr.startsWith("http")) };
+  return parts.join(" ");
 }
 
 /** The PR text: Changed, Why and Trust as label and text; the <details> body as Markdown. */
@@ -164,7 +164,7 @@ export function evidenceText(s: Step, text: string): string {
 
 export const BABYSIT_PROMPT = "Babysit the vibe queue: use the dev-queue-review skill.";
 
-/** The header link: the babysit session (live: a green dot), else a new one; a desk opens the app, a phone the web. */
+/** The header link: the babysit session (live: an ink dot), else a new one; a desk opens the app, a phone the web. */
 export function babysitLink(b: Babysit | null, phone: boolean): { text: string; href: string; live?: boolean; copy?: string } {
   if (!b || b.state === "gone") {
     return phone ? { text: "New babysit session", href: "https://claude.ai/code", copy: BABYSIT_PROMPT } : { text: "New babysit session", href: `claude://code/new?q=${encodeURIComponent(BABYSIT_PROMPT)}` };
