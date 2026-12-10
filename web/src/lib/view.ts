@@ -24,12 +24,16 @@ const WORD: Record<JobState, string> = { running: "Running", done: "Done", block
 
 export const stateWord = (s: JobState) => WORD[s];
 
-/** The newest later job, not archived, that the merge pass reads for JOB's PR. It has the same PR in any state, or it is queued or running on JOB's branch. See repo_merge in bin/vibe. */
+/** The newest later job that the merge pass reads, or read, for JOB's PR: not archived, or archived as merged or closed. It has the same PR in any state, or it is queued or running on JOB's branch. See repo_merge in bin/vibe. */
 export function mergedWith(state: State, job: Job): Job | undefined {
-  const newer = state.jobs.filter((j) => j.repo === job.repo && j.id > job.id && !j.archived);
+  // A merge archives only the later job's chain, so JOB stays in the queue until the next pr_archive pass.
+  const newer = state.jobs.filter((j) => j.repo === job.repo && j.id > job.id && (!j.archived || GONE.includes(j.state)));
   const live = (j: Job) => j.branch === job.branch && (j.state === "queued" || j.state === "running");
   return newer.filter((j) => (job.pr !== null && j.pr === job.pr) || live(j)).sort(byNewest)[0];
 }
+
+/** What JOB's PR does through the later job LATER: merged, closed, or merges with it. */
+const withWords = (later: Job) => `${later.state === "merged" ? "Merged" : later.state === "closed" ? "Closed" : "Merges"} with ${shortId(later)}.`;
 
 /** True if the merge pass ordered the job's PR and reads this job for it. An older job on the PR keeps a stale merge file. */
 const inLine = (state: State, j: Job) => j.state === "done" && !j.archived && j.merge.order !== null && !!j.pr?.startsWith("http") && !mergedWith(state, j);
@@ -105,7 +109,7 @@ export function statusSentence(job: Job, needs: Need[], state: State): { text: s
   if (verifyFailed) parts.push(need ? `${need}.` : "A step failed.");
   if (job.pr && !job.pr.startsWith("http")) parts.push(`No PR: ${job.pr}.`);
   else if (job.pr && job.archived) parts.push("Archived: the runner does not merge it.");
-  else if (job.pr && mergedWith(state, job)) parts.push(`Merges with ${shortId(mergedWith(state, job)!)}.`); // its merge file is stale
+  else if (job.pr && mergedWith(state, job)) parts.push(withWords(mergedWith(state, job)!)); // its merge file is stale
   else if (job.pr) {
     const b = job.merge.blocks;
     if (b.includes("line")) parts.push("Merges after your answer.");
@@ -190,6 +194,8 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   if (!job.pr?.startsWith("http")) return job.state === "done" ? { state: "skip", label: "", note: "no PR" } : { state: "todo", label: "", note: "" };
   // An earlier job on the PR (a SPEC.md milestone, a fix) merges with the job the merge pass reads.
   const later = mergedWith(state, job);
+  if (later?.state === "merged") return { state: "done", label: "merged", note: `with ${shortId(later)}` };
+  if (later?.state === "closed") return { state: "fail", label: "closed", note: `with ${shortId(later)}` };
   if (later) return { state: "todo", label: "", note: `with ${shortId(later)}` };
   const m = job.merge;
   const label = m.mode === "manual" ? "manual" : (mergePlace(state, job)?.replace(/^merge /, "") ?? "");
@@ -289,7 +295,7 @@ export function deskRepos(state: State, view: View | null): DeskRepo[] {
     .map((repo) => {
       const mine = all.filter((r) => r.job.repo === repo);
       const rows = mine.filter((r) => !finished(r.job) && (!view || VIEW[view](r)));
-      return { repo, name: repoName(repo), next: nextMerge(state, repo), rows, finished: view ? [] : mine.filter((r) => finished(r.job)) };
+      return { repo, name: repoName(repo), next: nextMerge(state, repo), rows, finished: view ? [] : mine.filter((r) => finished(r.job)).sort((a, b) => byNewest(a.job, b.job)) };
     })
     .filter((g) => g.rows.length || g.finished.length);
 }
@@ -329,11 +335,12 @@ export function mergeWords(state: State, job: Job, now: number) {
   if (job.state === "merged") return job.merged_at ? `Merged ${span(now - job.merged_at)} ago.` : "Merged.";
   if (job.state === "closed") return "Closed without a merge.";
   // These cases match mergeStage. The merge pass skips a failed or blocked job and reads only the newest job of a PR.
+  if (job.steps.some((s) => s.name === "report")) return "No PR: the job writes a report.";
   if (job.archived) return "Archived: the runner does not merge it.";
   if (FAILED.includes(job.state) || job.state === "blocked") return `No merge: ${stateWord(job.state).toLowerCase()}.`;
   if (!job.pr?.startsWith("http")) return job.state === "done" ? (job.pr ? `No PR: ${job.pr}.` : "No PR.") : "After the PR.";
   const later = mergedWith(state, job);
-  if (later) return `Merges with ${shortId(later)}.`;
+  if (later) return withWords(later);
   const place = mergePlace(state, job);
   const conflicts = job.merge.conflicts.length ? ` Conflicts with ${job.merge.conflicts.join(", ")}.` : "";
   return `${place ? `M${place.slice(1)}. ` : ""}${waitsFor(job)}${conflicts}`;

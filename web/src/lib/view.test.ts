@@ -27,6 +27,8 @@ describe("the desk", () => {
     expect(names(g[2].rows)).toEqual(["toolkit-lint", "toolkit-queue-ui", "toolkit-docs", "toolkit-ideas", "toolkit-hooks"]);
     expect(g[2].rows.map((r) => r.badge)).toEqual(["fail", "ask", "run", "todo", "wait"]);
     expect(names(g[2].finished)).toEqual(["toolkit-old", "toolkit-stale"]);
+    const closed = { ...job("stale"), id: "20261130-090000-toolkit-closed", state: "closed" as const, archived: true };
+    expect(names(deskRepos({ ...STATE, jobs: [...STATE.jobs, closed] }, null)[2].finished)).toEqual(["toolkit-old", "toolkit-stale", "toolkit-closed"]); // newest first, not failed first
   });
 
   it("shows only the view's open rows; a repo with none is left out", () => {
@@ -117,6 +119,16 @@ describe("the merge pass reads the newest job of a PR", () => {
     expect(stages(s, ui).stages[5]).toMatchObject({ state: "todo", note: "with queue-ui-fix" });
     expect(nextMerge(s, ui.repo)).toBe("none");
     expect(mergeWords(s, job("lint"), NOW)).toBe("Merge 1 of 1. Waits for a red check."); // its rank, not the stale order 2
+  });
+
+  it("a merged follow-up on the same PR, archived: the older job is out of the line, its PR merged", () => {
+    const s = follow({ state: "merged", archived: true, merge: { mode: "auto", blocks: [], order: null, conflicts: [] } });
+    const solo = { ...s, jobs: s.jobs.filter((j) => j !== job("lint")) };
+    expect(nextMerge(solo, ui.repo)).toBe("none");
+    expect(mergeWords(solo, ui, NOW)).toBe("Merged with queue-ui-fix.");
+    expect(statusSentence(ui, [], solo).text).toBe("Done. Checks passed. Merged with queue-ui-fix.");
+    expect(stages({ ...solo, needs_you: [] }, ui)).toMatchObject({ badge: "done" });
+    expect(stages(solo, ui).stages[5]).toMatchObject({ state: "done", label: "merged", note: "with queue-ui-fix" });
   });
 
   it("names as next merge only a PR with no block but manual: the merge pass skips a blocked PR", () => {
@@ -249,6 +261,8 @@ describe("stages", () => {
     const report = { state: "done" as const, steps: [step("agent", "done", "x"), step("report", "done", "x")] };
     expect(at("hooks", "pr", report)).toMatchObject({ state: "done", label: "report" });
     expect(at("hooks", "merge", report).state).toBe("skip");
+    const running = { ...job("hooks"), state: "running" as const, steps: [step("agent", "running", "x"), step("report", "todo", null)] };
+    expect(mergeWords(STATE, running, NOW)).toBe("No PR: the job writes a report.");
   });
 
   it("asks for a running or queued job with a needs-you line", () => {
