@@ -103,6 +103,26 @@ describe("the merge pass reads the newest job of a PR", () => {
     }
   });
 
+  it("a failed follow-up: the pass skips the PR; an archived one left the queue, so the pass reads the older job", () => {
+    const intro = job("intro");
+    const fix = { ...intro, id: "20261209-160000-thesis-intro-fix", merge: { mode: "manual" as const, blocks: [], order: null, conflicts: [] } };
+    const failed = { ...STATE, jobs: [...STATE.jobs, { ...fix, state: "failed" as const }] };
+    expect(stages(failed, intro).stages[5]).toMatchObject({ state: "todo", note: "with intro-fix" });
+    expect(nextMerge(failed, intro.repo)).toBe("none");
+    const archived = { ...STATE, jobs: [...STATE.jobs, { ...fix, state: "done" as const, archived: true }] };
+    expect(stages(archived, intro).stages[5]).toMatchObject({ state: "ask", note: "your merge" });
+    expect(nextMerge(archived, intro.repo)).toBe("PR #31, by hand");
+  });
+
+  it("an archived job with an open PR: the runner does not merge it", () => {
+    const old = { ...job("intro"), archived: true };
+    const calm = { ...STATE, needs_you: [] }; // the needs-you list holds only jobs in the queue
+    expect(stages(calm, old)).toMatchObject({ badge: "done" });
+    expect(stages(STATE, old).stages[5]).toMatchObject({ state: "skip", note: "archived: no runner merge" });
+    expect(mergeWords(STATE, old, NOW)).toBe("Archived: the runner does not merge it.");
+    expect(statusSentence(old, [], STATE).text).toBe("Done. Archived: the runner does not merge it.");
+  });
+
   it("a running follow-up on the branch: the older job merges with it", () => {
     const s = follow({ state: "running", pr: null, merge: { mode: "auto", blocks: [], order: null, conflicts: [] } });
     expect(stages(s, ui).stages[5]).toMatchObject({ state: "todo", note: "with queue-ui-fix" });
