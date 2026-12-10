@@ -265,8 +265,8 @@ queue_add() {
   echo "$d"
 }
 
-# steps_bad AFTER — why the after= list AFTER is bad; empty when good. An entry: code, review, app or
-# blast-radius, each once; the check steps (app, blast-radius) last.
+# steps_bad AFTER — why the after= list AFTER is bad; empty when good. An entry: code, review, unslop, app
+# or blast-radius, each once; the check steps (app, blast-radius) last.
 steps_bad() {
   local s a=() seen="," chk=0
   IFS=, read -ra a <<<"$1"
@@ -279,9 +279,9 @@ steps_bad() {
     seen+="$s,"
     case "$s" in
       app | blast-radius) chk=1 ;;
-      code) ;;
+      code | unslop) ;;
       *)
-        echo "$s: not code, app or blast-radius"
+        echo "$s: not code, unslop, app or blast-radius"
         return 0
         ;;
     esac
@@ -500,14 +500,19 @@ guarded() {
   echo "$rc" >"$5"
 }
 
-# branch_jobs REPO BRANCH — the job dirs in the queue on REPO's BRANCH, in id order.
+# branch_jobs REPO BRANCH — the job dirs in the queue on REPO's BRANCH, in id order, -review9 before -review10.
 branch_jobs() {
   awk -v r="repo=$1" -v b="branch=$2" '
-    function flush() { if (nr && nb) print dir }
+    function flush(   key) {
+      if (!nr || !nb) return
+      key = dir
+      if (key ~ /-review[0-9]$/) key = substr(key, 1, length(key) - 1) "0" substr(key, length(key))
+      print key "\t" dir
+    }
     FNR == 1 { flush(); nr = nb = 0; dir = FILENAME; sub(/\/job$/, "", dir) }
     $0 == r { nr = 1 }
     $0 == b { nb = 1 }
-    END { flush() }' "$QDIR"/*/job 2>/dev/null || true
+    END { flush() }' "$QDIR"/*/job 2>/dev/null | LC_ALL=C sort | cut -f2 || true
 }
 
 # epoch_of 'YYYY-MM-DD HH:MM:SS' — the epoch seconds of a local time, GNU or BSD date; empty when malformed.
@@ -752,14 +757,14 @@ job_agent() {
 }
 
 # job_after JOB — the steps after the job's commits (steps_bad): `after=` in the job file,
-# else in queue.conf, else `code`. Present but empty means no step.
+# else in queue.conf, else `code,unslop`. Present but empty means no step.
 job_after() {
   if grep -q '^after=' "$1/job" 2>/dev/null; then
     jget "$1/job" after
   elif grep -q '^after=' "$QCONF/queue.conf" 2>/dev/null; then
     qconf after "" # qconf drops a trailing # comment
   else
-    echo code
+    echo code,unslop
   fi
 }
 
@@ -776,23 +781,39 @@ job_steps() {
   done | awk '!seen[$0]++'
 }
 
-# fix_steps JOB — the steps whose findings the job's session fixes (code), one per line.
+# fix_steps JOB — the steps whose findings the job's session fixes (code, unslop), one per line.
 fix_steps() { job_steps "$1" | grep -Evx 'app|blast-radius' || true; }
 
 # check_steps JOB — the check steps (a verdict, no fix), comma-separated: KINDS of vibe-verify.sh.
 check_steps() { job_steps "$1" | grep -Ex 'app|blast-radius' | paste -sd, - || true; }
 
-# review_on JOB — true when the job has a fix step: review rounds.
-review_on() { [[ -n "$(fix_steps "$1")" ]]; }
-
 # review_next JOB N STEP AGAIN — the step after round N of STEP (N=0, STEP empty: after the agent):
-# `<N+1> code`, `verify` or nothing (the PR). AGAIN=1: the round earned another one.
+# `<N+1> <step>`, `verify` or nothing (the PR). AGAIN=1: STEP earned another round; it runs if after= still lists STEP.
+# Else the first fix step with no round yet, not the one behind STEP: after= can change during a round.
 review_next() {
-  if (($4)) || [[ -z "$3" ]] && review_on "$1"; then
-    echo "$(($2 + 1)) code"
-  elif [[ -n "$(check_steps "$1")" ]]; then
-    echo verify
+  local s
+  if (($4)) && grep -qx "$3" <<<"$(fix_steps "$1")"; then
+    echo "$(($2 + 1)) $3"
+    return 0
   fi
+  for s in $(fix_steps "$1"); do
+    if (($(step_rounds "$1" "$2" "$s") == 0)); then
+      echo "$(($2 + 1)) $s"
+      return 0
+    fi
+  done
+  if [[ -n "$(check_steps "$1")" ]]; then echo verify; fi
+}
+
+# step_rounds JOB N STEP — how many of rounds 1..N in JOB's chain ran STEP.
+step_rounds() {
+  local b i s k=0
+  b="$(review_base "$1")"
+  for ((i = 1; i <= $2; i++)); do
+    s="$(jget "$b-review$i/job" step)"
+    if [[ "${s:-code}" == "$3" ]]; then k=$((k + 1)); fi
+  done
+  echo "$k"
 }
 
 # job_code JOB — true when the job makes a PR (no output=report) and has commits ahead of its base.
@@ -835,13 +856,13 @@ review_follow() {
   follow_job "$d" "$f" "review=$n" "step=$step"
 }
 
-# review_agent JOB N — the reviewer of round N: its JSON result in JOB/review.json; its exit code.
+# review_agent JOB N STEP — the reviewer of round N, of fix step STEP: its JSON result in JOB/review.json; its exit code.
 review_agent() {
   local d="$1" model rc=0
   model="$(jget "$d/job" review_model)"
   agent_exec "$d" vibe-review.sh "$(jstate "$d" worktree)" "$(jstate "$d" name)-review$2" \
     "${model:-$(qconf review_model sonnet)}" "$(qconf review_level high)" "$(jstate "$d" base)" \
-    >"$d/review.json" 2>>"$d/log" || rc=$?
+    "$3" >"$d/review.json" 2>>"$d/log" || rc=$?
   result_only "$d/review.json"
   return "$rc"
 }
@@ -861,8 +882,8 @@ review_findings() {
     "$1/review.json" >"$1/findings"
 }
 
-# review_fix JOB — resume the job's session: it fixes or rejects each
-# finding and writes JOB/verdicts. No session, no fix: every finding stays open.
+# review_fix JOB STEP — resume the job's session: it fixes or rejects each finding of STEP
+# and writes JOB/verdicts. unslop may change pr.md. No session, no fix: every finding stays open.
 review_fix() {
   local d="$1"
   [[ -s "$d/session" ]] || return 0
@@ -874,7 +895,13 @@ review_fix() {
     echo
     echo "Write $d/agent/verdicts, one line per finding:"
     echo "<number>=fixed <commit sha>, <number>=rejected <reason>, or <number>=open."
-    echo "Do not change result or pr.md. Do not push."
+    if [[ "$2" == unslop ]]; then
+      echo "A finding in pr.md: change $d/agent/pr.md, then write <number>=fixed pr.md."
+      echo "The repo's writing rules win over a finding: reject it."
+      echo "Do not change result. Do not push."
+    else
+      echo "Do not change result or pr.md. Do not push."
+    fi
   } >"$d/fix.md"
   job_agent "$d" "$d/fix.md" "$(jstate "$d" session)"
 }
@@ -926,18 +953,22 @@ review_pr_md() {
         print line[i]
       }
     }' "$d/pr.base" >"$d/pr.md"
-  rm -f "$d/pr.base"
+  # An unslop round's agent/pr.md goes too: a repair session would copy it back over this pr.md.
+  rm -f "$d/pr.base" "$d/agent/pr.md"
 }
 
-# job_review JOB — round N: a fresh reviewer on base...HEAD, then the
-# job's session fixes what it found. A fix that is not trivial earns another round;
+# job_review JOB — round N of fix step STEP: a fresh reviewer on base...HEAD, then the
+# job's session fixes what it found. A fix that is not trivial earns another round of STEP;
 # then the next step (review_next); the last one publishes the PR with the rounds in its body.
 job_review() {
-  local d="$1" n rc=0 count=0 before wt line f v i=0 s=s next=0 prev ev e nx tag
-  n="$(jget "$d/job" review)" wt="$(jstate "$d" worktree)"
-  tag="R$n"
+  local d="$1" n step rc=0 count=0 before wt line f v i=0 s=s next=0 prev ev e nx tag own="$1/agent/"
+  n="$(jget "$d/job" review)" wt="$(jstate "$d" worktree)" step="$(jget "$d/job" step)"
+  step="${step:-code}" tag="R$n"
+  if [[ "$step" != code ]]; then tag+=" $step"; fi
   : >"$d/log"
-  review_agent "$d" "$n" || rc=$?
+  # The unslop reviewer and its fix session get pr.md in JOB/agent; agent_exec copies it back.
+  if [[ "$step" == unslop ]]; then agent_copy "$d" pr.md; fi
+  review_agent "$d" "$n" "$step" || rc=$?
   if stopped "$d" || hung "$d"; then return 0; fi
   if ((rc != 0)) || ! review_findings "$d"; then
     line="$tag: review failed"
@@ -947,7 +978,7 @@ job_review() {
     line="$tag: $count finding$s"
     if ((count > 0)); then
       before="$(agent_git -C "$wt" rev-parse HEAD)"
-      review_fix "$d" || rc=$?
+      review_fix "$d" "$step" || rc=$?
       if stopped "$d" || hung "$d" "fix cut off"; then return 0; fi
       ev="$(job_result "$d")"
       if ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; then
@@ -966,17 +997,18 @@ job_review() {
         return 0
       else
         line+=" → $(review_tally "$d" "$count")"
-        if ((n < $(qconf review_rounds 2))) && review_big "$wt" "$before"; then next=1; fi
+        if (($(step_rounds "$d" "$n" "$step") < $(qconf review_rounds 2))) && review_big "$wt" "$before"; then next=1; fi
       fi
     fi
   fi
   {
-    echo "**$tag** — ${line#*: }"
+    echo "**R$n** — ${line#*: }" # no step name: the queue page finds a round by this heading
     echo
     if [[ -f "$d/findings" ]]; then
       while IFS= read -r f; do
         i=$((i + 1)) v="$(jget "$d/verdicts" "$i")"
-        echo "$f → ${v:-open}"
+        f+=" → ${v:-open}"
+        echo "${f//"$own"/}" # the unslop reviewer names pr.md by its local path; the PR body leaves the machine
       done <"$d/findings"
       echo
     fi
@@ -984,7 +1016,7 @@ job_review() {
   prev="$(cat "$d/rounds" 2>/dev/null || true)"
   echo "${prev:+$prev · }$line" >"$d/rounds"
   if stopped "$d"; then return 0; fi
-  nx="$(review_next "$d" "$n" code "$next")"
+  nx="$(review_next "$d" "$n" "$step" "$next")"
   if [[ -n "$nx" ]]; then
     review_follow "$d" "$nx"
   else
@@ -1378,8 +1410,8 @@ open_lines() {
 }
 
 # review_blocks JOB — " line" and/or " findings" over every job on JOB's branch: the PR's job, its review rounds,
-# verify step and fixes. line: an open needs-you line (open_lines). findings: the last review round left one open or
-# failed, or the verify step failed (V: fail, dirty, verify failed).
+# verify step and fixes. line: an open needs-you line (open_lines). findings: the last review round of a fix step left
+# one open or failed, or the verify step failed (V: fail, dirty, verify failed).
 review_blocks() {
   local j rd="" line="" last v
   while IFS= read -r j; do
@@ -1390,7 +1422,9 @@ review_blocks() {
   done < <(branch_jobs "$(jget "$1/job" repo)" "$(jget "$1/job" branch)")
   printf '%s' "$line"
   [[ -n "$rd" ]] || return 0
-  last="$(awk -F ' · ' '{ for (i = 1; i <= NF; i++) if ($i ~ /^R[0-9]+:/) r = $i } END { print r }' "$rd/rounds")"
+  # The last round per step (`R1:` code, `R2 unslop:`): a clean unslop round does not clear an open code finding.
+  last="$(awk -F ' · ' '{ for (i = 1; i <= NF; i++) if ($i ~ /^R[0-9]+( unslop)?:/) { s = $i; sub(/:.*/, "", s); sub(/^R[0-9]+/, "", s); r[s] = $i } }
+    END { for (s in r) printf "%s|", r[s] }' "$rd/rounds")"
   v="$(awk -F ' · ' '{ for (i = 1; i <= NF; i++) if ($i ~ /^V: /) r = $i } END { print r }' "$rd/rounds")"
   case "$last|$v" in *open\|* | *"review failed|"* | *"|V: fail"* | *"|V: dirty"* | *"|V: verify failed"*) printf ' findings' ;; esac
 }

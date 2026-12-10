@@ -1145,7 +1145,7 @@ two_findings() {
   mkjob 02-b "$r" task-b ok
   drain
   [ "$(cat "$Q/01-a/status")" = failed ]
-  [ "$(cat "$Q/01-a/note")" = "bad after=old-skill: old-skill: not code, app or blast-radius" ]
+  [ "$(cat "$Q/01-a/note")" = "bad after=old-skill: old-skill: not code, unslop, app or blast-radius" ]
   [ "$(cat "$Q/02-b/status")" = failed ]
   grep -q '^bad after=code,old-skill: ' "$Q/02-b/note"
   [ ! -e "$STUBS/claude.log" ]
@@ -1155,8 +1155,25 @@ two_findings() {
   VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$REPO_ROOT/claude/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review1 sonnet high main
   [ "$status" -eq 0 ]
   grep -qx 'Run /code-review high origin/main\.\.\.HEAD\. Then return its findings through the structured output\.' "$STUBS/claude.log"
-  run grep -c '^Apply the ' "$STUBS/claude.log"
+  run grep -c -e '^Apply the ' -e 'SKILL.md' "$STUBS/claude.log"
   [ "$output" = 0 ]
+}
+
+@test "review: vibe-review.sh unslop reads the unslop SKILL.md, scoped to the added prose, with no --add-dir on it" {
+  local skill="$HOME/.claude/skills/unslop/SKILL.md"
+  VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$REPO_ROOT/claude/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review2 sonnet high main unslop
+  [ "$status" -eq 0 ]
+  grep -qF "Read $skill first; the Skill tool refuses it." "$STUBS/claude.log"
+  grep -qF "only the prose lines that origin/main...HEAD adds" "$STUBS/claude.log"
+  grep -qF "$BATS_TEST_TMPDIR/pr.md" "$STUBS/claude.log"
+  grep -q -- '--disallowedTools Edit,Write,NotebookEdit' "$STUBS/claude.log"
+  [ "$(grep -o -- '--add-dir [^ ]*' "$STUBS/claude.log")" = "--add-dir $BATS_TEST_TMPDIR" ]
+  run grep -c '/code-review' "$STUBS/claude.log"
+  [ "$output" = 0 ]
+  rm "$skill"
+  VIBE_JOB_DIR="$BATS_TEST_TMPDIR" run bash "$REPO_ROOT/claude/vibe-review.sh" "$BATS_TEST_TMPDIR" proj-review2 sonnet high main unslop
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no $skill"* ]] || false
 }
 
 @test "review: findings → the job's session fixes them, a second round, one PR body with both rounds" {
@@ -1285,7 +1302,123 @@ two_findings() {
   [ -d "$Q/02-b-review2" ]
 }
 
-@test "review: on by default; no structured_output → the PR opens with 'R1: review failed'" {
+@test "review: after=code,unslop → code rounds, then unslop rounds that may change pr.md; the round cap counts per step" {
+  local r k b
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=code,unslop
+  two_findings
+  for k in 2 3 4; do cp "$STUBS/review-1.json" "$STUBS/review-$k.json"; done
+  printf '1=fixed @SHA@\n2=fixed pr.md\n' >"$STUBS/verdicts"
+  touch "$STUBS/fix-big" "$STUBS/fix-pr"
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(grep -h '^step=' "$Q"/01-a-review*/job | paste -sd, -)" = "step=code,step=code,step=unslop,step=unslop" ]
+  [ "$(grep -c '^Run /code-review ' "$STUBS/claude.log")" = 2 ]
+  [ "$(grep -c '^Apply the unslop skill ' "$STUBS/claude.log")" = 2 ]
+  [ "$(grep -c 'pr create' "$STUBS/gh.log")" = 1 ]
+  [ ! -e "$STUBS/review-1.pr" ]
+  grep -q '^feat: queue work$' "$STUBS/review-3.pr"
+  grep -qx 'Do not change result or pr.md. Do not push.' "$Q/01-a-review1/fix.md"
+  grep -qF "change $Q/01-a-review3/agent/pr.md" "$Q/01-a-review3/fix.md"
+  b="$Q/01-a-review4/pr-body.md"
+  [ "$(grep -c '^unslopped$' "$b")" = 2 ]
+  grep -q '^\*\*Trust:\*\* R1: 2 findings → 2 fixed · R2: 2 findings → 2 fixed · R3 unslop: 2 findings → 2 fixed · R4 unslop: 2 findings → 2 fixed · ' "$b"
+  grep -q '^\*\*R3\*\* — 2 findings → 2 fixed$' "$b"
+}
+
+@test "review: an open finding of either step blocks the merge; a later clean round of the other step does not clear it" {
+  local r
+  r="$(make_repo proj)"
+  run_max 1
+  echo after=code,unslop >"$CONF"
+  mkjob 01-a "$r" task-a ok
+  two_findings
+  printf '%s' '{"type":"result","structured_output":{"findings":[]}}' >"$STUBS/review-2.json"
+  printf '1=fixed @SHA@\n2=open\n' >"$STUBS/verdicts"
+  drain
+  grep -q '^\*\*Trust:\*\* R1: 2 findings → 1 fixed, 1 open · R2 unslop: 0 findings · blocks: findings$' "$Q/01-a-review2/pr-body.md"
+  cp "$STUBS/review-2.json" "$STUBS/review-3.json"
+  cp "$STUBS/review-1.json" "$STUBS/review-4.json"
+  mkjob 02-b "$r" task-b ok
+  drain
+  grep -q '^\*\*Trust:\*\* R1: 0 findings · R2 unslop: 2 findings → 1 fixed, 1 open · blocks: findings$' "$Q/02-b-review2/pr-body.md"
+}
+
+@test "review: a check repair after an unslop round keeps the rounds in the PR body" {
+  local r b
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=unslop 'check=test ! -f fix.txt || test -f fixed.txt'
+  two_findings
+  printf '%s' '{"type":"result","structured_output":{"findings":[]}}' >"$STUBS/review-2.json"
+  printf '1=fixed @SHA@\n2=fixed @SHA@\n' >"$STUBS/verdicts"
+  touch "$STUBS/fix-big" "$STUBS/repair-fix"
+  drain
+  [ "$status" -eq 0 ]
+  b="$Q/01-a-review2/pr-body.md"
+  grep -q '^\*\*Trust:\*\* check pass after a repair · R1 unslop: 2 findings → 2 fixed · R2 unslop: 0 findings · ' "$b"
+  grep -q '^\*\*R1\*\* — 2 findings → 2 fixed$' "$b"
+  grep -q '^\*\*R2\*\* — 0 findings$' "$b"
+}
+
+@test "review: the job dir's path, in a finding or a verdict, stays out of the PR body" {
+  local r p
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=unslop
+  p="$Q/01-a-review1/agent/pr.md"
+  printf '{"type":"result","structured_output":{"findings":[{"file":"%s","line":3,"summary":"slop in %s","failure_scenario":"reads badly"}]}}' "$p" "$p" >"$STUBS/review-1.json"
+  printf '1=rejected %s is fine\n' "$p" >"$STUBS/verdicts"
+  drain
+  [ "$status" -eq 0 ]
+  # shellcheck disable=SC2016 # the backticks are literal
+  grep -qF '1. `pr.md:3` — slop in pr.md Failure: reads badly → rejected pr.md is fine' "$Q/01-a-review1/pr-body.md"
+  run grep -cF "$Q" "$Q/01-a-review1/pr-body.md"
+  [ "$output" = 0 ]
+}
+
+@test "review: after= emptied during a round → no further round, even after a big fix" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=code
+  two_findings
+  printf '1=fixed @SHA@\n2=fixed @SHA@\n' >"$STUBS/verdicts"
+  touch "$STUBS/fix-big"
+  # The job file as `vibe queue set <id> after=` leaves it, written during the fix of round 1.
+  cat >"$STUBS/claude.more" <<'EOS'
+if [ "$mode" = fix ]; then grep -v '^after=' "$jd/job" >"$jd/job.new"; echo after= >>"$jd/job.new"; mv "$jd/job.new" "$jd/job"; fi
+EOS
+  drain
+  [ "$status" -eq 0 ]
+  [ ! -e "$Q/01-a-review2" ]
+  [ "$(cat "$Q/01-a-review1/pr")" = "https://example.com/pull/1" ]
+}
+
+@test "review: after= changed during a round → each listed step without a round still runs, none runs twice" {
+  local r
+  r="$(make_repo proj)"
+  echo after=code,unslop >"$CONF"
+  two_findings
+  printf '%s' '{"type":"result","structured_output":{"findings":[]}}' >"$STUBS/review-2.json"
+  cp "$STUBS/review-2.json" "$STUBS/review-3.json"
+  cp "$STUBS/review-1.json" "$STUBS/review-4.json"
+  printf '1=fixed @SHA@\n2=fixed @SHA@\n' >"$STUBS/verdicts"
+  # The current step leaves the list during its round: code first, the next one still runs.
+  echo "[ \"\$mode\" != fix ] || echo after=unslop >\"$CONF\"" >"$STUBS/claude.more"
+  mkjob 01-a "$r" task-a ok
+  drain
+  [ "$status" -eq 0 ]
+  grep -qx step=unslop "$Q/01-a-review2/job"
+  [ "$(cat "$Q/01-a-review2/pr")" = "https://example.com/pull/1" ]
+  # unslop leaves the list during its round: code ran already.
+  echo after=code,unslop >"$CONF"
+  echo "[ \"\$mode\" != fix ] || echo after=code >\"$CONF\"" >"$STUBS/claude.more"
+  mkjob 02-b "$r" task-b ok
+  drain
+  [ "$status" -eq 0 ]
+  [ ! -e "$Q/02-b-review3" ]
+  [ "$(cat "$Q/02-b-review2/pr")" = "https://example.com/pull/1" ]
+}
+
+@test "review: on by default, code then unslop; no structured_output → the PR opens with both rounds failed" {
   local r b
   r="$(make_repo proj)"
   : >"$CONF"
@@ -1293,11 +1426,13 @@ two_findings() {
   drain
   [ "$status" -eq 0 ]
   [ "$(cat "$Q/01-a-review1/note")" = "R1: review failed" ]
-  [ "$(grep -c '^-p ' "$STUBS/claude.log")" = 2 ]
-  [ "$(cat "$Q/01-a-review1/pr")" = "https://example.com/pull/1" ]
+  [ "$(cat "$Q/01-a-review2/note")" = "R2 unslop: review failed" ]
+  [ "$(grep -c '^-p ' "$STUBS/claude.log")" = 3 ]
+  [ "$(grep -E -o '^(Run /code-review|Apply the unslop skill)' "$STUBS/claude.log" | paste -sd, -)" = "Run /code-review,Apply the unslop skill" ]
+  [ "$(cat "$Q/01-a-review2/pr")" = "https://example.com/pull/1" ]
   grep -q -- 'pr create --draft --base main --head task-a --title feat: queue work' "$STUBS/gh.log"
-  b="$(cat "$Q/01-a-review1/pr-body.md")"
-  [[ "$b" == *"**Trust:** R1: review failed · blocks: findings"*"<details>"*"**R1** — review failed"*"</details>"* ]] || false
+  b="$(cat "$Q/01-a-review2/pr-body.md")"
+  [[ "$b" == *"**Trust:** R1: review failed · R2 unslop: review failed · blocks: findings"*"<details>"*"**R1** — review failed"*"**R2** — review failed"*"</details>"* ]] || false
   git -C "$BATS_TEST_TMPDIR/proj.git" rev-parse -q --verify refs/heads/task-a
 }
 
@@ -1500,7 +1635,7 @@ verify_skill() {
   printf 'repo=%s\nbranch=y\nafter=cod\n' "$r" >"$b/job"
   run "$VIBE" queue add "$a" "$b"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"after=cod — cod: not code, app or blast-radius"* ]] || false
+  [[ "$output" == *"after=cod — cod: not code, unslop, app or blast-radius"* ]] || false
   [ -z "$(ls "$Q")" ]
   printf 'repo=%s\nbranch=y\nafter=_template\n' "$r" >"$b/job"
   run "$VIBE" queue add "$b"
@@ -1519,8 +1654,8 @@ verify_skill() {
   [ "$status" -eq 0 ]
   printf 'repo=%s\nbranch=y\nafter=code,dev-queue-review\n' "$r" >"$b/job"
   run "$VIBE" queue add "$b"
-  [[ "$output" == *"dev-queue-review: not code, app or blast-radius"* ]] || false
-  for v in app blast-radius,app code,app; do
+  [[ "$output" == *"dev-queue-review: not code, unslop, app or blast-radius"* ]] || false
+  for v in app blast-radius,app code,app unslop code,unslop,app; do
     printf 'repo=%s\nbranch=y\nafter=%s\n' "$r" "$v" >"$b/job"
     run "$VIBE" queue add "$b"
     [ "$status" -eq 0 ]
@@ -1677,6 +1812,21 @@ EOF
   echo "R1: 2 findings → 1 fixed, 1 open · R2: 1 finding → 1 fixed · V: pass" >"$Q/01-a/rounds"
   drain
   [ -n "$(merges)" ]
+}
+
+@test "merge pass: round 10 is newer than round 9, so its open finding blocks the merge" {
+  local r n
+  r="$(make_repo proj)"
+  prjob 01-a "$r" task-a 1 a.txt a
+  for n in 9 10; do
+    mkdir "$Q/01-a-review$n" && cp "$Q/01-a/job" "$Q/01-a/status" "$Q/01-a/ended" "$Q/01-a-review$n/"
+  done
+  echo "R9 unslop: 1 finding → 1 fixed" >"$Q/01-a-review9/rounds"
+  echo "R9 unslop: 1 finding → 1 fixed · R10 unslop: 1 finding → 1 open" >"$Q/01-a-review10/rounds"
+  drain
+  [ "$status" -eq 0 ]
+  [ -z "$(merges)" ]
+  [ "$(jget "$Q/01-a/merge" blocks)" = findings ]
 }
 
 @test "merge pass: a conflicting PR orders after the clean one; the first unblocked PR in order merges" {

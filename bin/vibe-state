@@ -159,14 +159,14 @@ def with_cmd(out, chain, kv):
 def steps(b, chain, kv):
     """The steps of one job and its last dir. b: the base dir, archived when not in kv;
     chain: the dirs of b in the queue, b first when there, then its review rounds and verify step.
-    A step per after= entry: each round of a fix step (code, a skill), each check step (app, blast-radius)."""
+    A step per after= entry: each round of a fix step (code, unslop), each check step (app, blast-radius)."""
     out, last, job = [], chain[0], kv[chain[0]]
     if b in kv:
         out.append(step("agent", mark(b), "", b))
         if job.get("output") == "report":
             st = "done" if read(os.path.join(b, "report.md")) else "failed" if status(b) in FINAL else "todo"
             return with_cmd(out + [step("report", st, "", b)], chain, kv), last
-    after = job["after"] if "after" in job else conf("after", "") if "after" in CONF_KEYS else "code"
+    after = job["after"] if "after" in job else conf("after", "") if "after" in CONF_KEYS else "code,unslop"
     # shortcut: the old verify key of a job queued before the upgrade adds its check steps (job_steps in bin/vibe)
     entries = list(dict.fromkeys("code" if e == "review" else e for e in (after + "," + job.get("verify", "")).split(",") if e))
     fixes, checks = [e for e in entries if e not in CHECKS], [e for e in entries if e in CHECKS]
@@ -180,8 +180,8 @@ def steps(b, chain, kv):
         out.append(step("%s %s" % (kv[d].get("step") or "code", n), m, v, d))
     vdir = [d for d in chain if kv[d].get("review") == "verify"]
     if status(last) not in FINAL and not vdir:
-        done = kv[rounds[-1]].get("step") or "code" if rounds else None
-        out += [step(e, "todo") for e in fixes[fixes.index(done) + 1 if done in fixes else 0:]]
+        ran = {kv[d].get("step") or "code" for d in rounds}
+        out += [step(e, "todo") for e in fixes if e not in ran]
     if vdir:
         last = vdir[0]
         v = first(last, "verify") or (first(last, "note") if status(last) in FINAL else "")
@@ -262,8 +262,8 @@ def main():
     now = time.time()
     archived = {p[:-4] for p in glob.glob(os.path.join(ROOT, "archive", "*", "*", "job")) if now - (epoch(p[:-4], "ended") or 0) < KEEP}
     jobs_kv = {d: keys(d + "/job") for d in dirs + sorted(archived)}
-    branch = {}  # (repo, branch) -> every dir on it, id order (by basename: queue and archive mixed)
-    for d in sorted(jobs_kv, key=os.path.basename):
+    branch = {}  # (repo, branch) -> every dir on it, id order (by basename: queue and archive mixed), -review9 before -review10
+    for d in sorted(jobs_kv, key=lambda d: re.sub(r"-review(\d)$", r"-review0\1", os.path.basename(d))):
         branch.setdefault((jobs_kv[d].get("repo", "").rstrip("/"), jobs_kv[d].get("branch", "")), []).append(d)
 
     needs = []

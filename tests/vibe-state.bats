@@ -201,7 +201,25 @@ q() { jq -r "$1" "$DOC"; }
   echo "done" >"$Q/20261207-100000-proj-a-review1/status"
   state
   [ "$(q '.jobs | length')" = 1 ]
-  [ "$(q '.jobs[0].steps | map("\(.name) \(.state)") | join(",")')" = "code 1 done,code 2 running,gate todo,pr todo" ]
+  [ "$(q '.jobs[0].steps | map("\(.name) \(.state)") | join(",")')" = "code 1 done,code 2 running,unslop todo,gate todo,pr todo" ]
+}
+
+@test "unslop: a step of the default list; its round shows the step, its result and the skill as cmd" {
+  local b="$Q/20261207-100000-proj-a"
+  rjob "$Q" "${b##*/}" queued /x/proj a
+  state
+  [ "$(q '.jobs[0].steps | map(.name) | join(",")')" = "agent,code,unslop,gate,pr" ]
+  echo "done" >"$b/status"
+  rjob "$Q" "${b##*/}-review1" "done" /x/proj a review=1 step=code
+  rjob "$Q" "${b##*/}-review2" "done" /x/proj a review=2 step=unslop
+  echo "R2 unslop: 2 findings → 2 fixed" >"$b-review2/note"
+  state
+  [ "$(q '.jobs[0].steps[2] | "\(.name) \(.state) \(.text) · \(.cmd)"')" = "unslop 2 done 2 fixed · unslop skill" ]
+  # after= reordered during the code round: unslop has no round yet.
+  rjob "$Q" 20261207-110000-proj-b "done" /x/proj b after=unslop,code
+  rjob "$Q" 20261207-110000-proj-b-review1 running /x/proj b after=unslop,code review=1 step=code
+  state
+  [ "$(q '.jobs[] | select(.branch == "b") | .steps | map("\(.name) \(.state)") | join(",")')" = "agent done,code 1 running,unslop todo,gate todo,pr todo" ]
 }
 
 @test "step marks: a running round with check.log and no gate.log is done, the gate step is skipped and check runs" {
@@ -308,6 +326,17 @@ q() { jq -r "$1" "$DOC"; }
   rjob "$Q" 20261207-100001-proj-a queued /x/proj a
   state
   [ "$(q '.needs_you | length')" = 0 ]
+}
+
+@test "needs-you: round 10 is newer than round 9, so its used repair is conflict" {
+  local d="$Q/20261207-100000-proj-a"
+  rjob "$Q" "${d##*/}" "done" /x/proj a
+  rjob "$Q" "${d##*/}-review9" "done" /x/proj a review=9
+  rjob "$Q" "${d##*/}-review10" "done" /x/proj a review=10
+  echo "done: x; origin/main conflicts; the repair is used — merge it by hand" >"$d-review10/note"
+  echo https://github.com/o/proj/pull/7 >"$d-review10/pr"
+  state
+  [ "$(q '.needs_you[] | "\(.kind) \(.id)"')" = "conflict ${d##*/}-review10" ]
 }
 
 @test "the schema check fails on a key the schema lacks, a key the document lacks and a wrong state" {

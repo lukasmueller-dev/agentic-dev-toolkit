@@ -104,7 +104,7 @@ rec() {
   run "$VIBE" job run "$r" badday
   [[ "$output" == *"bad day 'someday'"* ]] || false
   run "$VIBE" job run "$r" badafter
-  [[ "$output" == *"bad after:  app: not code, app or blast-radius"* ]] || false
+  [[ "$output" == *"bad after:  app: not code, unslop, app or blast-radius"* ]] || false
   run "$VIBE" job run "$BATS_TEST_TMPDIR/nowhere" health
   [[ "$output" == *"no directory"* ]] || false
 }

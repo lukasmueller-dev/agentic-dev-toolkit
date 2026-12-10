@@ -31,7 +31,7 @@ review_rounds=2
 review_trivial=20
 review_model=sonnet
 review_level=high
-after=code         # the step list (Review below); empty: no step
+after=code,unslop  # the step list (Review below); empty: no step
 memory_max=12%     # per job, default 100% ÷ 8 jobs; a systemd size (6G) or infinity
 web_port=7341      # the page endpoint, 127.0.0.1 only (step 3)
 web_login=         # your tailnet login; empty: every page read gets 403
@@ -76,7 +76,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
 - Steps: a table, one row per step of `steps[]`: the mark and name, `cmd` (one truncated line), the result `text`.
   ✓ done, ● running, ○ to come, ✗ failed (the row is red). A report job shows `agent · report`.
-- A row with a `dir` opens on its evidence, fetched on open and every 3 s while its step runs (none yet: "No evidence yet."): code round, its section of `round-details.md`; app, blast-radius, the `**V**` section; gate, check, the last 20 lines of `gate.log`, `check.log`; agent, the `result` line.
+- A row with a `dir` opens on its evidence, fetched on open and every 3 s while its step runs (none yet: "No evidence yet."): code or unslop round, its section of `round-details.md`; app, blast-radius, the `**V**` section; gate, check, the last 20 lines of `gate.log`, `check.log`; agent, the `result` line.
 
 The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.
 
@@ -125,18 +125,19 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - Archive: every 10 min one `gh pr list --state all --label agent` per repo; a settled job whose PR merged or closed (its review rounds and verify step too) gets `merged` or `closed` (epoch s), then moves to `archive/<YYYY-MM>/`. `vibe queue state` keeps it in `jobs[]` for 7 days.
 - Merge-in: before the final gate and check (no review round follows, or after the last one), the runner merges `origin/<base>` into the branch. On a conflict the runner aborts the merge, pushes the branch as it is and queues the conflict repair. The job ends `done`, note `origin/<base> conflicts → repair <id>`.
 - Ready: a `done` job with a green gate and check gets `gh pr ready`. An open `SPEC.md` milestone keeps the draft until the last one.
-- Blocks keep a ready PR open: `line` (an open `needs-you` line in a job dir of the branch), `findings` (the last review round left one open, or failed), `protect`, `manual` (`merge=manual` in the job file, by `dev-queue-add`), `checks` (a red GitHub check, or `SPEC.md` or `HANDOFF.md` in the diff), `conflict` (its one repair did not hold), `merge` (GitHub refused the merge; the next PR in order gets its turn). A pending check waits.
+- Blocks keep a ready PR open: `line` (an open `needs-you` line in a job dir of the branch), `findings` (the last review round of a fix step left one open, or failed), `protect`, `manual` (`merge=manual` in the job file, by `dev-queue-add`), `checks` (a red GitHub check, or `SPEC.md` or `HANDOFF.md` in the diff), `conflict` (its one repair did not hold), `merge` (GitHub refused the merge; the next PR in order gets its turn). A pending check waits.
 - Merge pass: every 10 min per repo, over the ready `agent` PRs whose newest job ended `done` and whose branch has no live job. Order 1 merges clean onto `origin/<default>` (`git merge-tree`), order 2 onto that plus order 1, and so on. Each job gets a `merge` file (`mode`, `blocks`, `order`, `conflicts`), then `gh pr merge --merge --delete-branch` takes the first unblocked PR in order, one per pass. A PR that conflicts with `main` gets one repair job, `vibe queue fix <pr-url> merge origin/main, keep the intent of both sides` on `model=sonnet`.
 - Protect file: `.vibe-jobs/protect` on `origin/<default>`, one git pathspec per line, `#` a comment. A PR whose diff touches one gets block `protect`.
 - A failed push writes `push failed` (git-lfs: `push failed (git-lfs: push by hand)`) to `pr`; a failed `gh pr create` writes `PR not created`. The `done` job is in `needs_you[]` with that note.
 - Each runner git call on a job's tree and the checkout of a resumed branch run with `core.hooksPath=/dev/null` (`agent_git` in `skills/_lib/lib.sh`): no repo hook runs, the job's own hooks included. A relative `core.hooksPath` would run them unsandboxed. `agent_push` refuses a push when `git-lfs` is installed and a commit to push adds or changes a path that `filter=lfs` maps (any `.gitattributes`, `.git/info/attributes`): the pre-push hook that uploads the LFS objects is off. A push that changes no LFS path goes through.
-- Steps: `after=` is the ordered step list, comma-separated; default `code`. Each entry once; the check steps last.
+- Steps: `after=` is the ordered step list, comma-separated; default `code,unslop`. Each entry once; the check steps last.
   - `code` (or `review`): `/code-review <review_level> origin/<base>...HEAD` inside a prompt (a bare slash command returns no findings).
+  - `unslop`: the reviewer reads `~/.claude/skills/unslop/SKILL.md` and checks `pr.md` and the prose lines the diff adds (`*.md`, comments, docstrings). The repo's writing rules win. Its fix session may change `pr.md`. No skill file → `review failed`.
   - `app`, `blast-radius`: check steps, a verdict and no fix (Verify below).
 - Review: a `done` job with commits ahead of its base queues `<id>-review1` (key `step=`, the first fix step) before any push. A fresh read-only session runs `claude/vibe-review.sh` with the step. The job's own session fixes or rejects each finding.
-- Another round of the same step (`<id>-review<N+1>`) runs only when the round found something and its fix changed a file outside `*.md` or more than `review_trivial` lines. `review_rounds` caps the rounds per step; what stays open goes to the PR body. Then the next fix step gets round N+1.
+- Another round of the same step (`<id>-review<N+1>`) runs only when the round found something and its fix changed a file outside `*.md` or more than `review_trivial` lines. `review_rounds` caps the rounds per step; what stays open goes to the PR body. Then the first fix step with no round yet gets round N+1.
 - The last review round, or the verify step after it, pushes and opens the PR. PR body: the `**Changed:**` line of `pr.md`, then the runner's `**Why:** <context=>` and `**Trust:** <gate and check, a repair> · <R<n>: … · V: …> · <merge auto, or blocks: …>`. Findings, verdicts, verify checks and the gate and check logs sit inside `<details>`.
-- No `structured_output` → `R<n>: review failed`. The PR opens.
+- No `structured_output` → `R<n>: review failed` (`R<n> unslop: …` for an unslop round). The next step runs; after the last one the PR opens.
 - A fix session with a non-zero exit, or with an error result (a 429 spend limit) → `failed`, note `R<n>: … → fix failed: API error 429; <worktree> has uncommitted changes`. No PR; `vibe queue retry <id>` adopts the worktree.
 - No review for `blocked` or `failed` jobs, `output=report` jobs, or a job without commits. `after=` empty in `queue.conf` or the job file turns it off. `vibe queue add` and `vibe queue conf` refuse an unknown step, a step twice and a fix step after a check step.
 - Verify: a check step in `after=` (`dev-queue-add` on request) queues `<id>-verify` after the last review round, or after the agent with no fix step. A fresh read-only session runs `claude/vibe-verify.sh` with `review_model`.
