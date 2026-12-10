@@ -204,7 +204,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
   const note = useJobFile(job.archived ? lastDirOf(job) : null, "note").data; // an archived job's end reason
   const { stages: list, badge, focus } = stages(state, job, note);
   const [picked, setPicked] = useState<Stage["key"] | null>(null); // the clicked stage; null follows the job's focus stage
-  const sel = list.find((s) => s.key === (picked ?? focus))!;
+  const sel = list.find((s) => s.key === picked) ?? list.find((s) => s.key === focus)!; // a clicked box can leave the list on a poll: the focus box then
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
   const pr = job.pr?.startsWith("http") ? job.pr : null;
   const link = job.link && /^https?:\/\//.test(job.link) ? job.link : null;

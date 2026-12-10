@@ -262,14 +262,19 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
   if (job.state === "blocked" && agentState === "fail") agentState = "ask"; // a question, not a failure
 
   const stage = (key: StageKey, name: string, badge: Badge, label: string, note: string, steps: Step[]): Stage => ({ key, name, state: badge, label, note, steps });
+  // job_verify in bin/vibe skips app in a repo with no verify-* skill, and runs app and blast-radius as one verify with one verdict.
+  const noSkill = (s: Step) => s.name === "app" && s.text.includes("no verify skill");
+  const shared = skillSteps.filter((s) => VERIFY.includes(s.name) && s.dir && s.state !== "todo" && !noSkill(s)).length > 1;
   const skills = [...new Set(skillSteps.map(kind))].map((k) => {
     const mine = skillSteps.filter((s) => kind(s) === k);
+    if (mine.some(noSkill)) return stage(k, skillName(k), "skip", "", "no verify skill", mine);
     const ran = mine.filter((s) => s.dir && s.state !== "todo").length; // a queued round has a dir, but it did not run
     const note = mine
       .filter((s) => s.text)
       .map((s) => (round(s) ? `R${round(s)}: ${s.text}` : s.text))
       .join(" · ");
-    return stage(k, skillName(k), stepsBadge(mine, job), ran ? plural(ran, "round", "rounds") : "", note, mine);
+    const label = shared && VERIFY.includes(k) ? "shared verdict" : ran ? plural(ran, "round", "rounds") : "";
+    return stage(k, skillName(k), stepsBadge(mine, job), label, note, mine);
   });
 
   const prNumberText = prNumber(job.pr);
@@ -355,7 +360,7 @@ export function summary(state: State, now: number): string[] {
   const run = state.jobs.filter((j) => j.state === "running").length;
   const wait = state.jobs.filter((j) => j.state === "queued" || j.state === "staged").length;
   const today = startOfDay(now);
-  const merged = state.jobs.filter((j) => (j.merged_at ?? 0) >= today).length;
+  const merged = new Set(state.jobs.filter((j) => (j.merged_at ?? 0) >= today).map((j) => j.pr ?? j.id)).size; // each job on a merged PR gets a merged marker
   const failed = state.jobs.filter((j) => FAILED.includes(j.state) && (j.ended_at ?? 0) >= today).length;
   const next = state.recurring
     .filter((r) => r.next_run && r.state !== "invalid")

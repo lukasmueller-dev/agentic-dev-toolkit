@@ -19,6 +19,8 @@ describe("the desk", () => {
 
   it("says what needs you, runs and waits, what merged and failed today, and the next recurring run", () => {
     expect(summary(STATE, NOW)).toEqual(["4 jobs need you · 2 run · 2 wait", "1 PR merged today · 1 job failed today", "Next recurring run: proofread (thesis) on 2026-12-10"]);
+    const fix = { ...job("old"), id: "20261209-090000-toolkit-old-fix" }; // a second job on PR #249: one PR
+    expect(summary({ ...STATE, jobs: [...STATE.jobs, fix] }, NOW)[1]).toBe("1 PR merged today · 1 job failed today");
     expect(summary({ ...STATE, jobs: [], recurring: [] }, NOW)).toEqual(["0 jobs need you · 0 run · 0 wait", "0 PRs merged today · 0 jobs failed today", "No recurring job"]);
   });
 
@@ -387,6 +389,17 @@ describe("stages", () => {
     expect(at("lint", "merge", { state: "blocked" })).toMatchObject({ state: "skip", note: "no merge: has a question" });
     expect(at("lint", "merge", { pr: null, steps: [step("agent", "done", "x")] })).toMatchObject({ state: "skip", note: "no PR" });
     expect(at("docs", "merge").state).toBe("todo");
+  });
+
+  it("marks the shared verdict of app and blast-radius; a repo with no verify skill gives /verify-* no run", () => {
+    const both = [step("agent", "done", "x"), step("app", "failed", "x-verify", "fail"), step("blast-radius", "failed", "x-verify", "fail")];
+    expect(of("queue-ui", { steps: both }).stages.filter((s) => s.key === "app" || s.key === "blast-radius").map((s) => [s.state, s.label])).toEqual([
+      ["fail", "shared verdict"],
+      ["fail", "shared verdict"],
+    ]);
+    const none = [step("agent", "done", "x"), step("app", "done", "x-verify", "pass, no verify skill"), step("blast-radius", "done", "x-verify", "pass, no verify skill")];
+    expect(at("queue-ui", "app", { steps: none })).toMatchObject({ state: "skip", label: "", note: "no verify skill" });
+    expect(at("queue-ui", "blast-radius", { steps: none })).toMatchObject({ state: "done", label: "1 round" });
   });
 
   it("gives a skill box its round count and each round's result", () => {

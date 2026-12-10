@@ -91,6 +91,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
 - Pipeline: Agent, one box per skill step of the job in step order, then Checks, PR and Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
   A skill box is named `/<skill>`: `code` reads `/code-review`, `app` reads `/verify-*`. It shows its round count and each round's result. A skill the job lacks gets no box.
+  `app` and `blast-radius` run as one verify with one verdict, so both boxes read "shared verdict". With no `verify-*` skill in the repo, `/verify-*` reads "no verify skill".
   Checks holds `gate` and `check`; a job with no check shows a dashed Checks box. A report job's PR box reads `report`. A box the job lacks reads "Not in this job".
   The page selects the first box that needs you, has failed or is running. If there is none, it selects the last done box.
   The job article is at most 1680 px wide, and the boxes share its width.

@@ -145,16 +145,27 @@ test("Desk: a running step's evidence refreshes, and once more when the step end
   await expect(stage).toContainText("not ok 3 the end", { timeout: 8000 });
 });
 
-test("Desk: app and blast-radius get a box each, in step order; each shows the verify section once", async ({ page }) => {
+test("Desk: app and blast-radius get a box each, in step order, marked as one shared verdict; each shows the verify section once", async ({ page }) => {
   await page.route("**/queue/api/job/*-verify/round-details.md", (r) => r.fulfill({ body: "**V** — pass\n\nthe page builds\n", contentType: "text/plain" }));
   await open(page, withSteps([at("agent", "done", DOCS), at("app", "done", `${DOCS}-verify`), at("blast-radius", "done", `${DOCS}-verify`), at("pr", "todo", null)]));
   await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
-  await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, /^\/verify-\*1 round/, /^\/blast-radius1 round/, /^Checks/, /^PR/, /^Merge/]);
+  await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, "/verify-*shared verdict", "/blast-radiusshared verdict", /^Checks/, /^PR/, /^Merge/]);
   const stage = job(page).getByRole("region", { name: "Stage" });
   for (const name of ["/verify-*", "/blast-radius"]) {
     await card(page, name.replace("*", "\\*")).click();
     await expect(stage.getByText("the page builds")).toHaveCount(1);
   }
+});
+
+test("Desk: a clicked box that leaves the pipeline on a poll gives the selection back to the focus box", async ({ page }) => {
+  await open(page, withSteps([at("agent", "running", DOCS), at("unslop", "todo", null), at("gate", "todo", null), at("pr", "todo", null)]));
+  await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
+  await card(page, "/unslop").click();
+  await expect(card(page, "/unslop")).toHaveAttribute("aria-pressed", "true");
+  await page.route("**/queue/api/state", (r) => r.fulfill({ json: withSteps([at("agent", "failed", DOCS), at("gate", "todo", null), at("pr", "todo", null)]) }));
+  await expect(card(page, "/unslop")).toHaveCount(0, { timeout: 8000 });
+  await expect(card(page, "Agent")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("docs: trim the README");
 });
 
 test("Desk: a poll does not move the page to a job that needs you sooner", async ({ page }) => {
