@@ -35,7 +35,7 @@ const WORD: Record<JobState, string> = { running: "Running", done: "Done", block
 
 export const stateWord = (s: JobState) => WORD[s];
 
-/** The word of a job row and the status pill: Needs you; Failed for a done job with a red check; else the state word. */
+/** The word of a job row and the status pill: Needs you; Failed for a done job with a failed check; else the state word. */
 export const pillWord = (job: Job, badge: Badge) =>
   badge === "ask" ? "Needs you" : badge === "fail" && job.state === "done" ? "Failed" : job.archived && job.state === "blocked" ? "Blocked" : stateWord(job.state);
 
@@ -184,7 +184,7 @@ export function evidenceText(s: Step, text: string): string {
 
 export const BABYSIT_PROMPT = "Babysit the vibe queue: use the dev-queue-babysit skill.";
 
-/** The babysit link. It opens the babysit session and shows a dot for its state. With no live session, it opens a new one. A desk opens the app, a phone the web. */
+/** The babysit link. It opens the babysit session and shows a dot for its state. With no live session, it opens a new one. The link opens the app on a desk and the website on a phone. */
 export function babysitLink(b: Babysit | null, phone: boolean): { text: string; href: string; dot?: "busy" | "idle" | "unknown"; copy?: string } {
   if (!b || b.state === "gone") {
     return phone ? { text: "New babysit session", href: "https://claude.ai/code", copy: BABYSIT_PROMPT } : { text: "New babysit session", href: `claude://code/new?q=${encodeURIComponent(BABYSIT_PROMPT)}` };
@@ -263,7 +263,7 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
   if (job.state === "blocked" && !job.archived && agentState === "fail") agentState = "ask"; // an open question, not a failure
 
   const stage = (key: StageKey, name: string, badge: Badge, label: string, note: string, steps: Step[]): Stage => ({ key, name, state: badge, label, note, steps });
-  // job_verify in bin/vibe skips app in a repo with no verify-* skill, and runs app and blast-radius as one verify with one verdict.
+  // job_verify in bin/vibe skips app in a repo with no verify-* skill, and runs app and blast-radius as one verify step with one verdict.
   const noSkill = (s: Step) => s.name === "app" && s.text.includes("no verify skill");
   const shared = skillSteps.filter((s) => VERIFY.includes(s.name) && s.dir && s.state !== "todo" && !noSkill(s)).length > 1;
   const skills = [...new Set(skillSteps.map(kind))].map((k) => {
@@ -363,7 +363,7 @@ export function summary(state: State, now: number): string[] {
   const wait = state.jobs.filter((j) => j.state === "queued" || j.state === "staged").length;
   const today = startOfDay(now);
   const merged = new Set(state.jobs.filter((j) => (j.merged_at ?? 0) >= today).map((j) => j.pr ?? j.id)).size; // each job on a merged PR gets a merged marker
-  const failed = state.jobs.filter((j) => j.state === "failed" && (j.ended_at ?? 0) >= today).length; // not skipped: a cancelled job did not fail
+  const failed = state.jobs.filter((j) => j.state === "failed" && (j.ended_at ?? 0) >= today).length; // `skipped` does not count, because a cancelled job did not fail
   const next = state.recurring
     .filter((r) => r.next_run && r.state !== "invalid")
     .sort((a, b) => (a.next_run! < b.next_run! ? -1 : a.next_run! > b.next_run! ? 1 : 0))[0];

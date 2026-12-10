@@ -75,7 +75,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Job list, top to bottom: the Summary, the filters, one group per repo, then "Read-only · updated HH:MM".
   - Summary: jobs that need you, run and wait; PRs merged and jobs failed today; the next recurring run.
   - Filters: Running, Open and Archived, with counts. One filter is always on; Open is the default. The Archived filter shows `archived`, `merged` and `closed` jobs, newest first.
-  - Repo group: the name, the job count and "Next merge: …" (not under Archived). A job row has two lines: the badge, the title and the state word, then the stage and the time.
+  - Repo group: the name, the job count and "Next merge: …". The Archived filter hides "Next merge". A job row has two lines: the badge, the title and the state word, then the stage and the time.
 - Babysit link: "Babysit session" links the babysit session. Its dot blinks while the session is `busy`, is ink when `idle` and grey when `unknown`. Desk: `claude://claude.ai/code/<id>`; phone: `https://claude.ai/code/<id>`.
   No babysit or a `gone` one: "New babysit session" opens `claude://code/new?q=<start prompt>`; a phone copies the start prompt and opens `https://claude.ai/code`.
 - Row order in a repo: needs you or failed; running; queued or staged; done; newest id first within each.

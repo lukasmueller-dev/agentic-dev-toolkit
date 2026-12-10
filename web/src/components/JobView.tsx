@@ -57,7 +57,7 @@ const TILE: Record<BadgeKey, string> = {
   skip: "bg-white text-edge border-line-strong border-dashed",
 };
 
-/** The phone's stage rows, joined by a dotted line that is dark below a done stage; the selected row shows its evidence below it. */
+/** The phone's stage rows, joined by a dotted line that is dark below a done stage. The selected row shows its evidence under it. */
 function PhonePipeline({ list, sel, onPick, merge }: { list: Stage[]; sel: string; onPick: (key: Stage["key"]) => void; merge: string }) {
   let dark = false;
   return (
