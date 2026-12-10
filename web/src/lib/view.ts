@@ -14,61 +14,15 @@ export function shortId(job: Pick<Job, "id" | "repo">) {
 
 export const prNumber = (pr: string | null) => (pr?.startsWith("http") ? pr.replace(/\/+$/, "").split("/").pop() ?? null : null);
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /** The job a needs-you id names: `<dir>[:<line>]`, the dir a job or one of its steps. */
 export function jobOf(state: State, id: string): Job | undefined {
   const dir = id.split(":")[0];
   return state.jobs.find((j) => j.id === dir || j.steps.some((s) => s.dir === dir));
 }
 
-const startOfDay = (now: number) => {
-  const d = new Date(now * 1000);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime() / 1000;
-};
+const WORD: Record<JobState, string> = { running: "Running", done: "Done", blocked: "Has a question", failed: "Failed", skipped: "Skipped", merged: "Merged", closed: "Closed", staged: "Staged", queued: "Queued" };
 
-/** The 3 summary lines: jobs that run and wait; PRs merged and jobs failed today; the next recurring run. */
-export function summary(state: State, now: number): string[] {
-  const run = state.jobs.filter((j) => j.state === "running").length;
-  const wait = state.jobs.filter((j) => j.state === "queued" || j.state === "staged").length;
-  const today = startOfDay(now);
-  const merged = state.jobs.filter((j) => (j.merged_at ?? 0) >= today).length;
-  const failed = state.jobs.filter((j) => FAILED.includes(j.state) && (j.ended_at ?? 0) >= today).length;
-  const next = state.recurring
-    .filter((r) => r.next_run && r.state !== "invalid")
-    .sort((a, b) => (a.next_run! < b.next_run! ? -1 : a.next_run! > b.next_run! ? 1 : 0))[0];
-  return [
-    `${plural(run, "job runs", "jobs run")} · ${wait} ${wait === 1 ? "waits" : "wait"}`,
-    `${plural(merged, "PR", "PRs")} merged today · ${plural(failed, "job", "jobs")} failed today`,
-    next ? `Next recurring run: ${next.job} (${repoName(next.repo)}) on ${next.next_run}` : "No recurring job",
-  ];
-}
-
-export type Tone = "fail" | "run" | "pass" | "muted";
-
-export function stateWord(s: JobState): { word: string; tone: Tone } {
-  switch (s) {
-    case "running":
-      return { word: "Running", tone: "run" };
-    case "done":
-      return { word: "Done", tone: "pass" };
-    case "blocked":
-      return { word: "Has a question", tone: "fail" };
-    case "failed":
-      return { word: "Failed", tone: "fail" };
-    case "skipped":
-      return { word: "Skipped", tone: "fail" };
-    case "merged":
-      return { word: "Merged", tone: "pass" };
-    case "closed":
-      return { word: "Closed", tone: "muted" };
-    case "staged":
-      return { word: "Staged", tone: "muted" };
-    default:
-      return { word: "Queued", tone: "muted" };
-  }
-}
+export const stateWord = (s: JobState) => WORD[s];
 
 /** The newest later job, not archived, that the merge pass reads for JOB's PR. It has the same PR in any state, or it is queued or running on JOB's branch. See repo_merge in bin/vibe. */
 export function mergedWith(state: State, job: Job): Job | undefined {
@@ -90,54 +44,7 @@ export function mergePlace(state: State, job: Job) {
 /** Finished: archived, merged or closed. */
 export const finished = (j: Job) => j.archived || GONE.includes(j.state);
 
-/** The phone's summary line: what runs and waits, what merged today. */
-export function summaryLine(state: State, now: number) {
-  const [runs, today] = summary(state, now);
-  return `${runs} · ${today.split(" · ")[0]}`;
-}
-
-export type Mark = "help" | "x" | "spin" | "clock" | "dashed" | "check";
-export type PhoneRow = { job: Job; meta: string; mark: Mark; tone: Tone };
-export type StateGroup = { name: "Needs you" | "Running" | "Waits" | "Done"; rows: PhoneRow[] };
-
-const MARK: Record<JobState, Mark> = { running: "spin", queued: "clock", staged: "dashed", done: "check", merged: "check", blocked: "help", failed: "x", skipped: "x", closed: "x" };
 const byNewest = (a: Job, b: Job) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
-
-/** A phone row: its mark, and `repo · PR #n · what it is`; a question or a failure is red. */
-function phoneRow(state: State, job: Job): PhoneRow {
-  const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
-  const own = stateWord(job.state);
-  const question = job.state === "blocked" || needs.some((n) => n.kind === "line");
-  const bad = needs.find((n) => n.kind === "failed" || n.kind === "conflict"); // a conflict line: its repair failed
-  const red = needs.length > 0 && job.merge.blocks.some((b) => b === "checks" || b === "merge"); // a red check, or GitHub refused the merge
-  const failed = FAILED.includes(job.state) || bad !== undefined || red;
-  const merge = needs.length && job.pr?.startsWith("http") ? waitsFor(job).slice(0, -1) : undefined; // a merge line
-  const need = FAILED.includes(job.state) ? undefined : (bad?.text.replace(/^PR #\d+: /, "") ?? merge); // the meta names the PR
-  const word = question ? "Has a question" : (need ?? own.word);
-  const pr = prNumber(job.pr);
-  return {
-    job,
-    meta: [repoName(job.repo), pr && `PR #${pr}`, word].filter(Boolean).join(" · "),
-    mark: question ? "help" : failed ? "x" : MARK[job.state],
-    tone: question || failed ? "fail" : own.tone,
-  };
-}
-
-/** The phone's groups of open jobs, empty ones left out: Needs you (failed, skipped, blocked, a needs-you line), Running, Waits, Done; then the finished jobs. */
-export function stateGroups(state: State): { groups: StateGroup[]; finished: PhoneRow[] } {
-  const needs = new Set(state.needs_you.map((n) => jobOf(state, n.id)?.id));
-  const groups: StateGroup[] = [
-    { name: "Needs you", rows: [] },
-    { name: "Running", rows: [] },
-    { name: "Waits", rows: [] },
-    { name: "Done", rows: [] },
-  ];
-  for (const job of state.jobs.filter((j) => !finished(j)).sort(byNewest)) {
-    const at = FAILED.includes(job.state) || job.state === "blocked" || needs.has(job.id) ? 0 : job.state === "running" ? 1 : job.state === "queued" || job.state === "staged" ? 2 : 3;
-    groups[at].rows.push(phoneRow(state, job));
-  }
-  return { groups: groups.filter((g) => g.rows.length), finished: state.jobs.filter(finished).sort(byNewest).map((j) => phoneRow(state, j)) };
-}
 
 const BLOCK_WORDS: Record<string, string> = {
   line: "your answer",
@@ -183,7 +90,7 @@ export function statusSentence(job: Job, needs: Need[], state: State): { text: s
       return { text: `Has a question${need ? `: ${need}` : "."}`, fail: true };
     case "failed":
     case "skipped":
-      return { text: `${stateWord(job.state).word}${need ? `: ${need}` : "."}`, fail: true };
+      return { text: `${stateWord(job.state)}${need ? `: ${need}` : "."}`, fail: true };
     case "merged":
       return { text: "Merged.", fail: false };
     case "closed":
@@ -202,16 +109,6 @@ export function statusSentence(job: Job, needs: Need[], state: State): { text: s
     else parts.push("Merges in its turn.");
   }
   return { text: parts.join(" "), fail: checksFailed || verifyFailed || (job.pr !== null && !job.pr.startsWith("http")) };
-}
-
-/** The 2 merge lines: mode · order · conflicts; what it waits for. Null without a PR. */
-export function mergeLines(job: Job): [string, string] | null {
-  if (!job.pr?.startsWith("http") || GONE.includes(job.state)) return null;
-  const m = job.merge;
-  return [
-    [m.mode, m.order === null ? "no order" : `order ${m.order}`, m.conflicts.length ? `conflicts ${m.conflicts.join(", ")}` : "no conflict"].join(" · "),
-    waitsFor(job),
-  ];
 }
 
 /** The PR text: Changed, Why and Trust as label and text; the <details> body as Markdown. */
@@ -285,7 +182,7 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   if (job.state === "closed") return { state: "fail", label: "closed", note: "closed without a merge" };
   if (report) return { state: "skip", label: "", note: "" };
   if (job.archived) return { state: "skip", label: "", note: "archived: no runner merge" }; // the merge pass reads only queue/
-  if (FAILED.includes(job.state) || job.state === "blocked") return { state: "skip", label: "", note: `no merge: ${stateWord(job.state).word.toLowerCase()}` }; // the merge pass skips it
+  if (FAILED.includes(job.state) || job.state === "blocked") return { state: "skip", label: "", note: `no merge: ${stateWord(job.state).toLowerCase()}` }; // the merge pass skips it
   if (!job.pr?.startsWith("http")) return job.state === "done" ? { state: "skip", label: "", note: "no PR" } : { state: "todo", label: "", note: "" };
   // An earlier job on the PR (a SPEC.md milestone, a fix) merges with the job the merge pass reads.
   const later = mergedWith(state, job);
@@ -419,7 +316,7 @@ export function timeWords(job: Job, now: number) {
   if (job.state === "running" && job.started_at) return `runs ${span(now - job.started_at)}`;
   if (job.ended_at) return `ended ${span(now - job.ended_at)} ago`;
   const at = created(job);
-  return at === null ? "–" : `${stateWord(job.state).word.toLowerCase()} ${span(now - at)}`;
+  return at === null ? "–" : `${stateWord(job.state).toLowerCase()} ${span(now - at)}`;
 }
 
 /** The Merge line in words. */
@@ -428,7 +325,7 @@ export function mergeWords(state: State, job: Job, now: number) {
   if (job.state === "closed") return "Closed without a merge.";
   // These cases match mergeStage. The merge pass skips a failed or blocked job and reads only the newest job of a PR.
   if (job.archived) return "Archived: the runner does not merge it.";
-  if (FAILED.includes(job.state) || job.state === "blocked") return `No merge: ${stateWord(job.state).word.toLowerCase()}.`;
+  if (FAILED.includes(job.state) || job.state === "blocked") return `No merge: ${stateWord(job.state).toLowerCase()}.`;
   if (!job.pr?.startsWith("http")) return job.state === "done" ? (job.pr ? `No PR: ${job.pr}.` : "No PR.") : "After the PR.";
   const later = mergedWith(state, job);
   if (later) return `Merges with ${shortId(later)}.`;
@@ -439,6 +336,14 @@ export function mergeWords(state: State, job: Job, now: number) {
 
 /** The Stage line: the focus stage and its label, or the state word for a queued, staged, merged or closed job. */
 export function stageWords(job: Job, stage: Stage) {
-  if (["queued", "staged", "merged", "closed"].includes(job.state)) return stateWord(job.state).word;
+  if (["queued", "staged", "merged", "closed"].includes(job.state)) return stateWord(job.state);
   return stage.label ? `${stage.name} · ${stage.label}` : stage.name;
+}
+
+/** The second line of a phone row: the stage and the time; a queued, staged, merged or closed job gives the time only. */
+export function rowLine(state: State, job: Job, now: number) {
+  const time = timeWords(job, now);
+  if (["queued", "staged", "merged", "closed"].includes(job.state)) return time[0].toUpperCase() + time.slice(1);
+  const { stages: list, focus } = stages(state, job);
+  return `${stageWords(job, list.find((s) => s.key === focus)!)} · ${time}`;
 }

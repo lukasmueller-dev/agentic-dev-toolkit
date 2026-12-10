@@ -1,21 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Job, State } from "@/api";
 import { NOW, PR_BODY, STATE } from "@/lib/fixture";
-import { BABYSIT_PROMPT, babysitLink, deskRepos, evidenceFile, evidenceText, finished, mergeLines, mergeWords, nextMerge, openJob, prParts, stages, stageWords, stateGroups, statusSentence, summary, summaryLine, timeWords, viewCount } from "@/lib/view";
+import { BABYSIT_PROMPT, babysitLink, deskRepos, evidenceFile, evidenceText, finished, mergeWords, nextMerge, openJob, prParts, rowLine, stages, stageWords, statusSentence, timeWords, viewCount } from "@/lib/view";
 
 const job = (id: string) => STATE.jobs.find((j) => j.id.endsWith(id))!;
-
-describe("summary", () => {
-  it("says what runs and waits, what merged and failed today, and the next recurring run", () => {
-    expect(summary(STATE, NOW)).toEqual(["2 jobs run · 2 wait", "1 PR merged today · 1 job failed today", "Next recurring run: proofread (thesis) on 2026-12-10"]);
-    expect(summary({ ...STATE, jobs: [], recurring: [] }, NOW)).toEqual(["0 jobs run · 0 wait", "0 PRs merged today · 0 jobs failed today", "No recurring job"]);
-  });
-
-  it("counts a blocked job as a question, not as failed", () => {
-    const blocked = { ...STATE, jobs: STATE.jobs.map((j) => (j.state === "failed" ? { ...j, state: "blocked" as const } : j)) };
-    expect(summary(blocked, NOW)[1]).toBe("1 PR merged today · 0 jobs failed today");
-  });
-});
 
 describe("finished", () => {
   it("call a job finished when archived, merged or closed", () => {
@@ -131,42 +119,11 @@ describe("the merge pass reads the newest job of a PR", () => {
 });
 
 describe("the phone", () => {
-  it("says the summary in one line", () => {
-    expect(summaryLine(STATE, NOW)).toBe("2 jobs run · 2 wait · 1 PR merged today");
-  });
-
-  it("groups the open jobs by state: Needs you first; then the finished jobs", () => {
-    const { groups, finished } = stateGroups(STATE);
-    const short = (rows: { job: Job }[]) => rows.map((r) => r.job.id.replace(/^\d{8}-\d{6}-/, ""));
-    expect(groups.map((g) => [g.name, short(g.rows)])).toEqual([
-      ["Needs you", ["lab-sweep", "toolkit-lint", "toolkit-queue-ui", "thesis-intro"]],
-      ["Running", ["toolkit-docs", "lab-train"]],
-      ["Waits", ["toolkit-ideas", "toolkit-hooks"]],
-    ]);
-    expect(groups[0].rows.map((r) => [r.mark, r.tone, r.meta])).toEqual([
-      ["x", "fail", "lab · Failed"],
-      ["x", "fail", "toolkit · PR #251 · Checks failed (exit 1)"],
-      ["help", "fail", "toolkit · PR #250 · Has a question"],
-      ["check", "pass", "thesis · PR #31 · Waits for your merge"],
-    ]);
-    expect(groups[2].rows.map((r) => r.mark)).toEqual(["dashed", "clock"]);
-    const checks = { kind: "merge" as const, id: job("intro").id, text: "PR #31 waits: checks", options: [] };
-    const red = { ...STATE, needs_you: [checks], jobs: STATE.jobs.map((j) => (j === job("intro") ? { ...j, merge: { ...j.merge, mode: "auto" as const, blocks: ["checks"] } } : j)) };
-    expect(stateGroups(red).groups[0].rows.find((r) => r.job.id === job("intro").id)).toMatchObject({ mark: "x", tone: "fail", meta: "thesis · PR #31 · Waits for a red check" });
-    const conflict = { kind: "conflict" as const, id: job("intro").id, text: "PR #31: its conflict repair failed; merge it by hand", options: [] };
-    expect(stateGroups({ ...STATE, needs_you: [conflict] }).groups[0].rows.find((r) => r.job === job("intro"))).toMatchObject({
-      mark: "x",
-      tone: "fail",
-      meta: "thesis · PR #31 · its conflict repair failed; merge it by hand",
-    });
-    expect(short(finished)).toEqual(["toolkit-old", "toolkit-stale"]);
-    const calm = { ...STATE, needs_you: [] };
-    expect(stateGroups(calm).groups.map((g) => [g.name, g.rows.length])).toEqual([
-      ["Needs you", 1],
-      ["Running", 2],
-      ["Waits", 2],
-      ["Done", 3],
-    ]);
+  it("gives a row's second line: the stage and the time, or the time only for a queued, staged, merged or closed job", () => {
+    expect(rowLine(STATE, job("lint"), NOW)).toBe("Checks · gate · ended 30 min ago");
+    expect(rowLine(STATE, job("docs"), NOW)).toBe("Agent · opus · high · runs 10 min");
+    expect(rowLine(STATE, job("hooks"), NOW)).toBe("Queued 50 min");
+    expect(rowLine(STATE, job("old"), NOW)).toBe("Merged 2 h ago");
   });
 });
 
@@ -196,11 +153,6 @@ describe("the panel", () => {
     for (const s of ["failed", "skipped", "blocked", "closed"] as const) expect(waits(docs, s)).toEqual(ended);
     expect(waits(docs, "merged").text).toBe("Queued. Waits for a free slot.");
     expect(waits("20261101-000000-toolkit-archived").text).toBe("Queued. Waits for a free slot.");
-  });
-
-  it("gives the merge lines", () => {
-    expect(mergeLines(job("intro"))).toEqual(["manual · order 1 · no conflict", "Waits for your merge."]);
-    expect(mergeLines(job("docs"))).toBeNull();
   });
 
   it("splits the PR text into Changed, Why, Trust and the details", () => {

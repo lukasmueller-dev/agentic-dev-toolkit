@@ -193,94 +193,121 @@ test("Desk: the babysit link with an ink dot; with none, a link to start one; no
 
 test.describe("a phone, 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+  const list = (page: Page) => page.getByRole("navigation", { name: "Jobs by repo" });
+  const chip = (page: Page, name: string) => list(page).getByRole("group", { name: "Filter" }).getByRole("button", { name: new RegExp(`^${name}`) });
+  const row = (page: Page, title: RegExp) => list(page).getByRole("button", { name: title });
+  const stage = (page: Page, name: string) => job(page).getByRole("list").getByRole("button").filter({ hasText: new RegExp(`^${name}`) });
 
-  test("Home: the jobs by state, Needs you first; the tab bar at the bottom; no filter", async ({ page }) => {
+  test("Phone: the list shows the top bar, the filter chips and the repos with two-line rows", async ({ page }) => {
     const writes = await open(page);
-    await expect(page.getByRole("heading", { name: "Queue", level: 1 })).toBeVisible();
-    await expect(page.getByRole("banner").getByRole("link", { name: /Babysit session/ })).toHaveAttribute("href", "https://claude.ai/code/session_01abc");
-    const groups = page.getByRole("main").getByRole("region");
-    await expect(groups).toHaveText(["2 jobs run · 2 wait · 1 PR merged today", /^Needs you 4/, /^Running 2/, /^Waits 2/, /^Finished · 2/]);
-    await expect(groups.nth(1).getByRole("button").first()).toContainText("lab · Failed");
-    await expect(page.getByRole("group", { name: "Filter" })).toHaveCount(0);
-    const bar = (await page.getByRole("navigation", { name: "Tabs" }).boundingBox())!;
-    expect(bar.y + bar.height).toBe(844);
-    await expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-    for (const row of await page.getByRole("main").getByRole("button").all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await page.getByRole("button", { name: /^Finished/ }).click();
-    await expect(page.getByRole("region", { name: "Finished" })).toContainText("feat(vibe): state JSON");
-    await page.screenshot({ path: "test-results/phone-home.png", fullPage: true });
+    await expect(list(page).getByRole("link", { name: /Babysit session/ })).toHaveAttribute("href", "https://claude.ai/code/session_01abc");
+    await expect(list(page).getByRole("region")).toHaveText([/^lab2Next merge: none/, /^thesis1Next merge: PR #31, by hand/, /^toolkit5Next merge: PR #250, then PR #251.*Finished · 2$/]);
+    await expect(row(page, /Sweep the learning rate/)).toHaveText("Sweep the learning rateAgent · ended 20 min ago");
+    await expect(row(page, /hooks: one more guard/)).toContainText("Queued 50 min");
+    for (const r of await list(page).getByRole("region").getByRole("button").all()) expect((await r.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(list(page)).toContainText("Read-only · updated 15:00");
+    await expect(page.getByRole("navigation", { name: "Tabs" })).toHaveCount(0);
+    await page.screenshot({ path: "test-results/phone-list.png", fullPage: true });
+    await expect(chip(page, "Needs you")).toHaveText("Needs you4");
+    await expect(chip(page, "Running")).toHaveText("Running2");
+    await chip(page, "Running").click();
+    await expect(chip(page, "Running")).toHaveAttribute("aria-pressed", "true");
+    await expect(list(page).getByRole("region").getByRole("button")).toHaveText([/^Train the small model/, /^docs: trim the README/]);
     expect(writes).toEqual([]);
   });
 
-  test("a row opens the job sheet; its x closes it, and so does the back gesture", async ({ page }) => {
+  test("Phone: a row opens the job screen; a tap on a stage shows its evidence below it", async ({ page }) => {
+    await page.route("**/queue/api/job/*-review1/round-details.md", (r) =>
+      r.fulfill({ body: "**R1** — 2 findings → 2 fixed\n\nweb/a.ts:3 a bug → fixed\n\n**R2** — 0 findings\n", contentType: "text/plain" }),
+    );
     const writes = await open(page);
-    await page.getByRole("button", { name: /Sweep the learning rate/ }).click();
-    const sheet = page.getByRole("dialog", { name: "Sweep the learning rate" });
-    await expect(sheet).toBeVisible();
-    await expect(sheet.getByText("Failed.")).toHaveClass(/text-danger/);
-    await page.screenshot({ path: "test-results/phone-sheet.png" });
-    await sheet.getByRole("button", { name: "Close" }).click();
-    await expect(sheet).toHaveCount(0);
-    await page.getByRole("button", { name: /docs: trim the README/ }).click();
-    await expect(page.getByRole("dialog")).toContainText("Running: agent.");
-    await page.goBack();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Queue", level: 1 })).toBeVisible(); // back closed the sheet, not the page
+    await row(page, /React queue page/).click();
+    await expect(list(page)).toBeHidden();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("agent(queue-ui): React queue page");
+    await expect(page.getByRole("main").getByRole("link", { name: "‹ toolkit" })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: "PR #250 ↗" })).toHaveAttribute("href", "https://github.com/me/toolkit/pull/250");
+    await expect(job(page).getByRole("definition")).toHaveText(["Needs you Done. Checks passed. Merges after your answer.", "Merge · 1 of 2", "ended 1 h ago", "Merge 1 of 2. Waits for your answer."]);
+    await expect(job(page).getByRole("complementary", { name: "Needs you" })).toHaveText("?Keep the old page one more week?Options: yes · no");
+    await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, /^Review/, /^Verify/, /^Checks/, /^PR/, /^Merge/]);
+    await expect(stage(page, "Merge")).toHaveAttribute("aria-pressed", "true");
+    await expect(stage(page, "Verify")).toContainText("not in this job");
+    await expect(job(page).getByRole("region", { name: "Stage" })).toHaveText("Merge 1 of 2. Waits for your answer.");
+    await stage(page, "Review").click();
+    await expect(stage(page, "Merge")).toHaveAttribute("aria-pressed", "false");
+    const evidence = job(page).getByRole("listitem").filter({ hasText: /^Review/ }).getByRole("region", { name: "Stage" });
+    await expect(evidence).toContainText("web/a.ts:3 a bug → fixed");
+    await expect(job(page).getByRole("region", { name: "Stage" })).toHaveCount(1);
+    await expect(job(page).getByRole("region", { name: "Log" })).toContainText("14:52 Edit: trim the README");
+    await expect(job(page).getByRole("region", { name: "PR text" })).toContainText("Why: A calm page shows only decisions.");
+    await page.screenshot({ path: "test-results/phone-job.png" });
+    await page.getByRole("link", { name: "‹ toolkit" }).click();
+    await expect(job(page)).toHaveCount(0);
+    await expect(list(page)).toBeVisible();
     expect(writes).toEqual([]);
   });
 
-  test("the sheet's history entry goes when its job leaves the state; a reload keeps the sheet", async ({ page }) => {
+  test("Phone: back closes the job screen, not the page; its entry goes when its job leaves the state; a reload keeps it", async ({ page }) => {
     await open(page);
-    await page.getByRole("button", { name: /staged: ideas pass/ }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
+    await row(page, /Sweep the learning rate/).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sweep the learning rate");
+    await page.goBack();
+    await expect(job(page)).toHaveCount(0);
+    await expect(row(page, /Sweep the learning rate/)).toBeVisible(); // back closed the job screen, not the page
+    await row(page, /staged: ideas pass/).click();
+    await expect(job(page)).toBeVisible();
     await page.route("**/queue/api/state", (r) => r.fulfill({ json: { ...STATE, jobs: STATE.jobs.filter((j) => !j.id.endsWith("-ideas")) } }));
-    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 8000 });
+    await expect(job(page)).toHaveCount(0, { timeout: 8000 });
     await expect.poll(() => page.evaluate(() => history.state)).toBeNull();
     await page.route("**/queue/api/state", (r) => r.fulfill({ json: STATE }));
-    await page.getByRole("button", { name: /docs: trim the README/ }).click();
+    await row(page, /docs: trim the README/).click();
     await page.reload();
-    await expect(page.getByRole("dialog", { name: "docs: trim the README" })).toBeVisible();
-    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("docs: trim the README");
+    await page.getByRole("link", { name: "‹ toolkit" }).click();
+    await expect(job(page)).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => history.state)).toBeNull();
-      await page.goForward();
-    await expect(page.getByRole("dialog", { name: "docs: trim the README" })).toBeVisible();
-    await page.goBack();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.goForward(); // a reload with the sheet open whose job then left the state
+    await page.goForward();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("docs: trim the README");
     await page.route("**/queue/api/state", (r) => r.fulfill({ json: { ...STATE, jobs: STATE.jobs.filter((j) => !j.id.endsWith("-docs")) } }));
-    await page.reload();
-    await expect(page.getByLabel("Summary")).toContainText("1 job runs");
+    await page.reload(); // a reload with the job open whose job then left the state
+    await expect(row(page, /Sweep the learning rate/)).toBeVisible();
     await expect.poll(() => page.evaluate(() => history.state)).toBeNull();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(job(page)).toHaveCount(0);
   });
 
-  test("closing the sheet gives the focus back to its row", async ({ page }) => {
+  test("Phone: closing the job screen gives the focus back to its row", async ({ page }) => {
     await open(page);
-    const row = page.getByRole("button", { name: /Train the small model/ });
-    await row.focus();
+    const r = row(page, /Train the small model/);
+    await r.focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(row).toBeFocused();
-    await row.press("Enter");
-    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
-    await expect(row).toBeFocused();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Train the small model");
+    await page.goBack();
+    await expect(r).toBeFocused();
   });
 
-  test("Recurring: a list per repo; Settings: its lines in boxes", async ({ page }) => {
+  test("Phone: no button but the filter chips, job rows, Finished rows and stage rows", async ({ page }) => {
+    const writes = await open(page, { ...STATE, paused: true });
+    await expect(list(page).getByText("Paused")).toBeVisible();
+    await expect(page.getByRole("button")).toHaveCount(2 + 9);
+    await row(page, /Train the small model/).click();
+    await expect(page.getByRole("button")).toHaveCount(6);
+    expect(writes).toEqual([]);
+  });
+
+  test("Phone: Recurring and Settings open from the top bar icons and link back to the list", async ({ page }) => {
     await open(page);
-    await page.getByRole("link", { name: "Recurring" }).click();
+    await list(page).getByRole("link", { name: "Recurring" }).click();
     await expect(page.getByRole("region", { name: "thesis" })).toContainText("proofread");
     await expect(page.getByRole("table")).toHaveCount(0);
     await page.screenshot({ path: "test-results/phone-recurring.png", fullPage: true });
-    await page.getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("link", { name: "‹ vibe queue" }).click();
+    await list(page).getByRole("link", { name: "Settings" }).click();
     await expect(page.getByRole("region", { name: "Toolkit" })).toContainText("At 1234abc");
     await page.screenshot({ path: "test-results/phone-settings.png", fullPage: true });
+    await page.getByRole("link", { name: "‹ vibe queue" }).click();
+    await expect(list(page)).toBeVisible();
   });
 
-  test("Home Screen app: index.html links the manifest and the icon", async ({ page, request }) => {
+  test("Phone: Home Screen app: index.html links the manifest and the icon", async ({ page, request }) => {
     await open(page);
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/queue/manifest.webmanifest");
     const manifest = await (await request.get("manifest.webmanifest")).json();
