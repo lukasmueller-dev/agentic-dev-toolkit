@@ -1571,6 +1571,7 @@ verify_skill() {
   [ "$(cat "$Q/01-a-verify/note")" = "V: no verify skill" ]
   [ "$(cat "$Q/02-b-verify/note")" = "V: pass, no verify skill" ]
   [ "$(cat "$Q/03-c-verify/note")" = "V: pass, no verify skill" ]
+  [ "$(cat "$Q/02-b-verify/verify-skip")" = "no verify skill" ]
   run grep -c 'Drive the app' "$STUBS/claude.log"
   [ "$output" = 0 ]
   [ "$(cat "$Q/01-a-verify/pr")" = "https://example.com/pull/1" ]

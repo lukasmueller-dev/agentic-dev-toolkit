@@ -69,11 +69,16 @@ On a phone, tap Share in Safari, then Add to Home Screen. The new icon opens the
 
 The page is a read-only monitor. A session acts on the queue: `dev-queue-add` adds and starts on approval; `dev-queue-review` starts a held job, retries, answers and archives.
 
-- Desk, 1024 px and wider: a repo sidebar and the job area, which shows one job. The page opens on the first job that needs you, else the first running job, else the newest. A poll does not change which job the page shows.
-- Sidebar: "vibe queue", a grey "Paused" while the queue is paused, and the babysit link. Below are the filters `Needs you` and `Running`, which are toggles with counts, then the links Recurring and Settings. Each repo shows its name, its job count, "Next merge: …" and one row per job with a badge and the title. The sidebar ends with "Read-only · updated HH:MM".
-- Babysit link: "Babysit session" links the babysit session, with an ink dot while it is `busy` or `idle` and a grey dot when `unknown`. Desk: `claude://claude.ai/code/<id>`; phone: `https://claude.ai/code/<id>`.
+- Desk, 1024 px and wider: a top bar over the full width, then Home, Recurring or Settings. The page fills the screen width.
+- Top bar: "vibe queue", the tabs Home, Recurring and Settings, a grey "Paused" while the queue is paused, and the babysit link at the right. "vibe queue" links to Home.
+- Home: the job list at the left, `clamp(280px, 22vw, 440px)` wide, and the job area, which shows one job. The page opens on the first job that needs you, else the first running job, else the newest. A poll or a filter does not change which job the page shows.
+- Job list, top to bottom: the Summary, the filters, one group per repo, then "Read-only · updated HH:MM".
+  - Summary: jobs that need you, run and wait; PRs merged and jobs failed today; the next recurring run.
+  - Filters: Running, Open and Archived, with counts. One filter is always on; Open is the default. The Archived filter shows `archived`, `merged` and `closed` jobs, newest first.
+  - Repo group: the name, the job count and "Next merge: …". The Archived filter hides "Next merge". A job row has two lines: the badge, the title and the state word, then the stage and the time.
+- Babysit link: "Babysit session" links the babysit session. Its dot blinks while the session is `busy`, is ink when `idle` and grey when `unknown`. Desk: `claude://claude.ai/code/<id>`; phone: `https://claude.ai/code/<id>`.
   No babysit or a `gone` one: "New babysit session" opens `claude://code/new?q=<start prompt>`; a phone copies the start prompt and opens `https://claude.ai/code`.
-- Row order in a repo: needs you or failed; running; queued or staged; done; newest id first within each. A finished job is `archived`, `merged` or `closed`. Finished jobs fold into one "Finished · n" row at the end of the repo, newest first.
+- Row order in a repo: needs you or failed; running; queued or staged; done; newest id first within each.
 - Next merge: the repo's ready PRs in the order of the last merge pass, or "none". A manual PR reads "by hand".
 - Job area, top to bottom:
   - A top line with the repo and title, "Job page ↗" (`link=`) and "PR #n ↗".
@@ -85,14 +90,17 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   - The PR text: Changed, Why and Trust, with the details folded.
 
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
-- Pipeline: six stages in this order: Agent, Review, Verify, Checks, PR, Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
-  Review holds every review round ("code ×2 · unslop ×1"). Verify holds `app` and `blast-radius`. Checks holds `gate` and `check`. A report job's PR stage reads `report`. A stage the job lacks reads "Not in this job".
-  The page selects the first stage that needs you, has failed or is running. If there is none, it selects the last done stage.
-- Badges: the shape gives the state. Done: ✓ on a grey disc. Running: ▶ in a pulsing ring. Failed: ✕ on ink. Waits for you: ? on ink. Queued: a clock. To do: an empty ring. Not in this job: a dashed ring.
-  No state colors: labels, badges and the pipeline line are ink or grey. Blue marks only links, focus and the selected stage.
-- Stage evidence: a click on a stage shows its evidence. The page fetches it then, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. Review: each round's section of `round-details.md`. Verify: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
-- Phone, below 1024 px: a list screen and a job screen. The list screen starts with a top bar that holds the babysit link and icons for Recurring and Settings. Below the top bar are the filter chips, then the repo groups. Each job row has two lines: the title, then the stage and the time.
-  The job screen has a "‹ repo" back link and a vertical pipeline; a tap on a stage shows its evidence below it. Back closes the job screen.
+- Pipeline: Agent, one box per skill of the job in step order, then Checks, PR and Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
+  A skill box is named `/<skill>`: `code` reads `/code-review`, `app` reads `/verify-*`. It shows its round count and each round's result. A skill the job lacks gets no box.
+  `app` and `blast-radius` run as one verify step with one verdict, so both boxes read "shared verdict". With no `verify-*` skill in the repo, `/verify-*` reads "no verify skill".
+  Checks holds `gate` and `check`; a job with no check shows a dashed Checks box. A report job's PR box reads `report`. A dashed box with no label reads "not in this job".
+  The page selects the first box that needs you, has failed or is running. If there is none, it selects the last done box.
+  The content of the job area is at most 1680 px wide, and the boxes share its width.
+- Badges are plain dots. Done: a grey disc. Failed and waits for you: an ink disc; the row's state word tells them apart. Running: an empty ink ring that pulses. Queued: a thin grey ring. To do: a thin light ring. Not in this job: a dashed ring.
+  No state colors: labels, badges and the pipeline line are ink or grey. Blue marks only links, focus and the selected box.
+- Stage evidence: a click on a box shows its evidence. The page fetches it then, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
+- Phone, below 1024 px: a list screen and a job screen. The list screen starts with a top row that holds the babysit link and icons for Recurring and Settings. Below it are the Summary, the filter chips and the repo groups with the two-line job rows.
+  The job screen has a "‹ repo" back link and a vertical pipeline; a tap on a box shows its evidence below it. Back closes the job screen.
 
 The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.
 
@@ -192,7 +200,7 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 | `queue/<id>/agent-pid`, `stop` | the running agent's pid; `vibe queue stop` asked to stop it |
 | `queue/<id>/requeued` | time the runner queued the job again after its process died; a second death ends it `failed` |
 | `queue/<id>-review<n>/` | review round `n`: `review.json` (reviewer stream-json, then its result event), `findings`, `verdicts` (`<n>=fixed <sha>` / `rejected <reason>` / `open`), `rounds`, `round-details.md` |
-| `queue/<id>-verify/` | the verify step: `verify.json` (checker stream-json, then its result event), `verify` (the `V:` verdict), `agent/evidence/` (screenshots, logs) |
+| `queue/<id>-verify/` | the verify step: `verify.json` (checker stream-json, then its result event), `verify` (the `V:` verdict), `verify-skip` (`no verify skill` or empty, written before the checker starts), `agent/evidence/` (screenshots, logs) |
 | `archive/<YYYY-MM>/<id>/` | reviewed jobs (`vibe queue archive`); the runner deletes each after 30 days |
 | `web/` | the queue page: the React build of the repo's `web/` (`install.sh`) |
 | `paused` | `vibe queue pause` |

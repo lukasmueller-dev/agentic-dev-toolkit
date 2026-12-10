@@ -99,6 +99,19 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.jobs[] | select(.branch == "c") | .steps | map("\(.name) \(.state)") | join(",")')" = "agent running,code 1 running,gate todo,pr todo" ]
 }
 
+@test "verify-skip: app reads no verify skill while the verify step runs, and after a stop" {
+  local b="$Q/20261207-100000-proj-a" checks='.jobs[0].steps | map(select(.name == "app" or .name == "blast-radius") | "\(.name) \(.state) \(.text)") | join(",")'
+  rjob "$Q" "${b##*/}" "done" /x/proj a after=app,blast-radius
+  rjob "$Q" "${b##*/}-verify" running /x/proj a review=verify
+  echo "no verify skill" >"$b-verify/verify-skip"
+  state
+  [ "$(q "$checks")" = "app done no verify skill,blast-radius running " ]
+  echo failed >"$b-verify/status"
+  echo stopped >"$b-verify/note"
+  state
+  [ "$(q "$checks")" = "app done no verify skill,blast-radius failed stopped" ]
+}
+
 @test "cmd: what each step ran or will run; the gate's command once gate.log holds it" {
   local b="$Q/20261207-100000-proj-a"
   rjob "$Q" "${b##*/}" "done" /x/proj a model=opus effort=high after=code,app "check=make test" review_model=haiku

@@ -1017,6 +1017,7 @@ job_verify() {
   if [[ ",$k," == *,app,* ]] && ! compgen -G "$wt/.claude/skills/verify-*/SKILL.md" >/dev/null; then
     k=",$k," k="${k/,app,/,}" k="${k#,}" k="${k%,}" skip="no verify skill"
   fi
+  echo "$skip" >"$d/verify-skip" # vibe-state reads it while there is no verdict, and after a stop
   if [[ -n "$k" ]]; then
     tip="$(git -C "$wt" rev-parse HEAD)" model="$(jget "$d/job" review_model)"
     agent_exec "$d" vibe-verify.sh "$wt" "$(jstate "$d" name)-verify" \
