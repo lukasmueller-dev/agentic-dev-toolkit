@@ -355,16 +355,16 @@ q() { jq -r "$1" "$DOC"; }
 @test "recurring: one object per opted-in job; a catalogue name runs the catalogue entry, last and next run, invalid" {
   local r="$BATS_TEST_TMPDIR/proj" today
   today="$(date +%F)"
-  mkdir -p "$r/.vibe-jobs" "$XDG_STATE_HOME/vibe/jobs/proj/toolkit-check"
-  echo "ignored" >"$r/.vibe-jobs/toolkit-check.md"
+  mkdir -p "$r/.vibe-jobs" "$XDG_STATE_HOME/vibe/jobs/proj/vendor-check"
+  echo "ignored" >"$r/.vibe-jobs/vendor-check.md"
   printf -- '---\nschedule: daily\noutput: report\n---\n\nCheck it.\n' >"$r/.vibe-jobs/mine.md"
   printf -- '---\nschedule: hourly\n---\n\nCheck it.\n' >"$r/.vibe-jobs/bad.md"
-  date +%s >"$XDG_STATE_HOME/vibe/jobs/proj/toolkit-check/last-run"
+  date +%s >"$XDG_STATE_HOME/vibe/jobs/proj/vendor-check/last-run"
   state
   [ "$(q '.recurring | length')" = 3 ]
   [ "$(q '.recurring[] | select(.job == "mine") | "\(.repo) \(.schedule) \(.day) \(.output) \(.last_run) \(.next_run) \(.state)"')" = "$r daily null report null $today due" ]
-  [ "$(q '.recurring[] | select(.job == "toolkit-check") | "\(.schedule) \(.day) \(.output) \(.last_run) \(.state)"')" = "weekly sat report $today not due" ]
-  [ "$(q '.recurring[] | select(.job == "toolkit-check") | .next_run')" \> "$today" ]
+  [ "$(q '.recurring[] | select(.job == "vendor-check") | "\(.schedule) \(.day) \(.output) \(.last_run) \(.state)"')" = "weekly sat report $today not due" ]
+  [ "$(q '.recurring[] | select(.job == "vendor-check") | .next_run')" \> "$today" ]
   [ "$(q '.recurring[] | select(.job == "bad") | "\(.next_run) \(.state)"')" = "null invalid" ]
 }
 
