@@ -374,6 +374,8 @@ describe("stages", () => {
     const rounds = [step("agent", "done", "x"), step("code 1", "done", "x-review1", "3 → 3 fixed"), step("code 2", "running", "x-review2"), step("unslop", "todo", null)];
     expect(at("docs", "review", { steps: rounds })).toMatchObject({ state: "run", label: "code ×2 · unslop", note: "R1: 3 → 3 fixed" });
     expect(at("queue-ui", "review")).toMatchObject({ state: "done", label: "code ×1", note: "R1: 2 findings → 2 fixed" });
+    const queued = [step("agent", "done", "x"), step("code 1", "done", "x-review1"), step("code 2", "todo", "x-review2")];
+    expect(at("hooks", "review", { steps: queued }).label).toBe("code ×1"); // a queued round has a dir, but it did not run
   });
 });
 

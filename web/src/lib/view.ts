@@ -258,7 +258,7 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
   const kinds = [...new Set(reviewSteps.map(kind))];
   const reviewLabel = kinds
     .map((k) => {
-      const ran = reviewSteps.filter((s) => kind(s) === k && s.dir).length;
+      const ran = reviewSteps.filter((s) => kind(s) === k && s.dir && s.state !== "todo").length;
       return ran ? `${k} ×${ran}` : k;
     })
     .join(" · ");
