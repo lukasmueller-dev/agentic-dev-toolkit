@@ -75,9 +75,23 @@ const BLOCK_WORDS: Record<string, string> = {
   merge: "GitHub, which refused the merge",
 };
 
+/** The PRs that must merge before JOB's PR, by name; a conflict with main waits for its repair. */
+function conflictWords(state: State, job: Job) {
+  return job.merge.conflicts.map((c) => {
+    const other = c === "main" ? undefined : jobOf(state, c);
+    return c === "main" ? BLOCK_WORDS.conflict : `the merge of ${other ? otherName(job, other) : c}, which it conflicts with`;
+  });
+}
+
+/** The ready PR's blocks and conflicts as words. */
+function waitWords(state: State, job: Job) {
+  return [...new Set([...job.merge.blocks.map((b) => BLOCK_WORDS[b] ?? b), ...conflictWords(state, job)])];
+}
+
 /** What the ready PR waits for, as words. */
-export function waitsFor(job: Job) {
-  if (job.merge.blocks.length) return `Waits for ${job.merge.blocks.map((b) => BLOCK_WORDS[b] ?? b).join(", ")}.`;
+export function waitsFor(state: State, job: Job) {
+  const on = waitWords(state, job);
+  if (on.length) return `Waits for ${on.join(", ")}.`;
   return job.merge.mode === "manual" ? "Waits for your merge." : "Waits for nothing: it merges in its turn.";
 }
 
@@ -125,7 +139,7 @@ export function statusSentence(job: Job, needs: Need[], state: State): string {
   else if (job.pr) {
     const b = job.merge.blocks;
     if (b.includes("line")) parts.push("Merges after your answer.");
-    else if (b.length || job.merge.mode === "manual") parts.push(waitsFor(job));
+    else if (b.length || job.merge.conflicts.length || job.merge.mode === "manual") parts.push(waitsFor(state, job));
     else parts.push("Merges in its turn.");
   }
   return parts.join(" ");
@@ -213,8 +227,9 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   if (later) return { state: "todo", label: "", note: `with ${otherName(job, later)}` };
   const m = job.merge;
   const label = m.mode === "manual" ? "manual" : (mergePlace(state, job)?.replace(/^merge /, "") ?? "");
+  const note = waitWords(state, job).join(", ");
+  if (!m.blocks.length && note) return { state: "wait", label, note }; // a conflict: no place in the line
   if (!m.blocks.length) return m.mode === "manual" ? { state: "ask", label, note: BLOCK_WORDS.manual } : { state: "todo", label, note: "in its turn" }; // no blocks before the first merge pass
-  const note = m.blocks.map((b) => BLOCK_WORDS[b] ?? b).join(", ");
   return { state: m.blocks.every((b) => ASK_BLOCKS.includes(b)) ? "ask" : "fail", label, note };
 }
 
@@ -359,8 +374,7 @@ export function mergeWords(state: State, job: Job, now: number) {
   const later = mergedWith(state, job);
   if (later) return withWords(job, later);
   const place = mergePlace(state, job);
-  const conflicts = job.merge.conflicts.length ? ` Conflicts with ${job.merge.conflicts.join(", ")}.` : "";
-  return `${place ? `M${place.slice(1)}. ` : ""}${waitsFor(job)}${conflicts}`;
+  return `${place ? `M${place.slice(1)}. ` : ""}${waitsFor(state, job)}`;
 }
 
 /** The Stage line: the focus stage and its label, or the state word for a queued, staged, merged or closed job. */

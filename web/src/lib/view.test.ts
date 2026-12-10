@@ -132,6 +132,18 @@ describe("the merge pass reads the newest job of a PR", () => {
     expect(stages(solo, ui).stages[5]).toMatchObject({ state: "done", label: "merged", note: "with queue-ui-fix" });
   });
 
+  it("a PR that conflicts with an earlier PR waits for its merge; a conflict with main waits for a repair", () => {
+    const b = { ...job("queue-ui"), merge: { mode: "auto" as const, blocks: [], order: null, conflicts: [job("lint").id + "-review1"] } };
+    const s = { ...STATE, jobs: STATE.jobs.map((j) => (j.id === b.id ? b : j)), needs_you: [] };
+    const lint = { ...job("lint"), steps: [...job("lint").steps, { name: "code 1", state: "done" as const, text: "", dir: job("lint").id + "-review1", cmd: "" }] };
+    const s2 = { ...s, jobs: s.jobs.map((j) => (j.id === lint.id ? lint : j)) };
+    expect(mergeWords(s2, b, NOW)).toBe("Waits for the merge of lint, which it conflicts with.");
+    expect(statusSentence(b, [], s2)).toBe("Done. Checks passed. Waits for the merge of lint, which it conflicts with.");
+    expect(stages(s2, b).stages[5]).toMatchObject({ state: "wait", label: "", note: "the merge of lint, which it conflicts with" });
+    const m = { ...b, merge: { ...b.merge, conflicts: ["main"] } };
+    expect(mergeWords(s2, m, NOW)).toBe("Waits for a conflict repair.");
+  });
+
   it("names as next merge only a PR with no block but manual: the merge pass skips a blocked PR", () => {
     const s = {
       ...STATE,
