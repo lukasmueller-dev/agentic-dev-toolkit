@@ -170,7 +170,7 @@ make_kit() {
   o="$(clone_repo kit kit-other)"
   printf '#!/bin/sh\necho "$@" >>"%s/systemctl.log"\n' "$STUBS" >"$STUBS/systemctl"
   chmod +x "$STUBS/systemctl"
-  # As with a failed page build: the install fails, doctor passes.
+  # As with a failed page build, the install fails and doctor passes.
   # shellcheck disable=SC2016 # the fake installer's own $1
   printf '#!/bin/sh\n[ "$1" = doctor ]\n' >"$o/install.sh"
   mkdir -p "$o/bin" "$o/claude/systemd"
@@ -191,7 +191,7 @@ make_kit() {
 @test "update: on a server, a failed page build fails the update" {
   local t
   export XDG_STATE_HOME="$BATS_TEST_TMPDIR/state"
-  # The real installer, in a toolkit checkout of its own.
+  # Run the real installer in a separate toolkit checkout.
   t="$(make_repo kit)"
   git -C "$REPO_ROOT" ls-files | tar -C "$REPO_ROOT" -cf - -T - | tar -C "$t" -xf -
   git -C "$t" add -A

@@ -1066,7 +1066,7 @@ plugin update vastai@vast-ai" ]
   run "$copy/install.sh" bin
   [ "$status" -ne 0 ]
   grep -q 'Run agentic-dev update to build the page.' "$out/index.html"
-  [[ "$output" == *"$HOME/bin is not on your PATH"* ]] || false # said before the failed build ends the run
+  [[ "$output" == *"$HOME/bin is not on your PATH"* ]] || false # the PATH warning prints before the failed build ends the run
   [[ "$output" == *"npm is not on the PATH of vibe-queue: a check= with npm fails"*"/stub/{node,npm,npx} ~/.local/bin/"* ]] || false
   rm "$HOME/npm-fails"
   mkdir -p "$out/fonts" && touch "$out/page.js"

@@ -56,7 +56,7 @@ systemctl --user enable --now vibe-queue.service
 ## 3. Page
 
 The page is the React build in `~/.local/state/vibe/web/`; `install.sh` builds it from `web/` when the committed `web/` changed (`web.tree` beside it).
-No npm or a failed build fails `install.sh` and `agentic-dev update`. The last page stays. Fix: [What breaks it](remote-sessions.md#what-breaks-it).
+A missing npm or a failed build fails `install.sh` and `agentic-dev update`. The last page stays. Fix: [What breaks it](remote-sessions.md#what-breaks-it).
 Build by hand: `cd web && npm ci && npm run build`, then copy `web/dist/` there. Tests: `npm test` (Vitest), `npx playwright test`.
 Serve it on the tailnet once:
 

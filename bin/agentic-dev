@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# agentic-dev — the installed toolkit itself.
+# agentic-dev — update the installed toolkit.
 #
-#   agentic-dev update    pull the toolkit checkout, install, doctor; on a server restart what changed
+#   agentic-dev update    pull the toolkit checkout, install, doctor; on a server, restart the changed services
 #
 # Docs: docs/remote-sessions.md.
 # shellcheck disable=SC2317  # the closing exit makes shellcheck read every function as unreachable
@@ -52,7 +52,7 @@ cmd_update() {
   rafter="$(git -C "$t" ls-tree HEAD -- bin/vibe skills/_lib/lib.sh)"
   wafter="$(git -C "$t" ls-tree HEAD -- bin/vibe-web)"
   echo "toolkit at $(git -C "$t" log -1 --format='%h %s')"
-  # A failed install dies after the restarts: a rerun pulls nothing new, so it restarts nothing.
+  # After a failed install, exit only after the restarts, because a rerun restarts nothing.
   "$t/install.sh" || failed=1
   "$t/install.sh" doctor || die "doctor reports problems"
   if [[ "$before" != "$after" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then
@@ -84,7 +84,7 @@ cmd_update() {
   ((failed == 0)) || die "install.sh failed"
 }
 
-# One group ending in exit: the pull writes over this file, so bash must never read it again.
+# The group ends in `exit` because the pull overwrites this file and bash must not read it again.
 {
   case "${1:-}" in
     update)
