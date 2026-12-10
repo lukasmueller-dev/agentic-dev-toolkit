@@ -116,11 +116,47 @@ test("Desk: a job shows its status, the needs-you box, the pipeline, the stage e
   await expect(stage).toContainText("/code-review · 1 round");
   await expect(stage).toContainText("web/a.ts:3 a bug → fixed");
   await expect(stage).not.toContainText("R2");
-  await expect(job(page).getByRole("region", { name: "Log" })).toContainText("14:52 Edit: trim the README"); // the review dir has no agent text, so the log shows the job agent's lines
+  const log = job(page).getByRole("region", { name: "Log" });
+  await log.getByRole("button").click();
+  await expect(log).toContainText("14:52 Edit: trim the README"); // the review dir has no agent text, so the log shows the job agent's lines
   await expect(job(page).getByRole("region", { name: "PR text" })).toContainText("Why: A calm page shows only decisions.");
   await expect(page.getByRole("main").getByRole("link", { name: "PR #250 ↗" })).toHaveAttribute("href", "https://github.com/me/toolkit/pull/250");
   await page.screenshot({ path: "test-results/desk-job-1440.png" });
   expect(writes).toEqual([]);
+});
+
+test("Desk: the log is collapsed and opens on a click", async ({ page }) => {
+  await open(page);
+  await side(page).getByRole("button", { name: /Train the small model/ }).click();
+  const log = job(page).getByRole("region", { name: "Log" });
+  const header = log.getByRole("button", { name: /^Live log/ });
+  const line = log.getByText("14:52 Edit: trim the README");
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await expect(header.getByRole("img", { name: "live" })).toBeVisible();
+  await expect(line).toBeHidden();
+  await header.click();
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await expect(line).toBeVisible();
+  await header.click();
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await expect(line).toBeHidden();
+  await header.press("Enter");
+  await expect(line).toBeVisible();
+  await header.press("Space");
+  await expect(line).toBeHidden();
+});
+
+test("Desk: the log header keeps the focus when the job moves to a step with no log yet", async ({ page }) => {
+  await open(page, withSteps([at("agent", "running", DOCS)]));
+  await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
+  const log = job(page).getByRole("region", { name: "Log" });
+  await log.getByRole("button").press("Enter");
+  let asked = false;
+  await page.route("**/queue/api/job/*-review1/log/stream", (r) => ((asked = true), r.fulfill({ contentType: "text/event-stream", body: "event: end\ndata: \n\n" })));
+  await page.route("**/queue/api/state", (r) => r.fulfill({ json: withSteps([at("agent", "done", DOCS), at("code", "running", `${DOCS}-review1`)]) }));
+  await expect.poll(() => asked, { timeout: 8000 }).toBe(true);
+  await expect(log).toContainText("14:52 Edit: trim the README");
+  await expect(log.getByRole("button")).toBeFocused();
 });
 
 test("Desk: a red check opens on its log; a failed job links its job page", async ({ page }) => {
@@ -196,10 +232,12 @@ test("Desk: a log stream that got a 404 (no log yet) connects again", async ({ p
     ++calls === 1 ? r.fulfill({ status: 404, json: { error: "no file" } }) : r.fulfill({ contentType: "text/event-stream", body: 'data: "15:10 Edit: fix the finding"\n\nevent: end\ndata: \n\n' }),
   );
   await side(page).getByRole("button", { name: /React queue page/ }).click();
-  await expect(job(page).getByRole("region", { name: "Log" })).toContainText("15:10 Edit: fix the finding", { timeout: 10000 });
+  const log = job(page).getByRole("region", { name: "Log" });
+  await log.getByRole("button").click();
+  await expect(log).toContainText("15:10 Edit: fix the finding", { timeout: 10000 });
 });
 
-test("Desk: no button but the filters, job rows and stage boxes; Recurring and Settings fill the area below the top bar; the title leads back", async ({ page }) => {
+test("Desk: no button but the filters, job rows, stage boxes and the log header; Recurring and Settings fill the area below the top bar; the title leads back", async ({ page }) => {
   const writes = await open(page, { ...STATE, paused: true });
   await expect(bar(page).getByText("Paused")).toBeVisible();
   await expect(side(page).getByRole("region").getByRole("button")).toHaveCount(8); // the open jobs
@@ -221,6 +259,7 @@ test("Desk: no button but the filters, job rows and stage boxes; Recurring and S
   await bar(page).getByRole("link", { name: "Home" }).click();
   await side(page).getByRole("button", { name: /Train the small model/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Train the small model");
+  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4 + 1); // this job started, so it has the log header
   await expect(page).toHaveURL(/#\/$/);
   expect(writes).toEqual([]);
 });
@@ -295,7 +334,17 @@ test.describe("a phone, 390x844", () => {
     const evidence = job(page).getByRole("listitem").filter({ hasText: /^\/code-review/ }).getByRole("region", { name: "Stage" });
     await expect(evidence).toContainText("web/a.ts:3 a bug → fixed");
     await expect(job(page).getByRole("region", { name: "Stage" })).toHaveCount(1);
-    await expect(job(page).getByRole("region", { name: "Log" })).toContainText("14:52 Edit: trim the README");
+    const log = job(page).getByRole("region", { name: "Log" });
+    const header = log.getByRole("button");
+    const line = log.getByText("14:52 Edit: trim the README");
+    await expect(header).toHaveAttribute("aria-expanded", "false");
+    await expect(header.locator("svg")).toBeVisible(); // the chevron
+    expect((await header.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(line).toBeHidden();
+    await header.click();
+    await expect(line).toBeVisible();
+    await header.click();
+    await expect(line).toBeHidden();
     await expect(job(page).getByRole("region", { name: "PR text" })).toContainText("Why: A calm page shows only decisions.");
     expect((await job(page).getByRole("region", { name: "PR text" }).getByText("Details").boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await page.screenshot({ path: "test-results/phone-job.png" });
@@ -344,12 +393,12 @@ test.describe("a phone, 390x844", () => {
     await expect(r).toBeFocused();
   });
 
-  test("Phone: no button but the filter chips, job rows and stage rows", async ({ page }) => {
+  test("Phone: no button but the filter chips, job rows, stage rows and the log header", async ({ page }) => {
     const writes = await open(page, { ...STATE, paused: true });
     await expect(list(page).getByText("Paused")).toBeVisible();
     await expect(page.getByRole("button")).toHaveCount(3 + 8);
     await row(page, /Train the small model/).click();
-    await expect(page.getByRole("button")).toHaveCount(4);
+    await expect(page.getByRole("button")).toHaveCount(4 + 1);
     expect(writes).toEqual([]);
   });
 

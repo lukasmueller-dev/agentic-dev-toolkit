@@ -86,7 +86,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   - Status, Stage, Time and Merge in words.
   - One Needs-you box per item.
   - The Pipeline, with the selected stage's evidence below it.
-  - The live log.
+  - The live log, closed by default. A click on its header opens or closes it.
   - The PR text: Changed, Why and Trust, with the details folded.
 
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
