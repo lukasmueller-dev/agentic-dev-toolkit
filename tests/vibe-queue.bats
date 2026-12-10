@@ -1711,6 +1711,7 @@ prjob() {
   git -C "$r" checkout -q main
   echo "done" >"$Q/$id/status"
   date '+%F %T' >"$Q/$id/ended"
+  touch -t 200001010000 "$Q/$id/ended" # the merge pass waits on a job that ended under 60 s ago
   echo "https://github.com/o/proj/pull/$n" | tee "$Q/$id/pr" >>"$STUBS/ready-prs"
 }
 
@@ -1775,6 +1776,17 @@ EOF
   [ "$(cat "$Q/02-b/merge")" = "$(printf 'mode=auto\nblocks=\norder=2\nconflicts=')" ]
 }
 
+@test "merge pass: a PR whose job ended under 60 s ago waits, so GitHub can list its checks" {
+  local r
+  r="$(make_repo proj)"
+  prjob 01-a "$r" task-a 1 a.txt a
+  touch "$Q/01-a/ended"
+  drain
+  [ "$status" -eq 0 ]
+  [ -z "$(merges)" ]
+  [ "$(cat "$Q/01-a/merge")" = "$(printf 'mode=auto\nblocks=\norder=1\nconflicts=')" ]
+}
+
 @test "merge pass: a PR GitHub refuses gets block merge; the next PR in order merges" {
   local r
   r="$(make_repo proj)"
@@ -1785,6 +1797,15 @@ EOF
   [ "$status" -eq 0 ]
   [ "$(merges)" = "$(printf 'pr merge 1 -R https://github.com/o/proj --merge --delete-branch\npr merge 2 -R https://github.com/o/proj --merge --delete-branch')" ]
   [ "$(cat "$Q/01-a/merge")" = "$(printf 'mode=auto\nblocks=merge\norder=1\nconflicts=')" ]
+  # A pass with no retry yet keeps the block.
+  echo IN_PROGRESS >"$STUBS/pr-state"
+  drain
+  [ "$(jget "$Q/01-a/merge" blocks)" = merge ]
+  # The block does not stop the retry.
+  rm "$STUBS/pr-state" "$STUBS/merge-fails"
+  drain
+  [ "$(merges | grep -c '^pr merge 1 ')" -eq 2 ]
+  [ ! -d "$Q/01-a" ]
 }
 
 @test "merge pass: each block keeps its PR open; a pending check waits; a failed newest job is left alone" {
