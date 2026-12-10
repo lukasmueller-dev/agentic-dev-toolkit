@@ -66,7 +66,13 @@ export function Sidebar(props: { state: State; tab: string; current: string | un
             <path d="M5 7h14M5 12h14M5 17h9" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" />
           </svg>
         </span>
-        <span className="text-[15px] font-bold">vibe queue</span>
+        {phone ? (
+          <span className="text-[15px] font-bold">vibe queue</span>
+        ) : (
+          <a href="#/" className="text-[15px] font-bold text-ink no-underline hover:text-ink">
+            vibe queue
+          </a>
+        )}
         {state.paused && <span className="text-[12px] text-muted">Paused</span>}
         <span className="ml-auto">{props.babysit}</span>
         {phone &&

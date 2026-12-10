@@ -159,7 +159,7 @@ test("Desk: a log stream that got a 404 (no log yet) connects again", async ({ p
   await expect(job(page).getByRole("region", { name: "Log" })).toContainText("15:10 Edit: fix the finding", { timeout: 10000 });
 });
 
-test("Desk: no button but the views, job rows, Finished rows and stage cards; Recurring and Settings open in the main area", async ({ page }) => {
+test("Desk: no button but the views, job rows, Finished rows and stage cards; Recurring and Settings open in the main area; the title leads back", async ({ page }) => {
   const writes = await open(page, { ...STATE, paused: true });
   await expect(side(page).getByText("Paused")).toBeVisible();
   const rows = side(page).getByRole("region").getByRole("button");
@@ -173,6 +173,10 @@ test("Desk: no button but the views, job rows, Finished rows and stage cards; Re
   await side(page).getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("main").getByLabel("Toolkit")).toContainText("At 1234abc, up to date with origin.");
   await expect(page.getByRole("button")).toHaveCount(2 + 9);
+  await side(page).getByRole("link", { name: "vibe queue" }).click();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await side(page).getByRole("link", { name: "Settings" }).click();
   await side(page).getByRole("button", { name: /Train the small model/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Train the small model");
   await expect(page).toHaveURL(/#\/$/);
