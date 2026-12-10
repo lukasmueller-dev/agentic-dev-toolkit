@@ -363,7 +363,7 @@ export function summary(state: State, now: number): string[] {
   const wait = state.jobs.filter((j) => j.state === "queued" || j.state === "staged").length;
   const today = startOfDay(now);
   const merged = new Set(state.jobs.filter((j) => (j.merged_at ?? 0) >= today).map((j) => j.pr ?? j.id)).size; // each job on a merged PR gets a merged marker
-  const failed = state.jobs.filter((j) => FAILED.includes(j.state) && (j.ended_at ?? 0) >= today).length;
+  const failed = state.jobs.filter((j) => j.state === "failed" && (j.ended_at ?? 0) >= today).length; // not skipped: a cancelled job did not fail
   const next = state.recurring
     .filter((r) => r.next_run && r.state !== "invalid")
     .sort((a, b) => (a.next_run! < b.next_run! ? -1 : a.next_run! > b.next_run! ? 1 : 0))[0];

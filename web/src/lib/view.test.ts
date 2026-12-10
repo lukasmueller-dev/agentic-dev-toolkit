@@ -21,6 +21,8 @@ describe("the desk", () => {
     expect(summary(STATE, NOW)).toEqual(["4 jobs need you · 2 run · 2 wait", "1 PR merged today · 1 job failed today", "Next recurring run: proofread (thesis) on 2026-12-10"]);
     const fix = { ...job("old"), id: "20261209-090000-toolkit-old-fix" }; // a second job on PR #249 still counts as one PR
     expect(summary({ ...STATE, jobs: [...STATE.jobs, fix] }, NOW)[1]).toBe("1 PR merged today · 1 job failed today");
+    const cancelled = { ...job("sweep"), id: "20261209-121000-lab-cancelled", state: "skipped" as const }; // vibe queue cancel
+    expect(summary({ ...STATE, jobs: [...STATE.jobs, cancelled] }, NOW)[1]).toBe("1 PR merged today · 1 job failed today");
     expect(summary({ ...STATE, jobs: [], recurring: [] }, NOW)).toEqual(["0 jobs need you · 0 run · 0 wait", "0 PRs merged today · 0 jobs failed today", "No recurring job"]);
     const bad = { ...STATE.recurring[0], next_run: null, state: "invalid" as const };
     expect(summary({ ...STATE, recurring: [bad] }, NOW)[2]).toBe("1 recurring job is invalid");
