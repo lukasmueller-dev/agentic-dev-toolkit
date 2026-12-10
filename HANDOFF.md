@@ -14,11 +14,11 @@
 
 ## State
 
-No code changed yet. `SPEC.md` holds the plan; `SPEC-design/` holds the look.
+Milestone 1 is done: `stages(state, job)` in `web/src/lib/view.ts` gives the six stages, the job badge and `focus` (the stage the page opens on). The components do not use it yet.
 
 ## Next action
 
-Milestone 1 of `SPEC.md`: `stages()` in `web/src/lib/view.ts` — done when `cd web && npx vitest run -t stages` passes with a case for each of the seven badge states.
+Milestone 2 of `SPEC.md`: the desk page (sidebar, job area, line icons and badges) as `SPEC-design/desk.dc.html`. Done when `cd web && npm run build && npx playwright test --trace off -g Desk` passes.
 
 ## Blockers
 
@@ -27,3 +27,5 @@ None.
 ## Gotchas (unpromoted)
 
 - `SPEC-design/*.dc.html` are design-canvas files: markup with `{{ }}` holes, `<sc-for>`/`<sc-if>`, and a `renderVals()` script with sample data. Read them for sizes, colors and copy; never serve them.
+- The icon paths and badge shapes are in the `SETS` and `BADGE` constants of `SPEC-design/desk.dc.html`; `Badge` in `view.ts` uses the same seven keys.
+- The Needs-you filter: badge `ask` or `fail` and not `finished(job)`; a closed job also has the `fail` badge.
