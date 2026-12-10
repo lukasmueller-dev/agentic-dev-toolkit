@@ -79,8 +79,9 @@ One action per row:
   - `skip`: `choose` records the answer only.
   - `discuss`: start a session in the repo of the job when the agent has a tool for it, and give its link; else show the start prompt as text.
     The start prompt holds the line and its finding from `report.md`. It says: discuss the design with the user; the user queues the result;
-    a decision to keep the code as it is goes to `PROJECT_STATUS.md`. Then `vibe queue choose <dir> <n> discuss`.
-  - The last answered line archives a `done` report job.
+    a decision to keep the code as it is goes to `PROJECT_STATUS.md`.
+    After you start the session or show the prompt, run `vibe queue choose <dir> <n> discuss`.
+  - `choose` archives a `done` report job when you answer its last open line.
 - A chain (`groups[]`) is one decision. A job of it queued or running: no action; show its `progress`.
 
 Show the whole action table grouped by repo: one `### <repo>` heading per repo,

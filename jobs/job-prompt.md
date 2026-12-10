@@ -22,12 +22,15 @@ You run unattended, on a schedule. Nobody reads a question until a human reviews
 7. The branch already holds commits from an earlier run: build on them; its PR is still open.
 8. Obey the repo's instruction file (`CLAUDE.md`, `AGENTS.md`).
 9. Output `report`: read `PROJECT_STATUS.md` first. Name no finding that a decision there settles.
-10. Output `report`, the `needs-you` lines in this order. The task above wins: a task that never adds a job writes no fix line.
+10. For output `report`, write the `needs-you` lines in this order. If the task above forbids a new job, write no fix line.
     - Per finding that needs a design decision of the user, at most 3: `<finding> [discuss] [skip]`.
     - Per finding that is not a code change: one line with no options.
-    - Last, when at least one finding is a plain code fix: `Fix <n> findings in one PR? [fix] [skip]`, and `fix-draft.md`.
+    - Last, when at least one finding is a plain code fix: add the line `Fix <n> findings in one PR? [fix] [skip]` and write `fix-draft.md`.
 11. `fix-draft.md` is the draft of one fix job: task text only, no job key. Its task names each plain code fix, worst first.
-    It tells the fix job: fix the worst first, one commit per finding, list in `pr.md` each finding it leaves open.
+    In the task, tell the fix job to:
+    - fix the worst finding first;
+    - make one commit per finding;
+    - list in `pr.md` each finding it leaves open.
 12. Prose: `Read` `~/.claude/skills/unslop/SKILL.md` (the `Skill` tool refuses it). Apply it to the lines you write in `pr.md`, `report.md`, `needs-you` and docs, not to lines you leave unchanged. The repo's writing rules win over unslop: keep label lines (unslop rule 16), table rows and `symptom → fix` traps (unslop rule 33).
 
 ## Before you exit
