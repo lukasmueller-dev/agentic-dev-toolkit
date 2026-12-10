@@ -32,7 +32,7 @@ const TILE: Record<BadgeKey, string> = {
   skip: "bg-white text-edge border-line-strong border-dashed",
 };
 
-/** The six stage cards, joined by a dotted line: dark up to the last done stage. */
+/** The six stage cards, joined by a dotted line that is dark up to the last done stage. */
 function Pipeline({ list, sel, onPick }: { list: Stage[]; sel: string; onPick: (key: Stage["key"]) => void }) {
   let dark = false;
   return (
@@ -70,7 +70,7 @@ function Pipeline({ list, sel, onPick }: { list: Stage[]; sel: string; onPick: (
 
 /** The evidence of each step in the selected stage; the merge stage shows the merge line in words. */
 function StageEvidence({ stage, merge }: { stage: Stage; merge: string }) {
-  // app and blast-radius share one verify dir and one **V** section: show it once.
+  // app and blast-radius share one verify dir and one **V** section, so show it once.
   const shown = stage.steps.flatMap((s) => {
     const file = evidenceFile(s);
     return file ? [{ s, file }] : [];

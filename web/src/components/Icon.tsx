@@ -51,7 +51,7 @@ export function Line({ name, size = 16, width = 2, className }: { name: keyof ty
   );
 }
 
-// Each state has its own shape and no colour. Fields: [disc, ring dash, mark path, mark, word]. Classes, not var(): Tailwind emits only the colours a class uses.
+// Each state has its own shape and no colour. Fields: [disc, ring dash, mark path, mark, word]. Use classes, not var(), because Tailwind emits only the colours a class uses.
 const BADGES: Record<BadgeKey, [string, string, string, string, string]> = {
   done: ["fill-on-ink stroke-on-ink", "none", "M7.5 12.5l3 3l6-6.5", "stroke-ink", "done"],
   run: ["fill-white stroke-ink", "none", "M10 8.5l5 3.5l-5 3.5z", "stroke-ink", "running"],
@@ -64,7 +64,7 @@ const BADGES: Record<BadgeKey, [string, string, string, string, string]> = {
 
 export const badgeWord = (b: BadgeKey) => BADGES[b][4];
 
-/** A state badge: an image named by its word; running pulses. */
+/** A state badge, an image named by its word. The running badge pulses. */
 export function Badge({ state, size = 16, className }: { state: BadgeKey; size?: number; className?: string }) {
   const [disc, dash, path, mark, word] = BADGES[state];
   return (

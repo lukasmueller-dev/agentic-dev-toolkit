@@ -70,14 +70,14 @@ export function stateWord(s: JobState): { word: string; tone: Tone } {
   }
 }
 
-/** The newer unarchived job the merge pass reads for JOB's PR: one with the same PR, even if failed, or a queued or running one on its branch (bin/vibe repo_merge). */
+/** The newest later job, not archived, that the merge pass reads for JOB's PR. It has the same PR in any state, or it is queued or running on JOB's branch. See repo_merge in bin/vibe. */
 export function mergedWith(state: State, job: Job): Job | undefined {
   const newer = state.jobs.filter((j) => j.repo === job.repo && j.id > job.id && !j.archived);
   const live = (j: Job) => j.branch === job.branch && (j.state === "queued" || j.state === "running");
   return newer.filter((j) => (job.pr !== null && j.pr === job.pr) || live(j)).sort(byNewest)[0];
 }
 
-/** A PR in the repo's merge line: the merge pass ordered it and reads this job for it. An older job on the PR keeps a stale merge file. */
+/** True if the merge pass ordered the job's PR and reads this job for it. An older job on the PR keeps a stale merge file. */
 const inLine = (state: State, j: Job) => j.state === "done" && !j.archived && j.merge.order !== null && !!j.pr?.startsWith("http") && !mergedWith(state, j);
 
 /** `merge N of M`: its place among the repo's ready PRs; null before a merge pass or on a conflict. */
@@ -297,7 +297,7 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   return { state: m.blocks.every((b) => ASK_BLOCKS.includes(b)) ? "ask" : "fail", label, note };
 }
 
-/** The six stages of a job (Agent, Review, Verify, Checks, PR, Merge) from steps[], pr and merge; the job badge; the stage a page opens on. */
+/** Returns the six stages of a job, the job badge and the stage a page opens on. */
 export function stages(state: State, job: Job): { stages: Stage[]; badge: Badge; focus: StageKey } {
   // After "check failed after repair", show failed steps in the red check's dir as done, except checks, pr, report and a failed verify verdict.
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
@@ -392,7 +392,7 @@ export function deskRepos(state: State, view: View | null): DeskRepo[] {
     .filter((g) => g.rows.length || g.finished.length);
 }
 
-/** The count of a view: the open jobs it shows. */
+/** The number of open jobs a view shows. */
 export const viewCount = (state: State, view: View) => deskRepos(state, view).reduce((n, g) => n + g.rows.length, 0);
 
 /** The job the page opens on: the first that needs you, else the first that runs, else the newest. */
@@ -407,7 +407,7 @@ function span(s: number) {
   return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`;
 }
 
-/** The job's id time: 20261209-141000-… → its epoch seconds (local time). */
+/** The time in the job's id, such as 20261209-141000-…, as epoch seconds in local time. */
 function created(job: Job) {
   const m = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)-/.exec(job.id);
   return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() / 1000 : null;
@@ -426,7 +426,7 @@ export function timeWords(job: Job, now: number) {
 export function mergeWords(state: State, job: Job, now: number) {
   if (job.state === "merged") return job.merged_at ? `Merged ${span(now - job.merged_at)} ago.` : "Merged.";
   if (job.state === "closed") return "Closed without a merge.";
-  // The same cases as mergeStage: the merge pass skips a failed or blocked job, and reads only the newest job of a PR.
+  // These cases match mergeStage. The merge pass skips a failed or blocked job and reads only the newest job of a PR.
   if (job.archived) return "Archived: the runner does not merge it.";
   if (FAILED.includes(job.state) || job.state === "blocked") return `No merge: ${stateWord(job.state).word.toLowerCase()}.`;
   if (!job.pr?.startsWith("http")) return job.state === "done" ? (job.pr ? `No PR: ${job.pr}.` : "No PR.") : "After the PR.";

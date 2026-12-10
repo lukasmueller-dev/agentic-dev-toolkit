@@ -29,7 +29,7 @@ const at = (name: string, state: Step["state"], dir: string | null): Step => ({ 
 const side = (page: Page) => page.getByRole("navigation", { name: "Sidebar" });
 const view = (page: Page, name: string) => side(page).getByRole("group", { name: "Filter" }).getByRole("button", { name: new RegExp(`^${name}`) });
 const job = (page: Page) => page.getByRole("main").getByRole("article");
-// A card's name starts with its badge word: find it by its text.
+// A card's name starts with its badge word, so find it by its text.
 const card = (page: Page, name: string) => job(page).getByRole("list").getByRole("button").filter({ hasText: new RegExp(`^${name}`) });
 
 test("Desk: the sidebar lists the repos and their jobs; the page opens on the first job that needs you", async ({ page }) => {

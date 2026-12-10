@@ -71,7 +71,7 @@ export function App() {
   );
 
   const current = state.data && (state.data.jobs.find((j) => j.id === picked) ?? openJob(state.data));
-  // Pin the shown job: a poll must not move the page to another job while you read this one.
+  // Pin the shown job, so a poll does not move the page to another job while you read this one.
   const shown = current?.id;
   useEffect(() => {
     if (shown && shown !== picked) setPicked(shown);
