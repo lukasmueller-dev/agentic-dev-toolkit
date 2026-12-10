@@ -31,7 +31,7 @@ review_rounds=2
 review_trivial=20
 review_model=sonnet
 review_level=high
-after=code,unslop  # the step list (Review below); empty: no step
+after=code,unslop,blast-radius  # the step list (Review below); empty: no step
 memory_max=12%     # per job, default 100% ÷ 8 jobs; a systemd size (6G) or infinity
 web_port=7341      # the page endpoint, 127.0.0.1 only (step 3)
 web_login=         # your tailnet login; empty: every page read gets 403
@@ -130,7 +130,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - Protect file: `.vibe-jobs/protect` on `origin/<default>`, one git pathspec per line, `#` a comment. A PR whose diff touches one gets block `protect`.
 - A failed push writes `push failed` (git-lfs: `push failed (git-lfs: push by hand)`) to `pr`; a failed `gh pr create` writes `PR not created`. The `done` job is in `needs_you[]` with that note.
 - Each runner git call on a job's tree and the checkout of a resumed branch run with `core.hooksPath=/dev/null` (`agent_git` in `skills/_lib/lib.sh`): no repo hook runs, the job's own hooks included. A relative `core.hooksPath` would run them unsandboxed. `agent_push` refuses a push when `git-lfs` is installed and a commit to push adds or changes a path that `filter=lfs` maps (any `.gitattributes`, `.git/info/attributes`): the pre-push hook that uploads the LFS objects is off. A push that changes no LFS path goes through.
-- Steps: `after=` is the ordered step list, comma-separated; default `code,unslop`. Each entry once; the check steps last.
+- Steps: `after=` is the ordered step list, comma-separated; default `code,unslop,blast-radius`. Each entry once; the check steps last.
   - `code` (or `review`): `/code-review <review_level> origin/<base>...HEAD` inside a prompt (a bare slash command returns no findings).
   - `unslop`: the reviewer reads `~/.claude/skills/unslop/SKILL.md` and checks `pr.md` and the prose lines the diff adds (`*.md`, comments, docstrings). The repo's writing rules win. Its fix session may change `pr.md`. No skill file → `review failed`.
   - `app`, `blast-radius`: check steps, a verdict and no fix (Verify below).
@@ -140,7 +140,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - No `structured_output` → `R<n>: review failed` (`R<n> unslop: …` for an unslop round). The next step runs; after the last one the PR opens.
 - A fix session with a non-zero exit, or with an error result (a 429 spend limit) → `failed`, note `R<n>: … → fix failed: API error 429; <worktree> has uncommitted changes`. No PR; `vibe queue retry <id>` adopts the worktree.
 - No review for `blocked` or `failed` jobs, `output=report` jobs, or a job without commits. `after=` empty in `queue.conf` or the job file turns it off. `vibe queue add` and `vibe queue conf` refuse an unknown step, a step twice and a fix step after a check step.
-- Verify: a check step in `after=` (`dev-queue-add` on request) queues `<id>-verify` after the last review round, or after the agent with no fix step. A fresh read-only session runs `claude/vibe-verify.sh` with `review_model`.
+- Verify: a check step in `after=` (`blast-radius` by default, `app` on request) queues `<id>-verify` after the last review round, or after the agent with no fix step. A fresh read-only session runs `claude/vibe-verify.sh` with `review_model`.
 - `app` follows the repo's `.claude/skills/verify-*/SKILL.md` (a human writes it: `/create-verification-skill`); none → `V: no verify skill`. `blast-radius` follows the vendored skill.
 - Verify reports only: a moved HEAD or a changed tracked file → `V: dirty`: no gate, no push, no PR, and the worktree stays as it is. `V: fail`, `dirty` or `verify failed` put a `done` job under "Needs you".
 - A `SPEC.md` job that ticks a milestone and leaves one open queues the next, with the same prompt.
