@@ -531,6 +531,22 @@ trust_line() {
   printf '%s%s%s' "${c:+$c · }" "${t:+$t · }" "$(if [[ -n "$b" ]]; then echo "blocks:$b"; else echo "merge auto"; fi)"
 }
 
+# fold_insert FILE [PAD] — stdin with FILE before its last `</details>` line, else at the end. PAD=1: an empty line
+# before FILE when the line above is not empty.
+fold_insert() {
+  awk -v ins="$1" -v pad="${2:-}" '
+    function cat(f,  l) { while ((getline l < f) > 0) print l; close(f) }
+    { line[NR] = $0 }
+    /^<\/details>/ { last = NR }
+    END {
+      for (i = 1; i <= NR; i++) {
+        if (i == last) { if (pad && line[i - 1] != "") print ""; cat(ins) }
+        print line[i]
+      }
+      if (!last) cat(ins)
+    }'
+}
+
 # pr_body JOB — JOB/pr-body.md: pr.md without its title; the Why (context=) and Trust lines after its Changed line,
 # else first; the gate and check= logs and the job line at the end of its fold, else last.
 pr_body() {
@@ -541,21 +557,17 @@ pr_body() {
     printf '\n_agent job %s: %s%s_\n\n' "$(basename "$d")" "$(jstate "$d" result)" "${stats:+ · $stats}"
   } >"$d/pr-tail.md"
   { if [[ -f "$d/pr.md" ]]; then tail -n +2 "$d/pr.md"; fi; } |
-    WHY="${ctx:+**Why:** $ctx}" TRUST="**Trust:** $(trust_line "$d")" awk -v tail="$d/pr-tail.md" '
+    WHY="${ctx:+**Why:** $ctx}" TRUST="**Trust:** $(trust_line "$d")" awk '
       function head() { if (ENVIRON["WHY"] != "") print ENVIRON["WHY"]; print ENVIRON["TRUST"] }
-      function cat(f,  l) { while ((getline l < f) > 0) print l; close(f) }
       { line[NR] = $0 }
       /^\*\*Changed:\*\*/ && !ch { ch = NR }
-      /^<\/details>/ { last = NR }
       END {
         if (!ch) head()
         for (i = 1; i <= NR; i++) {
-          if (i == last) cat(tail)
           print line[i]
           if (i == ch) head()
         }
-        if (!last) cat(tail)
-      }' >"$d/pr-body.md"
+      }' | fold_insert "$d/pr-tail.md" >"$d/pr-body.md"
   rm -f "$d/pr-tail.md"
 }
 
@@ -908,16 +920,7 @@ review_pr_md() {
       printf '\n<details>\n<summary>Details</summary>\n\n</details>\n'
     fi
   } >"$d/pr.base"
-  awk -v det="$d/round-details.md" '
-    function cat(f,  l) { while ((getline l < f) > 0) print l; close(f) }
-    { line[NR] = $0 }
-    /^<\/details>/ { last = NR }
-    END {
-      for (i = 1; i <= NR; i++) {
-        if (i == last) { if (line[i - 1] != "") print ""; cat(det) }
-        print line[i]
-      }
-    }' "$d/pr.base" >"$d/pr.md"
+  fold_insert "$d/round-details.md" 1 <"$d/pr.base" >"$d/pr.md"
   # An unslop round's agent/pr.md goes too: a repair session would copy it back over this pr.md.
   rm -f "$d/pr.base" "$d/agent/pr.md"
 }
