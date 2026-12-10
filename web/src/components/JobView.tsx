@@ -69,10 +69,11 @@ function Pipeline({ list, sel, onPick }: { list: Stage[]; sel: string; onPick: (
 
 /** What the selected stage card opens: each step's evidence; the merge stage: its line in words. */
 function StageEvidence({ stage, merge }: { stage: Stage; merge: string }) {
+  // app and blast-radius share one verify dir and one **V** section: show it once.
   const shown = stage.steps.flatMap((s) => {
     const file = evidenceFile(s);
     return file ? [{ s, file }] : [];
-  });
+  }).filter((x, i, all) => all.findIndex((y) => y.s.dir === x.s.dir && y.file === x.file) === i);
   const fallback = stage.key === "merge" ? merge : stage.state === "skip" ? "Not in this job." : "No evidence yet.";
   return (
     <section aria-label="Stage" className="flex flex-col gap-1.5">

@@ -121,6 +121,26 @@ test("Desk: a running step's evidence refreshes, and once more when the step end
   await expect(stage).toContainText("not ok 3 the end", { timeout: 8000 });
 });
 
+test("Desk: app and blast-radius share one verify section: it shows once", async ({ page }) => {
+  await page.route("**/queue/api/job/*-verify/round-details.md", (r) => r.fulfill({ body: "**V** — pass\n\nthe page builds\n", contentType: "text/plain" }));
+  await open(page, withSteps([at("agent", "done", DOCS), at("app", "done", `${DOCS}-verify`), at("blast-radius", "done", `${DOCS}-verify`), at("pr", "todo", null)]));
+  await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
+  await card(page, "Verify").click();
+  const stage = job(page).getByRole("region", { name: "Stage" });
+  await expect(stage.getByText("the page builds")).toHaveCount(1);
+});
+
+test("Desk: a poll does not move the page to a job that needs you sooner", async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sweep the learning rate");
+  const sooner = { ...STATE.jobs.find((j) => j.id.endsWith("-lab-sweep"))!, id: "20261209-150000-lab-sooner", title: "A sooner failure" };
+  let polls = 0;
+  await page.route("**/queue/api/state", (r) => (polls++, r.fulfill({ json: { ...STATE, jobs: [...STATE.jobs, sooner] } })));
+  await expect(side(page).getByRole("button", { name: /A sooner failure/ })).toBeVisible({ timeout: 8000 });
+  await expect.poll(() => polls, { timeout: 8000 }).toBeGreaterThan(1);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sweep the learning rate");
+});
+
 test("Desk: a log stream that got a 404 (no log yet) connects again", async ({ page }) => {
   let calls = 0;
   await open(page);
