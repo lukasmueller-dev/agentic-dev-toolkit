@@ -1233,6 +1233,7 @@ cmd_queue_run() {
     if ((SECONDS >= next_arch)); then
       next_arch=$((SECONDS + ARCHIVE_EVERY))
       pr_archive || warn "the archive pass failed"
+      archive_prune || warn "the archive prune failed"
       merge_pass || warn "the merge pass failed"
     fi
     running=0 waiting=0 busy="" queued=()
@@ -1339,6 +1340,18 @@ archive_chain() {
     echo "$3" >"$x/$2"
     if mkdir -p "$a" && mv "$x" "$a/"; then info "archived ${x##*/}: PR $2"; else warn "${x##*/} not archived"; fi
   done
+}
+
+# archive_prune — delete each archived job dir with an mtime over 30 days old, then each empty month dir.
+# Keep the current month dir. Without it, a concurrent archive's mv can rename its job dir to <YYYY-MM>.
+archive_prune() {
+  local a="$QROOT/archive" d rc=0
+  [[ -d "$a" ]] || return 0
+  while IFS= read -r d; do
+    rm -rf "${d:?}" || rc=1
+  done < <(find "$a" -mindepth 2 -maxdepth 2 -type d -mtime +30)
+  find "$a" -mindepth 1 -maxdepth 1 -type d -empty ! -name "$(date +%Y-%m)" -exec rmdir {} + || rc=1
+  return "$rc"
 }
 
 # merge_pass — repo_merge of each repo with a settled job that has a PR.
@@ -1494,6 +1507,7 @@ cmd_queue_archive() {
     d="$(queue_job "$d")"
     job_settled "$d" || die "${d##*/} has not ended ($(jstate "$d" status)) — archive it once it has"
     mkdir -p "$a"
+    touch "$d" # mv keeps the mtime. Without this touch, the next archive_prune deletes a job that was idle for over 30 days.
     mv "$d" "$a/"
     echo "archived ${d##*/}"
   done
