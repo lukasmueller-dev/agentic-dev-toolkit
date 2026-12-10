@@ -2,12 +2,12 @@
 # source <name> <sha> <date>
 # skill <source> <path> <installed-name> <tree-sha>
 source mattpocock de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e 2026-12-10
-source cursor-plugins 6b0300214a09fd6029cfb7077043125758cd1fd2 2026-11-07
+source cursor-plugins 86f7cdeff476dad1196e2edc7137488e68b97788 2026-12-10
 skill mattpocock skills/productivity/grilling grilling 0c1baffd5df8c711b6cb2c68948d671fbfa745fb
 skill mattpocock skills/productivity/grill-me grill-me 3df14e2d3a89459bf300614be9247e3ce74798f8
 skill cursor-plugins harness/pstack/claude-code/skills/create-verification-skill create-verification-skill 1ccf2d6f2f4c1bec790ed3105a55d8a5fce5b173
 skill cursor-plugins harness/pstack/claude-code/skills/maintain-verification-skill maintain-verification-skill 958fcc735f9f15e18907cf00831160bbcde0b534
-skill cursor-plugins harness/pstack/claude-code/skills/blast-radius blast-radius 9437b18aef01b61d24b57d0fd3de24386398b643
-skill cursor-plugins harness/pstack/claude-code/skills/unslop unslop 4e572dd70e5557f490e3991c52ea58f0dcee8936
+skill cursor-plugins harness/pstack/claude-code/skills/blast-radius blast-radius 88d9b57545971959dd93878d6c6ac7f3a84737b8
+skill cursor-plugins harness/pstack/claude-code/skills/unslop unslop 3319d5baa095167501a128703a008446dd099d0c
 skill cursor-plugins harness/pstack/claude-code/skills/correct correct 5ebee6f7fe9cd7f97b1c698dbbf4f19ed8c4c5f4
 skill cursor-plugins thermos/skills/thermo-nuclear-code-quality-review thermo-nuclear-code-quality-review d9c8935dd560b3b6f5941247d04a1843f8c7cc35
