@@ -7,8 +7,9 @@ import { evidenceFile, evidenceText, jobOf, mergeWords, pillWord, prDir, prNumbe
 
 const H2 = "m-0 text-[20px] leading-7 font-bold max-lg:mt-1 max-lg:text-[16px] max-lg:leading-[22px]";
 const PRE = "m-0 max-h-72 overflow-y-auto rounded-[8px] bg-soft px-4 py-3.5 font-mono text-xs leading-[18px] whitespace-pre-wrap max-lg:px-3 max-lg:py-2.5 max-lg:text-[11px] max-lg:leading-4";
-const Chevron = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" className="flex-none self-center max-lg:hidden">
+/** Points down; right when `closed`. */
+const Chevron = ({ closed = false }: { closed?: boolean }) => (
+  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" className={cn("flex-none self-center", closed && "-rotate-90")}>
     <path d="M6 9l6 6l6-6" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
@@ -210,6 +211,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
   const link = job.link && /^https?:\/\//.test(job.link) ? job.link : null;
   const merge = mergeWords(state, job, now);
   const log = useJobLog(job);
+  const [logOpen, setLogOpen] = useState(false); // not in the section: it unmounts while a reconnect empties the log
   const focusStage = list.find((s) => s.key === focus)!;
   return (
     <div className="flex min-w-0 flex-1 flex-col bg-white max-lg:min-h-dvh">
@@ -288,12 +290,17 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
         )}
         {log.length > 0 && (
           <section aria-label="Log" className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2.5 max-lg:gap-2">
-              <Chevron />
+            <button
+              type="button"
+              aria-expanded={logOpen}
+              onClick={() => setLogOpen(!logOpen)}
+              className="flex cursor-pointer items-center gap-2.5 border-0 bg-transparent p-0 text-left text-ink max-lg:min-h-11 max-lg:gap-2"
+            >
+              <Chevron closed={!logOpen} />
               <span className="font-semibold">{job.state === "running" ? "Live log" : "Log"}</span>
               {job.state === "running" && <span role="img" aria-label="live" className="box-border size-[9px] animate-pulse-dot rounded-full border-2 border-ink" />}
-            </div>
-            <pre className={cn(PRE, "ml-6 max-lg:ml-0")}>{log.join("\n")}</pre>
+            </button>
+            {logOpen && <pre className={cn(PRE, "ml-6 max-lg:ml-0")}>{log.join("\n")}</pre>}
           </section>
         )}
         {pr && <PrText job={job} />}
