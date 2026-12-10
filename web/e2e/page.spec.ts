@@ -84,10 +84,29 @@ test("Desk: the Summary band tops Home in each state: five counts, then the next
   await page.route("**/queue/api/state", (r) => r.fulfill({ json: { ...STATE, jobs: [], recurring: [] } }));
   await page.reload();
   await expect(page.getByRole("main").getByText("No job yet.")).toBeVisible();
-  await expect(band).toHaveText("0Need you0Running0Waiting0PRs merged today0Failed todayNo recurring jobNext recurring run");
+  await expect(band).toHaveText("0Need you0Running0Waiting0PRs merged today0Failed todayNo recurring jobRecurring jobs"); // no run, so no "Next recurring run" caption
   await bar(page).getByRole("link", { name: "Recurring" }).click();
   await expect(band).toHaveCount(0);
   expect(writes).toEqual([]);
+});
+
+test("Desk: the next recurring run gets its own row below 1280 px, and stays on the row from 1280 px", async ({ page }) => {
+  await open(page);
+  const cells = page.getByRole("main").getByRole("region", { name: "Summary" }).locator(":scope > div > div");
+  const box = async (i: number) => (await cells.nth(i).boundingBox())!;
+  for (const width of [1024, 1100]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect((await box(5)).y).toBeGreaterThan((await box(0)).y);
+    expect((await box(5)).x).toBe((await box(0)).x); // a full row from the left edge, under a top line
+  }
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect((await box(5)).y).toBe((await box(0)).y);
+  }
+  const long = { ...STATE.recurring[0], job: "proofread-every-chapter-of-the-thesis-and-the-appendix" };
+  await open(page, { ...STATE, recurring: [long] });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  expect((await box(5)).y).toBe((await box(0)).y); // a long value truncates
 });
 
 test("Desk: the filters Running, Open and Archived; one is always pressed; Archived has no Next merge line", async ({ page }) => {

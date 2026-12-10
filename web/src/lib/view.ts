@@ -317,7 +317,7 @@ const startOfDay = (now: number) => {
   return d.getTime() / 1000;
 };
 
-/** The summary band: jobs that need you, run and wait; PRs merged and jobs failed today; the next recurring run. */
+/** The summary band: jobs that need you, run and wait; PRs merged and jobs failed today; the next recurring run and its caption. */
 export function summary(state: State, now: number) {
   const needs = deskRepos(state, "open").reduce((n, g) => n + g.rows.filter((r) => NEEDS.includes(r.badge)).length, 0);
   const run = state.jobs.filter((j) => j.state === "running").length;
@@ -330,7 +330,7 @@ export function summary(state: State, now: number) {
     .sort((a, b) => (a.next_run! < b.next_run! ? -1 : a.next_run! > b.next_run! ? 1 : 0))[0];
   // Only an invalid row has no next run.
   const none = state.recurring.length ? plural(state.recurring.length, "recurring job is invalid", "recurring jobs are invalid") : "No recurring job";
-  return { needs, run, wait, merged, failed, next: first ? `${first.job} (${repoName(first.repo)}) on ${first.next_run}` : none };
+  return { needs, run, wait, merged, failed, next: first ? `${first.job} (${repoName(first.repo)}) on ${first.next_run}` : none, nextLabel: first ? "Next recurring run" : "Recurring jobs" };
 }
 
 /** A duration in words: 10 min, 3 h, 2 d. */
