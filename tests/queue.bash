@@ -26,6 +26,7 @@ case "\$prompt" in
     echo "\$prompt" >>"$STUBS/claude.log"
     k=\$((\$(cat "$STUBS/review-count" 2>/dev/null || echo 0) + 1))
     echo "\$k" >"$STUBS/review-count"
+    [ ! -f "\$VIBE_JOB_DIR/pr.md" ] || cp "\$VIBE_JOB_DIR/pr.md" "$STUBS/review-\$k.pr"
     [ ! -f "$STUBS/review-sleep" ] || sleep 30
     if [ -f "$STUBS/review-\$k.json" ]; then cat "$STUBS/review-\$k.json"; else echo '{"type":"result","result":"no schema"}'; fi
     exit 0
@@ -117,6 +118,7 @@ case "\$mode" in
     [ ! -f "$STUBS/fix-sleep" ] || { echo half >>work.txt && sleep 30; }
     if [ -f "$STUBS/fix-big" ]; then echo fixed >>fix.txt && git add fix.txt && git commit -q -m "fix: review"; fi
     if [ -f "$STUBS/fix-md" ]; then echo note >>NOTES.md && git add NOTES.md && git commit -q -m "docs: review"; fi
+    [ ! -f "$STUBS/fix-pr" ] || [ ! -f "\$VIBE_JOB_DIR/pr.md" ] || echo unslopped >>"\$VIBE_JOB_DIR/pr.md"
     sed "s/@SHA@/\$(git rev-parse --short HEAD)/" "$STUBS/verdicts" >"\$VIBE_JOB_DIR/verdicts"
     ;;
   repair)
@@ -147,6 +149,7 @@ case "\$1 \$2" in
 esac
 EOF
   printf '#!/bin/sh\n' >"$STUBS/code"
+  mkdir -p "$HOME/.claude/skills/unslop" && echo '# Unslop' >"$HOME/.claude/skills/unslop/SKILL.md"
   chmod +x "$STUBS/claude" "$STUBS/gh" "$STUBS/code"
   stub_systemd_run "$STUBS"
   PATH="$STUBS:$PATH"

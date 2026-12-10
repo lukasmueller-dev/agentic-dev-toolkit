@@ -60,7 +60,8 @@ Per job:
 - Check: the done-when as one shell line that exits 0 when it holds; the runner runs it after the agent and after the last review round.
 - Branch slug, model, steps. `effort=` only when the user names one.
   - Model: pick it yourself. `opus` for design judgment or a large cut; else `sonnet`.
-  - Steps: the ordered `after=` list, comma-separated. Default `code` (`/code-review`).
+  - Steps: the ordered `after=` list, comma-separated. Default `code,unslop`:
+    `code` runs `/code-review`; `unslop` checks the prose the diff adds, and the PR text.
     `app` (the repo's `.claude/skills/verify-*` skill drives the app) and `blast-radius` check and give a verdict; only on the user's request, last in the list.
     `-` (no step) only on the user's request.
 - Small: add the harvest (decisions, rejected options, files, first step) to the task.
