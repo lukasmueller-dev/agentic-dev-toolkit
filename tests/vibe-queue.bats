@@ -1986,7 +1986,7 @@ fixjob() { find "$Q" -mindepth 1 -maxdepth 1 ! -name 01-rep; }
   [ ! -e "$BATS_TEST_TMPDIR/pwned" ]
 }
 
-@test "report fix: skip and discuss queue nothing; the last open line archives the report job" {
+@test "report fix: skip and discuss queue nothing; the last open line archives a done report job, not a blocked one" {
   local r
   r="$(make_repo proj)"
   rpt "$r"
@@ -2001,6 +2001,11 @@ fixjob() { find "$Q" -mindepth 1 -maxdepth 1 ! -name 01-rep; }
   [ -z "$(fixjob)" ]
   [ ! -d "$Q/01-rep" ]
   [ "$(cat "$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)/01-rep/answered")" = "$(printf '1\tdiscuss\n3\tskip\n2\t')" ]
+  rjob "$Q" 02-rep blocked "$r" jobs/quality-review output=report
+  echo 'The review skill file is missing.' >"$Q/02-rep/needs-you"
+  run "$VIBE" queue choose 02-rep 1
+  [ "$status" -eq 0 ]
+  [ -d "$Q/02-rep" ]
 }
 
 @test "report fix: fix with no fix.md fails and leaves the line open" {

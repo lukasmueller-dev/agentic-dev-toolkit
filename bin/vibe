@@ -1733,7 +1733,7 @@ cmd_queue_fix() {
 
 # vibe queue choose ID N [OPTION] — answer the open needs-you line N of ID (open_lines). OPTION, one of the line's
 # [options]: a done ID with a PR on its branch gets `vibe queue fix` of `<line> → <option>`; else `vibe queue retry ID <option>`.
-# An output=report ID: fix queues one fix job (fix_draft), skip and discuss only record; its last answered line archives it.
+# An output=report ID: fix queues one fix job (fix_draft), skip and discuss only record; a done one is archived after its last line.
 # No option clears the line. ID/answered records it first; a failed fix or retry takes the record back.
 cmd_queue_choose() {
   local d n="${2:-}" opt="${3:-}" line text j url="" old="" rc=0 rep=0
@@ -1767,7 +1767,8 @@ cmd_queue_choose() {
     if [[ -n "$old" ]]; then printf '%s\n' "$old" >"$d/answered"; else rm -f "$d/answered"; fi
     exit 1
   fi
-  if ((rep)) && [[ -d "$d" && -z "$(open_lines "$d")" ]] && job_settled "$d"; then cmd_queue_archive "$d"; fi
+  # Only a done report job: a blocked or failed one still waits for retry.
+  if ((rep)) && [[ -d "$d" && "$(jstate "$d" status)" == "done" && -z "$(open_lines "$d")" ]] && job_settled "$d"; then cmd_queue_archive "$d"; fi
 }
 
 # fix_draft JOB — `vibe queue new` of one fix job from JOB/fix.md (templates/job-fix.md): its title, done-when and task as

@@ -113,7 +113,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - `vibe queue set <id> now=1|after=`, `cancel <id>`: queued or staged jobs only. `cancel`: `skipped`, note `cancelled`.
 - `vibe queue retry <id> [<note>]`: a `blocked`, `failed` or `skipped` job, or a `done` job with no PR, again as a new job (job file, `prompt.md`, its own worktree); the old one is archived. A note ends the task as `Note: <note>`. A `blocked` job needs one; with a `HANDOFF.md` the note replaces its Next action and Blockers (`Answer: <note>`, commit, push).
 - `vibe queue choose <id> <n> [<option>]`: answers line `n` of the job's `needs-you` and records it in `answered`. A `done` job with a PR on the branch: `vibe queue fix <pr-url> "<line> → <option>"`; else `vibe queue retry <id> <option>`. No option clears the line.
-  - An `output=report` job: `fix` queues one fix job from its `fix.md`, `skip` and `discuss` only record. Its last open line answered: the job goes to the archive.
+  - An `output=report` job: `fix` queues one fix job from its `fix.md`, `skip` and `discuss` only record. A `done` one goes to the archive when its last open line is answered.
   - The fix job: `vibe queue new` with the report job's repo and model, branch `<report branch without jobs/>-fix-<YYYY-MM-DD>`, the default steps. From `fix.md` it takes only text: title, done-when, task. No `fix.md`: `fix` fails and the line stays open.
 - `vibe queue stop <id>`: a running job gets a `stop` file; the runner's next pass sends TERM to the agent, and the job ends `failed`, note `stopped`. No requeue, no gate, no push, no WIP commit. A recurring job does not count it as a fail.
 - `vibe queue unlimit` removes `limit`: jobs start again.
