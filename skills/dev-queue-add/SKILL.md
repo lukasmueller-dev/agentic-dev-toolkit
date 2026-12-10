@@ -65,7 +65,7 @@ Per job:
     `blast-radius` checks for breakage outside the diff and gives a verdict.
     `app` drives the app with the repo's `.claude/skills/verify-*` skill and gives a verdict.
     `blast-radius` and `app` are check steps; they go last in the list.
-    Only on the user's request: add `app`, or use `-` (no step).
+    Add `app`, or use `-` (no step), only on the user's request.
 - Small: add the harvest (decisions, rejected options, files, first step) to the task.
 - Big: the full `SPEC.md` from `templates/SPEC.md` (toolkit). Take each section from the conversation.
   Run the `grilling` skill on the sections it left open, and on those only. The gate applies to each milestone.
