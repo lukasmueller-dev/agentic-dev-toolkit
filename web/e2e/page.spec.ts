@@ -462,7 +462,7 @@ test("a job with two Checks boxes shows one before the reviews", async ({ page }
   await open(page, withSteps([at("agent", "done", DOCS), first, at("code 1", "running", `${DOCS}-review1`), at("gate", "todo", null), at("pr", "todo", null)]));
   await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
   await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, "Checksdonerepaired", /^\/code-review/, /^Checks/, /^PR/, /^Merge/]);
-  await card(page, "Checks").first().click(); // two boxes read "Checks"; the first holds the run after the agent
+  await card(page, "Checks").first().click(); // two boxes read "Checks"; the first shows the run after the agent
   const stage = boxOf(page, "Checks").first().getByRole("region", { name: "Stage" });
   await expect(stage).toContainText("ok 1 after the agent");
   await expect(stage).not.toContainText("No evidence yet."); // the absent log leaves no line
