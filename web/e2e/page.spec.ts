@@ -660,7 +660,7 @@ test.describe("a phone, 390x844", () => {
     expect(writes).toEqual([]);
   });
 
-  test("Phone: a row opens the job screen; a tap on a stage shows its evidence below it", async ({ page }) => {
+  test("Phone: a row opens the job screen; a tap on a stage shows its evidence below it, a second tap closes it", async ({ page }) => {
     await page.route("**/dev/api/job/*-review1/round-details.md", (r) =>
       r.fulfill({ body: "**R1** — 2 findings → 2 fixed\n\nweb/a.ts:3 a bug → fixed\n\n**R2** — 0 findings\n", contentType: "text/plain" }),
     );
@@ -696,6 +696,9 @@ test.describe("a phone, 390x844", () => {
     await expect(job(page).getByRole("region", { name: "PR text" })).toContainText("WhyA calm page shows only decisions.");
     expect((await job(page).getByRole("region", { name: "PR text" }).getByText("Details").boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await page.screenshot({ path: "test-results/phone-job.png" });
+    await stage(page, "/code-review").click();
+    await expect(stage(page, "/code-review")).toHaveAttribute("aria-pressed", "false");
+    await expect(job(page).getByRole("region", { name: "Stage" })).toHaveCount(0);
     await page.getByRole("link", { name: "‹ toolkit" }).click();
     await expect(job(page)).toHaveCount(0);
     await expect(list(page)).toBeVisible();
