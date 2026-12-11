@@ -42,7 +42,8 @@ Its boundaries, "How to ask", Phase 1 and Phase 2 apply to each row here. Its Ph
 
 ## 3. The one step
 
-- On a `fault` line, start the message with the fault text. The step is the fix that the text names, on the workstation.
+- On a `fault` line, start the message with the fault text. The step is to repair the cause on the workstation.
+  Use the fix in the text, or else the one in "What breaks it" of `docs/vibe-queue.md` in the toolkit.
   The runner deletes `fault` itself when its checks pass, and the queued jobs start again.
 - For each `warn` line, add one line to the message with the fix that the warning names.
 - If `wait` prints `failed` lines and `paused` is true in `vibe queue state`, the breaker paused the queue.

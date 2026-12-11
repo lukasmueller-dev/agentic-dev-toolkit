@@ -279,9 +279,10 @@ The PR footer line ends with the job's size, from the last `result` event of `qu
 
 ## What breaks it
 
-- `fault` names the Claude login → run `claude /login`, or write a new token file (step 1). After an update, `-p` can default to `--bare`, which does not read the login: give `claude/vibe-job.sh` the opt-out.
+- `fault` names the Claude login or token → run `claude /login`, or write a new token file (step 1). After an update, `-p` can default to `--bare`, which does not read the login: give `claude/vibe-job.sh` the opt-out.
 - `paused` holds a note → 3 jobs in a row failed, each in under 5 min; read their logs, repair the cause, run `vibe queue resume`.
 - `fault` names the sandbox → AppArmor blocks bwrap; add its profile (code.claude.com/docs/en/sandboxing).
+- `fault` names the Claude CLI → a `claude` update changed or removed a flag; change the call in the `claude/vibe-*.sh` adapters.
 - A job `failed`, note `agent killed (SIGKILL)` → past its memory cap, or oomd under memory pressure; raise `memory_max=`, then restart the runner.
 - `no systemd user manager` in the runner log → `systemd-run --user --scope true` fails there; jobs run uncapped in the service's cgroup, where one oomd kill takes them all.
 - A job `failed`, note `job process died twice` → the process died on both runs (reboot, oomd); read `runner.log` and `log`, then queue it again.
