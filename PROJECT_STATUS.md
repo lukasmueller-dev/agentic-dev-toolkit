@@ -66,7 +66,7 @@ contract and the installer's auto-discovery rules.
   Decisions: PRs for `queue-page-redesign` and `queue-ui-fixes`.
 - 2026-12-09: **the queue page is a read-only monitor**: no action button, no write;
   the only buttons are filters, job rows, stage boxes, the graph's zoom buttons,
-  the log header and "Config and prompt" (a read-only window). Sessions do every queue action (`dev-queue-add`,
+  the log header and the "Config and prompt" button, which opens a read-only window. Sessions do every queue action (`dev-queue-add`,
   `dev-queue-review`). The React build of `web/` replaced the bash render (2026-12-09). Decisions: PR for `page-read-only`.
 - 2026-12-09: **`dev-queue-add` replaces the stage skill; approval starts the job**:
   "approve" runs `vibe queue stage --start`, "approve, hold" only stages. Decisions: PR for `queue-add`.

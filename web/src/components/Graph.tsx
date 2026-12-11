@@ -57,7 +57,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
   if (reduced.current && !held.current) snap(order); // no glide
   const row = rowSize(order);
   // A switch between two open boxes keeps the old band height until the new box shows its evidence. A band that shrinks for a moment moves the page up.
-  const floor = useRef(0);
+  const floor = useRef(0); // the old band height; 0 is none
   const last = useRef({ open, height: 0 });
   if (open !== last.current.open) floor.current = open && last.current.open ? Math.max(floor.current, last.current.height) : 0;
   const height = Math.max(bandHeight(row.h), floor.current);
@@ -83,7 +83,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
   });
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
 
-  // One observer measures the band's width and each box's height. The measure ends the floor when the open box shows its evidence.
+  // One observer measures the band's width and each box's height. The band drops the old height when the open box shows its evidence.
   const remeasure = () => {
     const el = band.current;
     if (!el) return;
@@ -98,7 +98,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
   };
   const observer = useRef<ResizeObserver | null>(null);
   if (!observer.current && typeof ResizeObserver !== "undefined") observer.current = new ResizeObserver(() => remeasure());
-  // Measure before the paint while a floor holds, so that evidence from the cache ends it at once.
+  // Measure before the paint while the band keeps the old height, so that evidence from the cache drops it at once.
   useLayoutEffect(() => {
     if (floor.current) remeasure();
   });
@@ -121,7 +121,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
     if (fitted.current && size.w) setView(fit(size.w, height, row));
   }, [size.w, height, row.w, row.h]);
 
-  // The wheel zooms about the pointer, and the page does not scroll. The graph leaves a wheel event to the evidence if the evidence can scroll, or if the wheel moves sideways. Then a wide log line or table can scroll. A pinch (ctrlKey) always zooms the graph, or the browser zooms the page.
+  // The wheel zooms about the pointer, and the page does not scroll. The graph leaves a wheel event to the evidence if the evidence can scroll, or if the wheel moves sideways. Then a wide log line or table can scroll. The graph always takes a pinch (ctrlKey). If it did not, the browser would zoom the page.
   useEffect(() => {
     const el = band.current!;
     const onWheel = (e: WheelEvent) => {

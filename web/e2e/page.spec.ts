@@ -207,7 +207,7 @@ test("Desk: a switch between two open boxes keeps the band height until the new 
   const height = () => graph(page).evaluate((e) => (e as HTMLElement).offsetHeight);
   await expect.poll(height).toBeGreaterThan(300);
   const tallBand = await height();
-  // Record the lowest band height of each frame while the evidence of Checks is on its way.
+  // Record the lowest band height over all frames while the page fetches the evidence of Checks.
   await graph(page).evaluate((e) => {
     const w = window as unknown as { low: number };
     w.low = Infinity;
@@ -239,7 +239,7 @@ test("Desk: the graph camera: + and − keep k in 0.35–1.6; the wheel zooms an
   const main = page.getByRole("main");
   expect(await main.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
   const g = (await graph(page).boundingBox())!;
-  await page.mouse.move(g.x + g.width - 30, g.y + 10); // the ground, right of the row
+  await page.mouse.move(g.x + g.width - 30, g.y + 10); // the empty background, right of the row
   await page.mouse.wheel(0, 300);
   await expect.poll(width).toBeCloseTo(124 * Math.exp(-0.45), 0);
   expect(await main.evaluate((e) => e.scrollTop)).toBe(0);
