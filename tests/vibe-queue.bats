@@ -997,7 +997,7 @@ EOF
 @test "fault: a verify step requeued by a repair fault drops the cut-off verdict" {
   local r
   r="$(make_repo proj)"
-  # the check passes on the job, rewrites a tracked file and fails on the verify step's first run, passes after
+  # check run 1 (the job) passes; run 2 (the verify step) rewrites a tracked file and fails; later runs pass
   # shellcheck disable=SC2016  # the check script expands them, not this printf
   printf 'n=$(($(cat %s/check-n 2>/dev/null || echo 0) + 1)); echo $n >%s/check-n; [ $n != 2 ] || { echo rewritten >>work.txt; false; }\n' "$STUBS" "$STUBS" >"$STUBS/check.sh"
   cat >"$STUBS/claude.more" <<EOF

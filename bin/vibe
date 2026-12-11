@@ -463,8 +463,8 @@ half_edit() {
   [[ -n "$now" && "$now" != "$2" ]]
 }
 
-# undo_checks WT SNAP — WT's tracked files back to how they were before the checks: HEAD plus SNAP, the
-# `git stash create` from then (empty: WT was clean; unknown: it failed, so touch nothing).
+# undo_checks WT SNAP — restores WT's tracked files to HEAD plus SNAP, the commit `git stash create` made before
+# the checks. Empty SNAP: WT was clean. `unknown`: the command failed, so change nothing.
 undo_checks() {
   if [[ "$2" == unknown || -z "$(tree_dirt "$1")" ]]; then return 0; fi
   agent_git -C "$1" reset -q --hard
@@ -511,10 +511,10 @@ job_checks() {
         job_end "$d" failed "check failed: $RED → repair failed; $wt has uncommitted changes"
         return 1
       fi
-      # A check's rewrite left in WT passes the rerun's checks, blocks its merge-in and makes its verify step dirty.
+      # If WT keeps a check's rewrite, the rerun's checks can pass on uncommitted code, its merge-in can fail and its verify step ends dirty.
       if [[ -n "$cause" ]]; then undo_checks "$wt" "$snap"; fi
       if job_requeue "$d" "$cause"; then
-        # No repair commit, in this run or an earlier one: the Trust line must name no repair.
+        # If neither this run nor an earlier one committed a repair, delete check-repair so the Trust line names no repair.
         if ((!old)) && [[ "$(agent_git -C "$wt" rev-parse HEAD)" == "$tip" ]]; then rm -f "$d/check-repair"; fi
         # A job's rerun starts at the checks. A round runs again whole.
         if [[ -z "$(jget "$d/job" review)" ]]; then : >"$d/recheck"; fi
