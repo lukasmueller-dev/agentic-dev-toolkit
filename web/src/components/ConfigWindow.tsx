@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { useJobFile, type Job } from "@/api";
 import { Markdown } from "@/components/Markdown";
 import { configLines } from "@/lib/view";
@@ -42,10 +43,10 @@ function Sections({ job }: { job: Job }) {
   );
 }
 
-/** The "Config and prompt" window of a job. */
-export function ConfigWindow({ job, open, onClose }: { job: Job; open: boolean; onClose: () => void }) {
+/** The "Config and prompt" window of a job. OPENER gets the focus when it closes. */
+export function ConfigWindow({ job, open, onClose, opener }: { job: Job; open: boolean; onClose: () => void; opener: RefObject<HTMLElement | null> }) {
   return (
-    <Overlay title="Config and prompt" sub={job.title} open={open} onClose={onClose}>
+    <Overlay title="Config and prompt" sub={job.title} open={open} onClose={onClose} opener={opener}>
       <Sections job={job} />
     </Overlay>
   );

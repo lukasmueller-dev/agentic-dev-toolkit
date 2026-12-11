@@ -572,8 +572,11 @@ test("Desk: Config and prompt opens a modal window: the config lines, the spec a
   await expect(dialog).toBeHidden();
   await expect(button).toBeFocused();
   await side(page).getByRole("button", { name: /Train the small model/ }).click();
-  await job(page).getByRole("button", { name: "Config and prompt" }).click();
+  // Safari does not focus a clicked button: a click event that moves no focus opens the window, and the focus still goes back to the button.
+  await job(page).getByRole("button", { name: "Config and prompt" }).dispatchEvent("click");
   await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Config", "Prompt"]); // the job has no spec.md, so the window has no Spec section
+  await page.keyboard.press("Escape");
+  await expect(job(page).getByRole("button", { name: "Config and prompt" })).toBeFocused();
   expect(writes).toEqual([]);
 });
 
@@ -808,6 +811,17 @@ test.describe("a phone, 390x844", () => {
       await expect(list(page)).toBeVisible();
       expect(await page.evaluate(() => history.state)).toBeNull();
       expect(await length()).toBe(n); // Back cannot open the job again
+    }
+  });
+
+  test("Phone: Tab through the list: the tab bar never covers the focused row", async ({ page }) => {
+    await open(page);
+    const bar = (await tabBar(page).boundingBox())!;
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press("Tab");
+      const box = await page.evaluate(() => (document.activeElement?.matches("button[data-job]") ? document.activeElement.getBoundingClientRect().toJSON() : null));
+      if (box) expect(box.bottom).toBeLessThanOrEqual(bar.y);
+      if (await page.evaluate(() => document.activeElement?.closest("nav[data-tab-bar]") !== null)) break; // past the list
     }
   });
 

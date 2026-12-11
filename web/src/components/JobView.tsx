@@ -146,6 +146,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
   const log = useJobLog(job);
   const [logOpen, setLogOpen] = useState(false);
   const [config, setConfig] = useState(false);
+  const configButton = useRef<HTMLButtonElement>(null);
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       {phone && (
@@ -174,7 +175,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
             title={job.title}
             actions={
               <>
-                <Button aria-haspopup="dialog" onClick={() => setConfig(true)} icon={<Icon name="maximize-2" size={14} />}>
+                <Button ref={configButton} aria-haspopup="dialog" onClick={() => setConfig(true)} icon={<Icon name="maximize-2" size={14} />}>
                   Config and prompt
                 </Button>
                 {pr && (
@@ -191,7 +192,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
             }
             facts={`${job.branch} · ${rowLine(state, job, now)}`}
           />
-          <ConfigWindow job={job} open={config} onClose={() => setConfig(false)} />
+          <ConfigWindow job={job} open={config} onClose={() => setConfig(false)} opener={configButton} />
           {job.state === "queued" && <p className="m-0 text-muted">{queuedWords(state, job)}</p>}
           {needs.map((n) => (
             <aside key={n.id + n.kind} aria-label="Needs you" className="flex items-start gap-3 rounded-sm bg-soft px-4 py-3.5 max-lg:gap-2.5 max-lg:px-3.5 max-lg:py-3">

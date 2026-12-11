@@ -111,6 +111,10 @@
   :root {
     color-scheme: light;
   }
+  /* The fixed TabBar covers the page's last 56 px: a focused element scrolls above it. */
+  :root:has([data-tab-bar]) {
+    scroll-padding-bottom: calc(56px + env(safe-area-inset-bottom));
+  }
   body {
     @apply bg-ground font-sans text-ink;
     margin: 0;

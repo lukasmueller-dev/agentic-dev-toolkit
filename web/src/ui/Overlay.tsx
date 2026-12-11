@@ -1,13 +1,14 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Icon } from "./Icon";
 
 // Ink with alpha: a ring, then the drop shadow. The window is the one raised thing besides the open graph box.
 const SHADOW = "lg:shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-ink)_8%,transparent),0_24px_64px_-12px_color-mix(in_srgb,var(--color-ink)_35%,transparent)]";
 
-/** A modal window: the TITLE, a muted SUB line, the Esc × button, then the sections, which scroll. It renders CHILDREN only while open. Esc, the button and a click on the backdrop close it; the focus goes back to where it was. */
-export function Overlay({ open, onClose, title, sub, children }: { open: boolean; onClose: () => void; title: string; sub?: ReactNode; children: ReactNode }) {
+/** A modal window: the TITLE, a muted SUB line, the Esc × button, then the sections, which scroll. It renders CHILDREN only while open. Esc, the button and a click on the backdrop close it. The focus goes back to OPENER, else to where it was before the window opened. */
+export function Overlay(props: { open: boolean; onClose: () => void; title: string; sub?: ReactNode; opener?: RefObject<HTMLElement | null>; children: ReactNode }) {
+  const { open, onClose, title, sub, opener, children } = props;
   const dialog = useRef<HTMLDialogElement>(null);
-  const back = useRef<HTMLElement | null>(null); // the focus before the window opened
+  const back = useRef<HTMLElement | null>(null); // the focus before the window opened; trap: Safari does not focus a clicked button, so pass OPENER
   const down = useRef<EventTarget | null>(null); // where the last press started
   useEffect(() => {
     const d = dialog.current!;
@@ -23,7 +24,7 @@ export function Overlay({ open, onClose, title, sub, children }: { open: boolean
       aria-label={title}
       onClose={() => {
         onClose();
-        back.current?.focus();
+        (opener?.current ?? back.current)?.focus();
       }}
       // The content fills the dialog, so a click that targets the dialog is on the backdrop.
       // A drag from the content to the backdrop also targets the dialog, so close only if the press started there too.
