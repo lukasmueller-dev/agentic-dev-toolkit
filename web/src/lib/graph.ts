@@ -54,7 +54,8 @@ export function zoomAt(v: View, factor: number, px: number, py: number): View {
 export function reveal(v: View, n: Node, bandW: number, bandH: number): View {
   const left = v.x + n.x * v.k;
   const top = v.y + n.y * v.k;
-  const shift = (lo: number, size: number, band: number) => (lo < 20 ? 20 - lo : lo + size > band - 20 ? band - 20 - lo - size : 0);
+  // 19.5, not 20: a fit puts the edge boxes 20 px in, give or take a rounding error, and a pan there ends the fit.
+  const shift = (lo: number, size: number, band: number) => (lo < 19.5 ? 20 - lo : lo + size > band - 19.5 ? band - 20 - lo - size : 0);
   const dx = shift(left, n.w * v.k, bandW);
   const dy = shift(top, n.h * v.k, bandH);
   return dx || dy ? { ...v, x: v.x + dx, y: v.y + dy } : v;

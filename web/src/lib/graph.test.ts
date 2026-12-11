@@ -67,6 +67,14 @@ describe("zoom", () => {
     expect(reveal({ k: 1, x: 100, y: 32 }, n, 800, 200)).toEqual({ k: 1, x: 100, y: 32 });
   });
 
+  it("leaves a fitted view alone for each box, at each band width", () => {
+    for (let w = 300; w < 760; w++) {
+      const nodes = row(5);
+      const v = fit(w, bandHeight(BOX_H), rowSize(nodes));
+      nodes.forEach((n) => expect(reveal(v, n, w, bandHeight(BOX_H))).toBe(v));
+    }
+  });
+
   it("zooms in on a wheel up and out on a wheel down", () => {
     expect(wheelFactor(-100)).toBeCloseTo(Math.exp(0.15));
     expect(wheelFactor(100)).toBeLessThan(1);
