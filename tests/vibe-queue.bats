@@ -629,7 +629,7 @@ died_job() {
   drain
   [ "$status" -eq 0 ]
   [ "$(cat "$Q/01-a/status")" = queued ]
-  [[ "$(cat "$Q/01-a/note")" == "usage limit — retry after "* ]] || false
+  [[ "$(cat "$Q/01-a/note")" == "usage limit or API error — retry after "* ]] || false
   [ ! -e "$Q/02-b/status" ]
   [ "$(cat "$r/.claude/worktrees/task-a/wip.txt")" = half ]
   run git -C "$BATS_TEST_TMPDIR/proj.git" rev-parse -q --verify refs/heads/task-a
@@ -644,6 +644,602 @@ died_job() {
   [ "$(git -C "$BATS_TEST_TMPDIR/proj.git" show task-a:wip.txt)" = "half more" ]
   [ "$(grep -c -- '--resume' "$STUBS/claude.log")" = 1 ]
   [ "$(grep -- '--resume sess-01-a ' "$STUBS/claude.log" | grep -c proj-task-a)" = 1 ]
+}
+
+@test "limit: an API 5xx requeues the job and keeps a later usage-limit reset" {
+  local r later
+  r="$(make_repo proj)"
+  later=$(($(date +%s) + 10800))
+  # the stub writes another job's usage limit to `limit`, then ends on a 529
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = overload ]; then
+  echo $later >"$XDG_STATE_HOME/vibe/limit"
+  echo '{"type":"result","subtype":"success","is_error":true,"api_error_status":529,"result":"API Error: 529 Overloaded"}'
+  exit 1
+fi
+EOF
+  mkjob 01-a "$r" task-a overload
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/limit")" = "$later" ]
+  [[ "$(cat "$Q/01-a/note")" == "usage limit or API error — retry after "* ]] || false
+}
+
+@test "limit: the fifth usage limit or API error of one job ends it failed and writes no limit" {
+  local r i l="$XDG_STATE_HOME/vibe/limit"
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = down ]; then
+  echo '{"type":"result","subtype":"success","is_error":true,"api_error_status":500,"result":"API Error: 500 Internal server error"}'
+  exit 1
+fi
+EOF
+  mkjob 01-a "$r" task-a down
+  for i in 1 2 3 4; do
+    drain
+    [ "$(cat "$Q/01-a/status")" = queued ]
+    [ "$(cat "$Q/01-a/limits")" = "$i" ]
+    rm "$l"
+  done
+  drain
+  [ "$(cat "$Q/01-a/status")" = failed ]
+  [ "$(cat "$Q/01-a/note")" = "usage limit or API error 5 times" ]
+  [ ! -e "$l" ]
+}
+
+@test "limit: a repair that commits, then ends on an API error, keeps after a repair in the Trust line" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then
+  [ -f fixed.txt ] || { echo fixed >fixed.txt && git add fixed.txt && git commit -q -m "fix: the check"; }
+  echo '{"type":"result","subtype":"success","is_error":true,"api_error_status":529,"result":"API Error: 529 Overloaded"}'
+  exit 1
+fi
+EOF
+  mkjob 01-a "$r" task-a ok "check=test -f $STUBS/env-ok"
+  drain
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ -e "$Q/01-a/recheck" ]
+  rm "$XDG_STATE_HOME/vibe/limit"
+  drain
+  # the second repair made no commit
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  rm "$XDG_STATE_HOME/vibe/limit"
+  touch "$STUBS/env-ok"
+  drain
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  grep -q '^\*\*Trust:\*\* check pass after a repair · ' "$Q/01-a/pr-body.md"
+}
+
+AUTH401='{"type":"result","subtype":"success","is_error":true,"api_error_status":401,"api_error_type":"authentication_error","result":"Failed to authenticate. API Error: 401 Invalid bearer token"}'
+
+# fail_call — the stub's test call ends on a 401, so the fault stays.
+# A test that keeps a fault calls it, because the runner runs the checks and the test call on its first pass.
+fail_call() {
+  cat >>"$STUBS/claude.more" <<EOF
+case "\$prompt" in "Run the Bash command"*) echo '$AUTH401' && exit 1 ;; esac
+EOF
+}
+
+@test "fault: an auth fault requeues the job with its worktree and session; nothing starts while fault exists" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = auth ]; then echo half >wip.txt && echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  mkjob 01-a "$r" task-a auth
+  mkjob 02-b "$r" task-b ok
+  run_max 1
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ "$(cat "$Q/01-a/note")" = "environment fault — Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$(cat "$Q/01-a/session")" = sess-01-a ]
+  [ "$(cat "$r/.claude/worktrees/task-a/wip.txt")" = half ]
+  [ ! -e "$Q/02-b/status" ]
+  # the next runner checks first: the test call fails, the fault stays, nothing starts
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^-p --model haiku --max-turns 2 --name vibe-check ' "$STUBS/claude.log")" = 1 ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "test call: Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ ! -e "$Q/02-b/status" ]
+}
+
+@test "fault: all checks and the test call pass → fault is gone, the job resumes its session" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  echo sess-01-a >"$Q/01-a/session"
+  echo "Claude login: expired" >"$XDG_STATE_HOME/vibe/fault"
+  drain
+  [ "$status" -eq 0 ]
+  [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
+  [ "$(sed -n 1p "$STUBS/claude.log" | grep -c 'vibe-check')" = 1 ]
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  grep -q -- '--resume sess-01-a ' "$STUBS/claude.log"
+}
+
+@test "fault: a job cancelled or archived during the test call does not start" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  mkjob 02-b "$r" task-b ok
+  echo "Claude login: expired" >"$XDG_STATE_HOME/vibe/fault"
+  cat >"$STUBS/claude.more" <<EOF
+case "\$prompt" in "Run the Bash command"*) echo skipped >"$Q/01-a/status" && mv "$Q/02-b" "$BATS_TEST_TMPDIR/02-b" ;; esac
+EOF
+  drain
+  [ "$status" -eq 0 ]
+  [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
+  [ "$(cat "$Q/01-a/status")" = skipped ]
+  [ ! -e "$BATS_TEST_TMPDIR/02-b/status" ]
+  # the test call is the only claude call
+  [ "$(grep -c '' "$STUBS/claude.log")" = 1 ]
+}
+
+@test "fault: a failed check (Claude login, gh, disk) blocks a start and names the check" {
+  local r f="$XDG_STATE_HOME/vibe/fault"
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  echo '{"loggedIn":true,"loginExpiresAt":"2020-01-01T00:00:00.000Z"}' >"$STUBS/auth.json"
+  drain
+  [ "$(cat "$f")" = "Claude login: expired or missing; run claude /login" ]
+  rm "$f" "$STUBS/auth.json"
+  touch "$STUBS/gh-auth-fail"
+  drain
+  [ "$(cat "$f")" = "gh auth status failed; run gh auth login" ]
+  rm "$f" "$STUBS/gh-auth-fail"
+  echo 5242880 >"$STUBS/df-free"
+  drain
+  [ "$(cat "$f")" = "disk: 5 GB free in $HOME, 10 GB needed" ]
+  [ ! -e "$Q/01-a/status" ]
+  [ ! -e "$STUBS/claude.log" ]
+  # the token file: only an empty one fails; a logged-out `claude auth status` is no fault
+  rm "$f" "$STUBS/df-free"
+  echo '{"loggedIn":false}' >"$STUBS/auth.json"
+  : >"$HOME/.config/vibe/claude-token"
+  drain
+  [ "$(cat "$f")" = "Claude token: $HOME/.config/vibe/claude-token is empty" ]
+  rm "$f" && echo tok >"$HOME/.config/vibe/claude-token"
+  drain
+  [ ! -e "$f" ]
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+}
+
+@test "fault: a review or verify round with a fault runs again whole" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=review
+  echo "$AUTH401" >"$STUBS/review-1.json"
+  printf '%s' '{"type":"result","structured_output":{"findings":[]}}' >"$STUBS/review-2.json"
+  fail_call
+  drain
+  [ "$(cat "$Q/01-a-review1/status")" = queued ]
+  [ "$(cat "$Q/01-a-review1/note")" = "environment fault — Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ ! -e "$Q/01-a-review1/rounds" ]
+  rm "$STUBS/claude.more"
+  drain
+  [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
+  [ "$(cat "$Q/01-a-review1/status")" = "done" ]
+  [ "$(cat "$Q/01-a-review1/rounds")" = "R1: 0 findings" ]
+  [ "$(cat "$Q/01-a-review1/pr")" = "https://example.com/pull/1" ]
+  # verify: the same
+  echo "$AUTH401" >"$STUBS/verify.json"
+  fail_call
+  mkjob 02-b "$r" task-b ok after=blast-radius
+  drain
+  [ "$(cat "$Q/02-b-verify/status")" = queued ]
+  [ ! -e "$Q/02-b-verify/verify" ]
+  rm "$STUBS/claude.more"
+  echo '{"type":"result","structured_output":{"verdict":"pass","checks":[]}}' >"$STUBS/verify.json"
+  drain
+  [ "$(cat "$Q/02-b-verify/status")" = "done" ]
+  [ "$(cat "$Q/02-b-verify/verify")" = pass ]
+}
+
+@test "fault: a review that returns findings stays done despite a rejected rate-limit event or a sandbox warning" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=review
+  printf '%s\n%s\n%s' 'warning: sandbox network proxy unavailable' \
+    '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1893456000}}' \
+    '{"type":"result","is_error":false,"structured_output":{"findings":[]}}' >"$STUBS/review-1.json"
+  drain
+  [ "$(cat "$Q/01-a-review1/status")" = "done" ]
+  [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
+  [ ! -e "$XDG_STATE_HOME/vibe/limit" ]
+}
+
+@test "fault: a repair session with an auth fault requeues the job; it runs again and the check passes" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  mkjob 01-a "$r" task-a ok 'check=test -f fixed.txt'
+  drain
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ "$(cat "$Q/01-a/note")" = "environment fault — Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ ! -e "$Q/01-a/check" ]
+  [ -s "$XDG_STATE_HOME/vibe/fault" ]
+  rm "$STUBS/claude.more"
+  touch "$STUBS/repair-fix"
+  drain
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  [ "$(cat "$Q/01-a/check")" = 0 ]
+}
+
+@test "fault: a repair fault in the first checks drops their results while the job waits" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  mkjob 01-a "$r" task-a ok after=unslop 'check=test -f fixed.txt'
+  drain
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ ! -e "$Q/01-a/check-agent" ]
+  [ ! -e "$Q/01-a/check-agent.log" ]
+  [ "$("$VIBE" queue state | jq -r '.jobs[0].steps[] | select(.name == "first-checks") | .state')" = todo ]
+  rm "$STUBS/claude.more"
+  touch "$STUBS/repair-fix"
+  drain
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  [ "$(cat "$Q/01-a/check-agent")" = 0 ]
+}
+
+@test "fault: a repair session cut off with a half repair fails the job, publishes nothing and still writes fault" {
+  local r w
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo fixed >work.txt && echo '$AUTH401' && exit 1; fi
+EOF
+  mkjob 01-a "$r" task-a ok 'check=grep -q fixed work.txt'
+  drain
+  w="$(cat "$Q/01-a/worktree")"
+  [ "$(cat "$Q/01-a/status")" = failed ]
+  [ "$(cat "$Q/01-a/note")" = "check failed: grep -q fixed work.txt → repair failed; $w has uncommitted changes" ]
+  [ ! -e "$Q/01-a/recheck" ]
+  [ ! -e "$Q/01-a/pr" ]
+  [ -z "$(grep -E '^pr (create|ready)' "$STUBS/gh.log" || true)" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+}
+
+@test "fault: a check that rewrites a tracked file still requeues the job, and the Trust line names no repair" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  mkjob 01-a "$r" task-a ok "check=echo regenerated >>work.txt; test -f $STUBS/env-ok"
+  drain
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  rm "$STUBS/claude.more"
+  touch "$STUBS/env-ok"
+  drain
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  grep -q '^\*\*Trust:\*\* check pass · ' "$Q/01-a/pr-body.md"
+}
+
+@test "fault: a half repair of a file the check had rewritten still fails the job" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo half >>work.txt && echo '$AUTH401' && exit 1; fi
+EOF
+  mkjob 01-a "$r" task-a ok 'check=echo regenerated >>work.txt; false'
+  drain
+  [ "$(cat "$Q/01-a/status")" = failed ]
+  [ ! -e "$Q/01-a/pr" ]
+}
+
+@test "fault: a fix session with no edit requeues the round, though the first checks rewrote a tracked file" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = fix ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  mkjob 01-a "$r" task-a ok after=review 'check=echo regenerated >>work.txt'
+  two_findings
+  printf '1=fixed @SHA@\n2=open\n' >"$STUBS/verdicts"
+  drain
+  [ "$(cat "$Q/01-a-review1/status")" = queued ]
+  rm "$STUBS/claude.more"
+  drain
+  [ "$(cat "$Q/01-a-review1/status")" = "done" ]
+}
+
+@test "fault: a requeue undoes the check's rewrite and keeps the uncommitted work from before the check" {
+  local r w
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+case "\$mode" in
+  leftover)
+    echo work >work.txt && echo kept >kept.txt && git add work.txt kept.txt && git commit -q -m "feat: work"
+    echo leftover >>kept.txt
+    echo "done: work.txt added" >"\$VIBE_JOB_DIR/result"
+    ;;
+  repair) echo '$AUTH401' && exit 1 ;;
+esac
+EOF
+  fail_call
+  mkjob 01-a "$r" task-a leftover 'check=echo rewritten >>work.txt; echo rewritten >>kept.txt; false'
+  drain
+  w="$(cat "$Q/01-a/worktree")"
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ "$(cat "$w/work.txt")" = work ]
+  [ "$(cat "$w/kept.txt")" = "$(printf 'kept\nleftover')" ]
+}
+
+@test "fault: the rerun merges origin/main, though the check had rewritten a file that main then changed" {
+  local r
+  r="$(make_repo proj)"
+  echo v1 >"$r/lock.txt"
+  git -C "$r" add lock.txt && git -C "$r" commit -q -m "chore: lock" && git -C "$r" push -q origin main
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  mkjob 01-a "$r" task-a ok "check=test -f $STUBS/env-ok || { echo rewritten >lock.txt; false; }"
+  drain
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  echo v2 >"$r/lock.txt"
+  git -C "$r" commit -q -am "chore: new lock" && git -C "$r" push -q origin main
+  rm "$STUBS/claude.more"
+  touch "$STUBS/env-ok"
+  drain
+  [ "$(cat "$Q/01-a/note")" = "done: work.txt added" ]
+  [ "$(cat "$(cat "$Q/01-a/worktree")/lock.txt")" = v2 ]
+}
+
+@test "fault: a verify run that changes a file and then gets a 401 ends dirty and still writes fault" {
+  local r
+  r="$(make_repo proj)"
+  fail_call
+  touch "$STUBS/verify-dirty"
+  echo "$AUTH401" >"$STUBS/verify.json"
+  mkjob 01-a "$r" task-a ok after=blast-radius
+  drain
+  [ "$(cat "$Q/01-a-verify/verify")" = dirty ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+}
+
+@test "fault: a verify run with a 401 and no edit requeues, though the first check had rewritten a tracked file" {
+  local r
+  r="$(make_repo proj)"
+  # check run 1 (the job) rewrites a tracked file and passes
+  # shellcheck disable=SC2016  # the check script expands them, not this printf
+  printf 'n=$(($(cat %s/check-n 2>/dev/null || echo 0) + 1)); echo $n >%s/check-n; [ $n != 1 ] || echo rewritten >>work.txt\n' "$STUBS" "$STUBS" >"$STUBS/check.sh"
+  fail_call
+  echo "$AUTH401" >"$STUBS/verify.json"
+  mkjob 01-a "$r" task-a ok after=blast-radius "check=sh $STUBS/check.sh"
+  drain
+  [ "$(cat "$Q/01-a/check-agent")" = 0 ]
+  [ "$(cat "$Q/01-a-verify/status")" = queued ]
+  [ ! -e "$Q/01-a-verify/verify" ]
+}
+
+@test "verify: an edit the agent did not commit is 'V: dirty' with no push, though the verifier made no edit" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<'EOF'
+if [ "$mode" = leftover ]; then
+  echo work >work.txt && git add work.txt && git commit -q -m "feat: work" && echo left >>work.txt
+  echo "done: work.txt added" >"$VIBE_JOB_DIR/result"
+  mode=silent
+fi
+EOF
+  mkjob 01-a "$r" task-a leftover after=blast-radius
+  echo '{"type":"result","structured_output":{"verdict":"pass","checks":[]}}' >"$STUBS/verify.json"
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/01-a-verify/verify")" = dirty ]
+  [ -z "$(git -C "$BATS_TEST_TMPDIR/proj.git" branch --list task-a)" ]
+}
+
+@test "fault: a verify step requeued by a repair fault drops the cut-off verdict" {
+  local r
+  r="$(make_repo proj)"
+  # check run 1 (the job) passes; run 2 (the verify step) rewrites a tracked file and fails; later runs pass
+  # shellcheck disable=SC2016  # the check script expands them, not this printf
+  printf 'n=$(($(cat %s/check-n 2>/dev/null || echo 0) + 1)); echo $n >%s/check-n; [ $n != 2 ] || { echo rewritten >>work.txt; false; }\n' "$STUBS" "$STUBS" >"$STUBS/check.sh"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  echo '{"type":"result","structured_output":{"verdict":"fail","checks":[]}}' >"$STUBS/verify.json"
+  mkjob 01-a "$r" task-a ok after=blast-radius "check=sh $STUBS/check.sh"
+  drain
+  [ "$(cat "$Q/01-a-verify/status")" = queued ]
+  [ ! -e "$Q/01-a-verify/verify" ]
+  [ "$("$VIBE" queue state | jq -r '.jobs[0].steps[] | select(.name == "blast-radius") | .state')" = todo ]
+  rm "$STUBS/claude.more"
+  echo '{"type":"result","structured_output":{"verdict":"pass","checks":[]}}' >"$STUBS/verify.json"
+  drain
+  [ "$(cat "$Q/01-a-verify/status")" = "done" ]
+  [ "$(cat "$Q/01-a-verify/verify")" = pass ]
+  [ "$(cat "$Q/01-a-verify/check")" = 0 ]
+}
+
+@test "fault: the third fault of one job ends it failed, as the test call passes each time" {
+  local r i
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = auth ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  mkjob 01-a "$r" task-a auth
+  for i in 1 2; do
+    drain
+    [ "$(cat "$Q/01-a/status")" = queued ]
+    [ "$(cat "$Q/01-a/faults")" = "$i" ]
+  done
+  drain
+  [ "$(cat "$Q/01-a/status")" = failed ]
+  [ "$(cat "$Q/01-a/note")" = "environment fault 3 times, the test call passed: Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
+}
+
+@test "fault: no test call while limit is active; a limit from the test call goes to limit and keeps the fault text" {
+  local r f="$XDG_STATE_HOME/vibe/fault" later
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  echo "Claude login: expired" >"$f"
+  echo $(($(date +%s) + 3600)) >"$XDG_STATE_HOME/vibe/limit"
+  drain
+  [ ! -e "$STUBS/claude.log" ]
+  [ "$(cat "$f")" = "Claude login: expired" ]
+  rm "$XDG_STATE_HOME/vibe/limit"
+  later=$(($(date +%s) + 7200))
+  cat >"$STUBS/claude.more" <<EOF
+case "\$prompt" in "Run the Bash command"*) echo '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":$later}}' && exit 1 ;; esac
+EOF
+  drain
+  [ "$(cat "$XDG_STATE_HOME/vibe/limit")" = "$later" ]
+  [ "$(cat "$f")" = "Claude login: expired" ]
+  [ ! -e "$Q/01-a/status" ]
+}
+
+@test "fault: a repair fault reruns the job at its checks, not its agent, and keeps the milestone chain" {
+  local r w
+  r="$(make_repo proj)"
+  mkwt "$r" spec
+  w="$r/.claude/worktrees/spec"
+  printf '# Spec\n\n- [ ] one\n- [ ] two\n- [ ] three\n' >"$w/SPEC.md"
+  git -C "$w" add SPEC.md && git -C "$w" commit -q -m "docs(spec): x"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  mkjob 01-a "$r" spec milestone 'check=test -f fixed.txt'
+  drain
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ -e "$Q/01-a/recheck" ]
+  [ "$(cat "$Q/01-a/milestones")" = 3 ]
+  rm "$STUBS/claude.more"
+  touch "$STUBS/repair-fix"
+  drain
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  [ "$(cat "$Q/01-a/milestones")" = 3 ]
+  # the agent ran once, the repair twice
+  [ "$(grep -c -- '--name proj-spec ' "$STUBS/claude.log")" -ge 3 ]
+  [ "$(grep -c '^- \[x\]' "$w/SPEC.md")" -eq 3 ]
+}
+
+@test "fault: a fix session cut off with a half fix fails the round and still writes fault" {
+  local r w
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=review
+  two_findings
+  printf '1=fixed @SHA@\n2=open\n' >"$STUBS/verdicts"
+  echo "$AUTH401" >"$STUBS/fix-error"
+  drain
+  w="$(cat "$Q/01-a/worktree")"
+  [ "$(cat "$Q/01-a-review1/status")" = failed ]
+  [ "$(cat "$Q/01-a-review1/note")" = "R1: 2 findings → fix failed: API error 401; $w has uncommitted changes" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+}
+
+@test "fault: a warning line is no fault in a test call that passed or in a blocked run" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+echo 'warning: sandbox network proxy unavailable'
+EOF
+  echo "Claude login: expired" >"$XDG_STATE_HOME/vibe/fault"
+  mkjob 01-a "$r" task-a blocked
+  drain
+  [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
+  [ "$(cat "$Q/01-a/status")" = blocked ]
+}
+
+@test "warn: the preflight's warnings go to warn and block no start; a preflight with none deletes it" {
+  local r w="$XDG_STATE_HOME/vibe/warn"
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  echo "{\"loggedIn\":true,\"loginExpiresAt\":\"$(iso_in 86400)\"}" >"$STUBS/auth.json"
+  drain
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  [[ "$(cat "$w")" == "Claude login: expires "*"; run claude /login" ]] || false
+  [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
+  rm "$STUBS/auth.json"
+  mkjob 02-b "$r" task-b ok
+  drain
+  [ ! -e "$w" ]
+}
+
+@test "breaker: 3 quick failures in a row pause the queue with the last note; a done job or a slow failure resets the count, a stop does not count" {
+  local r p="$XDG_STATE_HOME/vibe/paused"
+  r="$(make_repo proj)"
+  # slowcrash: the job started 10 min ago, then crashes
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = slowcrash ]; then
+  python3 -c 'import os, sys, time; t = time.time() - 600; os.utime(sys.argv[1], (t, t))' "\${VIBE_JOB_DIR%/agent}/started"
+  exit 3
+fi
+EOF
+  run_max 1
+  mkjob 01-a "$r" a crash
+  mkjob 02-b "$r" b crash
+  mkjob 03-c "$r" c ok
+  mkjob 04-d "$r" d crash
+  mkjob 05-e "$r" e slowcrash
+  mkjob 06-f "$r" f crash
+  mkjob 07-g "$r" g crash
+  touch "$Q/07-g/stop"
+  mkjob 08-h "$r" h crash
+  mkjob 09-i "$r" i crash
+  mkjob 10-j "$r" j ok
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/07-g/note")" = stopped ]
+  [ "$(cat "$Q/09-i/status")" = failed ]
+  [[ "$(cat "$p")" == "09-i: agent exit 3"* ]] || false
+  [ ! -e "$Q/10-j/status" ]
+  [ "$("$VIBE" queue state | jq .paused)" = true ]
+  "$VIBE" queue resume
+  [ ! -e "$p" ]
+  [ ! -e "$XDG_STATE_HOME/vibe/fails" ]
+  drain
+  [ "$(cat "$Q/10-j/status")" = "done" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fails")" = 0 ]
+}
+
+@test "breaker: the third prepare failure of one pass stops the starts of that pass" {
+  local m="$BATS_TEST_TMPDIR/missing"
+  run_max 8
+  mkjob 01-a "$m" a ok
+  mkjob 02-b "$m" b ok
+  mkjob 03-c "$m" c ok
+  mkjob 04-d "$m" d ok
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/03-c/status")" = failed ]
+  [ ! -e "$Q/04-d/status" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/paused")" = "03-c: no directory '$m'" ]
+}
+
+@test "limit: a limit written during a start pass stops the rest of that pass" {
+  local r
+  r="$(make_repo proj)"
+  # the first worktree's post-checkout hook writes limit, as a running job's 5xx would during a slow prepare
+  printf '#!/bin/sh\necho %s >"%s"\n' "$(($(date +%s) + 900))" "$XDG_STATE_HOME/vibe/limit" >"$r/.git/hooks/post-checkout"
+  chmod +x "$r/.git/hooks/post-checkout"
+  run_max 8
+  mkjob 01-a "$r" task-a ok
+  mkjob 02-b "$r" task-b ok
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  [ ! -e "$Q/02-b/status" ]
 }
 
 @test "add: moves a prepared dir in as <time>-<repo>-<branch>, in order; --now; refuses bad input" {
@@ -2055,6 +2651,28 @@ EOF
   [ "$status" -ne 0 ]
   [ "$status" -ne 124 ]
   [[ "$output" == *"vibe queue state failed"* ]] || false
+}
+
+@test "queue wait: a fault is news once, a new fault text is not, a fault that comes back is; each warn is a line" {
+  local v="$XDG_STATE_HOME/vibe"
+  VIBE_WAIT_EVERY=0.2 run timeout 2 "$VIBE" queue wait
+  [ "$status" -eq 124 ]
+  echo "Claude login: expired or missing; run claude /login" >"$v/fault"
+  VIBE_WAIT_EVERY=0.2 run timeout 10 "$VIBE" queue wait
+  [ "$status" -eq 0 ]
+  [ "$output" = "fault Claude login: expired or missing; run claude /login" ]
+  echo "test call: Claude login: Not logged in" >"$v/fault"
+  VIBE_WAIT_EVERY=0.2 run timeout 2 "$VIBE" queue wait
+  [ "$status" -eq 124 ]
+  echo "Claude token: expires about 2027-01-02; run claude setup-token" >"$v/warn"
+  VIBE_WAIT_EVERY=0.2 run timeout 10 "$VIBE" queue wait
+  [ "$output" = "warn Claude token: expires about 2027-01-02; run claude setup-token" ]
+  rm "$v/fault"
+  VIBE_WAIT_EVERY=0.2 run timeout 2 "$VIBE" queue wait
+  [ "$status" -eq 124 ]
+  echo "gh auth status failed; run gh auth login" >"$v/fault"
+  VIBE_WAIT_EVERY=0.2 run timeout 10 "$VIBE" queue wait
+  [ "$output" = "fault gh auth status failed; run gh auth login" ]
 }
 
 @test "queue babysit: refuses an http:// URL; writes an https:// one over the last" {

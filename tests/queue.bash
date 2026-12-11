@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared setup of the queue suites: throwaway repos with a bare origin. A stub
 # `claude` acts on the MODE line of its prompt; a stub `gh` records its calls
-# under $STUBS. The stub prints a system/init event (session id sess-<job id>)
+# under $STUBS; `df` (stub_preflight) and `claude auth status` pass the preflight. The stub prints a system/init event (session id sess-<job id>)
 # unless $STUBS/no-init exists. With --input-format stream-json it reads its prompt
 # from the first message and ends with a result event. The runner runs with --drain, so each test ends.
 # A suite adds stub modes in $STUBS/claude.more: the stub sources it after its mode pick.
@@ -13,8 +13,10 @@ queue_setup() {
   git_env
   STUBS="$BATS_TEST_TMPDIR/stubs"
   mkdir -p "$STUBS"
+  # The stub answers `auth status` before it writes claude.log, else the tests that count its lines fail.
   cat >"$STUBS/claude" <<EOF
 #!/usr/bin/env bash
+if [ "\$1 \$2" = "auth status" ]; then cat "$STUBS/auth.json" 2>/dev/null || echo '{"loggedIn":true,"loginExpiresAt":"2099-01-01T00:00:00.000Z"}'; exit 0; fi
 echo "\$*" >>"$STUBS/claude.log"
 # text — the text of the stream-json user message on stdin.
 text() { jq -r '.message.content[0].text'; }
@@ -135,6 +137,7 @@ EOF
 #!/bin/sh
 echo "\$*" >>"$STUBS/gh.log"
 case "\$1 \$2" in
+  "auth status") [ ! -f "$STUBS/gh-auth-fail" ] || exit 1 ;;
   "pr create") echo "https://example.com/pull/1" ;;
   "pr view") cat "$STUBS/pr-state" 2>/dev/null || true ;;
   "pr diff") cat "$STUBS/pr-files" 2>/dev/null || true ;;
@@ -152,6 +155,7 @@ EOF
   mkdir -p "$HOME/.claude/skills/unslop" && echo '# Unslop' >"$HOME/.claude/skills/unslop/SKILL.md"
   chmod +x "$STUBS/claude" "$STUBS/gh" "$STUBS/code"
   stub_systemd_run "$STUBS"
+  stub_preflight "$STUBS"
   PATH="$STUBS:$PATH"
   export VIBE_TOOLKIT="$BATS_TEST_TMPDIR/no-toolkit" VIBE_QUEUE_POLL=0.2
   export XDG_STATE_HOME="$BATS_TEST_TMPDIR/state" XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config"

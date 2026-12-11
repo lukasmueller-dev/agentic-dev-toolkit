@@ -14,6 +14,7 @@ setup() {
   mkdir -p "$STUBS"
   cat >"$STUBS/claude" <<EOF
 #!/usr/bin/env bash
+if [ "\$1 \$2" = "auth status" ]; then echo '{"loggedIn":true,"loginExpiresAt":"2099-01-01T00:00:00.000Z"}'; exit 0; fi
 echo "\$*" >>"$STUBS/claude.log"
 prompt="\$(cat)"
 mode="\$(printf '%s\n' "\$prompt" | sed -n 's/^MODE=//p' | head -n 1)"
@@ -46,6 +47,7 @@ esac
 EOF
   chmod +x "$STUBS/claude" "$STUBS/gh"
   stub_systemd_run "$STUBS"
+  stub_preflight "$STUBS"
   PATH="$STUBS:$PATH"
   export VIBE_TOOLKIT="$BATS_TEST_TMPDIR/no-toolkit" VIBE_QUEUE_POLL=0.2
   export XDG_STATE_HOME="$BATS_TEST_TMPDIR/state" XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config"

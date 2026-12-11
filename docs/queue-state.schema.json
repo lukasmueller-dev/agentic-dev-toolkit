@@ -3,11 +3,13 @@
   "title": "vibe queue state",
   "description": "The output of `vibe queue state` (bin/vibe-state). Every object lists all its keys; tests/vibe-state.bats fails when the document and this file differ.",
   "type": "object",
-  "required": ["paused", "limit", "machines", "needs_you", "groups", "jobs", "recurring", "babysit"],
+  "required": ["paused", "limit", "fault", "warn", "machines", "needs_you", "groups", "jobs", "recurring", "babysit"],
   "additionalProperties": false,
   "properties": {
     "paused": { "type": "boolean", "description": "vibe queue pause: no new start" },
-    "limit": { "type": ["integer", "null"], "description": "epoch of the usage-limit reset while it holds; no start before it" },
+    "limit": { "type": ["integer", "null"], "description": "epoch until which no job starts: a usage-limit reset, or 15 min after an API 5xx or a connection error" },
+    "fault": { "type": ["string", "null"], "description": "the environment fault or failed check while no job starts (the fault file); null: none" },
+    "warn": { "type": "array", "items": { "type": "string" }, "description": "the preflight's warnings, one per item: a login or token that expires soon" },
     "machines": {
       "type": "array",
       "items": {

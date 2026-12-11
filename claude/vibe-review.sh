@@ -36,6 +36,12 @@ else
   prompt="Run /code-review $level origin/$base...HEAD. Then return its findings through the structured output."
 fi
 
+# Export the long-lived `claude setup-token` token if its file exists.
+token="$HOME/.config/vibe/claude-token"
+if [[ -f "$token" ]]; then
+  CLAUDE_CODE_OAUTH_TOKEN="$(cat "$token")"
+  export CLAUDE_CODE_OAUTH_TOKEN
+fi
 cd "$dir"
 exec claude -p --model "$model" --name "$name" \
   --disallowedTools Edit,Write,NotebookEdit \

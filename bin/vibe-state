@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vibe-state — the queue state as one JSON document on stdout; `vibe queue state` runs it.
 
-Reads $XDG_STATE_HOME/vibe (queue/, archive/ of the last day, paused, limit, babysit), ~/.config/vibe/queue.conf,
+Reads $XDG_STATE_HOME/vibe (queue/, archive/ of the last day, paused, limit, fault, warn, babysit), ~/.config/vibe/queue.conf,
 the agent's sessions/*.json and the recurring-job rows `vibe queue state` passes in $VIBE_RECURRING (recurring_rows in bin/vibe); writes nothing.
 Contract: docs/queue-state.schema.json. Standard library only: the symlink install has no venv.
 """
@@ -373,6 +373,8 @@ def main():
     doc = {
         "paused": os.path.exists(os.path.join(ROOT, "paused")),
         "limit": int(lim) if lim.isdigit() and int(lim) > time.time() else None,
+        "fault": first(ROOT, "fault") or None,
+        "warn": [w for w in read(os.path.join(ROOT, "warn")).splitlines() if w.strip()],
         "machines": [{"name": socket.gethostname(), "busy": sum(status(d) == "running" for d in dirs)}],
         "needs_you": needs,
         "groups": list(groups.values()),

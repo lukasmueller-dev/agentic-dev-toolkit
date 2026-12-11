@@ -11,10 +11,10 @@
 #                                   queue prepared job dirs as staged (the runner starts none); --start queues them as add does
 #   vibe queue start <id>...        staged jobs become queued
 #   vibe queue archive <id>...      move reviewed jobs out of the queue
-#   vibe queue pause | resume       stop or allow new starts; running jobs finish
+#   vibe queue pause | resume       stop or allow new starts; running jobs finish; 3 quick failures in a row also pause the queue
 #   vibe queue settings             the Settings page's facts as JSON: commit, toolkit, servers, conf
 #   vibe queue conf <key>=<value>   set one queue.conf key: after, review_*, memory_max
-#   vibe queue unlimit              forget the usage limit: jobs start again
+#   vibe queue unlimit              clear the usage limit or API error so jobs start again
 #   vibe queue set <id> now=1|after=
 #                                   a queued job: start it next, or with no review
 #   vibe queue retry <id> [<note>]  a blocked, failed, skipped or PR-less done job again as a new job; the old one archived;
@@ -25,7 +25,7 @@
 #   vibe queue choose <id> <n> [<option>]
 #                                   answer needs-you line n: fix on the branch's PR, else retry; no option clears it;
 #                                   a report job: fix queues one fix job from its fix-draft.md; skip and discuss only record the answer
-#   vibe queue wait                 block until news: one line per job end, PR merge or close, new needs-you entry
+#   vibe queue wait                 block until news: one line per job end, PR merge or close, new needs-you entry, fault, warning
 #   vibe queue babysit <url>        record the babysit session's https:// URL for the page
 #   vibe queue run --<agent> [--drain]
 #                                   the runner (vibe-queue.service); --drain: until nothing can start
@@ -183,6 +183,25 @@ job_end() {
   date '+%F %T' >"$1/ended"
   rm -f "$1/pid"
   [[ -z "$(jget "$1/job" recurring)" ]] || job_state_update "$1" "$2"
+  breaker "$1" "$2" "$3"
+}
+
+BREAK_MAX=3    # quick failures in a row that pause the queue
+BREAK_SECS=300 # a failure less than this many seconds after its start is quick
+
+# breaker JOB STATUS NOTE — counts quick failures in a row in `fails`. A stop leaves the count unchanged. Any other end
+# sets it to 0. The BREAK_MAX-th quick failure writes `<id>: NOTE` to `paused`. A failure of a job with no `started`
+# file is quick.
+# shortcut: two jobs that end at the same moment can lose one count; lock `fails` if the pause comes late.
+breaker() {
+  local n=0 s
+  if [[ "$3" == stopped ]]; then return 0; fi
+  s="$(mtime "$1/started")"
+  if [[ "$2" == failed ]] && ((s == 0 || $(date +%s) - s < BREAK_SECS)); then
+    n=$(($(head -n 1 "$QROOT/fails" 2>/dev/null || echo 0) + 1))
+  fi
+  echo "$n" >"$QROOT/fails"
+  if ((n >= BREAK_MAX)); then echo "${1##*/}: $3" >"$QROOT/paused"; fi
 }
 
 # job_final JOB — true when the job has ended.
@@ -369,7 +388,8 @@ job_prepare() {
   echo "$def" >"$d/base"
   echo "$(basename "$main")-${branch//\//-}" >"$d/name"
   echo "$WT" >"$d/worktree"
-  milestones_open "$WT" >"$d/milestones"
+  # Count the open milestones on the first start only, so a requeue keeps the chain's count.
+  if [[ ! -e "$d/milestones" ]]; then milestones_open "$WT" >"$d/milestones"; fi
   # Copy SPEC.md to spec.md, so the page can read it after the end action deletes SPEC.md.
   # Skip a symlinked SPEC.md, because the agent could point it at any file and the page would serve it.
   if [[ -f "$WT/SPEC.md" && ! -L "$WT/SPEC.md" ]]; then cp "$WT/SPEC.md" "$d/spec.md"; fi
@@ -431,11 +451,33 @@ checks_red() {
   if [[ -s "$1/$c" && "$(jstate "$1" "$c")" != 0 ]]; then RED="$(jget "$1/job" check)" RED_LOG="$1/$c.log"; fi
 }
 
+# tree_dirt WT — the uncommitted changes to tracked files in WT, as a diff.
+tree_dirt() { agent_git -C "$1" diff --no-ext-diff --no-textconv HEAD; }
+
+# half_edit WT BEFORE — true when a session left uncommitted edits: WT is dirty and differs from BEFORE, its tree_dirt
+# before the session. A gate or check= that rewrites a tracked file makes WT dirty before the session starts.
+# shortcut: untracked files do not count (sandbox placeholders); count them once a leftover skips a job.
+half_edit() {
+  local now
+  now="$(tree_dirt "$1")"
+  [[ -n "$now" && "$now" != "$2" ]]
+}
+
+# undo_checks WT SNAP — restores WT's tracked files to HEAD plus SNAP, the commit `git stash create` made before
+# the checks. Empty SNAP: WT was clean. `unknown`: the command failed, so change nothing.
+undo_checks() {
+  if [[ "$2" == unknown || -z "$(tree_dirt "$1")" ]]; then return 0; fi
+  agent_git -C "$1" reset -q --hard
+  if [[ -n "$2" ]]; then agent_git -C "$1" stash apply -q "$2"; fi
+}
+
 # job_checks JOB [SUF] — checks_red after the agent or the last review round. A red one: the job's session repairs once,
 # then both run again. False when the job ended: a stop, the hang guard, or still red (pushed, a draft PR, failed).
 # SUF `-agent`: a review or verify step follows, so the files are gate-agent, check-agent and their logs.
 job_checks() {
-  local d="$1" s="${2:-}"
+  local d="$1" s="${2:-}" rc=0 n ev cause wt tip dirt old=0 snap
+  wt="$(jstate "$d" worktree)"
+  snap="$(agent_git -C "$wt" stash create)" || snap=unknown
   checks_red "$d" "$s"
   if stopped "$d" || hung "$d"; then return 1; fi
   [[ -n "$RED" ]] || return 0
@@ -448,11 +490,37 @@ job_checks() {
       echo
       echo "Repair the cause in a new commit. Do not change result or pr.md. Do not push."
     } >"$d/repair.md"
+    if [[ -f "$d/check-repair" ]]; then old=1; fi # an earlier run's repair committed
     echo "$RED" >"$d/check-repair"
     : >"$d/repairing" # the queue page: the agent runs again
-    job_agent "$d" "$d/repair.md" "$(jstate "$d" session)" || true
+    n="$(wc -c <"$d/log" 2>/dev/null || echo 0)"
+    tip="$(agent_git -C "$wt" rev-parse HEAD)" dirt="$(tree_dirt "$wt")"
+    job_agent "$d" "$d/repair.md" "$(jstate "$d" session)" || rc=$?
     rm -f "$d/repairing"
     if stopped "$d" || hung "$d"; then return 1; fi
+    # Classify the repair session's part of the log only.
+    tail -c +"$((n + 1))" "$d/log" >"$d/repair.log"
+    ev="$(grep '"type":"result"' "$d/repair.log" | tail -n 1 || true)"
+    cause="$(agent_fault "$d/repair.log")"
+    rm -f "$d/repair.log"
+    if ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; then
+      # A half repair fails the job with no publish, as a half review fix does. A rerun would check the uncommitted
+      # edit. The repair session's fault or limit still stops the starts.
+      if half_edit "$wt" "$dirt"; then
+        cause_set "$cause" >/dev/null
+        job_end "$d" failed "check failed: $RED → repair failed; $wt has uncommitted changes"
+        return 1
+      fi
+      # If WT keeps a check's rewrite, the rerun's checks can pass on uncommitted code, its merge-in can fail and its verify step ends dirty.
+      if [[ -n "$cause" ]]; then undo_checks "$wt" "$snap"; fi
+      if job_requeue "$d" "$cause"; then
+        # If neither this run nor an earlier one committed a repair, delete check-repair so the Trust line names no repair.
+        if ((!old)) && [[ "$(agent_git -C "$wt" rev-parse HEAD)" == "$tip" ]]; then rm -f "$d/check-repair"; fi
+        # A job's rerun starts at the checks. A round runs again whole.
+        if [[ -z "$(jget "$d/job" review)" ]]; then : >"$d/recheck"; fi
+        return 1
+      fi
+    fi
     checks_red "$d" "$s"
     if stopped "$d" || hung "$d"; then return 1; fi
     [[ -n "$RED" ]] || return 0
@@ -504,6 +572,7 @@ ev_num() {
 }
 
 # job_result JOB — the last `result` event of the job's log; empty without one.
+# The grep has no `^` anchor because `"type":"result"` is not always the first key of the event.
 job_result() { grep '"type":"result"' "$1/log" 2>/dev/null | tail -n 1 || true; }
 
 # job_stats JOB — `40 turns · 11m` from the job's last `result` event; empty without one.
@@ -697,18 +766,86 @@ job_session() {
   echo "${BASH_REMATCH[1]}" >"$1/session"
 }
 
-# limit_reset LOG — the reset epoch when the agent stopped on a usage limit; empty else.
-limit_reset() {
-  local ev
-  ev="$(grep -oE '"rate_limit_info":\{"status":"rejected"[^}]*' "$1" 2>/dev/null | tail -n 1 || true)"
-  [[ "$ev" =~ \"resetsAt\":([0-9]+) ]] || return 0
-  echo "${BASH_REMATCH[1]}"
+# agent_fault LOG — <agent>/vibe-fault.sh on LOG: prints `fault <text>` or `limit <epoch>`. Prints nothing if it finds no cause or the script is missing.
+agent_fault() {
+  local f="$SELF_ROOT/$AGENT/vibe-fault.sh"
+  if [[ -f "$f" ]]; then bash "$f" "$1" || true; fi
+}
+
+# round_fault JOB FILE — agent_fault on JOB/log (the CLI's stderr), then JOB/FILE (a review or verify agent's stream).
+round_fault() {
+  cat "$1/log" "$1/$2" >"$1/fault.log" 2>/dev/null || true
+  agent_fault "$1/fault.log"
+  rm -f "$1/fault.log"
+}
+
+# limit_set EPOCH — `limit` gets EPOCH or keeps its later reset; prints the one it keeps.
+limit_set() {
+  local t
+  t="$(head -n 1 "$QROOT/limit" 2>/dev/null || true)"
+  if [[ ! "$t" =~ ^[0-9]+$ ]] || (($1 > t)); then
+    echo "$1" >"$QROOT/limit"
+    echo "$1"
+  else
+    echo "$t"
+  fi
+}
+
+# cause_set CAUSE — writes the fault text to `fault`, or the later reset to `limit`; prints the job's note.
+cause_set() {
+  case "$1" in
+    "fault "*)
+      echo "${1#fault }" >"$QROOT/fault"
+      echo "environment fault — ${1#fault }"
+      ;;
+    "limit "*) echo "usage limit or API error — retry after $(at_time "$(limit_set "${1#limit }")")" ;;
+  esac
+}
+
+FAULT_MAX=3 # faults of one job dir before it ends failed
+LIMIT_MAX=5 # usage limits or API errors before a job dir ends failed; stops a session that always gets a 5xx
+
+# job_requeue JOB CAUSE — queues JOB again with its worktree and session. Writes CAUSE (from agent_fault) to `fault`
+# or `limit`. The FAULT_MAX-th fault or LIMIT_MAX-th limit ends JOB failed and writes neither. False for an empty CAUSE.
+job_requeue() {
+  local d="$1" n p x
+  case "$2" in
+    "fault "*)
+      n=$(($(head -n 1 "$d/faults" 2>/dev/null || echo 0) + 1))
+      echo "$n" >"$d/faults"
+      if ((n >= FAULT_MAX)); then
+        job_end "$d" failed "environment fault $n times, the test call passed: ${2#fault }"
+        return 0
+      fi
+      ;;
+    "limit "*)
+      n=$(($(head -n 1 "$d/limits" 2>/dev/null || echo 0) + 1))
+      echo "$n" >"$d/limits"
+      if ((n >= LIMIT_MAX)); then
+        job_end "$d" failed "usage limit or API error $n times"
+        return 0
+      fi
+      ;;
+    *) return 1 ;;
+  esac
+  cause_set "$2" >"$d/note"
+  echo queued >"$d/status"
+  # A round runs again whole. Restore the parent's PR text and rounds, and delete the cut-off run's findings, verdicts,
+  # verify verdict and checks. Keep check-repair, because a repair commit stays on the branch and the Trust line names it.
+  p="$QDIR/$(jget "$d/job" parent)"
+  if [[ -n "$(jget "$d/job" review)" && -d "$p" ]]; then
+    for x in pr.md rounds round-details.md; do
+      if [[ -f "$p/$x" ]]; then cp "$p/$x" "$d/$x"; else rm -f "${d:?}/$x"; fi
+    done
+  fi
+  rm -f "$d/pid" "$d/findings" "$d/verdicts" "$d/agent/verdicts" "$d/gate" "$d/gate.log" "$d/check" "$d/check.log" \
+    "$d/gate-agent" "$d/gate-agent.log" "$d/check-agent" "$d/check-agent.log" "$d/verify"
 }
 
 # at_time EPOCH [FORMAT] — EPOCH in FORMAT (default YYYY-MM-DD HH:MM), GNU or BSD date, C locale.
 at_time() { LC_ALL=C date -d "@$1" "+${2:-%F %H:%M}" 2>/dev/null || LC_ALL=C date -r "$1" "+${2:-%F %H:%M}"; }
 
-# limited — true until the usage limit a job hit resets.
+# limited — true while the epoch in `limit` is in the future.
 limited() {
   local t
   t="$(head -n 1 "$QROOT/limit" 2>/dev/null || true)"
@@ -850,14 +987,13 @@ review_follow() {
   follow_job "$d" "$f" "review=$n" "step=$step"
 }
 
-# review_agent JOB N STEP — the reviewer of round N, of fix step STEP: its JSON result in JOB/review.json; its exit code.
+# review_agent JOB N STEP — the reviewer of round N, of fix step STEP: its stream in JOB/review.json; its exit code.
 review_agent() {
   local d="$1" model rc=0
   model="$(jget "$d/job" review_model)"
   agent_exec "$d" vibe-review.sh "$(jstate "$d" worktree)" "$(jstate "$d" name)-review$2" \
     "${model:-$(qconf review_model sonnet)}" "$(qconf review_level high)" "$(jstate "$d" base)" \
     "$3" >"$d/review.json" 2>>"$d/log" || rc=$?
-  result_only "$d/review.json"
   return "$rc"
 }
 
@@ -946,7 +1082,7 @@ review_pr_md() {
 # job's session fixes what it found. A fix that is not trivial earns another round of STEP;
 # then the next step (review_next); the last one publishes the PR with the rounds in its body.
 job_review() {
-  local d="$1" n step rc=0 count=0 before wt line f v i=0 s=s next=0 prev ev e nx tag own="$1/agent/"
+  local d="$1" n step rc=0 count=0 before dirt wt line f v i=0 s=s next=0 prev ev e nx tag cause own="$1/agent/"
   n="$(jget "$d/job" review)" wt="$(jstate "$d" worktree)" step="$(jget "$d/job" step)"
   step="${step:-code}" tag="R$n"
   if [[ "$step" != code ]]; then tag+=" $step"; fi
@@ -954,19 +1090,26 @@ job_review() {
   # The unslop reviewer and its fix session get pr.md in JOB/agent; agent_exec copies it back.
   if [[ "$step" == unslop ]]; then agent_copy "$d" pr.md; fi
   review_agent "$d" "$n" "$step" || rc=$?
+  cause="$(round_fault "$d" review.json)"
+  result_only "$d/review.json"
   if stopped "$d" || hung "$d"; then return 0; fi
   if ((rc != 0)) || ! review_findings "$d"; then
+    if job_requeue "$d" "$cause"; then return 0; fi
     line="$tag: review failed"
   else
     count="$(grep -c '' "$d/findings" || true)"
     if ((count == 1)); then s=""; fi
     line="$tag: $count finding$s"
     if ((count > 0)); then
-      before="$(agent_git -C "$wt" rev-parse HEAD)"
+      before="$(agent_git -C "$wt" rev-parse HEAD)" dirt="$(tree_dirt "$wt")"
       review_fix "$d" "$step" || rc=$?
       if stopped "$d" || hung "$d" "fix cut off"; then return 0; fi
       ev="$(job_result "$d")"
       if ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; then
+        cause="$(agent_fault "$d/log")"
+        if ! half_edit "$wt" "$dirt" && job_requeue "$d" "$cause"; then return 0; fi
+        # A half fix fails the round; its fault or limit still stops the starts.
+        cause_set "$cause" >/dev/null
         # A fix cut off (API error, crash) may leave half a fix: fail, no publish; `vibe queue retry` adopts the worktree.
         e="$(ev_num "$ev" api_error_status)"
         if [[ -n "$e" ]]; then
@@ -1027,7 +1170,7 @@ review_publish() {
 # and/or runs blast-radius, per the check steps of `after=`. Its verdict (JOB/verify) joins the Review line, its commands
 # go in <details>; a moved HEAD or a changed tracked file is `V: dirty`. Then the gate and the PR, except on dirty.
 job_verify() {
-  local d="$1" k wt tip model rc=0 v="" skip="" prev
+  local d="$1" k wt tip dirt model rc=0 v="" skip="" prev cause="" own="" ok
   k="$(check_steps "$d")" wt="$(jstate "$d" worktree)"
   : >"$d/log"
   if [[ ",$k," == *,app,* ]] && ! compgen -G "$wt/.claude/skills/verify-*/SKILL.md" >/dev/null; then
@@ -1035,19 +1178,25 @@ job_verify() {
   fi
   echo "$skip" >"$d/verify-skip" # vibe-state reads it while there is no verdict, and after a stop
   if [[ -n "$k" ]]; then
-    tip="$(git -C "$wt" rev-parse HEAD)" model="$(jget "$d/job" review_model)"
+    tip="$(git -C "$wt" rev-parse HEAD)" dirt="$(tree_dirt "$wt")" model="$(jget "$d/job" review_model)"
     agent_exec "$d" vibe-verify.sh "$wt" "$(jstate "$d" name)-verify" \
       "${model:-$(qconf review_model sonnet)}" "$(jstate "$d" base)" "$k" >"$d/verify.json" 2>>"$d/log" || rc=$?
+    cause="$(round_fault "$d" verify.json)"
     result_only "$d/verify.json"
     if stopped "$d"; then return 0; fi
-    # shortcut: untracked files do not count (sandbox placeholders); count them once a leftover skips a job.
-    if [[ "$(git -C "$wt" rev-parse HEAD)" != "$tip" || -n "$(git -C "$wt" status --porcelain -uno)" ]]; then
-      v=dirty
-    fi
+    # Dirty on a moved HEAD or any uncommitted change, even an older one, because a push publishes only commits.
+    # own: the verifier made the change.
+    if [[ "$(git -C "$wt" rev-parse HEAD)" != "$tip" ]] || half_edit "$wt" "$dirt"; then own=1; fi
+    if [[ -n "$own" || -n "$(tree_dirt "$wt")" ]]; then v=dirty; fi
     if hung "$d" "${v:+verify $v}"; then return 0; fi
-    if [[ -z "$v" ]] && { ((rc != 0)) || ! v="$(jq -er '.structured_output.verdict | select(. == "pass" or . == "fail")' "$d/verify.json" 2>/dev/null)"; }; then
-      v="verify failed"
+    ok="$(jq -er '.structured_output.verdict | select(. == "pass" or . == "fail")' "$d/verify.json" 2>/dev/null)" || ok=""
+    if ((rc != 0)) || [[ -z "$ok" ]]; then
+      # A failed verify with a fault and no edit of its own runs again. Else its fault or limit stops the starts.
+      if [[ -z "$own" ]] && job_requeue "$d" "$cause"; then return 0; fi
+      if [[ -n "$v" ]]; then cause_set "$cause" >/dev/null; fi
+      ok="verify failed"
     fi
+    v="${v:-$ok}"
   fi
   if [[ -n "$skip" ]]; then v="${v:+$v, }$skip"; fi
   # A verify dir with no check step left in after= gets a failed verdict, not an empty `V: `.
@@ -1120,7 +1269,7 @@ kill_tree() {
 # limit resumes the saved session. Runs in the background; it writes the final
 # status itself, so it outlives a runner restart.
 job_run() {
-  local d="$1" rc=0 result st note="" reset r suf=""
+  local d="$1" rc=0 result st note="" r suf=""
   date '+%F %T' >"$d/started"
   r="$(jget "$d/job" review)"
   if [[ "$r" == verify ]]; then
@@ -1130,18 +1279,18 @@ job_run() {
     job_review "$d"
     return 0
   fi
-  : >"$d/log"
-  job_agent "$d" "$d/prompt.md" "$(jstate "$d" session)" || rc=$?
-  job_session "$d"
-  if stopped "$d" || hung "$d"; then return 0; fi
+  if [[ -e "$d/recheck" ]]; then
+    rm -f "$d/recheck"
+  else
+    : >"$d/log"
+    job_agent "$d" "$d/prompt.md" "$(jstate "$d" session)" || rc=$?
+    job_session "$d"
+    if stopped "$d" || hung "$d"; then return 0; fi
+  fi
   result="$(jstate "$d" result)"
-  reset="$(limit_reset "$d/log")"
-  if [[ -n "$reset" && "$result" != "done:"* ]]; then
-    # A usage limit: requeue, keep the worktree, start nothing until the reset.
-    echo "$reset" >"$QROOT/limit"
-    echo queued >"$d/status"
-    echo "usage limit — retry after $(at_time "$reset")" >"$d/note"
-    rm -f "$d/pid"
+  # Only a failed run has a cause. A warning line in a done or blocked run is no fault.
+  if [[ "$result" != "done:"* ]] && { ((rc != 0)) || [[ "$(job_result "$d")" == *'"is_error":true'* ]]; } &&
+    job_requeue "$d" "$(agent_fault "$d/log")"; then
     return 0
   fi
   if ((rc == 137)); then
@@ -1188,12 +1337,14 @@ agent_check() {
     die "no job runner for '$1' — $SELF_ROOT/$1/vibe-job.sh is missing"
 }
 
+# can_start — true when no `paused`, `fault` or active `limit` stops the starts.
+can_start() { [[ ! -e "$QROOT/paused" && ! -e "$QROOT/fault" ]] && ! limited; }
+
 # queue_order JOB... — the jobs that may start now, in start order: --now
-# jobs, then the rest. Paused or limited: none.
+# jobs, then the rest. Paused, faulted or limited: none.
 queue_order() {
   local d now=() rest=()
-  [[ ! -e "$QROOT/paused" ]] || return 0
-  if limited; then return 0; fi
+  can_start || return 0
   for d in "$@"; do
     if [[ "$(jget "$d/job" now)" == 1 ]]; then
       now+=("$d")
@@ -1222,6 +1373,81 @@ mem_setup() {
   fi
 }
 
+CHECK_EVERY=300 # seconds from one preflight to the next
+
+# env_check — the preflight: <agent>/vibe-preflight.sh, `gh auth status` when gh exists, 10 GB free in $HOME.
+# When a check fails, prints its text and returns false. The script's warnings go to `warn`, one per line.
+# shortcut: `warn` changes only when a preflight runs, which needs a queued job or a fault; check an idle queue too if a warning comes late.
+env_check() {
+  local f="$SELF_ROOT/$AGENT/vibe-preflight.sh" w="$QROOT/warn" out kb
+  if [[ -f "$f" ]]; then
+    out="$(bounded 60 bash "$f" 2>/dev/null || true)"
+    # Write through a temp file, so `vibe queue wait` never reads a partly written file.
+    sed -n 's/^warn //p' <<<"$out" >"$w.tmp"
+    if [[ -s "$w.tmp" ]]; then mv "$w.tmp" "$w"; else rm -f "$w.tmp" "$w"; fi
+    out="$(sed -n 's/^fault //p' <<<"$out")"
+    if [[ -n "$out" ]]; then
+      echo "$out"
+      return 1
+    fi
+  fi
+  # Without gh, jobs push and open no PR, as in job_publish.
+  if command -v gh >/dev/null 2>&1 && ! bounded 60 gh auth status >/dev/null 2>&1; then
+    echo "gh auth status failed; run gh auth login"
+    return 1
+  fi
+  kb="$(df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 { print $4 }' || true)"
+  if [[ "$kb" =~ ^[0-9]+$ ]] && ((kb < 10485760)); then
+    echo "disk: $((kb / 1048576)) GB free in $HOME, 10 GB needed"
+    return 1
+  fi
+}
+
+# env_call — one test call through <agent>/vibe-job.sh in a temp dir; prints nothing when it passes (exit 0, no
+# error result), else the agent_fault cause or `fault test call: exit N`. An agent with no vibe-fault.sh (Gemini) makes no call.
+# shortcut: model haiku, a Claude name; take it from the agent once a second agent has a vibe-fault.sh.
+env_call() {
+  local t rc=0 ev cause
+  if [[ ! -f "$SELF_ROOT/$AGENT/vibe-fault.sh" ]]; then return 0; fi
+  t="$(mktemp -d)"
+  # shellcheck disable=SC2016 # the backticks are prompt text
+  echo 'Run the Bash command `true`, then reply ok' >"$t/prompt.md"
+  VIBE_JOB_DIR="$t" bounded 300 bash "$SELF_ROOT/$AGENT/vibe-job.sh" "$t" vibe-check haiku "$t/prompt.md" "" "" 2 \
+    >"$t/log" 2>&1 </dev/null || rc=$?
+  cause="$(agent_fault "$t/log")"
+  ev="$(grep '"type":"result"' "$t/log" | tail -n 1 || true)"
+  rm -rf "$t"
+  if ((rc == 0)) && [[ "$ev" != *'"is_error":true'* ]]; then return 0; fi
+  echo "${cause:-fault test call: exit $rc}"
+}
+
+# env_pass — the preflight, and the test call while `fault` exists and no `limit` is active. Delete `fault` if all
+# pass; else write the failure to `fault`, or a usage limit from the test call to `limit`.
+env_pass() {
+  local why
+  if ! why="$(env_check)"; then
+    echo "$why" >"$QROOT/fault"
+    warn "fault: $why"
+    return 0
+  fi
+  if [[ ! -e "$QROOT/fault" ]] || limited; then return 0; fi
+  why="$(env_call)"
+  case "$why" in
+    "") ;;
+    "limit "*)
+      limit_set "${why#limit }" >/dev/null
+      return 0
+      ;;
+    *)
+      echo "test call: ${why#fault }" >"$QROOT/fault"
+      warn "fault: test call: ${why#fault }"
+      return 0
+      ;;
+  esac
+  rm -f "$QROOT/fault"
+  info "fault cleared"
+}
+
 # shortcut: a fixed cap of running jobs (VIBE_RUN_MAX for the tests); make it a setting once a machine needs another number.
 RUN_MAX="${VIBE_RUN_MAX:-8}"
 
@@ -1229,7 +1455,7 @@ RUN_MAX="${VIBE_RUN_MAX:-8}"
 # starts jobs while fewer than RUN_MAX run. --drain stops
 # once nothing runs, waits or may start.
 cmd_queue_run() {
-  local drain=0 d pid apid alive running waiting busy started queued=() order next_arch=0 use="usage: vibe queue run --<agent> [--drain], e.g. --claude"
+  local drain=0 d pid apid alive running waiting busy started queued=() order next_arch=0 next_check=0 use="usage: vibe queue run --<agent> [--drain], e.g. --claude"
   AGENT=""
   while (($#)); do
     case "$1" in
@@ -1301,13 +1527,23 @@ cmd_queue_run() {
           ;;
       esac
     done
+    # Run the preflight, and try to delete `fault`, at most every CHECK_EVERY seconds.
+    if ((SECONDS >= next_check)) && [[ -e "$QROOT/fault" || ${#queued[@]} -gt 0 ]]; then
+      env_pass
+      next_check=$((SECONDS + CHECK_EVERY))
+    fi
     order="$(queue_order "${queued[@]+"${queued[@]}"}")"
     if ((drain && running == 0 && waiting == 0)) && [[ -z "$alive$order" ]]; then break; fi
     started=0
     while IFS= read -r d; do
       [[ -n "$d" ]] || continue
       ((running < RUN_MAX)) || break
+      # A failed prepare can pause the queue, and a running job can write fault or limit, during this pass.
+      can_start || break
       [[ " $busy " != *" $(branch_key "$d") "* ]] || continue
+      # env_pass can take minutes, so skip a job cancelled or archived after the runner listed it. jstate gives "" for a gone dir.
+      [[ -f "$d/job" ]] || continue
+      case "$(jstate "$d" status)" in "" | queued) ;; *) continue ;; esac
       echo running >"$d/status"
       (job_prepare "$d") >>"$d/runner.log" 2>&1 || true
       if [[ "$(jstate "$d" status)" != running || ! -s "$d/worktree" ]]; then
@@ -1546,13 +1782,13 @@ cmd_queue_pause() {
   echo "paused: no new job starts; running jobs finish"
 }
 cmd_queue_resume() {
-  rm -f "$QROOT/paused"
+  rm -f "$QROOT/paused" "$QROOT/fails"
   echo "resumed"
 }
-# vibe queue unlimit — forget the usage limit: jobs start again.
+# vibe queue unlimit — clear the usage limit or API error so jobs start again.
 cmd_queue_unlimit() {
   rm -f "$QROOT/limit"
-  echo "usage limit cleared"
+  echo "limit cleared"
 }
 
 # vibe queue conf KEY=VALUE — set one queue.conf key; refuses an unknown key or a bad value.
@@ -1956,15 +2192,19 @@ cmd_queue_settings() {
     '$ARGS.named | .toolkit |= split("\n") | .servers |= split("\n")'
 }
 
-# wait_news — one line per news item in the queue state (no recurring rows): `<state> <id> <pr|->`, `needs-you <id> <text>`.
+# wait_news — one line per news item in the queue state (no recurring rows): `fault <text>`, `warn <text>`,
+# `<state> <id> <pr|->`, `needs-you <id> <text>`.
 wait_news() {
   "$SELF_ROOT/bin/vibe-state" | jq -r '
+    (.fault // empty | "fault \(gsub("\n"; " "))"),
+    (.warn[] | "warn \(.)"),
     (.jobs[] | select(.state | test("^(done|failed|blocked|skipped|merged|closed)$")) | "\(.state) \(.id) \(.pr // "-")"),
     (.needs_you[] | "needs-you \(.id) \(.text | gsub("\n"; " "))")'
 }
 
 # vibe queue wait — block until a news line is not in $QROOT/wait-seen; print the new lines.
 # wait-seen holds the lines of the last read: a gap between two waits loses nothing, a line that left and came back is news.
+# A fault is news once. A new fault text while a fault is active is not news.
 cmd_queue_wait() {
   local f="$QROOT/wait-seen" now new
   [[ $# -eq 0 ]] || die "usage: vibe queue wait"
@@ -1975,7 +2215,8 @@ cmd_queue_wait() {
   fi
   while :; do
     now="$(wait_news)" || die "vibe queue state failed"
-    new="$(printf '%s\n' "$now" | awk 'FILENAME == ARGV[1] { seen[$0] = 1; next } $0 != "" && !seen[$0]' "$f" -)"
+    new="$(printf '%s\n' "$now" | awk 'function k(l) { return l ~ /^fault / ? "fault" : l }
+      FILENAME == ARGV[1] { seen[k($0)] = 1; next } $0 != "" && !seen[k($0)]' "$f" -)"
     printf '%s\n' "$now" >"$f.tmp" && mv "$f.tmp" "$f"
     if [[ -n "$new" ]]; then
       printf '%s\n' "$new"

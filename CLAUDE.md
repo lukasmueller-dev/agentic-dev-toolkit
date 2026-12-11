@@ -327,6 +327,11 @@ assertion above them having silently passed. `tests/suite.bats` fails the
 run on any bare `[[`/`((` statement line in `tests/`; `[ ]` is a plain
 command and needs nothing.
 
+**3 jobs in a row that end `failed`, each less than 5 min after its start, pause the queue (the breaker).**
+In a `vibe-queue.bats` test with 3 or more failed jobs, put a `done` job between them or run `vibe queue resume`.
+
+**shellcheck SC2030/SC2031 on `$status` in a bats helper** → put the helper above the first `@test`.
+
 ## Protecting main
 
 This repo is private on GitHub Free, which has no branch protection or

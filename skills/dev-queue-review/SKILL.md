@@ -37,7 +37,7 @@ A box answers one row or one step, and approves that row or step only.
 ## Phase 1 — Read
 
 1. Run `vibe queue state` outside the sandbox. It prints one JSON document.
-2. Show one header line: `paused`, `limit` (a reset time), `machines[]` busy.
+2. Show one header line: `paused`, `limit` (a reset time), `fault`, `warn`, `machines[]` busy.
 3. The rows:
    - each entry of `needs_you[]` (`kind`, `id`, `text`, `options`);
    - each job of `jobs[]` with state `staged`;

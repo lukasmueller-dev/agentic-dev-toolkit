@@ -20,6 +20,8 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-11: **an environment fault requeues the job and stops new starts**: login, CLI option, sandbox, `gh`, disk.
+  The runner deletes `fault` after its checks and a test call pass. Contract: `docs/vibe-queue.md`. Decisions: PR for `env-faults`.
 - 2026-12-11: **the queue page is named agentic-dev and is at `/dev/`**: `/queue/` redirects there; the `vibe` CLI
   and the job queue keep their names. Decisions: PR for `agentic-dev-name`.
 - 2026-12-11: **the desk header is one bar**: brand, tabs, counts and babysit in one 56 px row. The summary band stays

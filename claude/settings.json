@@ -269,7 +269,8 @@
       "Read(**/.ssh/**)",
       "Read(**/.aws/credentials)",
       "Read(**/gh/hosts.yml)",
-      "Read(**/.netrc)"
+      "Read(**/.netrc)",
+      "Read(~/.config/vibe/claude-token)"
     ],
     "ask": [
       "Bash(runpodctl:*)",
@@ -337,7 +338,8 @@
         { "mode": "deny", "path": "~/.aws/credentials" },
         { "mode": "deny", "path": "~/.ssh" },
         { "mode": "deny", "path": "~/.config/gh/hosts.yml" },
-        { "mode": "deny", "path": "~/.netrc" }
+        { "mode": "deny", "path": "~/.netrc" },
+        { "mode": "deny", "path": "~/.config/vibe/claude-token" }
       ],
       "envVars": [
         { "name": "WANDB_API_KEY", "mode": "deny" }
