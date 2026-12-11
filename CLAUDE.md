@@ -121,6 +121,7 @@ something should never require editing the installer:
 | a file in `claude/`        | `~/.claude/<name>`                      |
 | a script in `claude/hooks/`| nothing new — the directory is linked   |
 | a file in `codex/`, `gemini/` | `~/.codex/<name>`, `~/.gemini/<name>` (not `gemini/vibe-job.sh`) |
+| a directory in `skills/`, `vendor/skills/` | also `~/.gemini/config/skills/<name>/`: a real dir, one symlink per top-level entry (agy skips a symlinked dir) |
 
 `memory/GLOBAL.md` is the one exception: each agent reads its global
 instructions from a different hard-coded path, so that fan-out is spelled out
