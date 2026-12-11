@@ -43,6 +43,19 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.limit')" = null ]
 }
 
+@test "fault: the fault file's line, else null; warn: the warn file's lines, else none" {
+  local v="$XDG_STATE_HOME/vibe"
+  state
+  [ "$(q '.fault')" = null ]
+  [ "$(q '.warn | length')" = 0 ]
+  echo "Claude login: expired or missing; run claude /login" >"$v/fault"
+  printf 'Claude login: expires 2026-12-13; run claude /login\n\nClaude token: expires about 2027-01-02; run claude setup-token\n' >"$v/warn"
+  state
+  [ "$(q '.fault')" = "Claude login: expired or missing; run claude /login" ]
+  [ "$(q '.warn | length')" = 2 ]
+  [ "$(q '.warn[1]')" = "Claude token: expires about 2027-01-02; run claude setup-token" ]
+}
+
 @test "a job in each state; the ones that need you, with the dir to act on" {
   local s n=0
   for s in queued running "done" blocked failed skipped staged; do

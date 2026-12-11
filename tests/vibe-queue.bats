@@ -693,7 +693,7 @@ EOF
   [ "$(cat "$f")" = "disk: 5 GB free in $HOME, 10 GB needed" ]
   [ ! -e "$Q/01-a/status" ]
   [ ! -e "$STUBS/claude.log" ]
-  # the token file: only an empty one fails, and `claude auth status` is not asked
+  # the token file: only an empty one fails; a logged-out `claude auth status` is no fault
   rm "$f" "$STUBS/df-free"
   echo '{"loggedIn":false}' >"$STUBS/auth.json"
   : >"$HOME/.config/vibe/claude-token"
@@ -858,6 +858,21 @@ EOF
   drain
   [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
   [ "$(cat "$Q/01-a/status")" = blocked ]
+}
+
+@test "warn: the preflight's warnings go to warn and block no start; a preflight with none deletes it" {
+  local r w="$XDG_STATE_HOME/vibe/warn"
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  echo "{\"loggedIn\":true,\"loginExpiresAt\":\"$(iso_in 86400)\"}" >"$STUBS/auth.json"
+  drain
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  [[ "$(cat "$w")" == "Claude login: expires "*"; run claude /login" ]] || false
+  [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
+  rm "$STUBS/auth.json"
+  mkjob 02-b "$r" task-b ok
+  drain
+  [ ! -e "$w" ]
 }
 
 @test "breaker: 3 quick failures in a row pause the queue with the last note; a done job or a slow failure resets the count, a stop does not count" {
@@ -2240,6 +2255,28 @@ EOF
   [ "$status" -ne 0 ]
   [ "$status" -ne 124 ]
   [[ "$output" == *"vibe queue state failed"* ]] || false
+}
+
+@test "queue wait: a fault is news once, a new fault text is not, a fault that comes back is; each warn is a line" {
+  local v="$XDG_STATE_HOME/vibe"
+  VIBE_WAIT_EVERY=0.2 run timeout 2 "$VIBE" queue wait
+  [ "$status" -eq 124 ]
+  echo "Claude login: expired or missing; run claude /login" >"$v/fault"
+  VIBE_WAIT_EVERY=0.2 run timeout 10 "$VIBE" queue wait
+  [ "$status" -eq 0 ]
+  [ "$output" = "fault Claude login: expired or missing; run claude /login" ]
+  echo "test call: Claude login: Not logged in" >"$v/fault"
+  VIBE_WAIT_EVERY=0.2 run timeout 2 "$VIBE" queue wait
+  [ "$status" -eq 124 ]
+  echo "Claude token: expires about 2027-01-02; run claude setup-token" >"$v/warn"
+  VIBE_WAIT_EVERY=0.2 run timeout 10 "$VIBE" queue wait
+  [ "$output" = "warn Claude token: expires about 2027-01-02; run claude setup-token" ]
+  rm "$v/fault"
+  VIBE_WAIT_EVERY=0.2 run timeout 2 "$VIBE" queue wait
+  [ "$status" -eq 124 ]
+  echo "gh auth status failed; run gh auth login" >"$v/fault"
+  VIBE_WAIT_EVERY=0.2 run timeout 10 "$VIBE" queue wait
+  [ "$output" = "fault gh auth status failed; run gh auth login" ]
 }
 
 @test "queue babysit: refuses an http:// URL; writes an https:// one over the last" {

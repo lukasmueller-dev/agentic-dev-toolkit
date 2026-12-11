@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 #
-# claude/vibe-fault.sh — one log per pattern and a clean log; the token file reaches `claude` through each adapter.
+# claude/vibe-fault.sh — one log per pattern and a clean log; the token file reaches `claude` through each adapter;
+# claude/vibe-preflight.sh warns before a login or token expires.
 # The login and CLI-option lines are from a real `claude` run; the sandbox line is built from strings in the CLI binary.
 
 load helper
@@ -104,4 +105,45 @@ adapters() {
   jq -es --arg r "$r" --argjson f "$f" \
     'all(.[]; (.permissions.deny | index($r)) and (.sandbox.credentials.files | index($f)))' \
     "$REPO_ROOT/claude/settings.json" "$REPO_ROOT/claude/vibe-job-settings.json"
+}
+
+# preflight AUTH-JSON — vibe-preflight.sh with a `claude auth status` that prints AUTH-JSON.
+preflight() {
+  printf '#!/bin/sh\necho %q\n' "$1" >"$S/bin/claude"
+  run bash "$REPO_ROOT/claude/vibe-preflight.sh"
+  [ "$status" -eq 0 ]
+}
+
+# day_in SECONDS — the local date SECONDS from now, GNU or BSD date.
+day_in() {
+  local t=$(($(date +%s) + $1))
+  date -d "@$t" +%F 2>/dev/null || date -r "$t" +%F
+}
+
+@test "preflight: a login that expires within 3 days warns; an expired one with no token file is a fault only" {
+  local d=86400
+  preflight "{\"loggedIn\":true,\"loginExpiresAt\":\"$(iso_in $((2 * d)))\"}"
+  [ "$output" = "warn Claude login: expires $(day_in $((2 * d))); run claude /login" ]
+  preflight "{\"loggedIn\":true,\"loginExpiresAt\":\"$(iso_in $((4 * d)))\"}"
+  [ -z "$output" ]
+  preflight '{"loggedIn":true,"loginExpiresAt":null}'
+  [ -z "$output" ]
+  preflight "{\"loggedIn\":true,\"loginExpiresAt\":\"$(iso_in -60)\"}"
+  [ "$output" = "fault Claude login: expired or missing; run claude /login" ]
+}
+
+@test "preflight: a token file older than 335 days warns; with a token file the login only warns" {
+  local f="$HOME/.config/vibe/claude-token" d=86400 t
+  mkdir -p "${f%/*}" && echo tok >"$f"
+  preflight '{"loggedIn":false}'
+  [ -z "$output" ]
+  preflight "{\"loggedIn\":true,\"loginExpiresAt\":\"$(iso_in $((2 * d)))\"}"
+  [ "$output" = "warn Claude login: expires $(day_in $((2 * d))); run claude /login" ]
+  t=$(($(date +%s) - 340 * d))
+  touch -t "$(date -d "@$t" +%Y%m%d%H%M 2>/dev/null || date -r "$t" +%Y%m%d%H%M)" "$f"
+  preflight '{"loggedIn":false}'
+  [ "$output" = "warn Claude token: expires about $(day_in $((25 * d))); run claude setup-token" ]
+  : >"$f"
+  preflight '{"loggedIn":false}'
+  [ "$output" = "fault Claude token: $f is empty" ]
 }

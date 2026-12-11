@@ -25,7 +25,7 @@
 #   vibe queue choose <id> <n> [<option>]
 #                                   answer needs-you line n: fix on the branch's PR, else retry; no option clears it;
 #                                   a report job: fix queues one fix job from its fix-draft.md; skip and discuss only record the answer
-#   vibe queue wait                 block until news: one line per job end, PR merge or close, new needs-you entry
+#   vibe queue wait                 block until news: one line per job end, PR merge or close, new needs-you entry, fault, warning
 #   vibe queue babysit <url>        record the babysit session's https:// URL for the page
 #   vibe queue run --<agent> [--drain]
 #                                   the runner (vibe-queue.service); --drain: until nothing can start
@@ -1305,11 +1305,15 @@ mem_setup() {
 CHECK_EVERY=300 # seconds from one preflight to the next
 
 # env_check — the preflight: <agent>/vibe-preflight.sh, `gh auth status` when gh exists, 10 GB free in $HOME.
-# When a check fails, prints its text and returns false.
+# When a check fails, prints its text and returns false. The script's warnings go to `warn`, one per line.
+# shortcut: `warn` changes only with a preflight (a queued job or a fault); check an idle queue too if a warning comes late.
 env_check() {
-  local f="$SELF_ROOT/$AGENT/vibe-preflight.sh" out kb
+  local f="$SELF_ROOT/$AGENT/vibe-preflight.sh" w="$QROOT/warn" out kb
   if [[ -f "$f" ]]; then
     out="$(bounded 60 bash "$f" 2>/dev/null || true)"
+    # Write through a temp file: `vibe queue wait` must not read a half file.
+    sed -n 's/^warn //p' <<<"$out" >"$w.tmp"
+    if [[ -s "$w.tmp" ]]; then mv "$w.tmp" "$w"; else rm -f "$w.tmp" "$w"; fi
     out="$(sed -n 's/^fault //p' <<<"$out")"
     if [[ -n "$out" ]]; then
       echo "$out"
@@ -2101,15 +2105,19 @@ cmd_queue_settings() {
     '$ARGS.named | .toolkit |= split("\n") | .servers |= split("\n")'
 }
 
-# wait_news — one line per news item in the queue state (no recurring rows): `<state> <id> <pr|->`, `needs-you <id> <text>`.
+# wait_news — one line per news item in the queue state (no recurring rows): `fault <text>`, `warn <text>`,
+# `<state> <id> <pr|->`, `needs-you <id> <text>`.
 wait_news() {
   "$SELF_ROOT/bin/vibe-state" | jq -r '
+    (.fault // empty | "fault \(gsub("\n"; " "))"),
+    (.warn[] | "warn \(.)"),
     (.jobs[] | select(.state | test("^(done|failed|blocked|skipped|merged|closed)$")) | "\(.state) \(.id) \(.pr // "-")"),
     (.needs_you[] | "needs-you \(.id) \(.text | gsub("\n"; " "))")'
 }
 
 # vibe queue wait — block until a news line is not in $QROOT/wait-seen; print the new lines.
 # wait-seen holds the lines of the last read: a gap between two waits loses nothing, a line that left and came back is news.
+# A fault is news once: a new fault text while one is active is not.
 cmd_queue_wait() {
   local f="$QROOT/wait-seen" now new
   [[ $# -eq 0 ]] || die "usage: vibe queue wait"
@@ -2120,7 +2128,8 @@ cmd_queue_wait() {
   fi
   while :; do
     now="$(wait_news)" || die "vibe queue state failed"
-    new="$(printf '%s\n' "$now" | awk 'FILENAME == ARGV[1] { seen[$0] = 1; next } $0 != "" && !seen[$0]' "$f" -)"
+    new="$(printf '%s\n' "$now" | awk 'function k(l) { return l ~ /^fault / ? "fault" : l }
+      FILENAME == ARGV[1] { seen[k($0)] = 1; next } $0 != "" && !seen[k($0)]' "$f" -)"
     printf '%s\n' "$now" >"$f.tmp" && mv "$f.tmp" "$f"
     if [[ -n "$new" ]]; then
       printf '%s\n' "$new"

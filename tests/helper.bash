@@ -94,6 +94,12 @@ EOF2
   chmod +x "$1/df"
 }
 
+# iso_in SECONDS — the UTC time SECONDS from now as YYYY-MM-DDTHH:MM:SSZ, GNU or BSD date.
+iso_in() {
+  local t=$(($(date +%s) + $1))
+  date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$t" +%Y-%m-%dT%H:%M:%SZ
+}
+
 # stub_systemd_run DIR — a systemd-run in DIR that logs its arguments to
 # DIR/systemd-run.log and runs the command in no scope at all, so no test makes
 # a real unit. With DIR/no-systemd it fails, as without a user manager.
