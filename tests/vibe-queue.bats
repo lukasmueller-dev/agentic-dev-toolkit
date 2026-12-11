@@ -715,7 +715,7 @@ died_job() {
   [ "$(find "$Q" -mindepth 1 -maxdepth 1 | wc -l)" -eq 3 ]
 }
 
-@test "milestones: a job start copies SPEC.md to spec.md in its job dir; a job without SPEC.md gets none" {
+@test "milestones: a job start copies SPEC.md to spec.md in its job dir; a job without SPEC.md or with a symlinked one gets none" {
   local r d
   r="$(make_repo proj)"
   mkwt "$r" spec
@@ -724,12 +724,20 @@ died_job() {
   git -C "$r/.claude/worktrees/spec" commit -q -m "docs(spec): x"
   mkjob 01-a "$r" spec milestone
   mkjob 02-b "$r" plain ok
+  mkwt "$r" link
+  echo "secret token" >"$BATS_TEST_TMPDIR/secret"
+  ln -s "$BATS_TEST_TMPDIR/secret" "$r/.claude/worktrees/link/SPEC.md"
+  git -C "$r/.claude/worktrees/link" add SPEC.md
+  git -C "$r/.claude/worktrees/link" commit -q -m "docs(spec): a link"
+  mkjob 03-c "$r" link ok
   drain
   [ "$(grep -l '^branch=spec$' "$Q"/*/job | wc -l)" -eq 2 ]
   for d in "$Q"/*/; do
     if grep -q '^branch=spec$' "$d/job"; then grep -q '^- \[ \] two' "$d/spec.md"; fi
   done
   [ ! -e "$Q/02-b/spec.md" ]
+  [ "$(cat "$Q/03-c/status")" = "done" ]
+  [ ! -e "$Q/03-c/spec.md" ]
 }
 
 @test "run: --drain waits for a job that queues its follow-up after its end status" {
