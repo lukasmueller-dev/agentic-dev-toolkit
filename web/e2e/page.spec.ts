@@ -297,7 +297,7 @@ test("Desk: a drag on a box pulls it and it floats back; the drag does not open 
   await expect(boxOf(page, "Agent")).toHaveCSS("opacity", "0.3");
   await expect(boxOf(page, "/code-review")).toHaveCSS("opacity", "1");
   await expect(boxOf(page, "PR")).toHaveCSS("opacity", "1");
-  await expect(graph(page).locator("path").first()).toHaveCSS("opacity", "0.3"); // Agent → /code-review
+  await expect(graph(page).locator("path").first()).toHaveCSS("opacity", "0.3"); // the link from Agent to /code-review
   await card(page, "Agent").click();
   await expect(card(page, "Agent")).toHaveAttribute("aria-expanded", "true");
 });
@@ -308,7 +308,7 @@ test("Desk: the link from a done box to a running one flows, and stands still wi
   const flow = graph(page).locator('[data-link="flow"]');
   await expect(flow).toHaveCount(1);
   await expect(flow).toHaveCSS("animation-name", "flow");
-  await expect(graph(page).locator('[data-link="strong"]')).toHaveCount(2); // Checks → PR → Merge
+  await expect(graph(page).locator('[data-link="strong"]')).toHaveCount(2); // the links from Checks to PR and from PR to Merge
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(flow).toHaveCSS("animation-name", "none");
 });

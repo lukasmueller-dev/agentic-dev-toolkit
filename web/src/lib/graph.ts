@@ -37,7 +37,7 @@ export const clampK = (k: number) => Math.min(K_MAX, Math.max(K_MIN, k));
 /** The band's height: the top pad, the highest box, the bottom pad. */
 export const bandHeight = (rowH: number) => PAD_TOP + rowH + PAD_BOTTOM;
 
-/** The view that fits the row in the band, at most at k 1; the row is centred across and in the space between the pads. */
+/** The view that fits the row in the band, with a zoom of 1 or less. It centres the row horizontally, and vertically between the pads. */
 export function fit(bandW: number, bandH: number, row: { w: number; h: number }): View {
   const k = clampK(Math.min(1, (bandW - 40) / row.w, (bandH - 40) / row.h));
   return { k, x: (bandW - row.w * k) / 2, y: PAD_TOP + Math.max(0, (bandH - PAD_TOP - PAD_BOTTOM - row.h * k) / 2) };
@@ -68,7 +68,7 @@ export const cool = (a: number, target: number) => a + (target - a) * 0.035;
 
 const placed = (n: Node) => Math.abs(n.x - n.hx) < 0.5 && Math.abs(n.y - n.hy) < 0.5;
 
-/** True when the heat is out and each box is at its home: the loop stops. */
+/** True when the heat is below 0.004 and each box is at its home. The loop then stops. */
 export const settled = (nodes: Node[], a: number) => a < 0.004 && nodes.every(placed);
 
 /** Puts each box at its home, at rest. */
@@ -76,7 +76,7 @@ export function snap(nodes: Node[]) {
   for (const n of nodes) Object.assign(n, { x: n.hx, y: n.hy, vx: 0, vy: 0 });
 }
 
-/** Moves two overlapping boxes apart, so they keep 12 px: sideways for boxes side by side, else up or down. A fixed box does not move. Side by side in the wrong order, they pass through each other, or a box pulled past its neighbour stays there. */
+/** Moves two overlapping boxes apart, so they keep 12 px: sideways for boxes side by side, else up or down. A fixed box does not move. Two boxes that sit side by side in the wrong order pass through each other, so a pulled box can get back to its place. */
 function part(p: Node, q: Node, pFixed: boolean, qFixed: boolean) {
   if (pFixed && qFixed) return;
   const ox = Math.min(p.x + p.w + 12 - q.x, q.x + q.w + 12 - p.x);
@@ -124,7 +124,7 @@ export function step(nodes: Node[], a: number, held: number, open: number) {
       q.vy += (dy / d) * f;
     }
   }
-  // home row, then column; with no box held, y also goes home, so a pulled box floats back
+  // home row, then column; with no box held, y also moves to hy, so a pulled box moves back
   nodes.forEach((n, i) => {
     if (i === held) return;
     n.vy += (n.hy - n.y) * 0.05 * a;
@@ -151,5 +151,5 @@ export function linkPath(p: Node, q: Node) {
   return `M${x1},${y1} C${x1 + c},${y1} ${x2 - c},${y2} ${x2},${y2}`;
 }
 
-/** done → running flows (dashed ink, moving); done → done is muted; any other pair is line-strong. */
+/** A link from a done box to a running box is "flow", between two done boxes "muted", else "strong". */
 export const linkKind = (from: Badge, to: Badge) => (from === "done" && to === "run" ? "flow" : from === "done" && to === "done" ? "muted" : "strong");

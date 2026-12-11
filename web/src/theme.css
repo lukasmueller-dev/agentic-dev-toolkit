@@ -44,7 +44,7 @@
     }
   }
 
-  /* A done → running link of the graph. */
+  /* A graph link from a done box to a running box. */
   --animate-flow: flow 1.2s linear infinite;
   @keyframes flow {
     to {

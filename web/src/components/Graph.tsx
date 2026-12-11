@@ -9,7 +9,7 @@ const ZOOM_BTN = "h-7 min-w-7 cursor-pointer rounded-sm border border-line-stron
 const LINK: Record<ReturnType<typeof linkKind>, string> = { flow: "stroke-ink [stroke-dasharray:3_5] animate-flow", muted: "stroke-muted", strong: "stroke-line-strong" };
 const FADE = "transition-[opacity,border-color,box-shadow] duration-[120ms] ease-out motion-reduce:transition-none";
 
-/** A box's three lines: icon and name; state dot and label (the state word without one); the note. Open, nothing is cut, and line 3 shows the state word for a box with a label and no note. */
+/** A box's three lines: icon and name; state dot and label (the state word without one); the note. An open box cuts no text, and its line 3 shows the state word if it has a label and no note. */
 function Lines({ s, open }: { s: Stage; open: boolean }) {
   const third = open && !s.note && s.label ? badgeWord(s.state) : s.note;
   return (
@@ -27,7 +27,7 @@ function Lines({ s, open }: { s: Stage; open: boolean }) {
   );
 }
 
-/** The desk's pipeline: a band with a dot grid, one box per stage in one row, links between neighbours. One box is open and shows BODY, its evidence. Pan, zoom and a pull on a box move it; forces bring it back. */
+/** The desk's pipeline: a band with a dot grid, one box per stage in one row, links between neighbours. One box is open and shows BODY, its evidence. Pan and zoom move the view. A pull moves a box, and the forces bring the box back. */
 export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: string | null; onToggle: (key: string) => void; body: (s: Stage) => ReactNode }) {
   const band = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: Record<string, number> }>({ w: 0, h: {} });
@@ -41,7 +41,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
   const raf = useRef(0);
   const reduced = useRef(matchMedia(REDUCED).matches);
   const drag = useRef<{ key: string | null; sx: number; sy: number; x0: number; y0: number; moved: boolean } | null>(null);
-  const dragged = useRef(false); // a pull ended: the click after it does not toggle
+  const dragged = useRef(false); // true just after a pull, so that its click does not toggle the box
 
   // Homes from the box widths; the open box's height is measured.
   const ws = list.map((s) => (s.key === open ? OPEN_W : BOX_W));
@@ -78,7 +78,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
   });
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
 
-  // One observer: the band's width and each box's height.
+  // One observer measures the band's width and each box's height.
   const observer = useRef<ResizeObserver | null>(null);
   if (!observer.current && typeof ResizeObserver !== "undefined") {
     observer.current = new ResizeObserver(() => {
@@ -108,7 +108,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
     if (fitted.current && size.w) setView(fit(size.w, height, row));
   }, [size.w, height, row.w, row.h]);
 
-  // The wheel zooms about the pointer, and the page does not scroll. Evidence takes a wheel when it can scroll, and each sideways wheel: a wide log line or table scrolls inside it.
+  // The wheel zooms about the pointer, and the page does not scroll. The graph leaves a wheel event to the evidence if the evidence can scroll, or if the wheel moves sideways. Then a wide log line or table can scroll.
   useEffect(() => {
     const el = band.current!;
     const onWheel = (e: WheelEvent) => {
@@ -129,7 +129,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
     setView((v) => zoomAt(v, f, size.w / 2, height / 2));
   };
 
-  // Keyboard focus on a box outside the view pans to it: the band clips, so the browser cannot scroll to it.
+  // Keyboard focus on a box outside the view pans to it, because the band clips and the browser cannot scroll to it.
   const focus = (e: React.FocusEvent, key: string) => {
     const n = map.get(key);
     if (!n || !size.w || !(e.target as Element).matches(":focus-visible")) return;
@@ -154,7 +154,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
     dragged.current = false;
   };
   const move = (e: React.PointerEvent) => {
-    // Hover from the band's moves: an open or a close swaps the element under the pointer, and its leave never fires.
+    // Set the hover from pointer moves on the band, because an open or a close swaps the element under the pointer and its leave event never fires.
     const over = (e.target as Element).closest<HTMLElement>("[data-box]")?.dataset.box ?? null;
     if (!drag.current && over !== hover) setHover(over);
     const d = drag.current;
@@ -191,10 +191,10 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
       heat.current = Math.max(heat.current, 0.3);
       run();
     }
-    setFrame((f) => f + 1); // the cursor leaves grabbing; with reduced motion, the render snaps a pulled box home
+    setFrame((f) => f + 1); // render to reset the grabbing cursor; with reduced motion, this render also puts a pulled box back
   };
 
-  // The evidence renders once per open or poll, not once per frame: Markdown parses on each render.
+  // The evidence renders once per open or poll, not once per frame, because Markdown parses on each render.
   const evidence = useMemo(() => {
     const s = list.find((x) => x.key === open);
     return s && body(s);
@@ -248,7 +248,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
                 className={cn("absolute top-0 left-0", FADE, !joined(i) && "opacity-30", isOpen ? "z-10" : held.current === s.key ? "z-20" : "z-0")}
                 style={{ transform: `translate(${n.x}px, ${n.y}px)` }}
               >
-                {/* One container and one button whether open or closed: a swap of elements drops the keyboard focus. */}
+                {/* Use one container and one button for both states, because a swap of elements drops the keyboard focus. */}
                 <div
                   ref={measure}
                   className={cn(

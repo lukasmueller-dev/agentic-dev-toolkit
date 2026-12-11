@@ -63,7 +63,7 @@ describe("zoom", () => {
   it("pans a box outside the band 20 px inside it, and leaves a box inside alone", () => {
     const [n] = row(1);
     const v = { k: 2, x: -400, y: 32 };
-    expect(reveal(v, n, 800, 200)).toEqual({ k: 2, x: 20, y: 4 }); // left of the band, and its bottom 28 px below the band's bottom 20 px
+    expect(reveal(v, n, 800, 200)).toEqual({ k: 2, x: 20, y: 4 }); // the box is left of the band, and its bottom edge is 28 px below the 20 px bottom margin
     expect(reveal({ k: 1, x: 100, y: 32 }, n, 800, 200)).toEqual({ k: 1, x: 100, y: 32 });
   });
 
