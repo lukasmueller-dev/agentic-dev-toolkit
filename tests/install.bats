@@ -654,7 +654,8 @@ fake_repo() {
   [ -L "$m/ext-one/extra.md" ]
   mkdir -p "$m/own-skill"
   ln -s "$r/skills/local-one/SKILL.md" "$m/own-skill/SKILL.md" # a hand-made link into the repo
-  mkdir -p "$r/skills/ext-one" # a local skill now shadows the vendored one
+  # a local skill now shadows the vendored one
+  mkdir -p "$r/skills/ext-one"
   printf 'local\n' >"$r/skills/ext-one/SKILL.md"
 
   run "$r/install.sh" doctor gemini
