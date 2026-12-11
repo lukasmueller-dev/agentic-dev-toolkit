@@ -668,8 +668,8 @@ test.describe("a phone, 390x844", () => {
   });
 
   test("Phone: a long next recurring run truncates in the Summary band, and the list does not scroll sideways", async ({ page }) => {
-    await open(page, { ...STATE, recurring: [{ ...STATE.recurring[0], repo: "/home/me/github/agentic-research-toolkit" }] });
-    await expect(list(page).getByRole("region", { name: "Summary" })).toContainText("codebase-health (agentic-research-toolkit)");
+    await open(page, { ...STATE, recurring: [{ ...STATE.recurring[0], repo: "/home/me/github/agentic-development-toolkit" }] });
+    await expect(list(page).getByRole("region", { name: "Summary" })).toContainText("codebase-health (agentic-development-toolkit)");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
