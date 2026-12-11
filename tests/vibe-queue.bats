@@ -939,12 +939,55 @@ EOF
   [ "$(cat "$Q/01-a-review1/status")" = "done" ]
 }
 
+@test "fault: a requeue undoes the check's rewrite and keeps the uncommitted work from before the check" {
+  local r w
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+case "\$mode" in
+  leftover)
+    echo work >work.txt && echo kept >kept.txt && git add work.txt kept.txt && git commit -q -m "feat: work"
+    echo leftover >>kept.txt
+    echo "done: work.txt added" >"\$VIBE_JOB_DIR/result"
+    ;;
+  repair) echo '$AUTH401' && exit 1 ;;
+esac
+EOF
+  fail_call
+  mkjob 01-a "$r" task-a leftover 'check=echo rewritten >>work.txt; echo rewritten >>kept.txt; false'
+  drain
+  w="$(cat "$Q/01-a/worktree")"
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ "$(cat "$w/work.txt")" = work ]
+  [ "$(cat "$w/kept.txt")" = "$(printf 'kept\nleftover')" ]
+}
+
+@test "fault: the rerun merges origin/main, though the check had rewritten a file that main then changed" {
+  local r
+  r="$(make_repo proj)"
+  echo v1 >"$r/lock.txt"
+  git -C "$r" add lock.txt && git -C "$r" commit -q -m "chore: lock" && git -C "$r" push -q origin main
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  mkjob 01-a "$r" task-a ok "check=test -f $STUBS/env-ok || { echo rewritten >lock.txt; false; }"
+  drain
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  echo v2 >"$r/lock.txt"
+  git -C "$r" commit -q -am "chore: new lock" && git -C "$r" push -q origin main
+  rm "$STUBS/claude.more"
+  touch "$STUBS/env-ok"
+  drain
+  [ "$(cat "$Q/01-a/note")" = "done: work.txt added" ]
+  [ "$(cat "$(cat "$Q/01-a/worktree")/lock.txt")" = v2 ]
+}
+
 @test "fault: a verify step requeued by a repair fault drops the cut-off verdict" {
   local r
   r="$(make_repo proj)"
-  # the check passes on the job, fails on the verify step's first run and passes after
+  # the check passes on the job, rewrites a tracked file and fails on the verify step's first run, passes after
   # shellcheck disable=SC2016  # the check script expands them, not this printf
-  printf 'n=$(($(cat %s/check-n 2>/dev/null || echo 0) + 1)); echo $n >%s/check-n; [ $n != 2 ]\n' "$STUBS" "$STUBS" >"$STUBS/check.sh"
+  printf 'n=$(($(cat %s/check-n 2>/dev/null || echo 0) + 1)); echo $n >%s/check-n; [ $n != 2 ] || { echo rewritten >>work.txt; false; }\n' "$STUBS" "$STUBS" >"$STUBS/check.sh"
   cat >"$STUBS/claude.more" <<EOF
 if [ "\$mode" = repair ]; then echo '$AUTH401' && exit 1; fi
 EOF

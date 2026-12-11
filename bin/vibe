@@ -463,11 +463,21 @@ half_edit() {
   [[ -n "$now" && "$now" != "$2" ]]
 }
 
+# undo_checks WT SNAP — WT's tracked files back to how they were before the checks: HEAD plus SNAP, the
+# `git stash create` from then (empty: WT was clean; unknown: it failed, so touch nothing).
+undo_checks() {
+  if [[ "$2" == unknown || -z "$(tree_dirt "$1")" ]]; then return 0; fi
+  agent_git -C "$1" reset -q --hard
+  if [[ -n "$2" ]]; then agent_git -C "$1" stash apply -q "$2"; fi
+}
+
 # job_checks JOB [SUF] — checks_red after the agent or the last review round. A red one: the job's session repairs once,
 # then both run again. False when the job ended: a stop, the hang guard, or still red (pushed, a draft PR, failed).
 # SUF `-agent`: a review or verify step follows, so the files are gate-agent, check-agent and their logs.
 job_checks() {
-  local d="$1" s="${2:-}" rc=0 n ev cause wt tip dirt old=0
+  local d="$1" s="${2:-}" rc=0 n ev cause wt tip dirt old=0 snap
+  wt="$(jstate "$d" worktree)"
+  snap="$(agent_git -C "$wt" stash create)" || snap=unknown
   checks_red "$d" "$s"
   if stopped "$d" || hung "$d"; then return 1; fi
   [[ -n "$RED" ]] || return 0
@@ -484,7 +494,6 @@ job_checks() {
     echo "$RED" >"$d/check-repair"
     : >"$d/repairing" # the queue page: the agent runs again
     n="$(wc -c <"$d/log" 2>/dev/null || echo 0)"
-    wt="$(jstate "$d" worktree)"
     tip="$(agent_git -C "$wt" rev-parse HEAD)" dirt="$(tree_dirt "$wt")"
     job_agent "$d" "$d/repair.md" "$(jstate "$d" session)" || rc=$?
     rm -f "$d/repairing"
@@ -502,6 +511,8 @@ job_checks() {
         job_end "$d" failed "check failed: $RED → repair failed; $wt has uncommitted changes"
         return 1
       fi
+      # A check's rewrite left in WT passes the rerun's checks, blocks its merge-in and makes its verify step dirty.
+      if [[ -n "$cause" ]]; then undo_checks "$wt" "$snap"; fi
       if job_requeue "$d" "$cause"; then
         # No repair commit, in this run or an earlier one: the Trust line must name no repair.
         if ((!old)) && [[ "$(agent_git -C "$wt" rev-parse HEAD)" == "$tip" ]]; then rm -f "$d/check-repair"; fi
