@@ -3,6 +3,7 @@ import { useJobFile, useLogStream, type Job, type State, type Step } from "@/api
 import { Graph } from "@/components/Graph";
 import { Badge, badgeWord, Line } from "@/components/Icon";
 import { Markdown } from "@/components/Markdown";
+import { Overlay } from "@/components/Overlay";
 import { cn } from "@/lib/utils";
 import { evidenceFile, evidenceText, jobOf, mergeWords, pillWord, prDir, prNumber, prParts, queuedWords, repoName, stages, type Badge as BadgeKey, type Stage } from "@/lib/view";
 
@@ -227,6 +228,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
               <Pill job={job} badge={badge} />
             </div>
           </div>
+          <Overlay job={job} />
           {job.state === "queued" && <p className="m-0 text-muted">{queuedWords(state, job)}</p>}
           {needs.map((n) => (
             <aside key={n.id + n.kind} aria-label="Needs you" className="flex items-start gap-3 rounded-[10px] bg-soft px-4 py-3.5 max-lg:gap-2.5 max-lg:px-3.5 max-lg:py-3">

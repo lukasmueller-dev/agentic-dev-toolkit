@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Job, State } from "@/api";
-import { NOW, PR_BODY, STATE } from "@/lib/fixture";
-import { BABYSIT_PROMPT, babysitLink, deskRepos, evidenceFile, evidenceText, filterCount, finished, mergeWords, nextMerge, openJob, prParts, rowLine, queuedWords, stages, summary, timeWords } from "@/lib/view";
+import { JOB_FILE, NOW, PR_BODY, STATE } from "@/lib/fixture";
+import { BABYSIT_PROMPT, babysitLink, configLines, deskRepos, evidenceFile, evidenceText, filterCount, finished, mergeWords, nextMerge, openJob, prParts, rowLine, queuedWords, stages, summary, timeWords } from "@/lib/view";
 
 const job = (id: string) => STATE.jobs.find((j) => j.id.endsWith(id))!;
 
@@ -421,5 +421,13 @@ describe("babysitLink", () => {
   it("offers a new session when none is recorded or it is gone; a phone copies the start prompt", () => {
     expect(babysitLink(null, false)).toEqual({ text: "New babysit session", href: `claude://code/new?q=${encodeURIComponent(BABYSIT_PROMPT)}` });
     expect(babysitLink({ url, state: "gone" }, true)).toEqual({ text: "New babysit session", href: "https://claude.ai/code", copy: BABYSIT_PROMPT });
+  });
+});
+
+describe("configLines", () => {
+  it("keeps each key=value line in file order and splits at the first =", () => {
+    expect(configLines(JOB_FILE).map((l) => l.key)).toEqual(["repo", "branch", "model", "effort", "after", "check"]);
+    expect(configLines(JOB_FILE).at(-1)!.value).toBe('test "$(wc -l <README.md)" -lt 120');
+    expect(configLines("a=\n\n=x\nno key\nb=1=2")).toEqual([{ key: "a", value: "" }, { key: "b", value: "1=2" }]);
   });
 });

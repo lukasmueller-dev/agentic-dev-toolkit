@@ -120,6 +120,10 @@ export function prParts(md: string): { fields: { label: string; text: string }[]
 }
 
 /** The dir of the step that holds the PR text: the pr step's, else the job's. */
+/** Each `key=value` line of a job file, in file order; a line with no key goes. */
+export const configLines = (text: string) =>
+  text.split("\n").flatMap((l) => (l.indexOf("=") > 0 ? [{ key: l.slice(0, l.indexOf("=")), value: l.slice(l.indexOf("=") + 1) }] : []));
+
 export const prDir = (job: Job) => job.steps.find((s) => s.name === "pr" && s.dir)?.dir ?? job.id;
 
 const EVIDENCE: Record<string, string | null> = { agent: "result", gate: "gate.log", check: "check.log", pr: null, report: "report.md" };

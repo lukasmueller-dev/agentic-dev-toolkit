@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { State, Step } from "../src/api";
-import { NOW, PR_BODY, STATE } from "../src/lib/fixture";
+import { JOB_FILE, NOW, PR_BODY, PROMPT_MD, SPEC_MD, STATE } from "../src/lib/fixture";
 
 /** Opens the page with the fixture state and the clock fixed at NOW. Records each non-GET request in `writes`. */
 async function open(page: Page, state = STATE) {
@@ -10,6 +10,10 @@ async function open(page: Page, state = STATE) {
   await page.route("**/queue/api/state", (r) => r.fulfill({ json: state }));
   await page.route("**/queue/api/settings", (r) => r.fulfill({ json: { commit: "1234abc", toolkit: [], servers: ["toolkit", "thesis"], conf: "~/.config/vibe" } }));
   await page.route("**/queue/api/job/*/pr-body.md", (r) => r.fulfill({ body: PR_BODY, contentType: "text/plain" }));
+  await page.route("**/queue/api/job/*/job", (r) => r.fulfill({ body: JOB_FILE, contentType: "text/plain" }));
+  await page.route("**/queue/api/job/*/prompt.md", (r) => r.fulfill({ body: PROMPT_MD, contentType: "text/plain" }));
+  await page.route("**/queue/api/job/*/spec.md", (r) => r.fulfill({ status: 404, json: { error: "no file" } }));
+  await page.route("**/queue/api/job/*-docs/spec.md", (r) => r.fulfill({ body: SPEC_MD, contentType: "text/plain" }));
   await page.route("**/queue/api/job/*/log/stream", (r) =>
     r.fulfill({ contentType: "text/event-stream", body: 'data: "14:52 Edit: trim the README"\n\nevent: end\ndata: \n\n' }),
   );
@@ -241,7 +245,7 @@ test("Desk: Tab to a box outside the view pans the camera to it", async ({ page 
   await page.mouse.move(g.x + g.width - 830, g.y + 10, { steps: 5 });
   await page.mouse.up();
   await graph(page).getByRole("button", { name: "Zoom in" }).click();
-  await page.getByRole("main").getByRole("link", { name: "PR #250 ↗" }).focus();
+  await job(page).getByRole("button", { name: "Config and prompt" }).focus();
   for (const name of ["Agent", "/code-review", "Checks", "PR", "Merge"]) {
     await page.keyboard.press("Tab");
     await expect(card(page, name)).toBeFocused();
@@ -443,13 +447,55 @@ test("Desk: a log stream that got a 404 (no log yet) connects again", async ({ p
   await expect(log).toContainText("15:10 Edit: fix the finding", { timeout: 10000 });
 });
 
-test("Desk: no button but the filters, job rows, stage boxes, the graph's zoom buttons and the log header; Recurring and Settings fill the area below the top bar; the title leads back", async ({ page }) => {
+test("Desk: Config and prompt opens a modal window: the config lines, the spec and the prompt; Esc, the Esc × button and the backdrop close it; the focus goes back", async ({ page }) => {
+  const writes = await open(page);
+  await page.route("**/queue/api/job/*-docs/prompt.md", (r) => r.fulfill({ body: PROMPT_MD + "\nA line of the task.\n".repeat(80), contentType: "text/plain" }));
+  await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
+  const button = job(page).getByRole("button", { name: "Config and prompt" });
+  const dialog = page.getByRole("dialog", { name: "Config and prompt" });
+  await expect(button).toHaveAttribute("aria-haspopup", "dialog");
+  await expect(dialog).toBeHidden();
+  await button.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading", { level: 2 })).toHaveText("Config and prompt");
+  await expect(dialog).toContainText("docs: trim the README");
+  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Config", "Spec", "Prompt"]);
+  await expect(dialog.getByRole("term")).toHaveText(["repo", "branch", "model", "effort", "after", "check"]);
+  await expect(dialog.getByRole("definition").last()).toHaveText('test "$(wc -l <README.md)" -lt 120');
+  await expect(dialog.getByRole("region", { name: "Spec" })).toContainText("Cut the rationale");
+  await expect(dialog.getByRole("region", { name: "Prompt" }).getByRole("heading", { level: 1 })).toHaveText("Agent job: docs: trim the README");
+  const box = (await dialog.boundingBox())!;
+  expect(box.width).toBe(760);
+  expect(box.y).toBe(72);
+  expect(box.height).toBeLessThanOrEqual(1000 - 144);
+  expect(await dialog.evaluate((d) => (d.lastElementChild as HTMLElement).scrollHeight > (d.lastElementChild as HTMLElement).clientHeight)).toBe(true); // the body scrolls
+  await page.screenshot({ path: "test-results/desk-overlay.png", animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+  await button.click();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+  await button.click();
+  await dialog.getByRole("region", { name: "Config" }).click(); // a click inside keeps it open
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(10, 10); // the backdrop
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+  await side(page).getByRole("button", { name: /Train the small model/ }).click();
+  await job(page).getByRole("button", { name: "Config and prompt" }).click();
+  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Config", "Prompt"]); // no spec.md, no Spec
+  expect(writes).toEqual([]);
+});
+
+test("Desk: no button but the filters, job rows, stage boxes, the graph's zoom buttons, Config and prompt and the log header; Recurring and Settings fill the area below the top bar; the title leads back", async ({ page }) => {
   const writes = await open(page, { ...STATE, paused: true });
   await expect(bar(page).getByText("Paused")).toBeVisible();
   await expect(side(page).getByRole("region").getByRole("button")).toHaveCount(8); // the open jobs
   await expect(job(page).getByRole("list").getByRole("button")).toHaveCount(4); // only Agent, Checks, PR and Merge, because the job has no skill step
   await expect(graph(page).getByRole("button", { name: /^(Zoom in|Zoom out|Fit the graph)$/ })).toHaveCount(3);
-  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4 + 3);
+  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4 + 3 + 1);
   await bar(page).getByRole("link", { name: "Recurring" }).click();
   await expect(bar(page).getByRole("link", { name: "Recurring" })).toHaveAttribute("aria-current", "page");
   await expect(bar(page).getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
@@ -466,7 +512,7 @@ test("Desk: no button but the filters, job rows, stage boxes, the graph's zoom b
   await bar(page).getByRole("link", { name: "Home" }).click();
   await side(page).getByRole("button", { name: /Train the small model/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Train the small model");
-  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4 + 3 + 1); // this job started, so it has the log header
+  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4 + 3 + 1 + 1); // this job started, so it has the log header
   await expect(page).toHaveURL(/#\/$/);
   expect(writes).toEqual([]);
 });
@@ -559,6 +605,24 @@ test.describe("a phone, 390x844", () => {
     await page.getByRole("link", { name: "‹ toolkit" }).click();
     await expect(job(page)).toHaveCount(0);
     await expect(list(page)).toBeVisible();
+    expect(writes).toEqual([]);
+  });
+
+  test("Phone: Config and prompt fills the screen and closes back to its button", async ({ page }) => {
+    const writes = await open(page);
+    await row(page, /docs: trim the README/).click();
+    const button = job(page).getByRole("button", { name: "Config and prompt" });
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await button.click();
+    const dialog = page.getByRole("dialog", { name: "Config and prompt" });
+    await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Config", "Spec", "Prompt"]);
+    expect(await dialog.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+    const close = dialog.getByRole("button", { name: "Close" });
+    expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.screenshot({ path: "test-results/phone-overlay.png" });
+    await close.click();
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
     expect(writes).toEqual([]);
   });
 
