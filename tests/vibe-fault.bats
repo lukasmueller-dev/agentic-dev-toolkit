@@ -99,8 +99,8 @@ adapters() {
   [ "$(sort -u "$S/token.log")" = sk-ant-oat01-test ]
 }
 
-@test "token: sandboxed reads of the token file are denied" {
-  local r='Read(**/.config/vibe/claude-token)' f='{"mode": "deny", "path": "~/.config/vibe/claude-token"}'
+@test "token: Read and sandboxed reads of the token file in HOME are denied" {
+  local r='Read(~/.config/vibe/claude-token)' f='{"mode": "deny", "path": "~/.config/vibe/claude-token"}'
   jq -es --arg r "$r" --argjson f "$f" \
     'all(.[]; (.permissions.deny | index($r)) and (.sandbox.credentials.files | index($f)))' \
     "$REPO_ROOT/claude/settings.json" "$REPO_ROOT/claude/vibe-job-settings.json"

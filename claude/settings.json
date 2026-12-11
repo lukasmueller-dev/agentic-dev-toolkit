@@ -270,7 +270,7 @@
       "Read(**/.aws/credentials)",
       "Read(**/gh/hosts.yml)",
       "Read(**/.netrc)",
-      "Read(**/.config/vibe/claude-token)"
+      "Read(~/.config/vibe/claude-token)"
     ],
     "ask": [
       "Bash(runpodctl:*)",
