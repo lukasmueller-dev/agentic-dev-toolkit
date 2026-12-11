@@ -716,6 +716,7 @@ EOF
 AUTH401='{"type":"result","subtype":"success","is_error":true,"api_error_status":401,"api_error_type":"authentication_error","result":"Failed to authenticate. API Error: 401 Invalid bearer token"}'
 
 # fail_call — the stub's test call ends on a 401, so the fault stays.
+# A test that keeps a fault calls it: the runner runs the checks and the test call on its first pass.
 fail_call() {
   cat >>"$STUBS/claude.more" <<EOF
 case "\$prompt" in "Run the Bash command"*) echo '$AUTH401' && exit 1 ;; esac

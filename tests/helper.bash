@@ -85,7 +85,7 @@ clone_repo() {
 }
 
 # stub_preflight DIR — a stub df in DIR that reports 100 GB free, or the KB count in DIR/df-free.
-# A stub claude answers `auth status` itself.
+# A stub claude answers `auth status` before it writes claude.log, else the line counts of claude.log break.
 stub_preflight() {
   cat >"$1/df" <<EOF2
 #!/bin/sh

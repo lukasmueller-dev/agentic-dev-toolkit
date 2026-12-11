@@ -572,6 +572,7 @@ ev_num() {
 }
 
 # job_result JOB — the last `result` event of the job's log; empty without one.
+# The grep has no `^` anchor because `"type":"result"` is not always the first key of the event.
 job_result() { grep '"type":"result"' "$1/log" 2>/dev/null | tail -n 1 || true; }
 
 # job_stats JOB — `40 turns · 11m` from the job's last `result` event; empty without one.
