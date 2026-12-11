@@ -589,7 +589,7 @@ died_job() {
   drain
   [ "$status" -eq 0 ]
   [ "$(cat "$Q/01-a/status")" = queued ]
-  [[ "$(cat "$Q/01-a/note")" == "usage limit — retry after "* ]] || false
+  [[ "$(cat "$Q/01-a/note")" == "usage limit or API error — retry after "* ]] || false
   [ ! -e "$Q/02-b/status" ]
   [ "$(cat "$r/.claude/worktrees/task-a/wip.txt")" = half ]
   run git -C "$BATS_TEST_TMPDIR/proj.git" rev-parse -q --verify refs/heads/task-a
@@ -604,6 +604,26 @@ died_job() {
   [ "$(git -C "$BATS_TEST_TMPDIR/proj.git" show task-a:wip.txt)" = "half more" ]
   [ "$(grep -c -- '--resume' "$STUBS/claude.log")" = 1 ]
   [ "$(grep -- '--resume sess-01-a ' "$STUBS/claude.log" | grep -c proj-task-a)" = 1 ]
+}
+
+@test "limit: an API 5xx requeues the job and keeps a later usage-limit reset" {
+  local r later
+  r="$(make_repo proj)"
+  later=$(($(date +%s) + 10800))
+  # another job's usage limit lands while this one runs; this one then ends on a 529
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = overload ]; then
+  echo $later >"$XDG_STATE_HOME/vibe/limit"
+  echo '{"type":"result","subtype":"success","is_error":true,"api_error_status":529,"result":"API Error: 529 Overloaded"}'
+  exit 1
+fi
+EOF
+  mkjob 01-a "$r" task-a overload
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/limit")" = "$later" ]
+  [[ "$(cat "$Q/01-a/note")" == "usage limit or API error — retry after "* ]] || false
 }
 
 @test "add: moves a prepared dir in as <time>-<repo>-<branch>, in order; --now; refuses bad input" {

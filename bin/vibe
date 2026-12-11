@@ -1102,7 +1102,7 @@ kill_tree() {
 # limit resumes the saved session. Runs in the background; it writes the final
 # status itself, so it outlives a runner restart.
 job_run() {
-  local d="$1" rc=0 result st note="" reset r
+  local d="$1" rc=0 result st note="" reset r t
   date '+%F %T' >"$d/started"
   r="$(jget "$d/job" review)"
   if [[ "$r" == verify ]]; then
@@ -1123,10 +1123,11 @@ job_run() {
     *) reset="" ;; # shortcut: a fault fails the job like before, until the runner requeues it
   esac
   if [[ -n "$reset" && "$result" != "done:"* ]]; then
-    # A usage limit: requeue, keep the worktree, start nothing until the reset.
-    echo "$reset" >"$QROOT/limit"
+    # A usage limit or an API outage: requeue, keep the worktree, start nothing until the later reset.
+    t="$(head -n 1 "$QROOT/limit" 2>/dev/null || true)"
+    if [[ ! "$t" =~ ^[0-9]+$ ]] || ((reset > t)); then echo "$reset" >"$QROOT/limit"; else reset="$t"; fi
     echo queued >"$d/status"
-    echo "usage limit — retry after $(at_time "$reset")" >"$d/note"
+    echo "usage limit or API error — retry after $(at_time "$reset")" >"$d/note"
     rm -f "$d/pid"
     return 0
   fi
