@@ -20,7 +20,7 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
-- 2026-12-11: **the queue page has a summary band, a stage graph and a config window**: the open box
+- 2026-12-11: **the queue page has a summary band, a pipeline graph and a "Config and prompt" window**: the open box
   holds the evidence; the phone keeps its stage rows. Decisions: PR for `queue-page-polish`.
 - 2026-12-10: **`dev-queue-babysit` is its own skill**: it reads the row rules of `dev-queue-review`,
   which is a one-time pass. A `merge` row has a `merge` action; `retry` replaces `restage`. Decisions: PR for `content-audit`.

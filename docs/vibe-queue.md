@@ -75,7 +75,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Summary band, on top of the job area in each Home state: Need you, Running, Waiting, PRs merged today, Failed today, and at the right the next recurring run.
 - Job list, top to bottom: the filters, one group per repo, then "Read-only · updated HH:MM".
   - Filters: Running, Open and Archived, with counts. One filter is always on; Open is the default. The Archived filter shows `archived`, `merged` and `closed` jobs, newest first.
-  - Repo group: the name, then "Next merge: …" if a PR in the merge line has no block other than `manual`. The Archived filter hides "Next merge". A job row has two lines: the badge, the title and the state word, then the stage name and the time.
+  - Repo group: the name, then "Next merge: …" if a ready PR has no block other than `manual`. The Archived filter hides "Next merge". A job row has two lines: the badge, the title and the state word, then the stage name and the time.
 - Babysit link: "Babysit session" links the babysit session. Its dot blinks while the session is `busy`, is ink when `idle` and grey when `unknown`. Desk: `claude://claude.ai/code/<id>`; phone: `https://claude.ai/code/<id>`.
   No babysit or a `gone` one: "New babysit session" opens `claude://code/new?q=<start prompt>`; a phone copies the start prompt and opens `https://claude.ai/code`.
 - Row order in a repo: needs you or failed; running; queued or staged; done; newest id first within each.
@@ -97,7 +97,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   Checks holds `gate` and `check`; a job with no check shows a dashed Checks box. A report job's PR box reads `report`. A dashed box with no label reads "not in this job".
   The page opens the first box that needs you, has failed or is running. If there is none, it opens the last done box.
   The content of the job area is at most 1680 px wide.
-- Graph, desk only: the boxes in one row on a dot grid, joined by links. A closed box shows the name, the label and the note. A box with no label shows the state word in place of the label. The open box is twice as wide and shows the evidence below a rule.
+- Graph, desk only: the boxes in one row on a dot grid, joined by links. A closed box shows the name, the label and the note. A box with no label shows the state word in place of the label. The open box is twice as wide and shows the evidence below a horizontal line.
   A click on a closed box opens it, and a click on the open box closes it. One box is open at a time.
   Links: a link from a done box to a running box is a moving dashed ink line. A link between two done boxes is grey, and any other link is light.
   Zoom and pan: `+`, `−` and the wheel zoom between 0.35× and 1.6×. A drag on the empty background pans, and `Fit` fits the row again. The view fits by itself until you zoom or pan.
