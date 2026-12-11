@@ -578,11 +578,11 @@ fake_repo() {
 # ---------------------------------------------------------------------------
 # Gemini skill mirror (~/.gemini/config/skills)
 #
-# agy skips a skill dir that is a symlink, so each skill is a real dir holding
+# agy skips a symlinked skill directory, so each skill is a real directory holding
 # one symlink per top-level entry. Run against the fake repo above.
 # ---------------------------------------------------------------------------
 
-@test "gemini mirror: each skill is a real dir of symlinks, a local skill wins, skills.json stays" {
+@test "gemini mirror: each skill is a real directory of symlinks, a local skill wins, skills.json stays" {
   local r m="$HOME/.gemini/config/skills"
   r="$(fake_repo)"
   mkdir -p "$r/skills/local-one/references" "$r/vendor/skills/local-one"
@@ -626,7 +626,7 @@ fake_repo() {
   [[ "$(printf '%s\n' "$output" | plain)" == *"local-one/SKILL.md"*"orphaned"* ]] || false
 }
 
-@test "gemini mirror: the mirror of a removed skill goes, a dir holding a foreign file stays" {
+@test "gemini mirror: the mirror of a removed skill goes, a directory holding a foreign file stays" {
   local r m="$HOME/.gemini/config/skills"
   r="$(fake_repo)"
   mkdir -p "$r/skills/local-two"
@@ -646,7 +646,7 @@ fake_repo() {
   [ -L "$m/local-one/SKILL.md" ]
 }
 
-@test "gemini mirror: a skill that a local one shadows loses its old entries, a link in a foreign dir stays" {
+@test "gemini mirror: a skill that a local one shadows loses its old entries, a link in a foreign directory stays" {
   local r m="$HOME/.gemini/config/skills"
   r="$(fake_repo)"
   printf 'x\n' >"$r/vendor/skills/ext-one/extra.md"
@@ -667,7 +667,7 @@ fake_repo() {
   [ -L "$m/own-skill/SKILL.md" ]
 }
 
-@test "gemini mirror: --uninstall removes the links and the dirs it emptied, nothing else" {
+@test "gemini mirror: --uninstall removes the links and the directories it emptied, nothing else" {
   local r m="$HOME/.gemini/config/skills"
   r="$(fake_repo)"
   "$r/install.sh" gemini >/dev/null
@@ -684,7 +684,7 @@ fake_repo() {
   [ -f "$HOME/.gemini/config/skills.json" ]
 }
 
-@test "gemini mirror: a symlinked mirror dir is replaced, a symlinked skills dir is left alone" {
+@test "gemini mirror: a symlinked mirror directory is replaced, a symlinked skills directory is left alone" {
   local r m="$HOME/.gemini/config/skills"
   r="$(fake_repo)"
   mkdir -p "$m"
@@ -707,7 +707,7 @@ fake_repo() {
   [ -L "$m" ]
   [ -z "$(ls -A "$BATS_TEST_TMPDIR/theirs")" ]
 
-  # no pruning through it either: a dangling link into the repo there stays
+  # pruning does not follow the symlink either, so a dangling link into the repo there stays
   mkdir -p "$BATS_TEST_TMPDIR/theirs/gone"
   ln -s "$r/skills/gone/SKILL.md" "$BATS_TEST_TMPDIR/theirs/gone/SKILL.md"
   run "$r/install.sh" gemini

@@ -121,7 +121,7 @@ something should never require editing the installer:
 | a file in `claude/`        | `~/.claude/<name>`                      |
 | a script in `claude/hooks/`| nothing new — the directory is linked   |
 | a file in `codex/`, `gemini/` | `~/.codex/<name>`, `~/.gemini/<name>` (not `gemini/vibe-job.sh`) |
-| a directory in `skills/`, `vendor/skills/` | also `~/.gemini/config/skills/<name>/`: a real dir, one symlink per top-level entry (agy skips a symlinked dir) |
+| a directory in `skills/`, `vendor/skills/` | also `~/.gemini/config/skills/<name>/`, a real directory with one symlink per top-level entry (agy skips a symlinked directory) |
 
 `memory/GLOBAL.md` is the one exception: each agent reads its global
 instructions from a different hard-coded path, so that fan-out is spelled out
@@ -155,7 +155,7 @@ Rules the installer keeps, which any change must preserve:
   meant for install destinations. A dangling link at a *mapped* path is a
   different diagnosis (`dangling`, its source is missing) and is excluded.
   One exception: an owned `~/.gemini/vibe-job.sh` link goes, though its target exists.
-  A second: in a `~/.gemini/config/skills/<name>/` mirror dir the map fills, an owned link no map entry claims goes too.
+  A second exception: the installer also removes an owned link that still resolves, when it sits in a mirror directory the map fills and no map entry claims it.
 
 ### The file that is merged, not symlinked
 
