@@ -64,7 +64,7 @@
       "description": "one per job in the queue, or archived with an end, merge or close in the last day, or archived while a queued job names it in wait=; review rounds and the verify step are its steps",
       "items": {
         "type": "object",
-        "required": ["id", "repo", "branch", "state", "title", "context", "pr", "steps", "group", "kind", "started_at", "ended_at", "merged_at", "archived", "merge", "wait"],
+        "required": ["id", "repo", "branch", "state", "title", "context", "source", "pr", "steps", "group", "kind", "started_at", "ended_at", "merged_at", "archived", "merge", "wait"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string" },
@@ -76,6 +76,16 @@
           },
           "title": { "type": "string", "description": "line 1 of pr.md, else the id without time and repo" },
           "context": { "type": "string" },
+          "source": {
+            "type": ["object", "null"],
+            "description": "what made the job, when a session did not add it (from= of the job file, else recurring=); null: a session added it with vibe queue new or stage",
+            "required": ["kind", "ref"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "enum": ["fix", "repair", "retry", "report", "recurring"], "description": "fix: vibe queue fix, or choose with a fix; repair: the runner's conflict repair; retry: vibe queue retry, or choose with a retry; report: choose with fix on a report job; recurring: vibe job" },
+              "ref": { "type": "string", "description": "fix, repair: the PR URL; retry, report: the job id; recurring: the catalogue name" }
+            }
+          },
           "pr": { "type": ["string", "null"] },
           "steps": {
             "type": "array",

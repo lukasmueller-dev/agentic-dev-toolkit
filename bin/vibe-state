@@ -19,6 +19,7 @@ CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.
 FINAL = {"done", "blocked", "failed", "skipped"}
 KEEP = 86400  # an archived job stays in jobs[] this long after the latest end, PR merge or PR close of its dirs, and while a queued job waits for it
 YOU = FINAL - {"done"}
+SOURCES = {"fix", "repair", "retry", "report"}  # kinds of from= in a job file; a recurring job has recurring=
 LIVE = {"queued", "running"}  # not staged: it never moves by itself, so a done PR beside it needs review
 
 
@@ -247,6 +248,14 @@ def context(d, job):
     return job.get("context") or md_line(os.path.join(d, "pr.md"), "Context") or md_line(os.path.join(d, "report.md"), "Context")
 
 
+def source(job):
+    """{kind, ref} of from= (`<kind> <ref>`, a kind in SOURCES), else of recurring=; None: a job a session added."""
+    kind, _, ref = job.get("from", "").partition(" ")
+    if kind in SOURCES and ref:
+        return {"kind": kind, "ref": ref}
+    return {"kind": "recurring", "ref": job["recurring"]} if job.get("recurring") else None
+
+
 def short_id(d, repo):
     i = re.sub(r"^\d{8}-\d{6}-", "", os.path.basename(d), count=1)
     return i.removeprefix(os.path.basename(repo.rstrip("/")) + "-")
@@ -323,7 +332,7 @@ def main():
             pr = first(last, "pr") or first(b, "pr")
             title = first(last, "pr.md") or first(b, "pr.md") or short_id(b, repo)
             jobs.append({"id": os.path.basename(b), "repo": repo, "branch": br, "state": state, "title": title,
-                         "context": context(b, job), "pr": pr or None, "steps": st, "group": key, "kind": kind,
+                         "context": context(b, job), "source": source(job), "pr": pr or None, "steps": st, "group": key, "kind": kind,
                          "started_at": epoch(b, "started"), "ended_at": epoch(last, "ended"), "merged_at": merged, "archived": last in archived,
                          "merge": merge(last if os.path.exists(os.path.join(last, "merge")) else b, job),
                          "wait": job.get("wait") or None})
