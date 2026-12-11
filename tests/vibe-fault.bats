@@ -40,7 +40,7 @@ adapters() {
   classify "$INIT" '{"type":"assistant","message":{"content":[{"type":"text","text":"ok"}]}}' \
     '{"type":"result","subtype":"success","is_error":false,"result":"done; run /login if asked","num_turns":3}'
   [ -z "$output" ]
-  # tool output quotes an error inside a JSON string: not the CLI's own line
+  # an error quoted in tool output is not a CLI line, so it does not match
   classify "$INIT" '{"type":"user","message":{"content":[{"type":"tool_result","content":"error: unknown option --x\nsandbox is unavailable"}]}}'
   [ -z "$output" ]
   run bash "$FAULT" "$S/none"
@@ -73,7 +73,7 @@ adapters() {
   classify "$INIT" '{"type":"result","subtype":"success","is_error":true,"api_error_status":529,"api_error_type":"overloaded_error","terminal_reason":"api_error","result":"API Error: 529 Overloaded"}'
   [[ "$output" =~ ^limit\ ([0-9]+)$ ]] || false
   ((BASH_REMATCH[1] >= now + 900 && BASH_REMATCH[1] <= now + 960)) || false
-  # a 500 followed by a successful retry prints nothing
+  # for a 500 followed by a successful retry, the script prints nothing
   classify '{"type":"system","subtype":"api_retry","attempt":1,"error_status":500}' '{"type":"result","is_error":false,"result":"done"}'
   [ -z "$output" ]
 }

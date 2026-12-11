@@ -14,7 +14,7 @@
 
 ## State
 
-Milestone 1 of `SPEC.md` is done: `claude/vibe-fault.sh` classifies a log, `bin/vibe` reads the usage limit through it (`agent_fault`), the three adapters export the token file, both settings baselines deny it. Tests: `tests/vibe-fault.bats`.
+Milestone 1 of `SPEC.md` is done. `claude/vibe-fault.sh` classifies a log, and `bin/vibe` reads the usage limit through it (`agent_fault`). The three adapters export the token file. Both settings baselines deny reads of the token file. Tests: `tests/vibe-fault.bats`.
 
 ## Next action
 

@@ -681,7 +681,8 @@ job_session() {
   echo "${BASH_REMATCH[1]}" >"$1/session"
 }
 
-# agent_fault LOG — <agent>/vibe-fault.sh on LOG: `fault <text>`, `limit <epoch>` or nothing; no such script: nothing.
+# agent_fault LOG — <agent>/vibe-fault.sh on LOG: prints `fault <text>`, `limit <epoch>` or nothing,
+# and nothing if the agent has no such script.
 agent_fault() {
   local f="$SELF_ROOT/$AGENT/vibe-fault.sh"
   if [[ -f "$f" ]]; then bash "$f" "$1" || true; fi
@@ -1120,7 +1121,7 @@ job_run() {
   reset="$(agent_fault "$d/log")"
   case "$reset" in
     "limit "*) reset="${reset#limit }" ;;
-    *) reset="" ;; # shortcut: a fault fails the job, until the runner requeues it
+    *) reset="" ;; # shortcut: a fault fails the job; requeue it here once the runner can
   esac
   if [[ -n "$reset" && "$result" != "done:"* ]]; then
     # A usage limit or an API error: requeue, keep the worktree,
