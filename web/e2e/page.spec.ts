@@ -207,11 +207,15 @@ test("Desk: a switch between two open boxes keeps the band height until the new 
   const height = () => graph(page).evaluate((e) => (e as HTMLElement).offsetHeight);
   await expect.poll(height).toBeGreaterThan(300);
   const tallBand = await height();
-  // Record the lowest band height over all frames while the page fetches the evidence of Checks.
+  // Record the lowest band height over all frames until the evidence of Checks shows; after it the band may shrink.
   await graph(page).evaluate((e) => {
     const w = window as unknown as { low: number };
     w.low = Infinity;
-    const look = () => ((w.low = Math.min(w.low, (e as HTMLElement).offsetHeight)), requestAnimationFrame(look));
+    const look = () => {
+      if (e.textContent?.includes("ok 1 the gate")) return;
+      w.low = Math.min(w.low, (e as HTMLElement).offsetHeight);
+      requestAnimationFrame(look);
+    };
     look();
   });
   await card(page, "Checks").click();
@@ -721,12 +725,12 @@ test.describe("a phone, 390x844", () => {
     await expect(r).toBeFocused();
   });
 
-  test("Phone: no button but the filter chips, job rows, stage rows and the log header", async ({ page }) => {
+  test("Phone: no button but the filter chips, job rows, stage rows, Config and prompt and the log header", async ({ page }) => {
     const writes = await open(page, { ...STATE, paused: true });
     await expect(list(page).getByText("Paused")).toBeVisible();
     await expect(page.getByRole("button")).toHaveCount(3 + 8);
     await row(page, /Train the small model/).click();
-    await expect(page.getByRole("button")).toHaveCount(4 + 1);
+    await expect(page.getByRole("button")).toHaveCount(4 + 1 + 1);
     expect(writes).toEqual([]);
   });
 
