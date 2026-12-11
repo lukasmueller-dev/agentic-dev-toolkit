@@ -761,6 +761,14 @@ EOF
     "$REPO_ROOT/claude/settings.json" "$REPO_ROOT/claude/vibe-job-settings.json"
 }
 
+@test "claude settings: agent jobs cannot ssh, scp, sftp or read ~/.ssh" {
+  local r f="$REPO_ROOT/claude/vibe-job-settings.json"
+  # remotes are HTTPS and the runner pushes; a research job must not reach the cluster login node
+  for r in 'Bash(ssh:*)' 'Bash(scp:*)' 'Bash(sftp:*)' 'Read(~/.ssh/**)'; do
+    jq -e --arg r "$r" '.permissions.deny | index($r)' "$f"
+  done
+}
+
 @test "claude settings: agent jobs have no unsandboxed escape and no default-branch push" {
   local f="$REPO_ROOT/claude/vibe-job-settings.json"
   jq -e '.sandbox.allowUnsandboxedCommands == false' "$f"

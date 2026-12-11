@@ -17,8 +17,12 @@
       "Bash(sudo:*)",
       "Bash(runpodctl:*)",
       "Bash(vastai:*)",
+      "Bash(ssh:*)",
+      "Bash(scp:*)",
+      "Bash(sftp:*)",
       "mcp__plugin_runpod_runpod__*",
-      "Read(~/.config/vibe/claude-token)"
+      "Read(~/.config/vibe/claude-token)",
+      "Read(~/.ssh/**)"
     ]
   },
   "sandbox": {

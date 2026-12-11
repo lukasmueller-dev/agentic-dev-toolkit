@@ -258,7 +258,7 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 
 The job finds its dir in `$VIBE_JOB_DIR` (`queue/<id>/agent/`). Job settings:
 [`claude/vibe-job-settings.json`](../claude/vibe-job-settings.json) — no
-unsandboxed retry, no push to `main`/`master`, no `gh pr merge`. File tools
+unsandboxed retry, no push to `main`/`master`, no `gh pr merge`, no `ssh`/`scp`/`sftp`, no read of `~/.ssh`. File tools
 (Write, Edit, NotebookEdit) are fenced to the worktree and the job dir by
 `blockWritesOutsideWorkingDirectories`; the runners pass `--add-dir "$VIBE_JOB_DIR"`.
 The sandbox may not write `queue/` or `~/.local/state/gpu-queue`: the runner runs git in `worktree` and TERMs `agent-pid` unsandboxed.
