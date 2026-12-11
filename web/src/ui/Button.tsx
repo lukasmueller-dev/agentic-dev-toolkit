@@ -6,7 +6,7 @@ const BUTTON =
 
 export type ActionProps = { icon?: ReactNode } & (({ href: string } & ComponentProps<"a">) | ({ href?: undefined } & ComponentProps<"button">));
 
-/** A flat paper button: 1 px line-strong border, 4 px corners, 13 px semibold, 32 px high, 44 px on a phone. With HREF it is a link. */
+/** A flat bg-ground button: 1 px line-strong border, 4 px corners, 13 px semibold, 32 px high, 44 px on a phone. With HREF it is a link. */
 export function Button(p: ActionProps) {
   if (p.href !== undefined) {
     const { icon, className, children, ...a } = p;

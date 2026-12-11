@@ -83,7 +83,7 @@ export function App() {
     if (shown && shown !== picked) setPicked(shown);
   }, [shown, picked]);
 
-  // Phone: Home (the list or one job), Recurring or Settings, and the tab bar at the bottom.
+  // Phone: the list, one job, Recurring or Settings, above the tab bar.
   if (phone) {
     // Home on a job screen goes back, as "‹ repo" does, because a link would keep the job's history entry.
     const home = (e: React.MouseEvent) => {
