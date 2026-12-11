@@ -892,6 +892,7 @@ EOF
   local r
   r="$(make_repo proj)"
   # the check passes on the job, fails on the verify step's first run and passes after
+  # shellcheck disable=SC2016  # the check script expands them, not this printf
   printf 'n=$(($(cat %s/check-n 2>/dev/null || echo 0) + 1)); echo $n >%s/check-n; [ $n != 2 ]\n' "$STUBS" "$STUBS" >"$STUBS/check.sh"
   cat >"$STUBS/claude.more" <<EOF
 if [ "\$mode" = repair ]; then echo '$AUTH401' && exit 1; fi
