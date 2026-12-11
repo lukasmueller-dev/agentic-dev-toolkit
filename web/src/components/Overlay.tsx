@@ -53,6 +53,7 @@ export function Overlay({ job }: { job: Job }) {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const down = useRef<EventTarget | null>(null); // where the last press started
   useEffect(() => {
     if (open && !dialog.current!.open) dialog.current!.showModal();
   }, [open]);
@@ -77,8 +78,9 @@ export function Overlay({ job }: { job: Job }) {
           setOpen(false);
           button.current?.focus();
         }}
-        // The backdrop is the dialog itself: its content fills the box.
-        onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
+        // The backdrop is the dialog itself: its content fills the box. A drag from the content to the backdrop is a click on the dialog too: check the press.
+        onPointerDown={(e) => (down.current = e.target)}
+        onClick={(e) => e.target === e.currentTarget && down.current === e.currentTarget && e.currentTarget.close()}
         className={`m-auto flex-col overflow-hidden border-0 bg-white p-0 text-[14px] leading-[22px] text-ink backdrop:bg-ink/32 open:flex lg:mt-[72px] lg:mb-auto lg:max-h-[calc(100dvh-144px)] lg:w-[760px] lg:max-w-[calc(100%-48px)] lg:rounded-[12px] max-lg:size-full max-lg:max-h-none max-lg:max-w-none ${SHADOW}`}
       >
         <header className="flex flex-none items-center gap-2.5 border-b border-line py-3 pr-3 pl-5 max-lg:pl-[18px]">

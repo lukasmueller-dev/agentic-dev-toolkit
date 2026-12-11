@@ -480,6 +480,12 @@ test("Desk: Config and prompt opens a modal window: the config lines, the spec a
   await button.click();
   await dialog.getByRole("region", { name: "Config" }).click(); // a click inside keeps it open
   await expect(dialog).toBeVisible();
+  const text = (await dialog.getByRole("region", { name: "Prompt" }).getByText("You run unattended.").boundingBox())!;
+  await page.mouse.move(text.x + 4, text.y + text.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(10, 10, { steps: 5 }); // a text selection that ends on the backdrop keeps it open
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
   await page.mouse.click(10, 10); // the backdrop
   await expect(dialog).toBeHidden();
   await expect(button).toBeFocused();
