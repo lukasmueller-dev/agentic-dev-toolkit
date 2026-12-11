@@ -1191,6 +1191,21 @@ EOF
   [ "$(cat "$XDG_STATE_HOME/vibe/paused")" = "03-c: no directory '$m'" ]
 }
 
+@test "limit: a limit written during a start pass stops the rest of that pass" {
+  local r
+  r="$(make_repo proj)"
+  # the first worktree's post-checkout hook writes limit, as a running job's 5xx would during a slow prepare
+  printf '#!/bin/sh\necho %s >"%s"\n' "$(($(date +%s) + 900))" "$XDG_STATE_HOME/vibe/limit" >"$r/.git/hooks/post-checkout"
+  chmod +x "$r/.git/hooks/post-checkout"
+  run_max 8
+  mkjob 01-a "$r" task-a ok
+  mkjob 02-b "$r" task-b ok
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  [ ! -e "$Q/02-b/status" ]
+}
+
 @test "add: moves a prepared dir in as <time>-<repo>-<branch>, in order; --now; refuses bad input" {
   local r a b
   r="$(make_repo proj)"

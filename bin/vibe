@@ -1336,12 +1336,14 @@ agent_check() {
     die "no job runner for '$1' — $SELF_ROOT/$1/vibe-job.sh is missing"
 }
 
+# can_start — true when no `paused`, `fault` or active `limit` stops the starts.
+can_start() { [[ ! -e "$QROOT/paused" && ! -e "$QROOT/fault" ]] && ! limited; }
+
 # queue_order JOB... — the jobs that may start now, in start order: --now
 # jobs, then the rest. Paused, faulted or limited: none.
 queue_order() {
   local d now=() rest=()
-  [[ ! -e "$QROOT/paused" && ! -e "$QROOT/fault" ]] || return 0
-  if limited; then return 0; fi
+  can_start || return 0
   for d in "$@"; do
     if [[ "$(jget "$d/job" now)" == 1 ]]; then
       now+=("$d")
@@ -1535,8 +1537,8 @@ cmd_queue_run() {
     while IFS= read -r d; do
       [[ -n "$d" ]] || continue
       ((running < RUN_MAX)) || break
-      # A failed prepare can trip the breaker, and a running job can write fault, during this pass.
-      [[ ! -e "$QROOT/paused" && ! -e "$QROOT/fault" ]] || break
+      # A failed prepare can trip the breaker, and a running job can write fault or limit, during this pass.
+      can_start || break
       [[ " $busy " != *" $(branch_key "$d") "* ]] || continue
       echo running >"$d/status"
       (job_prepare "$d") >>"$d/runner.log" 2>&1 || true
