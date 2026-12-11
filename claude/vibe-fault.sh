@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+#
+# vibe-fault.sh LOG — `vibe queue run` hook: the cause of a stopped Claude run from its stream-json LOG.
+# Prints `fault <text>` (login, unknown CLI option, sandbox unavailable), `limit <epoch>` (usage limit:
+# its reset; API 5xx left after Claude's retries: now + 15 min) or nothing.
+set -euo pipefail
+
+log="$1"
+if [[ ! -f "$log" ]]; then exit 0; fi
+# Tool output sits escaped inside JSON lines: only the last result event and the CLI's own lines count.
+res="$(grep '"type":"result"' "$log" | tail -n 1 || true)"
+cli="$(grep -v '^{' "$log" || true)"
+err="" text=""
+if [[ -n "$res" ]]; then
+  err="$(jq -r 'select(.is_error == true) | "\(.api_error_status // 0) \(.api_error_type // "-")"' <<<"$res" 2>/dev/null || true)"
+fi
+if [[ -n "$err" ]]; then
+  text="$(jq -r '.result // "" | tostring | gsub("\\s+"; " ") | .[0:160]' <<<"$res" 2>/dev/null || true)"
+fi
+
+# first LINES ERE — the first line of LINES that matches ERE (any case), cut to 160 characters.
+first() { grep -iE -m 1 "$2" <<<"$1" | cut -c 1-160 || true; }
+
+if [[ "$err" == "401 "* || "$err" == *" authentication_error" ]] || [[ -n "$err" && "$text" == *"/login"* ]]; then
+  echo "fault Claude login: $text"
+elif line="$(first "$cli" '^error: unknown option')" && [[ -n "$line" ]]; then
+  echo "fault Claude CLI: $line"
+elif line="$(first "$cli"$'\n'"${err:+$text}" 'sandbox[a-z ]{0,30}(unavailable|not available)')" && [[ -n "$line" ]]; then
+  echo "fault sandbox: $line"
+elif [[ "$(grep -oE '"rate_limit_info":\{"status":"rejected"[^}]*' "$log" | tail -n 1 || true)" =~ \"resetsAt\":([0-9]+) ]]; then
+  echo "limit ${BASH_REMATCH[1]}"
+elif [[ "$err" == 5[0-9][0-9]" "* ]]; then
+  echo "limit $(($(date +%s) + 900))"
+fi

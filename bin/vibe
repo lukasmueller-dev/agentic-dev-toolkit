@@ -681,12 +681,10 @@ job_session() {
   echo "${BASH_REMATCH[1]}" >"$1/session"
 }
 
-# limit_reset LOG — the reset epoch when the agent stopped on a usage limit; empty else.
-limit_reset() {
-  local ev
-  ev="$(grep -oE '"rate_limit_info":\{"status":"rejected"[^}]*' "$1" 2>/dev/null | tail -n 1 || true)"
-  [[ "$ev" =~ \"resetsAt\":([0-9]+) ]] || return 0
-  echo "${BASH_REMATCH[1]}"
+# agent_fault LOG — <agent>/vibe-fault.sh on LOG: `fault <text>`, `limit <epoch>` or nothing; no such script: nothing.
+agent_fault() {
+  local f="$SELF_ROOT/$AGENT/vibe-fault.sh"
+  if [[ -f "$f" ]]; then bash "$f" "$1" || true; fi
 }
 
 # at_time EPOCH [FORMAT] — EPOCH in FORMAT (default YYYY-MM-DD HH:MM), GNU or BSD date, C locale.
@@ -1119,7 +1117,11 @@ job_run() {
   job_session "$d"
   if stopped "$d" || hung "$d"; then return 0; fi
   result="$(jstate "$d" result)"
-  reset="$(limit_reset "$d/log")"
+  reset="$(agent_fault "$d/log")"
+  case "$reset" in
+    "limit "*) reset="${reset#limit }" ;;
+    *) reset="" ;; # shortcut: a fault fails the job like before, until the runner requeues it
+  esac
   if [[ -n "$reset" && "$result" != "done:"* ]]; then
     # A usage limit: requeue, keep the worktree, start nothing until the reset.
     echo "$reset" >"$QROOT/limit"

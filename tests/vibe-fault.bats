@@ -1,0 +1,107 @@
+#!/usr/bin/env bats
+#
+# claude/vibe-fault.sh — one log per pattern and a clean log; the token file reaches `claude` through each adapter.
+# Log lines are cut from real `claude -p --output-format stream-json --verbose` output.
+
+load helper
+
+FAULT="$REPO_ROOT/claude/vibe-fault.sh"
+
+setup() {
+  S="$BATS_TEST_TMPDIR"
+  mkdir -p "$S/bin" "$S/job"
+  git init -q "$S/wt"
+  cat >"$S/bin/claude" <<EOF
+#!/usr/bin/env bash
+echo "\${CLAUDE_CODE_OAUTH_TOKEN-unset}" >>"$S/token.log"
+EOF
+  chmod +x "$S/bin/claude"
+  PATH="$S/bin:$PATH"
+  unset CLAUDE_CODE_OAUTH_TOKEN
+  echo hi >"$S/prompt.md"
+  INIT='{"type":"system","subtype":"init","session_id":"s-1","model":"claude-haiku-5-5"}'
+}
+
+# classify LINE... — vibe-fault.sh on a log of LINEs.
+classify() {
+  printf '%s\n' "$@" >"$S/log"
+  run bash "$FAULT" "$S/log"
+  [ "$status" -eq 0 ]
+}
+
+# adapters — run the three adapters against the stub `claude`.
+adapters() {
+  VIBE_JOB_DIR="$S/job" bash "$REPO_ROOT/claude/vibe-job.sh" "$S/wt" t sonnet "$S/prompt.md"
+  VIBE_JOB_DIR="$S/job" bash "$REPO_ROOT/claude/vibe-review.sh" "$S/wt" t sonnet high main
+  VIBE_JOB_DIR="$S/job" bash "$REPO_ROOT/claude/vibe-verify.sh" "$S/wt" t sonnet main app
+}
+
+@test "fault: a clean log, a done result and a missing log print nothing" {
+  classify "$INIT" '{"type":"assistant","message":{"content":[{"type":"text","text":"ok"}]}}' \
+    '{"type":"result","subtype":"success","is_error":false,"result":"done; run /login if asked","num_turns":3}'
+  [ -z "$output" ]
+  # tool output quotes an error inside a JSON string: not the CLI's own line
+  classify "$INIT" '{"type":"user","message":{"content":[{"type":"tool_result","content":"error: unknown option --x\nsandbox is unavailable"}]}}'
+  [ -z "$output" ]
+  run bash "$FAULT" "$S/none"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "fault: an auth failure is a login fault" {
+  classify "$INIT" \
+    '{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"error_status":401,"error":"authentication_failed"}' \
+    '{"duration_api_ms":0,"terminal_reason":"api_error","is_error":true,"num_turns":1,"subtype":"success","api_error_status":401,"api_error_type":"authentication_error","result":"Failed to authenticate. API Error: 401 Invalid bearer token","type":"result"}'
+  [ "$output" = "fault Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  classify '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}'
+  [ "$output" = "fault Claude login: Not logged in · Please run /login" ]
+}
+
+@test "fault: an unknown CLI option is a CLI fault" {
+  classify "error: unknown option '--permission-prompts'"
+  [ "$output" = "fault Claude CLI: error: unknown option '--permission-prompts'" ]
+}
+
+@test "fault: an unavailable sandbox is a sandbox fault" {
+  classify "$INIT" "Error: sandbox required but unavailable: bwrap: setting up uid map: Permission denied"
+  [ "$output" = "fault sandbox: Error: sandbox required but unavailable: bwrap: setting up uid map: Permission denied" ]
+}
+
+@test "fault: an API 5xx after the retries is a limit 15 minutes away" {
+  local now
+  now="$(date +%s)"
+  classify "$INIT" '{"type":"result","subtype":"success","is_error":true,"api_error_status":529,"api_error_type":"overloaded_error","terminal_reason":"api_error","result":"API Error: 529 Overloaded"}'
+  [[ "$output" =~ ^limit\ ([0-9]+)$ ]] || false
+  ((BASH_REMATCH[1] >= now + 900 && BASH_REMATCH[1] <= now + 960)) || false
+  # a 5xx that a retry got past: the run went on
+  classify '{"type":"system","subtype":"api_retry","attempt":1,"error_status":500}' '{"type":"result","is_error":false,"result":"done"}'
+  [ -z "$output" ]
+}
+
+@test "fault: a usage limit is a limit at its reset" {
+  classify "$INIT" \
+    '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1793269800,"rateLimitType":"five_hour"}}' \
+    '{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"You have hit your limit"}'
+  [ "$output" = "limit 1793269800" ]
+  # an allowed window is no limit
+  classify '{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"five_hour":{"utilization":0.46,"resetsAt":1793269800,"status":"allowed"}}}}'
+  [ -z "$output" ]
+}
+
+@test "token: each adapter exports the token file, and nothing without it" {
+  adapters
+  [ "$(sort -u "$S/token.log")" = unset ]
+  rm "$S/token.log"
+  mkdir -p "$HOME/.config/vibe"
+  echo sk-ant-oat01-test >"$HOME/.config/vibe/claude-token"
+  adapters
+  [ "$(grep -c '' "$S/token.log")" = 3 ]
+  [ "$(sort -u "$S/token.log")" = sk-ant-oat01-test ]
+}
+
+@test "token: sandboxed reads of the token file are denied" {
+  local r='Read(**/.config/vibe/claude-token)' f='{"mode": "deny", "path": "~/.config/vibe/claude-token"}'
+  jq -es --arg r "$r" --argjson f "$f" \
+    'all(.[]; (.permissions.deny | index($r)) and (.sandbox.credentials.files | index($f)))' \
+    "$REPO_ROOT/claude/settings.json" "$REPO_ROOT/claude/vibe-job-settings.json"
+}
