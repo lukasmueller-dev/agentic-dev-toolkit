@@ -17,16 +17,15 @@ describe("finished", () => {
 describe("the desk", () => {
   const names = (g: ReturnType<typeof deskRepos>[0]["rows"]) => g.map((r) => r.job.id.replace(/^\d{8}-\d{6}-/, ""));
 
-  it("says what needs you, runs and waits, what merged and failed today, and the next recurring run", () => {
-    expect(summary(STATE, NOW)).toEqual({ needs: 4, run: 2, wait: 2, merged: 1, failed: 1, next: "proofread (thesis) on 2026-12-10", nextLabel: "Next recurring run" });
+  it("says what needs you, runs and waits, what merged today, and the next recurring run with its tab text", () => {
+    expect(summary(STATE, NOW)).toEqual({ needs: 4, run: 2, wait: 2, merged: 1, next: "proofread (thesis) on 2026-12-10", nextLabel: "Next recurring run", nextTab: "Dec 10" });
     const fix = { ...job("old"), id: "20261209-090000-toolkit-old-fix" }; // a second job on PR #249 still counts as one PR
-    expect(summary({ ...STATE, jobs: [...STATE.jobs, fix] }, NOW)).toMatchObject({ merged: 1, failed: 1 });
-    const cancelled = { ...job("sweep"), id: "20261209-121000-lab-cancelled", state: "skipped" as const }; // vibe queue cancel
-    expect(summary({ ...STATE, jobs: [...STATE.jobs, cancelled] }, NOW)).toMatchObject({ merged: 1, failed: 1 });
-    expect(summary({ ...STATE, jobs: [], recurring: [] }, NOW)).toEqual({ needs: 0, run: 0, wait: 0, merged: 0, failed: 0, next: "No recurring job", nextLabel: "Recurring jobs" });
+    expect(summary({ ...STATE, jobs: [...STATE.jobs, fix] }, NOW)).toMatchObject({ merged: 1 });
+    expect(summary({ ...STATE, jobs: [], recurring: [] }, NOW)).toEqual({ needs: 0, run: 0, wait: 0, merged: 0, next: "No recurring job", nextLabel: "Recurring jobs", nextTab: null });
     const bad = { ...STATE.recurring[0], next_run: null, state: "invalid" as const };
-    expect(summary({ ...STATE, recurring: [bad] }, NOW).next).toBe("1 recurring job is invalid");
+    expect(summary({ ...STATE, recurring: [bad] }, NOW)).toMatchObject({ next: "1 recurring job is invalid", nextTab: "1 invalid" });
     expect(summary({ ...STATE, recurring: [bad, bad] }, NOW)).toMatchObject({ next: "2 recurring jobs are invalid", nextLabel: "Recurring jobs" });
+    expect(summary({ ...STATE, recurring: [{ ...STATE.recurring[0], next_run: "2027-01-05" }] }, NOW).nextTab).toBe("Jan 5");
   });
 
   it("groups open jobs by repo name; rows by rank, newest first, with the pill word; merge order per repo", () => {

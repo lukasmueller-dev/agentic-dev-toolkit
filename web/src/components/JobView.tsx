@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { evidenceFiles, evidenceText, FIRST_CHECKS, jobOf, mergeWords, pillWord, prDir, prNumber, prParts, queuedWords, repoName, stages, type Badge as BadgeKey, type Stage } from "@/lib/view";
 
 const H2 = "m-0 text-[16px] leading-6 font-bold max-lg:leading-[22px]";
-// The path row's links: buttons on the desk, 44 px targets on a phone.
+// The job's links: buttons right of the title on the desk, 44 px targets in the back row on a phone.
 const PATH_LINK =
   "max-lg:inline-flex max-lg:min-h-11 max-lg:items-center lg:flex lg:h-[26px] lg:items-center lg:rounded-[6px] lg:border lg:border-line-strong lg:bg-white lg:px-2.5 lg:text-[12px] lg:font-semibold lg:no-underline lg:shadow-card lg:hover:border-edge";
 // The open graph box's log: smaller, and the box scrolls, not the log.
@@ -175,43 +175,38 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
   const log = useJobLog(job);
   const [logOpen, setLogOpen] = useState(false);
   const focusStage = list.find((s) => s.key === focus)!;
+  const links = (
+    <span className="ml-auto flex flex-none gap-4 lg:gap-2">
+      {link && (
+        <a href={link} target="_blank" rel="noreferrer" className={PATH_LINK}>
+          Job page ↗
+        </a>
+      )}
+      {pr && (
+        <a href={pr} target="_blank" rel="noreferrer" className={PATH_LINK}>
+          PR #{prNumber(pr)} ↗
+        </a>
+      )}
+    </span>
+  );
   return (
     <div className="flex min-w-0 flex-1 flex-col bg-white max-lg:min-h-dvh">
-      <div className="flex-none border-b border-line">
-        <div className="mx-auto box-border flex w-full max-w-[1680px] items-center gap-2 px-12 text-[13px] text-muted lg:h-11 max-lg:px-[18px] max-lg:pt-4 max-lg:pb-3">
-          {phone ? (
-            // Back closes the job screen.
-            <a
-              href="#/"
-              onClick={(e) => {
-                e.preventDefault();
-                history.back();
-              }}
-              className="inline-flex min-h-11 items-center pr-3 no-underline"
-            >
-              ‹ {repoName(job.repo)}
-            </a>
-          ) : (
-            <>
-              <span title={job.repo}>{repoName(job.repo)}</span>
-              <span className="text-edge">/</span>
-              <span className="min-w-0 truncate text-ink">{job.title}</span>
-            </>
-          )}
-          <span className="ml-auto flex flex-none gap-4 lg:gap-2">
-            {link && (
-              <a href={link} target="_blank" rel="noreferrer" className={PATH_LINK}>
-                Job page ↗
-              </a>
-            )}
-            {pr && (
-              <a href={pr} target="_blank" rel="noreferrer" className={PATH_LINK}>
-                PR #{prNumber(pr)} ↗
-              </a>
-            )}
-          </span>
+      {phone && (
+        <div className="box-border flex flex-none items-center gap-2 border-b border-line px-[18px] pt-4 pb-3 text-[13px] text-muted">
+          {/* Back closes the job screen. */}
+          <a
+            href="#/"
+            onClick={(e) => {
+              e.preventDefault();
+              history.back();
+            }}
+            className="inline-flex min-h-11 items-center pr-3 no-underline"
+          >
+            ‹ {repoName(job.repo)}
+          </a>
+          {links}
         </div>
-      </div>
+      )}
       <article
         aria-label={job.title}
         className="mx-auto box-border flex w-full max-w-[1680px] flex-col gap-7 px-12 pt-7 pb-14 text-[15px] leading-6 max-lg:gap-3.5 max-lg:px-[18px] max-lg:pt-4 max-lg:pb-7 max-lg:text-[14px] max-lg:leading-5"
@@ -222,12 +217,20 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
               <Line name={focusStage.key} size={phone ? 22 : 24} width={1.8} />
               <Badge state={badge} size={18} className="absolute -right-[5px] -bottom-[5px]" />
             </span>
-            <div className="flex min-w-0 items-center gap-4 max-lg:flex-wrap max-lg:gap-x-2.5 max-lg:gap-y-1">
-              <h1 tabIndex={-1} className="m-0 min-w-0 text-[28px] leading-[34px] [overflow-wrap:anywhere] font-bold tracking-[-0.015em] outline-none max-lg:text-[20px] max-lg:leading-[26px]">
-                {job.title}
-              </h1>
-              <Pill job={job} badge={badge} />
+            <div className="flex min-w-0 flex-col gap-1">
+              {!phone && (
+                <span title={job.repo} className="text-[13px] leading-[18px] text-muted">
+                  {repoName(job.repo)}
+                </span>
+              )}
+              <div className="flex min-w-0 items-center gap-4 max-lg:flex-wrap max-lg:gap-x-2.5 max-lg:gap-y-1">
+                <h1 tabIndex={-1} className="m-0 min-w-0 text-[28px] leading-[34px] [overflow-wrap:anywhere] font-bold tracking-[-0.015em] outline-none max-lg:text-[20px] max-lg:leading-[26px]">
+                  {job.title}
+                </h1>
+                <Pill job={job} badge={badge} />
+              </div>
             </div>
+            {!phone && links}
           </div>
           <Overlay job={job} />
           {job.state === "queued" && <p className="m-0 text-muted">{queuedWords(state, job)}</p>}
