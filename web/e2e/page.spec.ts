@@ -117,7 +117,6 @@ test("Desk: one bar: the brand, the tabs at the job area's text edge, the counts
   const line = (await repo.boundingBox())!;
   expect((await page.getByRole("heading", { level: 1 }).boundingBox())!.y - (line.y + line.height)).toBe(4);
   await expect(page.getByRole("main").getByText("/", { exact: true })).toHaveCount(0);
-  await expect(job(page).getByRole("link", { name: "Job page ↗" })).toBeVisible();
   await page.setViewportSize({ width: 1024, height: 800 });
   expect(await header.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true); // one row, nothing cut off
   await page.screenshot({ path: "test-results/desk-bar-1024.png" });
@@ -412,10 +411,9 @@ test("Desk: the log header keeps the focus when the job moves to a step with no 
   await expect(log.getByRole("button")).toBeFocused();
 });
 
-test("Desk: a red check opens on its log; a failed job links its job page", async ({ page }) => {
+test("Desk: a red check opens on its log", async ({ page }) => {
   await page.route("**/dev/api/job/*/gate.log", (r) => r.fulfill({ body: "$ bats tests/\nnot ok 3 the gate\n", contentType: "text/plain" }));
   await open(page);
-  await expect(page.getByRole("main").getByRole("link", { name: "Job page ↗" })).toHaveAttribute("href", "https://desk.example.ts.net/lab/#/sweep");
   await side(page).getByRole("button", { name: /shellcheck the hooks/ }).click();
   await expect(card(page, "Final checks")).toHaveAttribute("aria-expanded", "true");
   await expect(card(page, "Final checks").getByRole("img")).toHaveAccessibleName("failed");

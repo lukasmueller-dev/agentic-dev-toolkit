@@ -18,7 +18,6 @@ const job = (j: Partial<Job> & Pick<Job, "id" | "state" | "title">): Job => ({
   merged_at: null,
   archived: false,
   merge: { mode: "auto", blocks: [], order: null, conflicts: [] },
-  link: null,
   wait: null,
   ...j,
 });
@@ -82,7 +81,6 @@ export const STATE: State = {
       state: "failed",
       title: "Sweep the learning rate",
       ended_at: NOW - 1200,
-      link: "https://desk.example.ts.net/lab/#/sweep",
     }),
     job({ id: "20261209-130000-lab-train", repo: "/home/me/github/lab", branch: "train", state: "running", title: "Train the small model", started_at: NOW - 900 }),
     job({ id: "20261201-090000-toolkit-stale", state: "done", title: "chore: archived by hand", ended_at: NOW - 5 * 86400, archived: true }),

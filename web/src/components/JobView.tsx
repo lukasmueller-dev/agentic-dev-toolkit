@@ -170,18 +170,12 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
   const sel = picked === "" ? null : (list.find((s) => s.key === picked) ?? list.find((s) => s.key === focus)!); // if a poll removes the clicked box, open the focus box
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
   const pr = job.pr?.startsWith("http") ? job.pr : null;
-  const link = job.link && /^https?:\/\//.test(job.link) ? job.link : null;
   const merge = mergeWords(state, job, now);
   const log = useJobLog(job);
   const [logOpen, setLogOpen] = useState(false);
   const focusStage = list.find((s) => s.key === focus)!;
   const links = (
     <span className="ml-auto flex flex-none gap-4 lg:gap-2">
-      {link && (
-        <a href={link} target="_blank" rel="noreferrer" className={PATH_LINK}>
-          Job page ↗
-        </a>
-      )}
       {pr && (
         <a href={pr} target="_blank" rel="noreferrer" className={PATH_LINK}>
           PR #{prNumber(pr)} ↗
