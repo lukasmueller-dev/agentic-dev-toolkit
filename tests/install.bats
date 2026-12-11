@@ -685,6 +685,13 @@ fake_repo() {
   [ "$status" -eq 0 ]
   [ -L "$m" ]
   [ -z "$(ls -A "$BATS_TEST_TMPDIR/theirs")" ]
+
+  # no pruning through it either: a dangling link into the repo there stays
+  mkdir -p "$BATS_TEST_TMPDIR/theirs/gone"
+  ln -s "$r/skills/gone/SKILL.md" "$BATS_TEST_TMPDIR/theirs/gone/SKILL.md"
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [ -L "$BATS_TEST_TMPDIR/theirs/gone/SKILL.md" ]
 }
 
 @test "gemini mirror: a real file at an entry path is backed up, never deleted" {

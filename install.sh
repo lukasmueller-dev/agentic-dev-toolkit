@@ -305,7 +305,8 @@ managed_dirs() {
       printf '%s\n' "$HOME/.local/share/bash-completion/completions" "$HOME/.local/share/zsh/site-functions"
     fi
     # The mirror of a removed skill is no map dir; its links dangle and need pruning.
-    if want gemini; then
+    # A symlinked skills dir is not ours: build_map skips the mirror there too.
+    if want gemini && [[ ! -L "$GEMINI_SKILLS" ]]; then
       for d in "$GEMINI_SKILLS"/*/; do
         if [[ -d "$d" && ! -L "${d%/}" ]]; then printf '%s\n' "${d%/}"; fi
       done
