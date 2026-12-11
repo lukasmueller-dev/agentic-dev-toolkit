@@ -1,4 +1,8 @@
 {
+  "env": {
+    "GIT_ALLOW_PROTOCOL": "https:file",
+    "RSYNC_RSH": "false"
+  },
   "permissions": {
     "blockWritesOutsideWorkingDirectories": true,
     "deny": [
@@ -17,8 +21,15 @@
       "Bash(sudo:*)",
       "Bash(runpodctl:*)",
       "Bash(vastai:*)",
+      "Bash(ssh:*)",
+      "Bash(scp:*)",
+      "Bash(sftp:*)",
+      "Bash(*GIT_ALLOW_PROTOCOL*)",
+      "Bash(*RSYNC_RSH*)",
+      "Bash(*GIT_SSH*)",
       "mcp__plugin_runpod_runpod__*",
-      "Read(~/.config/vibe/claude-token)"
+      "Read(~/.config/vibe/claude-token)",
+      "Read(~/.ssh/**)"
     ]
   },
   "sandbox": {

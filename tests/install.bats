@@ -761,6 +761,76 @@ EOF
     "$REPO_ROOT/claude/settings.json" "$REPO_ROOT/claude/vibe-job-settings.json"
 }
 
+@test "claude settings: agent jobs cannot ssh, scp, sftp or read ~/.ssh" {
+  local r f="$REPO_ROOT/claude/vibe-job-settings.json"
+  # The loop checks that the four ssh deny rules exist.
+  for r in 'Bash(ssh:*)' 'Bash(scp:*)' 'Bash(sftp:*)' 'Read(~/.ssh/**)'; do
+    jq -e --arg r "$r" '.permissions.deny | index($r)' "$f"
+  done
+}
+
+@test "claude settings: agent jobs get no ssh transport through git or rsync, which run unsandboxed" {
+  # The commands listed in `sandbox.excludedCommands` (git clone, pull, push and rsync) run outside the sandbox with the user's ssh keys.
+  # A deny rule matches the command text only. The `env` block turns ssh off for git and rsync.
+  # The next test covers a command that overrides the `env` block.
+  local gap rsh src="$BATS_TEST_TMPDIR/src"
+  gap="$(jq -er '.env.GIT_ALLOW_PROTOCOL' "$REPO_ROOT/claude/vibe-job-settings.json")"
+  rsh="$(jq -er '.env.RSYNC_RSH' "$REPO_ROOT/claude/vibe-job-settings.json")"
+  mkdir -p "$src"
+  : >"$src/f"
+  git init -q "$BATS_TEST_TMPDIR/g"
+  for u in ssh://localhost/x git+ssh://localhost/x git@localhost:x localhost:x; do
+    run env GIT_ALLOW_PROTOCOL="$gap" git ls-remote "$u"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"transport 'ssh' not allowed"* ]] || false
+  done
+  # A local clone still works, because the repo's own gate clones into mktemp.
+  env GIT_ALLOW_PROTOCOL="$gap" git clone -q "$BATS_TEST_TMPDIR/g" "$BATS_TEST_TMPDIR/g2"
+  if command -v rsync >/dev/null; then
+    # a stub ssh marks that rsync started it
+    mkdir -p "$BATS_TEST_TMPDIR/bin"
+    printf '#!/bin/sh\n: >"%s"\nexit 1\n' "$BATS_TEST_TMPDIR/ssh-ran" >"$BATS_TEST_TMPDIR/bin/ssh"
+    chmod +x "$BATS_TEST_TMPDIR/bin/ssh"
+    run env -u RSYNC_RSH PATH="$BATS_TEST_TMPDIR/bin:$PATH" rsync -a "$src/" localhost:/nonexistent
+    [ -f "$BATS_TEST_TMPDIR/ssh-ran" ]
+    rm "$BATS_TEST_TMPDIR/ssh-ran"
+    run env RSYNC_RSH="$rsh" PATH="$BATS_TEST_TMPDIR/bin:$PATH" rsync -a "$src/" localhost:/nonexistent
+    [ "$status" -ne 0 ]
+    [ ! -e "$BATS_TEST_TMPDIR/ssh-ran" ]
+    env RSYNC_RSH="$rsh" rsync -a "$src/" "$BATS_TEST_TMPDIR/dst/"
+    [ -f "$BATS_TEST_TMPDIR/dst/f" ]
+  fi
+}
+
+@test "claude settings: a job command cannot override the git and rsync ssh guard" {
+  # A `VAR=x` prefix, `env -u` or `unset` overrides the `env` block of the job settings.
+  # A rule matches text. It misses a split variable name and a clustered short flag such as `rsync -ave ssh` (see CLAUDE.md).
+  local c rule pat hit f="$REPO_ROOT/claude/vibe-job-settings.json"
+  for c in 'GIT_ALLOW_PROTOCOL=ssh git push git@h:r' 'cd x && GIT_ALLOW_PROTOCOL=ssh git pull' \
+    'env -u GIT_ALLOW_PROTOCOL git clone git@h:r' 'RSYNC_RSH=ssh rsync -a f h:/p' \
+    'GIT_SSH_COMMAND=ssh git pull' 'GIT_SSH=/x git push' 'unset RSYNC_RSH; rsync -a f h:/p'; do
+    hit=no
+    while IFS= read -r rule; do
+      pat="${rule#Bash(}"
+      pat="${pat%)}"
+      # shellcheck disable=SC2254
+      case "$c" in $pat) hit=yes ;; esac
+    done < <(jq -r '.permissions.deny[] | select(startswith("Bash(*"))' "$f")
+    [ "$hit" = yes ]
+  done
+  # a plain local clone or rsync names none of the variables
+  for c in 'git clone /tmp/src /tmp/dst' 'git pull' 'rsync -a a/ b/'; do
+    hit=no
+    while IFS= read -r rule; do
+      pat="${rule#Bash(}"
+      pat="${pat%)}"
+      # shellcheck disable=SC2254
+      case "$c" in $pat) hit=yes ;; esac
+    done < <(jq -r '.permissions.deny[] | select(startswith("Bash(*"))' "$f")
+    [ "$hit" = no ]
+  done
+}
+
 @test "claude settings: agent jobs have no unsandboxed escape and no default-branch push" {
   local f="$REPO_ROOT/claude/vibe-job-settings.json"
   jq -e '.sandbox.allowUnsandboxedCommands == false' "$f"
