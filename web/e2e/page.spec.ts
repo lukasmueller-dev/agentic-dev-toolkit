@@ -88,7 +88,7 @@ test("Desk: one bar: the brand, the tabs at the job column's text edge, the coun
   const counts = header.getByRole("list", { name: "Summary" }).getByRole("listitem");
   await expect(counts).toHaveText(["4 need you", "2 running", "2 waiting", "1 merged today"]);
   await expect(counts.first()).toHaveClass(/bg-ink/); // need you > 0: a filled ink chip
-  await expect(page.locator("body")).not.toContainText(/failed today/i);
+  await expect(page.locator("body")).not.toContainText(/failed\stoday/i);
   const recurring = header.getByRole("link", { name: /^Recurring/ });
   await expect(recurring).toHaveText("RecurringDec 10");
   await expect(recurring.getByText("Dec 10")).toHaveAttribute("title", "proofread (thesis) on 2026-12-10");
