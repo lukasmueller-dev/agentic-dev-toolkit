@@ -5,7 +5,7 @@ import { Badge, badgeWord, Line } from "@/components/Icon";
 import { Markdown } from "@/components/Markdown";
 import { Overlay } from "@/components/Overlay";
 import { cn } from "@/lib/utils";
-import { evidenceFile, evidenceText, jobOf, mergeWords, pillWord, prDir, prNumber, prParts, queuedWords, repoName, stages, type Badge as BadgeKey, type Stage } from "@/lib/view";
+import { evidenceFiles, evidenceText, FIRST_CHECKS, jobOf, mergeWords, pillWord, prDir, prNumber, prParts, queuedWords, repoName, stages, type Badge as BadgeKey, type Stage } from "@/lib/view";
 
 const H2 = "m-0 text-[16px] leading-6 font-bold max-lg:leading-[22px]";
 // The path row's links: buttons on the desk, 44 px targets on a phone.
@@ -36,6 +36,8 @@ function Pill({ job, badge }: { job: Job; badge: BadgeKey }) {
 function Evidence({ step, file, compact }: { step: Step; file: string; compact: boolean }) {
   const { data: text, isLoading } = useJobFile(step.dir, file, step.state === "running");
   const shown = text ? evidenceText(step, text) : "";
+  // The first checks have two logs: a repo with no gate, or a job with no check=, lacks one.
+  if (step.name === FIRST_CHECKS && text === null) return null;
   return (
     <div data-loading={isLoading || undefined} className={compact ? "[&+&]:mt-2" : "pt-1 pb-3"}>
       {!shown ? <p className="m-0 text-muted">No evidence yet.</p> : file.endsWith(".md") ? <Markdown text={shown} /> : <pre className={compact ? PRE_BOX : PRE}>{shown}</pre>}
@@ -118,14 +120,13 @@ function PhonePipeline({ list, sel, onPick, merge }: { list: Stage[]; sel: strin
 /** The evidence of each step in the stage; the merge stage shows the merge line in words, and the PR stage points to the PR text. */
 function StageBody({ stage, merge, compact = false }: { stage: Stage; merge: string; compact?: boolean }) {
   // When two steps share a section, show it once.
-  const shown = stage.steps.flatMap((s) => {
-    const file = evidenceFile(s);
-    return file ? [{ s, file }] : [];
-  }).filter((x, i, all) => all.findIndex((y) => y.s.dir === x.s.dir && y.file === x.file) === i);
+  const shown = stage.steps
+    .flatMap((s) => evidenceFiles(s).map((file) => ({ s, file })))
+    .filter((x, i, all) => all.findIndex((y) => y.s.dir === x.s.dir && y.file === x.file) === i);
   const fallback =
     stage.key === "merge" ? merge : stage.state === "skip" ? "Not in this job." : stage.key === "pr" && stage.label.startsWith("#") ? `PR ${stage.label}. Its text is below, under PR text.` : "No evidence yet.";
   return shown.length ? (
-    shown.map(({ s, file }) => <Evidence key={`${s.name}:${s.dir}:${s.state}`} step={s} file={file} compact={compact} />)
+    shown.map(({ s, file }) => <Evidence key={`${s.name}:${s.dir}:${s.state}:${file}`} step={s} file={file} compact={compact} />)
   ) : (
     <p className={cn("m-0 text-muted", !compact && "pt-1 pb-3")}>{fallback}</p>
   );

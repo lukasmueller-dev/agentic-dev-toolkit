@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Job, State } from "@/api";
 import { JOB_FILE, NOW, PR_BODY, STATE } from "@/lib/fixture";
-import { BABYSIT_PROMPT, babysitLink, configLines, deskRepos, evidenceFile, evidenceText, filterCount, finished, mergeWords, nextMerge, openJob, prParts, rowLine, queuedWords, stages, summary, timeWords } from "@/lib/view";
+import { BABYSIT_PROMPT, babysitLink, configLines, deskRepos, evidenceFiles, evidenceText, filterCount, finished, mergeWords, nextMerge, openJob, prParts, rowLine, queuedWords, stages, summary, timeWords } from "@/lib/view";
 
 const job = (id: string) => STATE.jobs.find((j) => j.id.endsWith(id))!;
 
@@ -170,7 +170,7 @@ describe("the merge pass reads the newest job of a PR", () => {
 
 describe("the job rows", () => {
   it("gives a row's second line: the stage name and the time, or the time only for a queued, staged, merged or closed job", () => {
-    expect(rowLine(STATE, job("lint"), NOW)).toBe("Checks · ended 30 min ago");
+    expect(rowLine(STATE, job("lint"), NOW)).toBe("Final checks · ended 30 min ago");
     expect(rowLine(STATE, job("docs"), NOW)).toBe("Agent · runs 10 min");
     expect(rowLine(STATE, job("hooks"), NOW)).toBe("Queued 50 min");
     expect(rowLine(STATE, job("old"), NOW)).toBe("Merged 2 h ago");
@@ -208,7 +208,8 @@ describe("the panel", () => {
 
   it("opens a step row with its evidence: result line, log tail, its round's or the verify section", () => {
     const [agent, code, gate, pr] = job("queue-ui").steps;
-    expect([agent, code, gate, pr, job("docs").steps[1]].map(evidenceFile)).toEqual(["result", "round-details.md", "gate.log", null, null]);
+    expect([agent, code, gate, pr, job("docs").steps[1]].map(evidenceFiles)).toEqual([["result"], ["round-details.md"], ["gate.log"], [], []]);
+    expect(evidenceFiles({ ...agent, name: "first-checks" })).toEqual(["gate-agent.log", "check-agent.log"]);
     expect(evidenceText(agent, "done: the page\nmore")).toBe("done: the page");
     const log = ["$ make", ...Array.from({ length: 25 }, (_, i) => `line ${i + 1}`)].join("\n") + "\n";
     expect(evidenceText(gate, log).split("\n")).toEqual(Array.from({ length: 20 }, (_, i) => `line ${i + 6}`));
@@ -217,7 +218,7 @@ describe("the panel", () => {
     expect(evidenceText({ ...code, name: "app", dir: "x-verify" }, details)).toBe("**V** — pass\n\n    $ npm test");
     expect(evidenceText({ ...code, dir: "x-review3" }, details)).toBe(""); // R3 cut off: R1's findings are not its evidence
     const report = { ...agent, name: "report" };
-    expect(evidenceFile(report)).toBe("report.md");
+    expect(evidenceFiles(report)).toEqual(["report.md"]);
     expect(evidenceText(report, "# Report\n\n- a finding\n")).toBe("# Report\n\n- a finding");
   });
 });
@@ -227,8 +228,8 @@ describe("stages", () => {
   const at = (id: string, key: string, patch: Partial<Job> = {}) => of(id, patch).stages.find((s) => s.key === key)!;
   const step = (name: string, state: Job["steps"][0]["state"], dir: string | null, text = "") => ({ name, state, text, dir, cmd: "" });
 
-  it("gives Agent, a box per skill in step order, Checks, PR and Merge", () => {
-    expect(of("queue-ui").stages.map((s) => s.name)).toEqual(["Agent", "/code-review", "Checks", "PR", "Merge"]);
+  it("gives Agent, a box per skill in step order, Final checks, PR and Merge", () => {
+    expect(of("queue-ui").stages.map((s) => s.name)).toEqual(["Agent", "/code-review", "Final checks", "PR", "Merge"]);
     const all = [step("agent", "done", "x"), step("code 1", "done", "x-review1"), step("unslop", "done", "x-review1"), step("blast-radius", "done", "x-verify"), step("app", "done", "x-verify")];
     expect(of("queue-ui", { steps: all }).stages.map((s) => [s.key, s.name])).toEqual([
       ["agent", "Agent"],
@@ -236,7 +237,7 @@ describe("stages", () => {
       ["unslop", "/unslop"],
       ["blast-radius", "/blast-radius"],
       ["app", "/verify-*"],
-      ["checks", "Checks"],
+      ["checks", "Final checks"],
       ["pr", "PR"],
       ["merge", "Merge"],
     ]);
@@ -314,7 +315,7 @@ describe("stages", () => {
     expect(of("intro", manual).badge).toBe("ask");
   });
 
-  it("opens a red gate on Checks: the dir it failed passed its own step", () => {
+  it("opens a red gate on Final checks: the dir it failed passed its own step", () => {
     const end = (text: string) => ({ ...STATE, needs_you: [{ kind: "failed" as const, id: "x-verify", text, options: [] }] });
     const red = end("check failed after repair: gate exit 1");
     const run = (st: typeof STATE, steps: Job["steps"], state: Job["state"] = "failed") => {
@@ -327,6 +328,9 @@ describe("stages", () => {
     const agentRed = run({ ...red, needs_you: [{ ...red.needs_you[0], id: "x" }] }, [step("agent", "failed", "x"), step("gate", "failed", "x", "exit 1")]);
     expect(agentRed.stages.find((s) => s.key === "agent")!.state).toBe("done");
     expect(agentRed.focus).toBe("checks");
+    const first = run({ ...red, needs_you: [{ ...red.needs_you[0], id: "x" }] }, [step("agent", "failed", "x"), step("first-checks", "failed", "x", "gate exit 1 after a repair")]);
+    expect(first.focus).toBe("first-checks");
+    expect(first.stages.map((s) => s.state).slice(0, 3)).toEqual(["done", "fail", "skip"]); // no review, so no final checks
     const verdict = [step("app", "failed", "x-verify", "fail: the page is blank"), step("gate", "failed", "x-verify", "exit 1")];
     expect(run(red, verdict).stages.find((s) => s.key === "app")!.state).toBe("fail");
     const push = [...verify.slice(0, 3), step("pr", "failed", "x-verify", "push failed")];
