@@ -128,7 +128,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
       const ev = (e.target as Element).closest("[data-evidence]");
       if (ev && !e.ctrlKey && (ev.scrollHeight > ev.clientHeight || Math.abs(e.deltaX) > Math.abs(e.deltaY))) return;
       e.preventDefault();
-      if (!e.deltaY) return; // a sideways swipe does not zoom, so the view keeps its fit
+      if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return; // a mostly sideways swipe does not zoom, so the view keeps its fit
       const r = el.getBoundingClientRect();
       fitted.current = false;
       setView((v) => zoomAt(v, wheelFactor(e.deltaY, e.ctrlKey), e.clientX - r.left, e.clientY - r.top));

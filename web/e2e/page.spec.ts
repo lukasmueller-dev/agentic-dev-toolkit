@@ -263,7 +263,7 @@ test("Desk: the graph camera: + and − keep k in 0.35–1.6; the wheel zooms an
   await page.mouse.up();
   await page.mouse.move(g.x + g.width - 230, g.y + 10, { steps: 5 });
   expect(await x()).toBeCloseTo(x0, 0); // the view does not pan when no button is pressed
-  await page.mouse.wheel(80, 0); // a sideways swipe keeps the fit
+  await page.mouse.wheel(40, 2); // a mostly sideways swipe keeps the fit
   await page.setViewportSize({ width: 1024, height: 700 });
   await expect.poll(async () => (await boxOf(page, "Merge").boundingBox())!.x + (await boxOf(page, "Merge").boundingBox())!.width).toBeLessThanOrEqual(1024);
   await expect(graph(page)).toHaveCSS("overflow-x", "clip"); // a box that takes the focus cannot scroll the band
