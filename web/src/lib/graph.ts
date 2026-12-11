@@ -61,8 +61,8 @@ export function reveal(v: View, n: Node, bandW: number, bandH: number): View {
   return dx || dy ? { ...v, x: v.x + dx, y: v.y + dy } : v;
 }
 
-/** The zoom factor of a wheel event. A trackpad pinch comes as a wheel event with ctrlKey and small deltas, so it gets a larger rate. */
-export const wheelFactor = (deltaY: number, pinch = false) => Math.exp(-deltaY * (pinch ? 0.01 : 0.0015));
+/** The zoom factor of a wheel event. A trackpad pinch comes as a wheel event with ctrlKey and a deltaY under 50, so it gets a larger rate. Ctrl and a mouse wheel notch (deltaY about 100) keep the wheel rate. */
+export const wheelFactor = (deltaY: number, ctrlKey = false) => Math.exp(-deltaY * (ctrlKey && Math.abs(deltaY) < 50 ? 0.01 : 0.0015));
 
 /** The heat after one frame: it moves 3.5 % of the way to TARGET. */
 export const cool = (a: number, target: number) => a + (target - a) * 0.035;

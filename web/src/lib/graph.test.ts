@@ -81,8 +81,9 @@ describe("zoom", () => {
     expect(wheelFactor(100)).toBeLessThan(1);
   });
 
-  it("zooms a trackpad pinch 2x for a total deltaY of -69", () => {
-    expect(wheelFactor(-69, true)).toBeCloseTo(2, 0);
+  it("zooms a trackpad pinch 2x for a total deltaY of -69 in small steps, and Ctrl with a wheel notch at the wheel rate", () => {
+    expect(wheelFactor(-3, true) ** 23).toBeCloseTo(2, 1);
+    expect(wheelFactor(-100, true)).toBeCloseTo(Math.exp(0.15));
   });
 });
 
