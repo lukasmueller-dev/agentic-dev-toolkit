@@ -209,7 +209,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
         <section aria-label="Pipeline" className="flex flex-col gap-3">
           <h2 className={LABEL}>Pipeline</h2>
           {phone ? (
-            <PhonePipeline list={list} sel={sel?.key ?? focus} onPick={setPicked} merge={merge} />
+            <PhonePipeline list={list} sel={sel?.key ?? ""} onPick={(key) => setPicked(key === sel?.key ? "" : key)} merge={merge} />
           ) : (
             <Graph list={list} open={sel?.key ?? null} onToggle={(key) => setPicked(key === sel?.key ? "" : key)} body={(s) => <StageBody stage={s} merge={merge} compact />} />
           )}
