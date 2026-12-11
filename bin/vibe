@@ -778,7 +778,7 @@ job_requeue() {
   esac
   cause_set "$2" >"$d/note"
   echo queued >"$d/status"
-  # A round runs again whole. Restore the parent's PR text and rounds, and delete the cut-off run's findings, verdicts and checks.
+  # A round runs again whole. Restore the parent's PR text and rounds, and delete the cut-off run's findings, verdicts, verify verdict and checks.
   p="$QDIR/$(jget "$d/job" parent)"
   if [[ -n "$(jget "$d/job" review)" && -d "$p" ]]; then
     for x in pr.md rounds round-details.md; do
@@ -786,7 +786,7 @@ job_requeue() {
     done
   fi
   rm -f "$d/pid" "$d/findings" "$d/verdicts" "$d/agent/verdicts" "$d/gate" "$d/gate.log" "$d/check" "$d/check.log" \
-    "$d/check-repair"
+    "$d/check-repair" "$d/verify"
 }
 
 # at_time EPOCH [FORMAT] — EPOCH in FORMAT (default YYYY-MM-DD HH:MM), GNU or BSD date, C locale.

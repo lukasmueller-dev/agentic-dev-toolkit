@@ -786,6 +786,29 @@ EOF
   [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
 }
 
+@test "fault: a verify step requeued by a repair fault drops the cut-off verdict" {
+  local r
+  r="$(make_repo proj)"
+  # the check passes on the job, fails on the verify step's first run and passes after
+  printf 'n=$(($(cat %s/check-n 2>/dev/null || echo 0) + 1)); echo $n >%s/check-n; [ $n != 2 ]\n' "$STUBS" "$STUBS" >"$STUBS/check.sh"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  echo '{"type":"result","structured_output":{"verdict":"fail","checks":[]}}' >"$STUBS/verify.json"
+  mkjob 01-a "$r" task-a ok after=blast-radius "check=sh $STUBS/check.sh"
+  drain
+  [ "$(cat "$Q/01-a-verify/status")" = queued ]
+  [ ! -e "$Q/01-a-verify/verify" ]
+  [ "$("$VIBE" queue state | jq -r '.jobs[0].steps[] | select(.name == "blast-radius") | .state')" = todo ]
+  rm "$STUBS/claude.more"
+  echo '{"type":"result","structured_output":{"verdict":"pass","checks":[]}}' >"$STUBS/verify.json"
+  drain
+  [ "$(cat "$Q/01-a-verify/status")" = "done" ]
+  [ "$(cat "$Q/01-a-verify/verify")" = pass ]
+  [ "$(cat "$Q/01-a-verify/check")" = 0 ]
+}
+
 @test "fault: the third fault of one job ends it failed, as the test call passes each time" {
   local r i
   r="$(make_repo proj)"
