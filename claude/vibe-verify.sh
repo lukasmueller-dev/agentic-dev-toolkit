@@ -36,6 +36,12 @@ if [[ ",$kinds," == *,blast-radius,* ]]; then
   rules+=$'\n\n'"$adapter"$'\n\n'"$skill"
 fi
 
+# The token of `claude setup-token`, when present: it outlives the claude.ai login.
+token="$HOME/.config/vibe/claude-token"
+if [[ -f "$token" ]]; then
+  CLAUDE_CODE_OAUTH_TOKEN="$(cat "$token")"
+  export CLAUDE_CODE_OAUTH_TOKEN
+fi
 cd "$dir"
 exec claude -p --model "$model" --name "$name" \
   --disallowedTools Edit,Write,NotebookEdit \

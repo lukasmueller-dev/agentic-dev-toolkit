@@ -17,7 +17,8 @@
       "Bash(sudo:*)",
       "Bash(runpodctl:*)",
       "Bash(vastai:*)",
-      "mcp__plugin_runpod_runpod__*"
+      "mcp__plugin_runpod_runpod__*",
+      "Read(**/.config/vibe/claude-token)"
     ]
   },
   "sandbox": {
@@ -25,6 +26,9 @@
     "allowUnsandboxedCommands": false,
     "autoAllowBashIfSandboxed": true,
     "failIfUnavailable": true,
+    "credentials": {
+      "files": [{ "mode": "deny", "path": "~/.config/vibe/claude-token" }]
+    },
     "filesystem": {
       "allowWrite": [
         "~/.cache/huggingface",
