@@ -56,7 +56,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
   });
   if (reduced.current && !held.current) snap(order); // no glide
   const row = rowSize(order);
-  // A switch between two open boxes keeps the old band height until the new box shows its evidence. A band that shrinks for a moment moves the page up.
+  // When the open box changes, the band keeps its old height until the new box shows its evidence. A band that shrinks for a moment moves the page up.
   const floor = useRef(0); // the old band height; 0 is none
   const last = useRef({ open, height: 0 });
   if (open !== last.current.open) floor.current = open && last.current.open ? Math.max(floor.current, last.current.height) : 0;
@@ -77,7 +77,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
   const run = () => {
     if (!raf.current && !reduced.current) raf.current = requestAnimationFrame(tick);
   };
-  // Glide to the new homes after an open, a close or a new stage.
+  // Glide to the new homes after a box opens or closes, or after a new stage appears.
   useEffect(() => {
     if (!settled(order, heat.current)) run();
   });
@@ -98,7 +98,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
   };
   const observer = useRef<ResizeObserver | null>(null);
   if (!observer.current && typeof ResizeObserver !== "undefined") observer.current = new ResizeObserver(() => remeasure());
-  // Measure before the paint while the band keeps the old height, so that evidence from the cache drops it at once.
+  // Measure before the paint while the band keeps the old height. With cached evidence, the band then gets its new height at once.
   useLayoutEffect(() => {
     if (floor.current) remeasure();
   });
@@ -167,7 +167,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
     dragged.current = false;
   };
   const move = (e: React.PointerEvent) => {
-    // Set the hover from pointer moves on the band, because an open or a close swaps the element under the pointer and its leave event never fires.
+    // Set the hover from pointer moves on the band, because a box that opens or closes swaps the element under the pointer, and its leave event never fires.
     const over = (e.target as Element).closest<HTMLElement>("[data-box]")?.dataset.box ?? null;
     if (!drag.current && over !== hover) setHover(over);
     const d = drag.current;
@@ -207,7 +207,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
     setFrame((f) => f + 1); // render to reset the grabbing cursor; with reduced motion, this render also puts a pulled box back
   };
 
-  // The evidence renders once per open or poll, not once per frame, because Markdown parses on each render.
+  // The evidence renders again only when a box opens or a poll changes the stages, not once per frame, because Markdown parses on each render.
   const evidence = useMemo(() => {
     const s = list.find((x) => x.key === open);
     return s && body(s);

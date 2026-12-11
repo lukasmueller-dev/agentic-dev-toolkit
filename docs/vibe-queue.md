@@ -83,7 +83,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Job area, top to bottom:
   - A path row with the repo and title, then the buttons "Job page ↗" (`link=`) and "PR #n ↗".
   - The icon of the stage whose box the page opens first, with the job badge, then the title and the status pill.
-  - The button "Config and prompt". It opens a window with the job's `job` lines (key and value), its `spec.md` if it has one, and its `prompt.md`. Esc, the `Esc ×` button and a click outside close the window.
+  - The button "Config and prompt". It opens a window with each `key=value` line of the `job` file, then `spec.md` if the job has one, and `prompt.md`. Esc, the `Esc ×` button and a click outside close the window.
   - A queued job also shows whether it waits for a free slot or for the merge of the job in `wait=`.
   - One Needs-you box per item.
   - The Pipeline: a graph band over the full width of the job area. The open box shows the stage's evidence.

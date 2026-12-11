@@ -7,7 +7,7 @@ function row(n: number, open = -1, h = BOX_H): Node[] {
   return homes(ws).map((hx, i) => ({ x: hx, y: 0, vx: 0, vy: 0, w: ws[i], h: i === open ? h : BOX_H, hx, hy: 0 }));
 }
 
-/** Runs the loop as Graph.tsx does: heat to TARGET, one step a frame, until settled or MAX frames. Returns the frame count. */
+/** Runs the loop as Graph.tsx does, one step a frame, with the heat moving to 0, or to 0.3 while a box is held. It stops when the boxes settle or after MAX frames, and returns the frame count. */
 function run(nodes: Node[], a: number, held = -1, open = -1, max = 2000) {
   let frames = 0;
   while (frames < max && !(held < 0 && settled(nodes, a))) {
