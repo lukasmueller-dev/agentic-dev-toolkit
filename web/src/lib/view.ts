@@ -105,8 +105,8 @@ export function waitsFor(state: State, job: Job) {
 export function queuedWords(state: State, job: Job): string {
   const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // undefined: no job has the id
   // wait_ok from the chain's state and pr: merged or done with no PR starts it; closed or a no-PR reason blocks it.
-  // An archived job's PR can be merged without the `merged` state. If no job holds the PR, the queued job counts as ready. The runner blocks it if GitHub says the PR is not merged.
-  // wait_ok reads each dir of a job, so after a failed review round the `done` agent dir still holds the PR.
+  // An archived job can lack the `merged` state although its PR is merged. If no job keeps the queued job waiting, the page shows it as ready. The runner blocks it if GitHub says the PR is not merged.
+  // wait_ok reads each dir of a job, so after a failed review round the `done` agent dir still keeps the job waiting.
   const holds = (j: Job) => !j.archived && j.repo === waited?.repo && j.branch === waited.branch && (j.state === "running" || j.state === "done" || (j.state === "queued" && !j.wait) || j.steps.some((s) => s.name === "agent" && s.state === "done"));
   if (!waited || waited.state === "merged" || (waited.state === "done" && (!waited.pr || (waited.archived && waited.pr.startsWith("http") && !state.jobs.some(holds))))) return "Queued. Waits for a free slot.";
   const blocks = waited.state === "closed" || (waited.state === "done" && !waited.pr?.startsWith("http"));

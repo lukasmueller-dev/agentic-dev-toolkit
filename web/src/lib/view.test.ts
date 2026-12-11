@@ -197,10 +197,10 @@ describe("the panel", () => {
       const fix = { ...job("docs"), id: "20261209-235959-toolkit-docs", state, wait, steps: [{ ...job("docs").steps[0], state: agent }] };
       return queuedWords({ ...STATE, jobs: [old, fix] }, { ...job("hooks"), wait: docs });
     };
-    expect(fixed("queued", "todo")).toBe("Queued. Waits for docs to merge."); // archived, but a fix job holds the PR
+    expect(fixed("queued", "todo")).toBe("Queued. Waits for docs to merge."); // archived, but a fix job keeps it waiting
     expect(fixed("failed", "done")).toBe("Queued. Waits for docs to merge."); // its review round failed
     expect(fixed("failed", "failed")).toBe("Queued. Waits for a free slot.");
-    expect(fixed("queued", "todo", job("hooks").id)).toBe("Queued. Waits for a free slot."); // it waits too, so it holds nothing
+    expect(fixed("queued", "todo", job("hooks").id)).toBe("Queued. Waits for a free slot."); // it waits too, so it does not count
     expect(waits(docs, "done", "push failed")).toBe(ended);
     expect(waits(docs, "done", "push failed", true)).toBe(ended);
     for (const s of ["failed", "skipped", "blocked", "closed"] as const) expect(waits(docs, s)).toBe(ended);

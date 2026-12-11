@@ -142,7 +142,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - At most 8 jobs run at once (`RUN_MAX` in `bin/vibe`). One job per branch at a time.
 - `vibe queue add --now` starts the job before the other queued jobs. `vibe queue pause`: no new start; running jobs finish.
 - A job file with `wait=<job id>` starts once job `<id>` (with its review rounds and verify step) ended `done` and its PR, if any, is `MERGED`; any other end (failed, skipped, PR closed unmerged, no such job) ends it `blocked`, note `waits for <id>, which ended without a merge`. `retry` drops `wait=`.
-  - While the PR is open, the job waits as long as the queue has a `queued`, `running` or `done` job on that repo and branch, such as a `fix` job. A `queued` job with its own `wait=` does not count. With no such job, the waiting job ends `blocked`.
+  - While the PR is open, the waiting job stays `queued` as long as the queue has a `queued`, `running` or `done` job on the repo and branch of job `<id>`, such as a `fix` job. A `queued` job with its own `wait=` does not count. If no job counts, the waiting job ends `blocked`.
 - `vibe queue conf <key>=<value>` sets one `queue.conf` key: `after`, `review_*`, `memory_max`; other keys and bad values are refused.
 - `vibe queue stage [--start] <dir>...` queues the dirs as `add` does, with status `staged`. The runner starts a staged job only after `vibe queue start <id>...` makes it `queued`. `--start` queues the dirs at once. A session adds a job and starts it on approval; "hold" only stages it.
 - `vibe queue set <id> now=1|after=`, `cancel <id>`: queued or staged jobs only. `cancel`: `skipped`, note `cancelled`.

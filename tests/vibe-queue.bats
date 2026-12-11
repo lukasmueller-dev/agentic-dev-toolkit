@@ -724,7 +724,7 @@ died_job() {
   "$VIBE" queue archive 01-a >/dev/null
   fix="$(echo "$Q"/*-proj-task-a)"
   mkjob 02-c "$r" task-c ok wait=01-a
-  # No job holds PR 3. 05-f is on its branch, but waits for 04-e. If 05-f counted, 04-e and 05-f would wait for ever.
+  # No job counts for PR 3. 05-f is on its branch, but waits for 04-e. If 05-f counted, 04-e and 05-f would wait for ever.
   endjob 03-d "$r" task-d https://example.com/pull/3
   "$VIBE" queue archive 03-d >/dev/null
   mkjob 04-e "$r" task-e ok wait=03-d
