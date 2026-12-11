@@ -688,6 +688,35 @@ agent_fault() {
   if [[ -f "$f" ]]; then bash "$f" "$1" || true; fi
 }
 
+# round_fault JOB FILE — agent_fault on JOB/log (the CLI's stderr), then JOB/FILE (a review or verify agent's stream).
+round_fault() {
+  cat "$1/log" "$1/$2" >"$1/fault.log" 2>/dev/null || true
+  agent_fault "$1/fault.log"
+  rm -f "$1/fault.log"
+}
+
+# job_requeue JOB CAUSE — CAUSE from agent_fault: JOB is queued again with its worktree and session, and `fault`
+# gets the fault text or `limit` the later reset. False for an empty CAUSE.
+job_requeue() {
+  local d="$1" reset t
+  case "$2" in
+    "fault "*)
+      echo "${2#fault }" >"$QROOT/fault"
+      echo "environment fault — ${2#fault }" >"$d/note"
+      ;;
+    "limit "*)
+      # Start nothing until this reset or the one in `limit`, whichever is later.
+      reset="${2#limit }" t="$(head -n 1 "$QROOT/limit" 2>/dev/null || true)"
+      if [[ ! "$t" =~ ^[0-9]+$ ]] || ((reset > t)); then echo "$reset" >"$QROOT/limit"; else reset="$t"; fi
+      echo "usage limit or API error — retry after $(at_time "$reset")" >"$d/note"
+      ;;
+    *) return 1 ;;
+  esac
+  echo queued >"$d/status"
+  # A round runs again whole: no findings or verdicts of the cut-off run.
+  rm -f "$d/pid" "$d/findings" "$d/verdicts" "$d/agent/verdicts"
+}
+
 # at_time EPOCH [FORMAT] — EPOCH in FORMAT (default YYYY-MM-DD HH:MM), GNU or BSD date, C locale.
 at_time() { LC_ALL=C date -d "@$1" "+${2:-%F %H:%M}" 2>/dev/null || LC_ALL=C date -r "$1" "+${2:-%F %H:%M}"; }
 
@@ -833,14 +862,13 @@ review_follow() {
   follow_job "$d" "$f" "review=$n" "step=$step"
 }
 
-# review_agent JOB N STEP — the reviewer of round N, of fix step STEP: its JSON result in JOB/review.json; its exit code.
+# review_agent JOB N STEP — the reviewer of round N, of fix step STEP: its stream in JOB/review.json; its exit code.
 review_agent() {
   local d="$1" model rc=0
   model="$(jget "$d/job" review_model)"
   agent_exec "$d" vibe-review.sh "$(jstate "$d" worktree)" "$(jstate "$d" name)-review$2" \
     "${model:-$(qconf review_model sonnet)}" "$(qconf review_level high)" "$(jstate "$d" base)" \
     "$3" >"$d/review.json" 2>>"$d/log" || rc=$?
-  result_only "$d/review.json"
   return "$rc"
 }
 
@@ -929,7 +957,7 @@ review_pr_md() {
 # job's session fixes what it found. A fix that is not trivial earns another round of STEP;
 # then the next step (review_next); the last one publishes the PR with the rounds in its body.
 job_review() {
-  local d="$1" n step rc=0 count=0 before wt line f v i=0 s=s next=0 prev ev e nx tag own="$1/agent/"
+  local d="$1" n step rc=0 count=0 before wt line f v i=0 s=s next=0 prev ev e nx tag cause own="$1/agent/"
   n="$(jget "$d/job" review)" wt="$(jstate "$d" worktree)" step="$(jget "$d/job" step)"
   step="${step:-code}" tag="R$n"
   if [[ "$step" != code ]]; then tag+=" $step"; fi
@@ -937,7 +965,10 @@ job_review() {
   # The unslop reviewer and its fix session get pr.md in JOB/agent; agent_exec copies it back.
   if [[ "$step" == unslop ]]; then agent_copy "$d" pr.md; fi
   review_agent "$d" "$n" "$step" || rc=$?
+  cause="$(round_fault "$d" review.json)"
+  result_only "$d/review.json"
   if stopped "$d" || hung "$d"; then return 0; fi
+  if job_requeue "$d" "$cause"; then return 0; fi
   if ((rc != 0)) || ! review_findings "$d"; then
     line="$tag: review failed"
   else
@@ -950,6 +981,7 @@ job_review() {
       if stopped "$d" || hung "$d" "fix cut off"; then return 0; fi
       ev="$(job_result "$d")"
       if ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; then
+        if job_requeue "$d" "$(agent_fault "$d/log")"; then return 0; fi
         # A fix cut off (API error, crash) may leave half a fix: fail, no publish; `vibe queue retry` adopts the worktree.
         e="$(ev_num "$ev" api_error_status)"
         if [[ -n "$e" ]]; then
@@ -1010,7 +1042,7 @@ review_publish() {
 # and/or runs blast-radius, per the check steps of `after=`. Its verdict (JOB/verify) joins the Review line, its commands
 # go in <details>; a moved HEAD or a changed tracked file is `V: dirty`. Then the gate and the PR, except on dirty.
 job_verify() {
-  local d="$1" k wt tip model rc=0 v="" skip="" prev
+  local d="$1" k wt tip model rc=0 v="" skip="" prev cause=""
   k="$(check_steps "$d")" wt="$(jstate "$d" worktree)"
   : >"$d/log"
   if [[ ",$k," == *,app,* ]] && ! compgen -G "$wt/.claude/skills/verify-*/SKILL.md" >/dev/null; then
@@ -1021,6 +1053,7 @@ job_verify() {
     tip="$(git -C "$wt" rev-parse HEAD)" model="$(jget "$d/job" review_model)"
     agent_exec "$d" vibe-verify.sh "$wt" "$(jstate "$d" name)-verify" \
       "${model:-$(qconf review_model sonnet)}" "$(jstate "$d" base)" "$k" >"$d/verify.json" 2>>"$d/log" || rc=$?
+    cause="$(round_fault "$d" verify.json)"
     result_only "$d/verify.json"
     if stopped "$d"; then return 0; fi
     # shortcut: untracked files do not count (sandbox placeholders); count them once a leftover skips a job.
@@ -1028,6 +1061,8 @@ job_verify() {
       v=dirty
     fi
     if hung "$d" "${v:+verify $v}"; then return 0; fi
+    # A clean verify with a fault runs again; a dirty one keeps its verdict.
+    if [[ -z "$v" ]] && job_requeue "$d" "$cause"; then return 0; fi
     if [[ -z "$v" ]] && { ((rc != 0)) || ! v="$(jq -er '.structured_output.verdict | select(. == "pass" or . == "fail")' "$d/verify.json" 2>/dev/null)"; }; then
       v="verify failed"
     fi
@@ -1103,7 +1138,7 @@ kill_tree() {
 # limit resumes the saved session. Runs in the background; it writes the final
 # status itself, so it outlives a runner restart.
 job_run() {
-  local d="$1" rc=0 result st note="" reset r t
+  local d="$1" rc=0 result st note="" r
   date '+%F %T' >"$d/started"
   r="$(jget "$d/job" review)"
   if [[ "$r" == verify ]]; then
@@ -1118,21 +1153,7 @@ job_run() {
   job_session "$d"
   if stopped "$d" || hung "$d"; then return 0; fi
   result="$(jstate "$d" result)"
-  reset="$(agent_fault "$d/log")"
-  case "$reset" in
-    "limit "*) reset="${reset#limit }" ;;
-    *) reset="" ;; # shortcut: a fault fails the job; requeue it here once the runner can
-  esac
-  if [[ -n "$reset" && "$result" != "done:"* ]]; then
-    # A usage limit or an API error: requeue, keep the worktree,
-    # start nothing until this reset or the one in `limit`, whichever is later.
-    t="$(head -n 1 "$QROOT/limit" 2>/dev/null || true)"
-    if [[ ! "$t" =~ ^[0-9]+$ ]] || ((reset > t)); then echo "$reset" >"$QROOT/limit"; else reset="$t"; fi
-    echo queued >"$d/status"
-    echo "usage limit or API error — retry after $(at_time "$reset")" >"$d/note"
-    rm -f "$d/pid"
-    return 0
-  fi
+  if [[ "$result" != "done:"* ]] && job_requeue "$d" "$(agent_fault "$d/log")"; then return 0; fi
   if ((rc == 137)); then
     st=failed result="" note="agent killed (SIGKILL): past its memory cap (${MEM_MAX:-none}), or oomd"
   elif ((rc != 0)); then
@@ -1176,10 +1197,10 @@ agent_check() {
 }
 
 # queue_order JOB... — the jobs that may start now, in start order: --now
-# jobs, then the rest. Paused or limited: none.
+# jobs, then the rest. Paused, faulted or limited: none.
 queue_order() {
   local d now=() rest=()
-  [[ ! -e "$QROOT/paused" ]] || return 0
+  [[ ! -e "$QROOT/paused" && ! -e "$QROOT/fault" ]] || return 0
   if limited; then return 0; fi
   for d in "$@"; do
     if [[ "$(jget "$d/job" now)" == 1 ]]; then
@@ -1209,6 +1230,68 @@ mem_setup() {
   fi
 }
 
+CHECK_EVERY=300 # seconds from one preflight to the next
+
+# env_check — the preflight: <agent>/vibe-preflight.sh, `gh auth status`, 10 GB free in $HOME.
+# False and the first failed check's text when one fails.
+env_check() {
+  local f="$SELF_ROOT/$AGENT/vibe-preflight.sh" out kb
+  if [[ -f "$f" ]]; then
+    out="$(bounded 60 bash "$f" 2>/dev/null || true)"
+    out="$(sed -n 's/^fault //p' <<<"$out")"
+    if [[ -n "$out" ]]; then
+      echo "$out"
+      return 1
+    fi
+  fi
+  if ! bounded 60 gh auth status >/dev/null 2>&1; then
+    echo "gh auth status failed; run gh auth login"
+    return 1
+  fi
+  kb="$(df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 { print $4 }' || true)"
+  if [[ "$kb" =~ ^[0-9]+$ ]] && ((kb < 10485760)); then
+    echo "disk: $((kb / 1048576)) GB free in $HOME, 10 GB needed"
+    return 1
+  fi
+}
+
+# env_call — one test call through <agent>/vibe-job.sh in a temp dir: true when it ends with no error result
+# and no agent_fault cause; else false and the cause.
+# shortcut: model haiku, a Claude name; take it from the agent once a Gemini runner can have a fault.
+env_call() {
+  local t rc=0 ev cause
+  t="$(mktemp -d)"
+  # shellcheck disable=SC2016 # the backticks are prompt text
+  echo 'Run the Bash command `true`, then reply ok' >"$t/prompt.md"
+  VIBE_JOB_DIR="$t" bounded 300 bash "$SELF_ROOT/$AGENT/vibe-job.sh" "$t" vibe-check haiku "$t/prompt.md" "" "" 2 \
+    >"$t/log" 2>&1 </dev/null || rc=$?
+  cause="$(agent_fault "$t/log")"
+  ev="$(grep '"type":"result"' "$t/log" | tail -n 1 || true)"
+  rm -rf "$t"
+  if ((rc == 0)) && [[ -z "$cause" && "$ev" != *'"is_error":true'* ]]; then return 0; fi
+  if [[ -n "$cause" ]]; then
+    echo "test call: ${cause#* }"
+  else
+    echo "test call: exit $rc"
+  fi
+  return 1
+}
+
+# env_pass — the preflight, plus the test call while `fault` exists: all pass, `fault` goes; else `fault` holds the
+# failed check.
+env_pass() {
+  local why
+  if why="$(env_check)" && { [[ ! -e "$QROOT/fault" ]] || why="$(env_call)"; }; then
+    if [[ -e "$QROOT/fault" ]]; then
+      rm -f "$QROOT/fault"
+      info "fault cleared"
+    fi
+  else
+    echo "$why" >"$QROOT/fault"
+    warn "fault: $why"
+  fi
+}
+
 # shortcut: a fixed cap of running jobs (VIBE_RUN_MAX for the tests); make it a setting once a machine needs another number.
 RUN_MAX="${VIBE_RUN_MAX:-8}"
 
@@ -1216,7 +1299,7 @@ RUN_MAX="${VIBE_RUN_MAX:-8}"
 # starts jobs while fewer than RUN_MAX run. --drain stops
 # once nothing runs, waits or may start.
 cmd_queue_run() {
-  local drain=0 d pid apid alive running waiting busy started queued=() order next_arch=0 use="usage: vibe queue run --<agent> [--drain], e.g. --claude"
+  local drain=0 d pid apid alive running waiting busy started queued=() order next_arch=0 next_check=0 use="usage: vibe queue run --<agent> [--drain], e.g. --claude"
   AGENT=""
   while (($#)); do
     case "$1" in
@@ -1287,6 +1370,11 @@ cmd_queue_run() {
           ;;
       esac
     done
+    # The preflight before a start, and the clear of a fault: at most every CHECK_EVERY seconds.
+    if ((SECONDS >= next_check)) && [[ -e "$QROOT/fault" || ${#queued[@]} -gt 0 ]]; then
+      env_pass
+      next_check=$((SECONDS + CHECK_EVERY))
+    fi
     order="$(queue_order "${queued[@]+"${queued[@]}"}")"
     if ((drain && running == 0 && waiting == 0)) && [[ -z "$alive$order" ]]; then break; fi
     started=0

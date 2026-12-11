@@ -84,6 +84,16 @@ clone_repo() {
   printf '%s' "$BATS_TEST_TMPDIR/$as"
 }
 
+# stub_preflight DIR — a df in DIR with 100 GB free in every file system, or DIR/df-free KB.
+# A stub claude answers `auth status` itself.
+stub_preflight() {
+  cat >"$1/df" <<EOF2
+#!/bin/sh
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\nstub 1 1 %s 1%% /\n' "\$(cat "$1/df-free" 2>/dev/null || echo 104857600)"
+EOF2
+  chmod +x "$1/df"
+}
+
 # stub_systemd_run DIR — a systemd-run in DIR that logs its arguments to
 # DIR/systemd-run.log and runs the command in no scope at all, so no test makes
 # a real unit. With DIR/no-systemd it fails, as without a user manager.

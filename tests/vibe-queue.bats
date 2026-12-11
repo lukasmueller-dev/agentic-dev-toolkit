@@ -626,6 +626,116 @@ EOF
   [[ "$(cat "$Q/01-a/note")" == "usage limit or API error — retry after "* ]] || false
 }
 
+AUTH401='{"type":"result","subtype":"success","is_error":true,"api_error_status":401,"api_error_type":"authentication_error","result":"Failed to authenticate. API Error: 401 Invalid bearer token"}'
+
+# fail_call — the stub's test call ends on a 401: the fault stays.
+fail_call() {
+  cat >>"$STUBS/claude.more" <<EOF
+case "\$prompt" in "Run the Bash command"*) echo '$AUTH401' && exit 1 ;; esac
+EOF
+}
+
+@test "fault: an auth fault requeues the job with its worktree and session; nothing starts while fault exists" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = auth ]; then echo half >wip.txt && echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  mkjob 01-a "$r" task-a auth
+  mkjob 02-b "$r" task-b ok
+  run_max 1
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ "$(cat "$Q/01-a/note")" = "environment fault — Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$(cat "$Q/01-a/session")" = sess-01-a ]
+  [ "$(cat "$r/.claude/worktrees/task-a/wip.txt")" = half ]
+  [ ! -e "$Q/02-b/status" ]
+  # the next runner checks first: the test call fails, the fault stays, nothing starts
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^-p --model haiku --max-turns 2 --name vibe-check ' "$STUBS/claude.log")" = 1 ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "test call: Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ ! -e "$Q/02-b/status" ]
+}
+
+@test "fault: all checks and the test call pass → fault is gone, the job resumes its session" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  echo sess-01-a >"$Q/01-a/session"
+  echo "Claude login: expired" >"$XDG_STATE_HOME/vibe/fault"
+  drain
+  [ "$status" -eq 0 ]
+  [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
+  [ "$(sed -n 1p "$STUBS/claude.log" | grep -c 'vibe-check')" = 1 ]
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  grep -q -- '--resume sess-01-a ' "$STUBS/claude.log"
+}
+
+@test "fault: a failed check (Claude login, gh, disk) blocks a start and names the check" {
+  local r f="$XDG_STATE_HOME/vibe/fault"
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  echo '{"loggedIn":true,"loginExpiresAt":"2020-01-01T00:00:00.000Z"}' >"$STUBS/auth.json"
+  drain
+  [ "$(cat "$f")" = "Claude login: expired or missing; run claude /login" ]
+  rm "$f" "$STUBS/auth.json"
+  touch "$STUBS/gh-auth-fail"
+  drain
+  [ "$(cat "$f")" = "gh auth status failed; run gh auth login" ]
+  rm "$f" "$STUBS/gh-auth-fail"
+  echo 5242880 >"$STUBS/df-free"
+  drain
+  [ "$(cat "$f")" = "disk: 5 GB free in $HOME, 10 GB needed" ]
+  [ ! -e "$Q/01-a/status" ]
+  [ ! -e "$STUBS/claude.log" ]
+  # the token file: only an empty one fails, and `claude auth status` is not asked
+  rm "$f" "$STUBS/df-free"
+  echo '{"loggedIn":false}' >"$STUBS/auth.json"
+  : >"$HOME/.config/vibe/claude-token"
+  drain
+  [ "$(cat "$f")" = "Claude token: $HOME/.config/vibe/claude-token is empty" ]
+  rm "$f" && echo tok >"$HOME/.config/vibe/claude-token"
+  drain
+  [ ! -e "$f" ]
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+}
+
+@test "fault: a review or verify round with a fault runs again whole" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=review
+  echo "$AUTH401" >"$STUBS/review-1.json"
+  printf '%s' '{"type":"result","structured_output":{"findings":[]}}' >"$STUBS/review-2.json"
+  fail_call
+  drain
+  [ "$(cat "$Q/01-a-review1/status")" = queued ]
+  [ "$(cat "$Q/01-a-review1/note")" = "environment fault — Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ ! -e "$Q/01-a-review1/rounds" ]
+  rm "$STUBS/claude.more"
+  drain
+  [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
+  [ "$(cat "$Q/01-a-review1/status")" = "done" ]
+  [ "$(cat "$Q/01-a-review1/rounds")" = "R1: 0 findings" ]
+  [ "$(cat "$Q/01-a-review1/pr")" = "https://example.com/pull/1" ]
+  # verify: the same
+  echo "$AUTH401" >"$STUBS/verify.json"
+  fail_call
+  mkjob 02-b "$r" task-b ok after=blast-radius
+  drain
+  [ "$(cat "$Q/02-b-verify/status")" = queued ]
+  [ ! -e "$Q/02-b-verify/verify" ]
+  rm "$STUBS/claude.more"
+  echo '{"type":"result","structured_output":{"verdict":"pass","checks":[]}}' >"$STUBS/verify.json"
+  drain
+  [ "$(cat "$Q/02-b-verify/status")" = "done" ]
+  [ "$(cat "$Q/02-b-verify/verify")" = pass ]
+}
+
 @test "add: moves a prepared dir in as <time>-<repo>-<branch>, in order; --now; refuses bad input" {
   local r a b
   r="$(make_repo proj)"
