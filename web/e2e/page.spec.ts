@@ -492,7 +492,7 @@ test("Desk: Config and prompt opens a modal window: the config lines, the spec a
   await expect(dialog).toBeHidden();
   await button.click();
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("heading", { level: 2 })).toHaveText("Config and prompt");
+  await expect(dialog.getByRole("heading", { level: 2 }).first()).toHaveText("Config and prompt"); // the spec adds its own h2 headings when it loads
   await expect(dialog).toContainText("docs: trim the README");
   await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Config", "Spec", "Prompt"]);
   await expect(dialog.getByRole("term")).toHaveText(["repo", "branch", "model", "effort", "after", "check"]);
