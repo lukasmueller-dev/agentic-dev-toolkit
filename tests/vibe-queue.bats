@@ -715,6 +715,21 @@ died_job() {
   [ "$(find "$Q" -mindepth 1 -maxdepth 1 | wc -l)" -eq 3 ]
 }
 
+@test "milestones: a job start copies SPEC.md to spec.md in its job dir; a job without SPEC.md gets none" {
+  local r d
+  r="$(make_repo proj)"
+  mkwt "$r" spec
+  printf '# Spec\n\n- [ ] one\n- [ ] two\n' >"$r/.claude/worktrees/spec/SPEC.md"
+  git -C "$r/.claude/worktrees/spec" add SPEC.md
+  git -C "$r/.claude/worktrees/spec" commit -q -m "docs(spec): x"
+  mkjob 01-a "$r" spec milestone
+  mkjob 02-b "$r" plain ok
+  drain
+  [ "$(grep -l '^branch=spec$' "$Q"/*/job | wc -l)" -eq 2 ]
+  for d in $(grep -l '^branch=spec$' "$Q"/*/job); do grep -q '^- \[ \] two' "${d%/job}/spec.md"; done
+  [ ! -e "$Q/02-b/spec.md" ]
+}
+
 @test "run: --drain waits for a job that queues its follow-up after its end status" {
   local r
   r="$(make_repo proj)"

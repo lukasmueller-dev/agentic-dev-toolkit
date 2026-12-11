@@ -370,6 +370,7 @@ job_prepare() {
   echo "$(basename "$main")-${branch//\//-}" >"$d/name"
   echo "$WT" >"$d/worktree"
   milestones_open "$WT" >"$d/milestones"
+  if [[ -f "$WT/SPEC.md" ]]; then cp "$WT/SPEC.md" "$d/spec.md"; fi # the page reads it; the end action deletes SPEC.md
 }
 
 # milestones_open WT — open milestones of WT/SPEC.md; empty without one.
