@@ -5,9 +5,8 @@ import { Phone } from "@/components/Phone";
 import { Recurring } from "@/components/Recurring";
 import { Settings } from "@/components/Settings";
 import { Sidebar } from "@/components/Sidebar";
-import { Summary } from "@/components/Summary";
 import { cn } from "@/lib/utils";
-import { babysitLink, openJob, type Filter } from "@/lib/view";
+import { babysitLink, openJob, summary, type Filter } from "@/lib/view";
 
 const PHONE = "(max-width: 1023px)";
 
@@ -62,7 +61,7 @@ export function App() {
       rel={babysit.copy ? "noreferrer" : undefined}
       onClick={babysit.copy ? () => void navigator.clipboard?.writeText(babysit.copy!).catch(() => {}) : undefined}
       title={babysit.copy ? "Copies the start prompt" : undefined}
-      className="flex items-center gap-1.5 text-[12px] text-muted no-underline max-lg:min-h-11 lg:h-7 lg:gap-2 lg:rounded-[6px] lg:border lg:border-line-strong lg:bg-white lg:px-2.5 lg:font-semibold lg:text-ink lg:shadow-card lg:hover:border-edge lg:hover:text-ink"
+      className="flex flex-none items-center gap-1.5 text-[12px] text-muted no-underline max-lg:min-h-11 lg:h-8 lg:gap-2 lg:rounded-[8px] lg:bg-soft lg:px-3 lg:text-[13px] lg:font-medium lg:text-ink lg:hover:bg-hover lg:hover:text-ink"
     >
       {babysit.dot && (
         <span data-testid="babysit-dot" role="img" aria-label={babysit.dot} className={cn("size-[7px] rounded-full", babysit.dot === "unknown" ? "bg-edge" : "bg-ink", babysit.dot === "busy" && "animate-pulse-dot")} />
@@ -97,32 +96,53 @@ export function App() {
   }
 
   // Desk: the top bar, then Home (the job list and one job), Recurring or Settings.
+  const s = state.data && summary(state.data, Date.now() / 1000);
+  const counts: [number, string][] = s ? [[s.needs, "need you"], [s.run, "running"], [s.wait, "waiting"], [s.merged, "merged today"]] : [];
   return (
     <div className="box-border flex h-dvh flex-col bg-white">
-      <header className="flex h-12 flex-none items-center gap-6 border-b border-line bg-soft px-5">
-        <a href="#/" className="text-[15px] font-bold text-ink no-underline hover:text-ink">
-          vibe queue
-        </a>
-        <nav aria-label="Tabs" className="flex gap-1 self-stretch">
+      <header className="flex h-14 flex-none items-center border-b border-line bg-white pr-4 pl-5 whitespace-nowrap">
+        {/* The job list's width + 18 px: the first tab's text starts at the job column's text edge (list + 48 px). Below about 1140 px the cell shrinks, so the bar fits. */}
+        <div className="w-[calc(clamp(280px,22vw,440px)_+_18px)]">
+          <a href="#/" className="text-[14px] font-semibold tracking-[-0.01em] text-ink no-underline hover:text-ink">
+            vibe queue
+          </a>
+        </div>
+        <nav aria-label="Tabs" className="-mb-px flex self-stretch">
           {TABS.map(([key, name]) => (
             <a
               key={key}
               href={`#/${key}`}
               aria-current={tab === key ? "page" : undefined}
-              className={cn("flex items-center border-b-2 border-transparent px-2.5 text-muted no-underline hover:text-ink", tab === key && "border-ink font-semibold text-ink")}
+              className={cn("flex items-center border-b-2 border-transparent px-2.5 text-[14px] text-muted no-underline hover:text-ink", tab === key && "border-ink font-semibold text-ink")}
             >
               {name}
+              {key === "recurring" && s?.nextDate && (
+                <span title={s.next} className="ml-1.5 text-[12px] font-normal text-muted tabular-nums">
+                  {s.nextDate}
+                </span>
+              )}
             </a>
           ))}
         </nav>
-        {state.data?.paused && <span className="text-[12px] text-muted">Paused</span>}
-        <span className="ml-auto">{babysitA}</span>
+        {state.data?.paused && <span className="ml-4 text-[12px] text-muted">Paused</span>}
+        {s && (
+          <>
+            <ul aria-label="Summary" className="m-0 ml-auto flex list-none items-center gap-5 py-0 pr-0 pl-6 text-[13px] text-muted">
+              {counts.map(([n, label], i) => (
+                <li key={label} className={cn(i === 0 && n > 0 && "rounded-[6px] bg-ink px-[9px] leading-6 text-ground")}>
+                  <span className={cn("tabular-nums", n > 0 && "font-semibold", n > 0 && i > 0 && "text-ink")}>{n}</span> {label}
+                </li>
+              ))}
+            </ul>
+            <span aria-hidden="true" className="mr-4 ml-5 h-5 w-px flex-none bg-line" />
+          </>
+        )}
+        {babysitA}
       </header>
       <div className="flex min-h-0 flex-1">
         {state.data && tab === "" && <Sidebar state={state.data} current={current?.id} onPick={setPicked} filter={filter} onFilter={setFilter} updated={state.dataUpdatedAt} />}
         <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           {error && <div className="px-12 py-10">{error}</div>}
-          {state.data && tab === "" && <Summary state={state.data} now={Date.now() / 1000} />}
           {state.data && tab === "" && current && <JobView key={current.id} job={current} state={state.data} now={Date.now() / 1000} />}
           {state.data && tab === "" && !current && <p className="m-0 p-12 text-muted">No job yet.</p>}
           {other && <div className="px-12 py-10">{other}</div>}

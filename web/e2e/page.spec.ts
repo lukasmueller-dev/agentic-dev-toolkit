@@ -44,7 +44,7 @@ const boxOf = (page: Page, name: string) => graph(page).locator("li[data-box]").
 test("Desk: the top bar, then the job list and the job; the page opens on the first job that needs you", async ({ page }) => {
   const writes = await open(page);
   await expect(bar(page).getByRole("link", { name: "vibe queue" })).toHaveAttribute("href", "#/");
-  await expect(bar(page).getByRole("navigation", { name: "Tabs" }).getByRole("link")).toHaveText(["Home", "Recurring", "Settings"]);
+  await expect(bar(page).getByRole("navigation", { name: "Tabs" }).getByRole("link")).toHaveText(["Home", /^Recurring/, "Settings"]);
   await expect(bar(page).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await expect(bar(page).locator("svg")).toHaveCount(0); // no logo
   await expect(repos(page)).toHaveText([/^labSweep/, /^thesisNext merge: PR #31, by hand/, /^toolkitfix\(lint\)/]); // no job count; no Next merge line that says none
@@ -80,38 +80,42 @@ test("Desk: at 2560 px the list column stops at 440 px and the job article at 16
   await page.screenshot({ path: "test-results/desk-job-2560.png" });
 });
 
-test("Desk: the Summary band tops Home in each state: five counts, then the next recurring run", async ({ page }) => {
+test("Desk: one bar: the brand, the tabs at the job column's text edge, the counts and babysit; no Summary band, no path row", async ({ page }) => {
   const writes = await open(page);
-  const band = page.getByRole("main").getByRole("region", { name: "Summary" });
-  await expect(band).toHaveText("4Need you2Running2Waiting1PRs merged today1Failed todayproofread (thesis) on 2026-12-10Next recurring run");
-  await expect(side(page).getByRole("region", { name: "Summary" })).toHaveCount(0);
-  expect((await band.boundingBox())!.y).toBeLessThan((await page.getByRole("heading", { level: 1 }).boundingBox())!.y);
+  const header = bar(page);
+  expect((await header.boundingBox())!.height).toBe(56);
+  await expect(page.getByRole("region", { name: "Summary" })).toHaveCount(0);
+  const counts = header.getByRole("list", { name: "Summary" }).getByRole("listitem");
+  await expect(counts).toHaveText(["4 need you", "2 running", "2 waiting", "1 merged today"]);
+  await expect(counts.first()).toHaveClass(/bg-ink/); // need you > 0: a filled ink chip
+  await expect(page.locator("body")).not.toContainText(/failed today/i);
+  const recurring = header.getByRole("link", { name: /^Recurring/ });
+  await expect(recurring).toHaveText("RecurringDec 10");
+  await expect(recurring.getByText("Dec 10")).toHaveAttribute("title", "proofread (thesis) on 2026-12-10");
+  const babysit = header.getByRole("link", { name: /Babysit session/ });
+  expect((await babysit.boundingBox())!.x).toBeGreaterThan((await counts.last().boundingBox())!.x);
+  // The first tab's text starts at the job column's text edge.
+  const home = (await header.getByRole("link", { name: "Home" }).boundingBox())!;
+  expect(home.x + 10).toBeCloseTo((await job(page).boundingBox())!.x + 48, 0);
+  // No path row: the repo is a muted line 4 px above the title.
+  const repo = job(page).getByText("lab", { exact: true });
+  await expect(repo).toHaveAttribute("title", "/home/me/github/lab");
+  const line = (await repo.boundingBox())!;
+  expect((await page.getByRole("heading", { level: 1 }).boundingBox())!.y - (line.y + line.height)).toBe(4);
+  await expect(page.getByRole("main").getByText("/", { exact: true })).toHaveCount(0);
+  await expect(job(page).getByRole("link", { name: "Job page ↗" })).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 800 });
+  expect(await header.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true); // one row, nothing cut off
+  await page.screenshot({ path: "test-results/desk-bar-1024.png" });
+  // A 0 is muted, need you 0 is no chip; no next run gives no date.
   await page.route("**/queue/api/state", (r) => r.fulfill({ json: { ...STATE, jobs: [], recurring: [] } }));
   await page.reload();
-  await expect(page.getByRole("main").getByText("No job yet.")).toBeVisible();
-  await expect(band).toHaveText("0Need you0Running0Waiting0PRs merged today0Failed todayNo recurring jobRecurring jobs"); // no run, so no "Next recurring run" caption
-  await bar(page).getByRole("link", { name: "Recurring" }).click();
-  await expect(band).toHaveCount(0);
+  await expect(counts).toHaveText(["0 need you", "0 running", "0 waiting", "0 merged today"]);
+  await expect(counts.first()).not.toHaveClass(/bg-ink/);
+  await expect(recurring).toHaveText("Recurring");
+  await recurring.click();
+  await expect(counts).toHaveCount(4); // the counts stay on every tab
   expect(writes).toEqual([]);
-});
-
-test("Desk: the next recurring run gets its own row below 1280 px, and stays on the row from 1280 px", async ({ page }) => {
-  await open(page);
-  const cells = page.getByRole("main").getByRole("region", { name: "Summary" }).locator(":scope > div > div");
-  const box = async (i: number) => (await cells.nth(i).boundingBox())!;
-  for (const width of [1024, 1100]) {
-    await page.setViewportSize({ width, height: 800 });
-    expect((await box(5)).y).toBeGreaterThan((await box(0)).y);
-    expect((await box(5)).x).toBe((await box(0)).x); // a full row from the left edge, under a top line
-  }
-  for (const width of [1280, 1440]) {
-    await page.setViewportSize({ width, height: 800 });
-    expect((await box(5)).y).toBe((await box(0)).y);
-  }
-  const long = { ...STATE.recurring[0], job: "proofread-every-chapter-of-the-thesis-and-the-appendix" };
-  await open(page, { ...STATE, recurring: [long] });
-  await page.setViewportSize({ width: 1280, height: 800 });
-  expect((await box(5)).y).toBe((await box(0)).y); // a long value truncates
 });
 
 test("Desk: the filters Running, Open and Archived; one is always pressed; Archived has no Next merge line", async ({ page }) => {
