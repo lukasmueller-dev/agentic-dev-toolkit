@@ -32,17 +32,22 @@ Its boundaries, "How to ask", Phase 1 and Phase 2 apply to each row here. Its Ph
 ## 2. Loop
 
 1. Run `vibe queue wait` outside the sandbox as a background command with the longest timeout.
-2. `wait` prints lines (`<state> <id> <pr>`, `needs-you <id> <text>`):
+2. `wait` prints lines (`fault <text>`, `warn <text>`, `<state> <id> <pr>`, `needs-you <id> <text>`):
    - Run `vibe queue state`.
    - Write one short message: what changed, what needs the user, and the one step for the user (step 3).
-   - Send one push notification with the first line of the message.
+   - Send one push notification with the first line of the message. A batch of only `warn` lines gets no push.
    - Run `wait` again.
 3. `wait` ends with no lines (its timeout): run it again and say nothing.
 4. `wait` exits non-zero: tell the user its error. Do not run it again until the user answers.
 
 ## 3. The one step
 
-- The step is one row and its action from the action table of `dev-queue-review` (Phase 2).
+- A `fault` line comes first: the message starts with the fault text. The step is the fix that the text names, on the workstation.
+  The runner deletes `fault` itself when its checks pass, and the queued jobs start again.
+- A `warn` line is one line of the message, with the fix that it names.
+- If `paused` turns true with `failed` lines, the runner paused the queue: 3 jobs failed in under 5 min each.
+  The step is to fix the cause, then `vibe queue resume` on the user's word.
+- Else the step is one row and its action from the action table of `dev-queue-review` (Phase 2).
 - Ask it as "How to ask" says. The step is the question; a step with one action gets that action and "Not now".
 - The user's word for one row is its approval. Carry out that row only, then archive as Phase 2 says.
 - The runner still merges a PR with no `merge.blocks` by itself.
