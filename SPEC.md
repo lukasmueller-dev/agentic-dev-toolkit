@@ -90,7 +90,7 @@ The queue page (`web/`) looks and works like the approved mockup in `spec-mock/`
 ## Milestones
 
 - [x] 1. Layout: band, job list, job head, path row, log look, PR text panel, Recurring and Settings look, phone parts — done when the suite passes and `grep -q "Summary band" web/e2e/page.spec.ts` holds.
-- [ ] 2. Graph: band, boxes, open box with the evidence, links, camera, pull, forces, hover — done when the suite passes, `test -f web/src/lib/graph.test.ts` holds and `grep -q "open box" web/e2e/page.spec.ts` holds.
+- [x] 2. Graph: band, boxes, open box with the evidence, links, camera, pull, forces, hover — done when the suite passes, `test -f web/src/lib/graph.test.ts` holds and `grep -q "open box" web/e2e/page.spec.ts` holds.
 - [ ] 3. Overlay: button, dialog, the three files, server and runner — done when the suite passes, `grep -q "Config and prompt" web/e2e/page.spec.ts` holds, and `bats tests/vibe-web.bats -f prompt.md` and `bats tests/vibe-queue.bats -f spec.md` each run one test or more and pass.
 - [ ] 4. End action — done when `! test -e SPEC.md && ! test -e spec-mock && ! test -e HANDOFF.md` holds and the suite passes.
 

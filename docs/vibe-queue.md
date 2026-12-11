@@ -85,7 +85,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   - The icon of the stage the page selects on open, with the job badge, then the title and the status pill.
   - A queued job also shows whether it waits for a free slot or for the merge of the job in `wait=`.
   - One Needs-you box per item.
-  - The Pipeline, with the selected stage's evidence below it.
+  - The Pipeline: a graph band over the full width of the job area. The open box shows the stage's evidence.
   - The live log, closed by default. A click on its header opens or closes it.
   - The PR text in a panel: Changed, Why and Trust, with the details folded.
 
@@ -94,11 +94,17 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   A skill box is named `/<skill>`: `code` reads `/code-review`, `app` reads `/verify-*`. It shows its round count and each round's result. A skill the job lacks gets no box.
   `app` and `blast-radius` run as one verify step with one verdict, so both boxes read "shared verdict". With no `verify-*` skill in the repo, `/verify-*` reads "no verify skill".
   Checks holds `gate` and `check`; a job with no check shows a dashed Checks box. A report job's PR box reads `report`. A dashed box with no label reads "not in this job".
-  The page selects the first box that needs you, has failed or is running. If there is none, it selects the last done box.
-  The content of the job area is at most 1680 px wide, and the boxes share its width.
+  The page opens the first box that needs you, has failed or is running. If there is none, it opens the last done box.
+  The content of the job area is at most 1680 px wide.
+- Graph, desk only: the boxes in one row on a dot grid, joined by links. A closed box shows the name, the label (or the state word) and the note. The open box is twice as wide and shows the evidence below a rule.
+  A click on a closed box opens it, and a click on the open box closes it. One box is open at a time.
+  Links: a link from a done box to a running box is a moving dashed ink line. A link between two done boxes is grey, and any other link is light.
+  Camera: `+`, `−` and the wheel zoom between 0.35× and 1.6×. A drag on the ground pans, and `Fit` fits the row again. The view fits by itself until you zoom or pan.
+  A drag on a box pulls it, and it floats back on release. A hover dims the boxes and links not joined to the box. With reduced motion, nothing glides, pulses or moves.
+  The math (homes, forces, fit, zoom) is in `web/src/lib/graph.ts`.
 - Badges are plain dots. Done: a grey disc. Failed and waits for you: an ink disc; the row's state word tells them apart. Running: an empty ink ring that pulses. Queued: a thin grey ring. To do: a thin light ring. Not in this job: a dashed ring.
-  No state colors: labels, badges and the pipeline line are ink or grey. Blue marks only links, focus and the selected box.
-- Stage evidence: a click on a box shows its evidence. The page fetches it then, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
+  No state colors: labels, badges and the pipeline line are ink or grey. Blue marks only links, focus and the open box.
+- Stage evidence: the open box shows it. The page fetches it then, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
 - Phone, below 1024 px: a list screen and a job screen. The list screen starts with a top row that holds the babysit link and icons for Recurring and Settings. Below it are the summary band, the filters and the repo groups with the two-line job rows. The band's cells wrap.
   The job screen has a "‹ repo" back link, the status pill beside or below the title, and a vertical pipeline; a tap on a box shows its evidence below it. Back closes the job screen.
 
