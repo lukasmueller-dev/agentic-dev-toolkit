@@ -14,7 +14,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-2">
       <h2 className="m-0 font-mono text-label font-semibold text-muted uppercase">{title}</h2>
-      <div className="flex flex-col rounded-[10px] border border-line bg-white shadow-card">{children}</div>
+      <div className="flex flex-col rounded-sm border border-line bg-white">{children}</div>
     </section>
   );
 }
@@ -27,7 +27,7 @@ export function Settings({ state }: { state: State }) {
     : undefined;
   return (
     <div className="flex max-w-3xl flex-col gap-10 max-lg:gap-5">
-      <h1 className="m-0 text-2xl font-semibold max-lg:pt-4 max-lg:text-[32px] max-lg:leading-[38px]">Settings</h1>
+      <h1 className="m-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] max-lg:text-[22px] max-lg:leading-7">Settings</h1>
       <Group title="Queue">
         <Line name="Claude usage limit" text={state.limit ? `Reached: resets ${new Date(state.limit * 1000).toLocaleString()}.` : "None now."} />
         <Line name="Config" text={`Key=value lines in ${settings?.conf ?? "~/.config/vibe"}/queue.conf.`} />

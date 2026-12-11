@@ -34,10 +34,12 @@ const side = (page: Page) => page.getByRole("navigation", { name: "Jobs by repo"
 const bar = (page: Page) => page.getByRole("banner");
 const filter = (page: Page, name: string) => side(page).getByRole("group", { name: "Filter" }).getByRole("button", { name: new RegExp(`^${name}`) });
 const repos = (page: Page) => side(page).getByRole("region").filter({ hasNotText: /Next recurring run/ });
+const rows = (page: Page) => side(page).locator("button[data-job]"); // the job rows, not the repo labels
 const pill = (page: Page) => page.getByRole("main").getByRole("article").getByTestId("pill");
 const job = (page: Page) => page.getByRole("main").getByRole("article");
 // A card's name starts with its badge word, so find it by its text.
 const card = (page: Page, name: string) => job(page).getByRole("list").getByRole("button").filter({ hasText: new RegExp(`^${name}`) });
+const tabBar = (page: Page) => page.getByRole("navigation", { name: "Views" });
 const graph = (page: Page) => job(page).getByRole("region", { name: "Graph of the pipeline" });
 const boxOf = (page: Page, name: string) => graph(page).locator("li[data-box]").filter({ has: page.getByRole("button").filter({ hasText: new RegExp(`^${name}`) }) });
 
@@ -57,7 +59,7 @@ test("Desk: the top bar, then the job list and the job; the page opens on the fi
   await expect(bar(page).getByRole("navigation", { name: "Tabs" }).getByRole("link")).toHaveText(["Home", /^Recurring/, "Settings"]);
   await expect(bar(page).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await expect(bar(page).locator("svg")).toHaveCount(0); // no logo
-  await expect(repos(page)).toHaveText([/^labSweep/, /^thesisNext merge: PR #31, by hand/, /^toolkitfix\(lint\)/]); // no job count; no Next merge line that says none
+  await expect(repos(page)).toHaveText([/^lab2Sweep/, /^thesis1Next merge: PR #31, by hand/, /^toolkit5fix\(lint\)/]); // the label, the row count; no Next merge line that says none
   await expect(side(page)).not.toContainText("Next merge: none");
   await expect(filter(page, "Running")).toHaveText("Running2");
   await expect(filter(page, "Open")).toHaveText("Open8");
@@ -74,17 +76,17 @@ test("Desk: the top bar, then the job list and the job; the page opens on the fi
   await expect(job(page).getByRole("definition")).toHaveCount(0); // no Status, Stage, Time and Merge list
   await expect(card(page, "Final checks")).toContainText("not in this job"); // a job with no check keeps a dashed Final checks box
   await expect(page).toHaveTitle("(3) agentic-dev");
-  expect((await side(page).boundingBox())!.width).toBeCloseTo(1440 * 0.22, 0);
+  expect((await side(page).boundingBox())!.width).toBe(280);
   // No fullPage on the desk: it resizes the viewport and remounts JobView.
   await page.screenshot({ path: "test-results/desk-1440.png" });
   expect(writes).toEqual([]);
 });
 
-test("Desk: at 2560 px the list column stops at 440 px and the job article at 1680 px; the graph band spans the article", async ({ page }) => {
+test("Desk: at 2560 px the list column stays 280 px and the job article stops at 1680 px; the graph band spans the article", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1440 });
   await open(page);
   await side(page).getByRole("button", { name: /React queue page/ }).click();
-  expect((await side(page).boundingBox())!.width).toBe(440);
+  expect((await side(page).boundingBox())!.width).toBe(280);
   expect((await job(page).boundingBox())!.width).toBe(1680);
   expect((await graph(page).boundingBox())!.width).toBe(1680); // edge to edge, over the article's padding
   await page.screenshot({ path: "test-results/desk-job-2560.png" });
@@ -108,7 +110,7 @@ test("Desk: one bar: the brand, the tabs at the job area's text edge, the counts
   for (const width of [1440, 2560, 3440]) {
     await page.setViewportSize({ width, height: 1000 });
     const home = (await header.getByRole("link", { name: "Home" }).boundingBox())!;
-    expect(home.x + 10).toBeCloseTo((await job(page).boundingBox())!.x + 48, 0);
+    expect(home.x + 12).toBeCloseTo((await job(page).boundingBox())!.x + 48, 0); // 12 px: the pill's padding
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
   // No path row: the repo is a muted line 4 px above the title.
@@ -135,18 +137,24 @@ test("Desk: one bar: the brand, the tabs at the job area's text edge, the counts
   expect(writes).toEqual([]);
 });
 
-test("Desk: the filters Running, Open and Archived; one is always pressed; Archived has no Next merge line", async ({ page }) => {
+test("Desk: the filters Running, Open and Archived; one is always pressed; Archived has no Next merge line; a click on a repo label folds its rows", async ({ page }) => {
   const writes = await open(page);
+  const lab = side(page).getByRole("region", { name: "lab" });
+  await lab.getByRole("button", { name: /^lab/ }).click();
+  await expect(lab.getByRole("button")).toHaveCount(1);
+  await expect(lab.getByRole("button")).toHaveAttribute("aria-expanded", "false");
+  await lab.getByRole("button", { name: /^lab/ }).click();
+  await expect(lab.getByRole("button")).toHaveCount(3);
   await filter(page, "Running").click();
   await expect(filter(page, "Running")).toHaveAttribute("aria-pressed", "true");
   await expect(filter(page, "Open")).toHaveAttribute("aria-pressed", "false");
-  await expect(repos(page).getByRole("button")).toHaveText([/Train the small model/, /docs: trim the README/]);
+  await expect(rows(page)).toHaveText([/Train the small model/, /docs: trim the README/]);
   await filter(page, "Running").click();
   await expect(filter(page, "Running")).toHaveAttribute("aria-pressed", "true");
   await filter(page, "Archived").click();
-  await expect(repos(page)).toHaveText([/^toolkitfeat/]);
+  await expect(repos(page)).toHaveText([/^toolkit2feat/]);
   await expect(side(page)).not.toContainText("Next merge");
-  await expect(repos(page).getByRole("button")).toHaveText(["feat(vibe): state JSONMergedMerged 2 h ago", "chore: archived by handDoneEnded 5 d ago"]);
+  await expect(rows(page)).toHaveText(["feat(vibe): state JSONMergedMerged 2 h ago", "chore: archived by handDoneEnded 5 d ago"]);
   await side(page).getByRole("button", { name: /chore: archived by hand/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("chore: archived by hand");
   await expect(job(page).getByRole("region", { name: "Log" })).toHaveCount(0); // The job never started, so it has no log.
@@ -300,7 +308,7 @@ test("Desk: Tab to a box outside the view pans the camera to it", async ({ page 
   await page.mouse.move(g.x + g.width - 830, g.y + 10, { steps: 5 });
   await page.mouse.up();
   await graph(page).getByRole("button", { name: "Zoom in" }).click();
-  await job(page).getByRole("button", { name: "Config and prompt" }).focus();
+  await job(page).getByRole("link", { name: "PR #250 ↗" }).focus(); // the last header action
   for (const name of ["Agent", "/code-review", "Final checks", "PR", "Merge"]) {
     await page.keyboard.press("Tab");
     await expect(card(page, name)).toBeFocused();
@@ -498,7 +506,7 @@ test("Desk: a queued job says which job it waits for", async ({ page }) => {
   await expect(job(page)).toContainText("Queued. Waits for docs to merge.");
 });
 
-test("Desk: a long title with no break wraps and stays left of the pill", async ({ page }) => {
+test("Desk: a long title with no break wraps and stays left of the actions", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 800 });
   const title = "fix_the_very_long_unbreakable_identifier_name_in_the_queue_runner_state_module_x";
   await open(page, { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-hooks") ? { ...j, title } : j)) });
@@ -506,7 +514,7 @@ test("Desk: a long title with no break wraps and stays left of the pill", async 
   const h1 = page.getByRole("heading", { level: 1 });
   await expect(h1).toHaveText(title);
   expect(await h1.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
-  expect((await h1.boundingBox())!.x + (await h1.boundingBox())!.width).toBeLessThanOrEqual((await pill(page).boundingBox())!.x);
+  expect((await h1.boundingBox())!.x + (await h1.boundingBox())!.width).toBeLessThanOrEqual((await job(page).getByRole("button", { name: "Config and prompt" }).boundingBox())!.x);
 });
 
 test("Desk: a log stream that got a 404 (no log yet) connects again", async ({ page }) => {
@@ -569,17 +577,17 @@ test("Desk: Config and prompt opens a modal window: the config lines, the spec a
   expect(writes).toEqual([]);
 });
 
-test("Desk: no button but the filters, job rows, stage boxes, the graph's zoom buttons, Config and prompt and the log header; Recurring and Settings fill the area below the top bar; the title leads back", async ({ page }) => {
+test("Desk: no button but the filters, repo labels, job rows, stage boxes, the graph's zoom buttons, Config and prompt and the log header; Recurring and Settings fill the area below the top bar; the title leads back", async ({ page }) => {
   const writes = await open(page, { ...STATE, paused: true });
   await expect(bar(page).getByText("Paused")).toBeVisible();
-  await expect(side(page).getByRole("region").getByRole("button")).toHaveCount(8); // the open jobs
+  await expect(rows(page)).toHaveCount(8); // the open jobs
   await expect(job(page).getByRole("list").getByRole("button")).toHaveCount(4); // only Agent, Final checks, PR and Merge, because the job has no skill step
   await expect(graph(page).getByRole("button", { name: /^(Zoom in|Zoom out|Fit the graph)$/ })).toHaveCount(3);
-  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4 + 3 + 1);
+  await expect(page.getByRole("button")).toHaveCount(3 + 3 + 8 + 4 + 3 + 1);
   await bar(page).getByRole("link", { name: "Recurring" }).click();
   await expect(bar(page).getByRole("link", { name: "Recurring" })).toHaveAttribute("aria-current", "page");
   await expect(bar(page).getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
-  await expect(page.getByRole("main").getByRole("region", { name: "thesis" })).toContainText("2026-12-10");
+  await expect(page.getByRole("main").getByRole("rowgroup", { name: "thesis" })).toContainText("2026-12-10"); // one table, a group per repo
   await expect(side(page)).toHaveCount(0);
   await expect(page.getByRole("button")).toHaveCount(0);
   await bar(page).getByRole("link", { name: "Settings" }).click();
@@ -592,7 +600,7 @@ test("Desk: no button but the filters, job rows, stage boxes, the graph's zoom b
   await bar(page).getByRole("link", { name: "Home" }).click();
   await side(page).getByRole("button", { name: /Train the small model/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Train the small model");
-  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4 + 3 + 1 + 1); // this job started, so it has the log header
+  await expect(page.getByRole("button")).toHaveCount(3 + 3 + 8 + 4 + 3 + 1 + 1); // this job started, so it has the log header
   await expect(page).toHaveURL(/#\/$/);
   expect(writes).toEqual([]);
 });
@@ -624,25 +632,28 @@ test.describe("a phone, 390x844", () => {
   const row = (page: Page, title: RegExp) => list(page).getByRole("button", { name: title });
   const stage = (page: Page, name: string) => job(page).getByRole("list").getByRole("button").filter({ hasText: new RegExp(`^${name}`) });
 
-  test("Phone: the list shows the top row, the Summary band, the filters and the repos with two-line rows", async ({ page }) => {
+  test("Phone: the list shows the top row, the Summary band, the filters and the repos with two-line rows; the tab bar is at the bottom", async ({ page }) => {
     const writes = await open(page);
     await expect(list(page).getByRole("link", { name: /Babysit session/ })).toHaveAttribute("href", "https://claude.ai/code/session_01abc");
     await expect(list(page).getByRole("region", { name: "Summary" })).toContainText("4Need you2Running2Waiting");
-    await expect(repos(page)).toHaveText([/^labSweep/, /^thesisNext merge: PR #31, by hand/, /^toolkitfix\(lint\)/]);
+    await expect(repos(page)).toHaveText([/^lab2Sweep/, /^thesis1Next merge: PR #31, by hand/, /^toolkit5fix\(lint\)/]);
     await expect(row(page, /Sweep the learning rate/)).toHaveText("Sweep the learning rateFailedAgent · ended 20 min ago");
     await expect(row(page, /hooks: one more guard/)).toContainText("Queued 50 min");
     for (const r of await list(page).getByRole("region").getByRole("button").all()) expect((await r.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    const targets = [chip(page, "Running"), chip(page, "Open"), chip(page, "Archived"), list(page).getByRole("link", { name: "Recurring" }), list(page).getByRole("link", { name: "Settings" }), list(page).getByRole("link", { name: /Babysit session/ })];
+    const targets = [chip(page, "Running"), chip(page, "Open"), chip(page, "Archived"), ...(await tabBar(page).getByRole("link").all()), list(page).getByRole("link", { name: /Babysit session/ })];
     for (const t of targets) expect((await t.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(list(page)).toContainText("Read-only · updated 15:00");
     await expect(page.getByRole("navigation", { name: "Tabs" })).toHaveCount(0);
+    await expect(tabBar(page).getByRole("link")).toHaveText(["Home", "Recurring", "Settings"]);
+    await expect(tabBar(page).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    expect((await tabBar(page).boundingBox())!.y + (await tabBar(page).boundingBox())!.height).toBe(844);
     await page.screenshot({ path: "test-results/phone-list.png", fullPage: true });
     await expect(list(page).getByRole("group", { name: "Filter" }).getByRole("button")).toHaveText(["Running2", "Open8", "Archived2"]);
     await chip(page, "Running").click();
     await expect(chip(page, "Running")).toHaveAttribute("aria-pressed", "true");
-    await expect(repos(page).getByRole("button")).toHaveText([/^Train the small model/, /^docs: trim the README/]);
+    await expect(rows(page)).toHaveText([/^Train the small model/, /^docs: trim the README/]);
     await chip(page, "Archived").click();
-    await expect(repos(page).getByRole("button")).toHaveText([/^feat\(vibe\): state JSON/, /^chore: archived by hand/]);
+    await expect(rows(page)).toHaveText([/^feat\(vibe\): state JSON/, /^chore: archived by hand/]);
     expect(writes).toEqual([]);
   });
 
@@ -760,26 +771,26 @@ test.describe("a phone, 390x844", () => {
     await expect(r).toBeFocused();
   });
 
-  test("Phone: no button but the filter chips, job rows, stage rows, Config and prompt and the log header", async ({ page }) => {
+  test("Phone: no button but the filter chips, repo labels, job rows, stage rows, Config and prompt and the log header", async ({ page }) => {
     const writes = await open(page, { ...STATE, paused: true });
     await expect(list(page).getByText("Paused")).toBeVisible();
-    await expect(page.getByRole("button")).toHaveCount(3 + 8);
+    await expect(page.getByRole("button")).toHaveCount(3 + 3 + 8);
     await row(page, /Train the small model/).click();
     await expect(page.getByRole("button")).toHaveCount(4 + 1 + 1);
     expect(writes).toEqual([]);
   });
 
-  test("Phone: Recurring and Settings open from the top bar icons and link back to the list", async ({ page }) => {
+  test("Phone: Recurring, Settings and Home open from the tab bar", async ({ page }) => {
     await open(page);
-    await list(page).getByRole("link", { name: "Recurring" }).click();
+    await tabBar(page).getByRole("link", { name: "Recurring" }).click();
+    await expect(tabBar(page).getByRole("link", { name: "Recurring" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("region", { name: "thesis" })).toContainText("proofread");
     await expect(page.getByRole("table")).toHaveCount(0);
     await page.screenshot({ path: "test-results/phone-recurring.png", fullPage: true });
-    await page.getByRole("link", { name: "‹ agentic-dev" }).click();
-    await list(page).getByRole("link", { name: "Settings" }).click();
+    await tabBar(page).getByRole("link", { name: "Settings" }).click();
     await expect(page.getByRole("region", { name: "Toolkit" })).toContainText("At 1234abc");
     await page.screenshot({ path: "test-results/phone-settings.png", fullPage: true });
-    await page.getByRole("link", { name: "‹ agentic-dev" }).click();
+    await tabBar(page).getByRole("link", { name: "Home" }).click();
     await expect(list(page)).toBeVisible();
   });
 

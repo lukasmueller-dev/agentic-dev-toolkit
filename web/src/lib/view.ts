@@ -1,4 +1,5 @@
 import type { Babysit, Job, JobState, Need, State, Step } from "@/api";
+import type { BadgeKind, IconName, MarkKind } from "@/ui";
 
 const FAILED: JobState[] = ["failed", "skipped"]; // blocked: a question, not a failure
 const GONE: JobState[] = ["merged", "closed"];
@@ -166,6 +167,16 @@ export type StageKey = string;
 /** A badge: done, running, failed, waits for you, queued, to do, not in this job. */
 export type Badge = "done" | "run" | "fail" | "ask" | "wait" | "todo" | "skip";
 export type Stage = { key: StageKey; name: string; state: Badge; label: string; note: string; steps: Step[] };
+
+/** A badge's mark, its word for screen readers and the box label, and the look of the job's badge. */
+export const MARK: Record<Badge, MarkKind> = { done: "done", run: "running", fail: "failed", ask: "needs-you", wait: "queued", todo: "todo", skip: "skipped" };
+const WORDS: Record<Badge, string> = { done: "done", run: "running", fail: "failed", ask: "waits for you", wait: "queued", todo: "to do", skip: "not in this job" };
+export const badgeWord = (b: Badge) => WORDS[b];
+export const PILL: Record<Badge, BadgeKind> = { done: "done", run: "running", fail: "failed", ask: "needs-you", wait: "queued", todo: "staged", skip: "done" };
+
+const ICONS: Record<StageKey, IconName> = { agent: "bot", [FIRST_CHECKS]: "list-checks", unslop: "unslop", "blast-radius": "blast-radius", app: "app-window", checks: "list-checks", pr: "git-pull-request", merge: "git-merge" };
+/** A stage's icon; a skill with no icon of its own gets the code icon. */
+export const stageIcon = (key: StageKey): IconName => ICONS[key] ?? "message-square-code";
 
 const VERIFY = ["app", "blast-radius"];
 const CHECKS = ["gate", "check"];

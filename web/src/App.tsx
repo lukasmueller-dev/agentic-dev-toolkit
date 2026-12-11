@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { useQueueState } from "@/api";
+import { JobList } from "@/components/JobList";
 import { JobView } from "@/components/JobView";
 import { Phone } from "@/components/Phone";
 import { Recurring } from "@/components/Recurring";
 import { Settings } from "@/components/Settings";
-import { Sidebar } from "@/components/Sidebar";
-import { cn } from "@/lib/utils";
 import { babysitLink, openJob, summary, type Filter } from "@/lib/view";
+import { Bar, Chip, cn, Icon, TabBar, Tabs } from "@/ui";
 
 const PHONE = "(max-width: 1023px)";
 
@@ -23,12 +23,15 @@ function usePhone() {
 }
 
 const TABS = [
-  ["", "Home"],
-  ["recurring", "Recurring"],
-  ["settings", "Settings"],
+  ["", "Home", "house"],
+  ["recurring", "Recurring", "repeat"],
+  ["settings", "Settings", "settings"],
 ] as const;
 
 const tabOf = () => (location.hash.replace(/^#\/?/, "") === "recurring" ? "recurring" : location.hash.replace(/^#\/?/, "") === "settings" ? "settings" : "");
+
+// From the Sidebar's edge to the job text: the article's 48 px padding, and half the space beside the article once it centers (1960 px = 280 + 1680).
+const INSET = "calc(48px + max(0px, (100vw - 1960px) / 2))";
 
 export function App() {
   const state = useQueueState();
@@ -54,21 +57,21 @@ export function App() {
   );
   const other = state.data && tab === "recurring" ? <Recurring rows={state.data.recurring} phone={phone} /> : state.data && tab === "settings" ? <Settings state={state.data} /> : null;
 
-  const babysitA = babysit && (
-    <a
+  const babysitChip = babysit && (
+    <Chip
       href={babysit.href}
       target={babysit.copy ? "_blank" : undefined}
       rel={babysit.copy ? "noreferrer" : undefined}
       onClick={babysit.copy ? () => void navigator.clipboard?.writeText(babysit.copy!).catch(() => {}) : undefined}
       title={babysit.copy ? "Copies the start prompt" : undefined}
-      className="flex flex-none items-center gap-1.5 text-[12px] text-muted no-underline max-lg:min-h-11 lg:h-8 lg:gap-2 lg:rounded-[8px] lg:bg-soft lg:px-3 lg:text-[13px] lg:font-medium lg:text-ink lg:hover:bg-hover lg:hover:text-ink"
     >
       {babysit.dot && (
         <span data-testid="babysit-dot" role="img" aria-label={babysit.dot} className={cn("size-[7px] rounded-full", babysit.dot === "unknown" ? "bg-edge" : "bg-ink", babysit.dot === "busy" && "animate-pulse-dot")} />
       )}
       {babysit.text}
-    </a>
+    </Chip>
   );
+  const paused = state.data?.paused && <span className="text-[12px] text-muted">Paused</span>;
 
   const current = state.data && (state.data.jobs.find((j) => j.id === picked) ?? openJob(state.data));
   // Pin the shown job across polls.
@@ -77,70 +80,74 @@ export function App() {
     if (shown && shown !== picked) setPicked(shown);
   }, [shown, picked]);
 
-  // Phone: the list or one job; Recurring and Settings open from the top bar icons and link back to the list.
+  // Phone: Home (the list or one job), Recurring or Settings, and the tab bar at the bottom.
   if (phone) {
+    const top = (
+      <div className="flex items-center gap-2 px-1">
+        <span className="text-[15px] font-bold">agentic-dev</span>
+        {paused}
+        <span className="ml-auto">{babysitChip}</span>
+      </div>
+    );
     return (
-      <div className="box-border pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
-        {error}
-        {state.data && tab === "" && <Phone state={state.data} babysit={babysitA} updated={state.dataUpdatedAt} filter={filter} onFilter={setFilter} />}
-        {other && (
-          <main className="flex flex-col gap-4 px-5 pt-4 pb-10">
-            <a href="#/" className="inline-flex min-h-11 items-center self-start pr-3 text-[13px] no-underline">
-              ‹ agentic-dev
-            </a>
-            {other}
-          </main>
-        )}
+      <div className="box-border flex min-h-dvh flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
+        {error && <div className="px-5 pt-4">{error}</div>}
+        {state.data && tab === "" && <Phone state={state.data} top={top} updated={state.dataUpdatedAt} filter={filter} onFilter={setFilter} />}
+        {other && <main className="flex flex-1 flex-col gap-4 px-5 pt-6 pb-10">{other}</main>}
+        <TabBar items={TABS.map(([key, label, icon]) => ({ key, label, href: `#/${key}`, icon: <Icon name={icon} size={22} />, current: tab === key }))} />
       </div>
     );
   }
 
-  // Desk: the top bar, then Home (the job list and one job), Recurring or Settings.
+  // Desk: the bar, then Home (the job list and one job), Recurring or Settings.
   const s = state.data && summary(state.data, Date.now() / 1000);
   const counts: [number, string][] = s ? [[s.needs, "need you"], [s.run, "running"], [s.wait, "waiting"], [s.merged, "merged today"]] : [];
   return (
-    <div className="box-border flex h-dvh flex-col bg-white">
-      <header className="flex h-14 flex-none items-center border-b border-line bg-white pr-4 pl-5 whitespace-nowrap">
-        {/* The first tab's text starts at the job area's text edge, also above 2120 px, where the job article centers. Below about 1120 px, or 1180 px with Paused, this cell shrinks, so the bar fits. */}
-        <div className="w-[calc(clamp(280px,22vw,440px)_+_18px_+_max(0px,(100vw_-_2120px)_/_2))]">
-          <a href="#/" className="text-[14px] font-semibold tracking-[-0.01em] text-ink no-underline hover:text-ink">
+    <div className="box-border flex h-dvh flex-col">
+      <Bar
+        inset={INSET}
+        brand={
+          <a href="#/" className="text-[14px] font-semibold tracking-[-0.01em] text-ink no-underline">
             agentic-dev
           </a>
-        </div>
-        <nav aria-label="Tabs" className="-mb-px flex self-stretch">
-          {TABS.map(([key, name]) => (
-            <a
-              key={key}
-              href={`#/${key}`}
-              aria-current={tab === key ? "page" : undefined}
-              className={cn("flex items-center border-b-2 border-transparent px-2.5 text-[14px] text-muted no-underline hover:text-ink", tab === key && "border-ink font-semibold text-ink")}
-            >
-              {name}
-              {key === "recurring" && s?.nextTab && (
-                <span title={s.next} className="ml-1.5 text-[12px] font-normal text-muted tabular-nums">
-                  {s.nextTab}
-                </span>
-              )}
-            </a>
-          ))}
-        </nav>
-        {state.data?.paused && <span className="ml-4 text-[12px] text-muted">Paused</span>}
-        {s && (
+        }
+        tabs={
+          <Tabs
+            items={TABS.map(([key, name]) => ({
+              key,
+              href: `#/${key}`,
+              current: tab === key,
+              label: (
+                <>
+                  {name}
+                  {key === "recurring" && s?.nextTab && (
+                    <span title={s.next} className="ml-1.5 text-[12px] font-normal text-muted tabular-nums">
+                      {s.nextTab}
+                    </span>
+                  )}
+                </>
+              ),
+            }))}
+          />
+        }
+        middle={
           <>
-            <ul aria-label="Summary" className="m-0 ml-auto flex list-none items-center gap-5 py-0 pr-0 pl-6 text-[13px] text-muted">
-              {counts.map(([n, label], i) => (
-                <li key={label} className={cn(i === 0 && n > 0 && "rounded-[6px] bg-ink px-[9px] leading-6 text-ground")}>
-                  <span className={cn("tabular-nums", n > 0 && "font-semibold", n > 0 && i > 0 && "text-ink")}>{n}</span> {label}
-                </li>
-              ))}
-            </ul>
-            <span aria-hidden="true" className="mr-4 ml-5 h-5 w-px flex-none bg-line" />
+            {paused && <span className="ml-4">{paused}</span>}
+            {s && (
+              <ul aria-label="Summary" className="m-0 ml-auto flex list-none items-center gap-5 py-0 pr-0 pl-6 text-[13px] text-muted">
+                {counts.map(([n, label], i) => (
+                  <li key={label} className={cn(i === 0 && n > 0 && "rounded-sm bg-ink px-2 leading-6 text-ground")}>
+                    <span className={cn("tabular-nums", n > 0 && "font-semibold", n > 0 && i > 0 && "text-ink")}>{n}</span> {label}
+                  </li>
+                ))}
+              </ul>
+            )}
           </>
-        )}
-        {babysitA}
-      </header>
+        }
+        actions={babysitChip}
+      />
       <div className="flex min-h-0 flex-1">
-        {state.data && tab === "" && <Sidebar state={state.data} current={current?.id} onPick={setPicked} filter={filter} onFilter={setFilter} updated={state.dataUpdatedAt} />}
+        {state.data && tab === "" && <JobList state={state.data} current={current?.id} onPick={setPicked} filter={filter} onFilter={setFilter} updated={state.dataUpdatedAt} />}
         <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           {error && <div className="px-12 py-10">{error}</div>}
           {state.data && tab === "" && current && <JobView key={current.id} job={current} state={state.data} now={Date.now() / 1000} />}
