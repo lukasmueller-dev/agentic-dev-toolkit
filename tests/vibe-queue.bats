@@ -724,7 +724,7 @@ died_job() {
   "$VIBE" queue archive 01-a >/dev/null
   fix="$(echo "$Q"/*-proj-task-a)"
   mkjob 02-c "$r" task-c ok wait=01-a
-  # No job holds PR 3: 05-f is on its branch, but waits for 04-e. Counted, the two wait for ever.
+  # No job holds PR 3. 05-f is on its branch, but waits for 04-e. If 05-f counted, 04-e and 05-f would wait for ever.
   endjob 03-d "$r" task-d https://example.com/pull/3
   "$VIBE" queue archive 03-d >/dev/null
   mkjob 04-e "$r" task-e ok wait=03-d
@@ -736,7 +736,7 @@ died_job() {
     sleep 0.1
   done
   [ "$(cat "$fix/status")" = "done" ]
-  # The fix job is done and the PR still open: the runner asks gh again, and 02-c waits.
+  # The fix job is done and the PR is still open. The runner asks gh again, and 02-c waits.
   : >"$STUBS/gh.log"
   for _ in $(seq 1 300); do
     ! grep -q '^pr view https://example.com/pull/1 --json state' "$STUBS/gh.log" || break
