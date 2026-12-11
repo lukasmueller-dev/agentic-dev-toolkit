@@ -20,7 +20,7 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
-- 2026-12-11: **the queue page is named agentic-dev and lives at `/dev/`**: `/queue/` redirects there; the `vibe` CLI
+- 2026-12-11: **the queue page is named agentic-dev and is at `/dev/`**: `/queue/` redirects there; the `vibe` CLI
   and the job queue keep their names. Decisions: PR for `agentic-dev-name`.
 - 2026-12-11: **the desk header is one bar**: brand, tabs, counts and babysit in one 56 px row. The summary band stays
   on the phone only; no page shows a failed-today count. Decisions: PR for `desk-one-bar`.

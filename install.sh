@@ -765,8 +765,8 @@ run_doctor() {
   fi
 }
 
-# install_web — on a server (~/.config/vibe/role): web/ built into the folder tailscale serves at /dev,
-# and a redirect page into the folder it serves at /queue, the old path.
+# install_web — on a server (~/.config/vibe/role): builds web/ into the folder tailscale serves at /dev,
+# and writes a redirect page into the folder it serves at /queue, the old path.
 # Returns 1 if npm is missing or the build fails, and leaves a how-to-build page if no page exists. Skips the build if the committed web/ is unchanged.
 install_web() {
   local out="${XDG_STATE_HOME:-$HOME/.local/state}/vibe/web"

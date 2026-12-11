@@ -42,13 +42,13 @@ const graph = (page: Page) => job(page).getByRole("region", { name: "Graph of th
 const boxOf = (page: Page, name: string) => graph(page).locator("li[data-box]").filter({ has: page.getByRole("button").filter({ hasText: new RegExp(`^${name}`) }) });
 
 test("The same build works under the old /queue/: its assets and API URLs are relative", async ({ page }) => {
-  // The preview server holds the build at /dev/ only; this serves the same files at /queue/.
-  await page.route("**/dev/**", (r) => r.abort()); // an absolute asset URL ends here
+  // The preview server serves the build at /dev/ only; this test serves the same files at /queue/.
+  await page.route("**/dev/**", (r) => r.abort()); // aborts a request from an absolute asset URL
   await page.route("**/queue/**", async (r) => r.fulfill({ response: await r.fetch({ url: r.request().url().replace("/queue/", "/dev/") }) }));
-  await page.route("**/queue/api/state", (r) => r.fulfill({ json: STATE })); // the later route wins
+  await page.route("**/queue/api/state", (r) => r.fulfill({ json: STATE })); // Playwright uses the route added last
   await page.goto("/queue/");
   await expect(page.getByText("Sweep the learning rate").first()).toBeVisible();
-  await page.unrouteAll({ behavior: "ignoreErrors" }); // a font can still be on its way: "Fetch response has been disposed"
+  await page.unrouteAll({ behavior: "ignoreErrors" }); // ignores "Fetch response has been disposed" from a font request that is still open
 });
 
 test("Desk: the top bar, then the job list and the job; the page opens on the first job that needs you", async ({ page }) => {

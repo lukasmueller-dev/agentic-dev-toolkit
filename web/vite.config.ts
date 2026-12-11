@@ -11,7 +11,7 @@ const csp: Plugin = {
   transformIndexHtml: () => [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: CSP }, injectTo: "head-prepend" }],
 };
 
-// base ./: one build works under /dev/ and the old /queue/. tailscale serves it there, and bin/vibe-web at <path>/api.
+// base ./: one build works under /dev/ and the old /queue/. tailscale serves the build at /dev/ and proxies /dev/api to bin/vibe-web.
 export default defineConfig({
   base: "./",
   plugins: [react(), tailwindcss(), csp],
