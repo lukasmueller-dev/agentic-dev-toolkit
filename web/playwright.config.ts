@@ -16,8 +16,8 @@ function shell(): string | undefined {
   return undefined;
 }
 
-// The built page under /queue/, as behind `tailscale serve --set-path /queue`.
-const URL = "http://127.0.0.1:4174/queue/";
+// The built page under /dev/, as behind `tailscale serve --set-path /dev`.
+const URL = "http://127.0.0.1:4174/dev/";
 
 export default defineConfig({
   testDir: "e2e",
@@ -25,5 +25,5 @@ export default defineConfig({
   reporter: "line",
   // --disable-gpu: in the job sandbox each screenshot fails with "Unable to capture screenshot" without it
   use: { baseURL: URL, viewport: { width: 1440, height: 1000 }, launchOptions: { executablePath: shell(), args: ["--disable-gpu"] } },
-  webServer: { command: "npx vite preview --port 4174 --strictPort", url: URL },
+  webServer: { command: "npx vite preview --base /dev/ --port 4174 --strictPort", url: URL },
 });

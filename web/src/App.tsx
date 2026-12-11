@@ -44,7 +44,7 @@ export function App() {
   }, []);
   const n = state.data?.needs_you.length ?? 0;
   useEffect(() => {
-    document.title = n ? `(${n}) vibe queue` : "vibe queue";
+    document.title = n ? `(${n}) agentic-dev` : "agentic-dev";
   }, [n]);
 
   const error = state.error && !state.data && (
@@ -86,7 +86,7 @@ export function App() {
         {other && (
           <main className="flex flex-col gap-4 px-5 pt-4 pb-10">
             <a href="#/" className="inline-flex min-h-11 items-center self-start pr-3 text-[13px] no-underline">
-              ‹ vibe queue
+              ‹ agentic-dev
             </a>
             {other}
           </main>
@@ -104,7 +104,7 @@ export function App() {
         {/* The first tab's text starts at the job area's text edge, also above 2120 px, where the job article centers. Below about 1120 px, or 1180 px with Paused, this cell shrinks, so the bar fits. */}
         <div className="w-[calc(clamp(280px,22vw,440px)_+_18px_+_max(0px,(100vw_-_2120px)_/_2))]">
           <a href="#/" className="text-[14px] font-semibold tracking-[-0.01em] text-ink no-underline hover:text-ink">
-            vibe queue
+            agentic-dev
           </a>
         </div>
         <nav aria-label="Tabs" className="-mb-px flex self-stretch">
