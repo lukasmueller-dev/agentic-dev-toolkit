@@ -860,6 +860,43 @@ EOF
   [ "$(cat "$Q/01-a/status")" = blocked ]
 }
 
+@test "breaker: 3 quick failures in a row pause the queue with the last note; a done job or a slow failure resets the count, a stop does not count" {
+  local r p="$XDG_STATE_HOME/vibe/paused"
+  r="$(make_repo proj)"
+  # slowcrash: the job started 10 min ago, then crashes
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = slowcrash ]; then
+  python3 -c 'import os, sys, time; t = time.time() - 600; os.utime(sys.argv[1], (t, t))' "\${VIBE_JOB_DIR%/agent}/started"
+  exit 3
+fi
+EOF
+  run_max 1
+  mkjob 01-a "$r" a crash
+  mkjob 02-b "$r" b crash
+  mkjob 03-c "$r" c ok
+  mkjob 04-d "$r" d crash
+  mkjob 05-e "$r" e slowcrash
+  mkjob 06-f "$r" f crash
+  mkjob 07-g "$r" g crash
+  touch "$Q/07-g/stop"
+  mkjob 08-h "$r" h crash
+  mkjob 09-i "$r" i crash
+  mkjob 10-j "$r" j ok
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/07-g/note")" = stopped ]
+  [ "$(cat "$Q/09-i/status")" = failed ]
+  [[ "$(cat "$p")" == "09-i: agent exit 3"* ]] || false
+  [ ! -e "$Q/10-j/status" ]
+  [ "$("$VIBE" queue state | jq .paused)" = true ]
+  "$VIBE" queue resume
+  [ ! -e "$p" ]
+  [ ! -e "$XDG_STATE_HOME/vibe/fails" ]
+  drain
+  [ "$(cat "$Q/10-j/status")" = "done" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fails")" = 0 ]
+}
+
 @test "add: moves a prepared dir in as <time>-<repo>-<branch>, in order; --now; refuses bad input" {
   local r a b
   r="$(make_repo proj)"

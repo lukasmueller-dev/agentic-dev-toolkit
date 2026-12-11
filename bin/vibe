@@ -11,7 +11,7 @@
 #                                   queue prepared job dirs as staged (the runner starts none); --start queues them as add does
 #   vibe queue start <id>...        staged jobs become queued
 #   vibe queue archive <id>...      move reviewed jobs out of the queue
-#   vibe queue pause | resume       stop or allow new starts; running jobs finish
+#   vibe queue pause | resume       stop or allow new starts; running jobs finish; 3 quick failures in a row pause too
 #   vibe queue settings             the Settings page's facts as JSON: commit, toolkit, servers, conf
 #   vibe queue conf <key>=<value>   set one queue.conf key: after, review_*, memory_max
 #   vibe queue unlimit              clear the usage limit or API error so jobs start again
@@ -183,6 +183,24 @@ job_end() {
   date '+%F %T' >"$1/ended"
   rm -f "$1/pid"
   [[ -z "$(jget "$1/job" recurring)" ]] || job_state_update "$1" "$2"
+  breaker "$1" "$2" "$3"
+}
+
+BREAK_MAX=3    # quick failures in a row that pause the queue
+BREAK_SECS=300 # a failure less than this many seconds after its start is quick
+
+# breaker JOB STATUS NOTE — counts quick failures in a row in `fails`; any other end sets the count to 0, a stop
+# leaves it. The BREAK_MAX-th writes `<id>: NOTE` to `paused`. A job that ended before its start file is quick.
+# shortcut: two jobs that end at the same moment can lose one count; lock `fails` if the pause comes late.
+breaker() {
+  local n=0 s
+  if [[ "$3" == stopped ]]; then return 0; fi
+  s="$(mtime "$1/started")"
+  if [[ "$2" == failed ]] && ((s == 0 || $(date +%s) - s < BREAK_SECS)); then
+    n=$(($(head -n 1 "$QROOT/fails" 2>/dev/null || echo 0) + 1))
+  fi
+  echo "$n" >"$QROOT/fails"
+  if ((n >= BREAK_MAX)); then echo "${1##*/}: $3" >"$QROOT/paused"; fi
 }
 
 # job_final JOB — true when the job has ended.
@@ -1683,7 +1701,7 @@ cmd_queue_pause() {
   echo "paused: no new job starts; running jobs finish"
 }
 cmd_queue_resume() {
-  rm -f "$QROOT/paused"
+  rm -f "$QROOT/paused" "$QROOT/fails"
   echo "resumed"
 }
 # vibe queue unlimit — clear the usage limit or API error so jobs start again.
