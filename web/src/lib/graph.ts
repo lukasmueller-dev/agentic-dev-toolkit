@@ -66,7 +66,7 @@ export function snap(nodes: Node[]) {
   for (const n of nodes) Object.assign(n, { x: n.hx, y: n.hy, vx: 0, vy: 0 });
 }
 
-/** Moves two overlapping boxes apart, so they keep 12 px: sideways for boxes side by side, else up or down. A fixed box does not move. */
+/** Moves two overlapping boxes apart, so they keep 12 px: sideways for boxes side by side, else up or down. A fixed box does not move. Side by side in the wrong order, they pass through each other, or a box pulled past its neighbour stays there. */
 function part(p: Node, q: Node, pFixed: boolean, qFixed: boolean) {
   if (pFixed && qFixed) return;
   const ox = Math.min(p.x + p.w + 12 - q.x, q.x + q.w + 12 - p.x);
@@ -75,6 +75,7 @@ function part(p: Node, q: Node, pFixed: boolean, qFixed: boolean) {
   const dx = q.x + q.w / 2 - (p.x + p.w / 2);
   const dy = q.y + q.h / 2 - (p.y + p.h / 2);
   const [axis, o, d] = Math.abs(dx) / (p.w + q.w) >= Math.abs(dy) / (p.h + q.h) ? (["x", ox, dx] as const) : (["y", oy, dy] as const);
+  if (axis === "x" && d >= 0 !== q.hx >= p.hx) return;
   const sign = d >= 0 ? -1 : 1; // p moves away from q
   const pShare = pFixed ? 0 : qFixed ? 1 : 0.5;
   p[axis] += sign * o * pShare;

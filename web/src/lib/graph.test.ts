@@ -105,6 +105,13 @@ describe("the forces", () => {
     nodes.forEach((n) => expect(Math.abs(n.y)).toBeLessThan(0.5));
   });
 
+  it("bring a box pulled past its neighbour back to its place in the row", () => {
+    const nodes = row(5);
+    nodes[0].x = 500; // Agent released right of /code-review and /unslop
+    expect(run(nodes, 0.3)).toBeLessThan(2000);
+    nodes.forEach((n) => expect(Math.abs(n.x - n.hx)).toBeLessThan(0.5));
+  });
+
   it("never move a held or an open box to part an overlap", () => {
     const nodes = row(3, 1);
     nodes[0].x = nodes[1].x - 20; // box 0 lies over the open box 1
