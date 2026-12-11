@@ -395,7 +395,7 @@ pr_title_fallback() {
 job_gate() {
   local d="$1" s="${2:-}" wt cmd label
   wt="$(jstate "$d" worktree)"
-  rm -f "$d/gate$s"
+  rm -f "$d/gate$s" "$d/gate$s.log" # a run that returns early must not keep the last run's log
   agent_git -C "$wt" fetch -q origin "refs/heads/$(jstate "$d" base)" 2>/dev/null || return 0
   cmd="$(agent_git -C "$wt" show FETCH_HEAD:.vibe-jobs/gate 2>/dev/null || true)"
   [[ -n "$cmd" ]] || return 0

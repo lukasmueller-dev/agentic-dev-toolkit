@@ -357,6 +357,17 @@ EOF
   drain
   [ "$(cat "$Q/03-c/status")" = "done" ]
   [ ! -e "$Q/03-c/repair.md" ]
+  # A rerun with no gate result (the gate left origin, or the fetch failed) keeps no log of the red run.
+  echo 'exit 1' >"$r/.vibe-jobs/gate"
+  git -C "$r" commit -q -am "chore: red gate" && git -C "$r" push -q origin main
+  cat >"$STUBS/claude.more" <<EOF
+[ "\$mode" != repair ] || { git -C "$r" rm -q .vibe-jobs/gate && git -C "$r" commit -q -m "chore: no gate" && git -C "$r" push -q origin main; }
+EOF
+  mkjob 04-d "$r" task-d ok after=unslop 'check=test -f work.txt'
+  drain
+  [ "$(cat "$Q/04-d/status")" = "done" ]
+  [ ! -e "$Q/04-d/gate-agent.log" ]
+  [ "$("$VIBE" queue state | jq -r '.jobs[] | select(.id == "04-d") | .steps[] | select(.name == "first-checks") | .state')" = "done" ]
 }
 
 @test "check: a red gate on a report job or a job with no commits is a note, no repair" {
