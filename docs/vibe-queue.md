@@ -260,8 +260,8 @@ The job finds its dir in `$VIBE_JOB_DIR` (`queue/<id>/agent/`). Job settings:
 [`claude/vibe-job-settings.json`](../claude/vibe-job-settings.json) — no
 unsandboxed retry, no push to `main`/`master`, no `gh pr merge`, no `ssh`/`scp`/`sftp`, no read of `~/.ssh`.
 Its `env` sets `GIT_ALLOW_PROTOCOL=https:file` and `RSYNC_RSH=false`, so `git` and `rsync` start no ssh unless a command overrides them.
-A Bash command that names `GIT_ALLOW_PROTOCOL`, `RSYNC_RSH` or `GIT_SSH` is denied. A commit message that names one is denied too.
-A clustered short flag such as `rsync -ave ssh` is not matched, so it still starts ssh. File tools
+The job settings deny a Bash command that names `GIT_ALLOW_PROTOCOL`, `RSYNC_RSH` or `GIT_SSH`, a `git commit -m` message included.
+The deny rules do not match a clustered short flag such as `rsync -ave ssh`, so that rsync command still starts ssh. File tools
 (Write, Edit, NotebookEdit) are fenced to the worktree and the job dir by
 `blockWritesOutsideWorkingDirectories`; the runners pass `--add-dir "$VIBE_JOB_DIR"`.
 The sandbox may not write `queue/` or `~/.local/state/gpu-queue`: the runner runs git in `worktree` and TERMs `agent-pid` unsandboxed.

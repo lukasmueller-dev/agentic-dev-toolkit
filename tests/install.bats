@@ -763,16 +763,16 @@ EOF
 
 @test "claude settings: agent jobs cannot ssh, scp, sftp or read ~/.ssh" {
   local r f="$REPO_ROOT/claude/vibe-job-settings.json"
-  # No agent job needs ssh, because the remotes are HTTPS and the runner pushes.
-  # An agent job cannot reach the cluster login node.
+  # The loop checks that the four ssh deny rules exist.
   for r in 'Bash(ssh:*)' 'Bash(scp:*)' 'Bash(sftp:*)' 'Read(~/.ssh/**)'; do
     jq -e --arg r "$r" '.permissions.deny | index($r)' "$f"
   done
 }
 
 @test "claude settings: agent jobs get no ssh transport through git or rsync, which run unsandboxed" {
-  # `sandbox.excludedCommands` in `claude/settings.json` (git clone, pull, push and rsync) runs outside the sandbox with the user's ssh keys.
-  # A deny rule matches the command text only. The `env` block sets the guard; the next test covers a command that overrides it.
+  # The commands listed in `sandbox.excludedCommands` (git clone, pull, push and rsync) run outside the sandbox with the user's ssh keys.
+  # A deny rule matches the command text only. The `env` block turns ssh off for git and rsync.
+  # The next test covers a command that overrides the `env` block.
   local gap rsh src="$BATS_TEST_TMPDIR/src"
   gap="$(jq -er '.env.GIT_ALLOW_PROTOCOL' "$REPO_ROOT/claude/vibe-job-settings.json")"
   rsh="$(jq -er '.env.RSYNC_RSH' "$REPO_ROOT/claude/vibe-job-settings.json")"
@@ -784,7 +784,7 @@ EOF
     [ "$status" -ne 0 ]
     [[ "$output" == *"transport 'ssh' not allowed"* ]] || false
   done
-  # a local clone still works (the repo's own gate clones into mktemp)
+  # A local clone still works, because the repo's own gate clones into mktemp.
   env GIT_ALLOW_PROTOCOL="$gap" git clone -q "$BATS_TEST_TMPDIR/g" "$BATS_TEST_TMPDIR/g2"
   if command -v rsync >/dev/null; then
     # a stub ssh marks that rsync started it
