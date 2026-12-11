@@ -11,11 +11,12 @@ const csp: Plugin = {
   transformIndexHtml: () => [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: CSP }, injectTo: "head-prepend" }],
 };
 
-// base /queue/: tailscale serves the build there and bin/vibe-web at /queue/api.
+// base ./: one build works under /dev/ and the old /queue/. tailscale serves it there, and bin/vibe-web at <path>/api.
 export default defineConfig({
-  base: "/queue/",
+  base: "./",
   plugins: [react(), tailwindcss(), csp],
   resolve: { alias: { "@": fileURLToPath(new URL("src", import.meta.url)) } },
-  server: { proxy: { "/queue/api": "http://127.0.0.1:7341" } },
+  // npm run dev: open /dev/. At / the page finds no API.
+  server: { proxy: { "/dev/api": "http://127.0.0.1:7341", "/queue/api": "http://127.0.0.1:7341" } },
   test: { include: ["src/**/*.test.{ts,tsx}"] },
 });

@@ -17,7 +17,7 @@ ID=20261104-080000-proj-task
   run "$REPO_ROOT/bin/vibe" queue pause
   [ "$status" -eq 0 ]
   [ -e "$Q/paused" ]
-  [ "$(get /queue/api/state | sed '$d' | jq -r .paused)" = true ]
+  [ "$(get /dev/api/state | sed '$d' | jq -r .paused)" = true ]
   run "$REPO_ROOT/bin/vibe" queue resume
   [ "$status" -eq 0 ]
   [ ! -e "$Q/paused" ]
@@ -27,7 +27,7 @@ ID=20261104-080000-proj-task
   local r
   qjob "$ID" staged
   for r in state settings pause start retry merge seen whoami update-toolkit "job/$ID/log" nope; do
-    run req POST "/queue/api/$r" -H 'Tailscale-User-Login: me@example.com' -H "Origin: https://127.0.0.1:$PORT" \
+    run req POST "/dev/api/$r" -H 'Tailscale-User-Login: me@example.com' -H "Origin: https://127.0.0.1:$PORT" \
       -H 'Content-Type: application/json' -d "{\"id\": \"$ID\"}"
     [[ "${lines[${#lines[@]} - 1]}" != 2* ]] || false
   done
@@ -35,26 +35,30 @@ ID=20261104-080000-proj-task
   [ ! -e "$Q/last-visit" ]
   [ ! -e "$Q/actions.log" ]
   [ "$(cat "$Q/queue/$ID/status")" = staged ]
-  run req GET /queue/api/state
+  run req GET /dev/api/state
   [ "${lines[1]}" = 403 ]
-  run req GET /queue/api/state -H 'Tailscale-User-Login: other@example.com'
+  run req GET /dev/api/state -H 'Tailscale-User-Login: other@example.com'
   [ "${lines[1]}" = 403 ]
 }
 
 @test "vibe-web: no web_login in queue.conf: 403 for everyone" {
   printf 'web_port=%s\n' "$PORT" >"$XDG_CONFIG_HOME/vibe/queue.conf"
-  run req GET /queue/api/state -H 'Tailscale-User-Login: me@example.com'
+  run req GET /dev/api/state -H 'Tailscale-User-Login: me@example.com'
   [ "${lines[1]}" = 403 ]
 }
 
-@test "vibe-web: an unknown or dropped route is 404; a route works with and without the mount prefix" {
+@test "vibe-web: an unknown or dropped route is 404; a route works under /dev/api, the old /queue/api and no prefix" {
   local r
-  for r in /queue/api/nope /nope /queue/api/whoami /queue/api/seen; do
+  for r in /dev/api/nope /queue/api/nope /nope /dev/api/whoami /dev/api/seen /api/settings /other/api/settings /dev/api/queue/api/settings; do
     run req GET "$r" -H 'Tailscale-User-Login: me@example.com'
     [ "${lines[1]}" = 404 ]
   done
-  run req GET /settings -H 'Tailscale-User-Login: me@example.com'
-  [ "${lines[1]}" = 200 ]
+  for r in /dev/api/settings /queue/api/settings /settings; do
+    run req GET "$r" -H 'Tailscale-User-Login: me@example.com'
+    [ "${lines[1]}" = 200 ]
+    run req GET "$r"
+    [ "${lines[1]}" = 403 ]
+  done
 }
 
 @test "vibe-web: the unit runs only on a server" {
@@ -69,7 +73,7 @@ s = socket.create_connection(("127.0.0.1", int(sys.argv[1])))
 s.sendall(b"GET /state HTTP/1.1\r\n")
 time.sleep(5)' "$PORT" &
   sleep 0.5
-  run req GET /queue/api/settings -H 'Tailscale-User-Login: me@example.com' --max-time 2
+  run req GET /dev/api/settings -H 'Tailscale-User-Login: me@example.com' --max-time 2
   [ "${lines[1]}" = 200 ]
   kill $! 2>/dev/null || true
 }
@@ -377,7 +381,7 @@ optin() {
   kill "$(cat "$BATS_TEST_TMPDIR/web.pid")" && wait "$(cat "$BATS_TEST_TMPDIR/web.pid")" || true
   printf 'review_rounds=2   # two\nweb_port=%s      # the page endpoint\nweb_login=me@example.com   # your login\n' "$PORT" >"$XDG_CONFIG_HOME/vibe/queue.conf"
   web_start
-  run req GET /queue/api/settings -H 'Tailscale-User-Login: me@example.com'
+  run req GET /dev/api/settings -H 'Tailscale-User-Login: me@example.com'
   [ "${lines[1]}" = 200 ]
 }
 
@@ -400,7 +404,7 @@ optin() {
   touch "$u/claude-rc@.service" "$u/claude-rc@thesis.service"
   ln -s "$u/claude-rc@thesis.service" "$u/default.target.wants/claude-rc@thesis.service"
   ln -s "$u/claude-rc@.service" "$u/default.target.wants/claude-rc@agentic-dev-toolkit.service"
-  run get /queue/api/settings
+  run get /dev/api/settings
   [ "${lines[1]}" = 200 ]
   [ "$(jq -r '.servers | join(",")' <<<"${lines[0]}")" = agentic-dev-toolkit,thesis ]
 }
@@ -454,19 +458,19 @@ optin() {
   echo "gate ok" >"$d/gate.log"
   ln -s "$d/job" "$d/pr.md"
   echo '{"type":"system"}' >"$d/log"
-  run get "/queue/api/job/$ID/report.md"
+  run get "/dev/api/job/$ID/report.md"
   [ "${lines[0]}" = "# the report" ]
   [ "${lines[1]}" = 200 ]
   echo "**Changed:** x" >"$d/pr-body.md"
-  [ "$(get "/queue/api/job/$ID/pr-body.md" | sed -n 1p)" = "**Changed:** x" ]
+  [ "$(get "/dev/api/job/$ID/pr-body.md" | sed -n 1p)" = "**Changed:** x" ]
   echo '$ make check' >"$d/check.log"
   echo "**R1** — 0 findings" >"$d/round-details.md"
-  [ "$(get "/queue/api/job/$ID/check.log" | sed -n 1p)" = '$ make check' ]
-  [ "$(get "/queue/api/job/$ID/round-details.md" | sed -n 1p)" = "**R1** — 0 findings" ]
+  [ "$(get "/dev/api/job/$ID/check.log" | sed -n 1p)" = '$ make check' ]
+  [ "$(get "/dev/api/job/$ID/round-details.md" | sed -n 1p)" = "**R1** — 0 findings" ]
   run curl -s -D - -o /dev/null -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/job/$ID/gate.log"
   [[ "$output" == *"Content-Type: text/plain; charset=utf-8"*"X-Content-Type-Options: nosniff"* ]] || false
   for p in "job/$ID/log" "job/$ID/status" "job/$ID/pr.md" "job/$ID/../$ID/note" "job/$ID/.." "job/../queue/$ID/note" "job/$ID/missing/note"; do
-    run get "/queue/api/$p" --path-as-is
+    run get "/dev/api/$p" --path-as-is
     [[ "$output" == *$'\n404' ]] || false
   done
   run req GET "/job/$ID/report.md"
@@ -478,9 +482,9 @@ optin() {
   qjob "$ID" "done"
   printf '# Agent job\n' >"$d/prompt.md"
   printf '# Spec\n' >"$d/spec.md"
-  [ "$(get "/queue/api/job/$ID/job" | sed -n 1p)" = "$(sed -n 1p "$d/job")" ]
-  [ "$(get "/queue/api/job/$ID/prompt.md" | sed -n 1p)" = "# Agent job" ]
-  [ "$(get "/queue/api/job/$ID/spec.md" | sed -n 1p)" = "# Spec" ]
+  [ "$(get "/dev/api/job/$ID/job" | sed -n 1p)" = "$(sed -n 1p "$d/job")" ]
+  [ "$(get "/dev/api/job/$ID/prompt.md" | sed -n 1p)" = "# Agent job" ]
+  [ "$(get "/dev/api/job/$ID/spec.md" | sed -n 1p)" = "# Spec" ]
 }
 
 @test "GET job/<id>/<file> and log/stream: an archived job is read from the latest archive/<month>/" {
@@ -490,8 +494,8 @@ optin() {
   echo "# the old report" >"$Q/archive/2026-10/$ID/report.md"
   echo "# the report" >"$d/report.md"
   echo 'plain line' >"$d/log"
-  [ "$(get "/queue/api/job/$ID/report.md" | sed -n 1p)" = "# the report" ]
-  run curl -s --max-time 10 -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/queue/api/job/$ID/log/stream"
+  [ "$(get "/dev/api/job/$ID/report.md" | sed -n 1p)" = "# the report" ]
+  run curl -s --max-time 10 -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/dev/api/job/$ID/log/stream"
   [ "$(grep '^data: "' <<<"$output")" = 'data: "plain line"' ]
 }
 
@@ -499,10 +503,10 @@ optin() {
   local d="$Q/archive/2026-11/$ID"
   mkdir -p "$d"
   echo "**R1** — 0 findings" >"$d/round-details.md"
-  run get "/queue/api/job/$ID/round-details.md"
+  run get "/dev/api/job/$ID/round-details.md"
   [ "${lines[0]}" = "**R1** — 0 findings" ]
   [ "${lines[1]}" = 200 ]
-  run get "/queue/api/job/$ID/gate.log"
+  run get "/dev/api/job/$ID/gate.log"
   [[ "$output" == *$'\n404' ]] || false
 }
 
@@ -510,38 +514,38 @@ optin() {
   local d="$Q/queue/$ID"
   qjob "$ID" running
   printf '$ make test\nok 1\n' >"$d/gate.log"
-  run get "/queue/api/job/$ID/gate.log"
+  run get "/dev/api/job/$ID/gate.log"
   [ "${lines[0]}" = '$ make test' ]
   echo '$ make gate' >"$d/gate-agent.log"
   echo '$ make first' >"$d/check-agent.log"
-  run get "/queue/api/job/$ID/gate-agent.log"
+  run get "/dev/api/job/$ID/gate-agent.log"
   [ "${lines[0]}" = '$ make gate' ]
-  run get "/queue/api/job/$ID/check-agent.log"
+  run get "/dev/api/job/$ID/check-agent.log"
   [ "${lines[0]}" = '$ make first' ]
   { echo '$ make test' && seq 1 60000 && echo 'not ok 1 the end'; } >"$d/check.log"
-  run get "/queue/api/job/$ID/check.log"
+  run get "/dev/api/job/$ID/check.log"
   [ "${lines[${#lines[@]} - 2]}" = 'not ok 1 the end' ]
   [[ "${lines[0]}" =~ ^[0-9]+$ ]] || false
   [ "${#output}" -lt 70000 ]
   { echo '$ make test' && python3 -c 'print("x" * 100000)'; } >"$d/gate.log"
-  run get "/queue/api/job/$ID/gate.log"
+  run get "/dev/api/job/$ID/gate.log"
   [ "${#lines[0]}" -gt 60000 ]
   mkdir -p "$d/out" && echo x >"$d/out/report.md"
-  run get "/queue/api/job/$ID/out/report.md"
+  run get "/dev/api/job/$ID/out/report.md"
   [[ "$output" == *$'\n404' ]] || false
 }
 
 @test "GET state: the vibe queue state JSON; GET settings: commit, toolkit lines, servers and conf; both need the login" {
   qjob "$ID" blocked
   echo "Pick a plan [a] [b]" >"$Q/queue/$ID/needs-you"
-  run get /queue/api/state
+  run get /dev/api/state
   [ "${lines[${#lines[@]} - 1]}" = 200 ]
-  [ "$(get /queue/api/state | sed '$d' | jq -r '.needs_you[] | select(.kind == "line") | "\(.kind) \(.id) \(.options | join(","))"')" = "line $ID:1 a,b" ]
-  [ "$(get /queue/api/state | sed '$d' | jq -r '.jobs[0].state')" = blocked ]
-  run get /queue/api/settings
+  [ "$(get /dev/api/state | sed '$d' | jq -r '.needs_you[] | select(.kind == "line") | "\(.kind) \(.id) \(.options | join(","))"')" = "line $ID:1 a,b" ]
+  [ "$(get /dev/api/state | sed '$d' | jq -r '.jobs[0].state')" = blocked ]
+  run get /dev/api/settings
   [ "${lines[1]}" = 200 ]
   [ "$(jq -r '"\(.commit)|\(.servers | length)|\(.conf | endswith("config/vibe"))"' <<<"${lines[0]}")" = "|0|true" ]
-  run req GET /queue/api/state
+  run req GET /dev/api/state
   [ "${lines[1]}" = 403 ]
 }
 
@@ -550,7 +554,7 @@ optin() {
   qjob "$ID" running
   head -c 70000 /dev/zero | tr '\0' x >"$d/log"
   (sleep 1.5 && printf 'xx\nafter the cut\n' >>"$d/log" && sleep 1 && echo "done" >"$d/status") &
-  run curl -s --max-time 10 -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/queue/api/job/$ID/log/stream"
+  run curl -s --max-time 10 -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/dev/api/job/$ID/log/stream"
   [ "$(grep '^data: "' <<<"$output")" = 'data: "after the cut"' ]
   [[ "$output" == *$'event: end\n'* ]] || false
 }
@@ -560,7 +564,7 @@ optin() {
   qjob "$ID" running
   kill "$(cat "$BATS_TEST_TMPDIR/web.pid")" && wait "$(cat "$BATS_TEST_TMPDIR/web.pid")" || true
   TZ=UTC web_start
-  run get "/queue/api/job/$ID/log/stream"
+  run get "/dev/api/job/$ID/log/stream"
   [ "${lines[1]}" = 404 ]
   {
     printf '{"type":"system","subtype":"init"}\n'
@@ -572,11 +576,11 @@ optin() {
     echo 'plain line'
   } >"$d/log"
   (sleep 1.5 && echo '{"type":"assistant","timestamp":"2026-11-17T09:09:00.000Z","message":{"content":[{"type":"text","text":"Late"}]}}' >>"$d/log" && sleep 1 && echo "done" >"$d/status") &
-  run curl -s --max-time 10 -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/queue/api/job/$ID/log/stream"
+  run curl -s --max-time 10 -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/dev/api/job/$ID/log/stream"
   [ "$(grep -c '^data: "' <<<"$output")" = 31 ]
   [ "$(grep '^data: "' <<<"$output" | sed -n '1p;28,31p' | paste -sd'|' -)" = 'data: "09:05 Text 13 more"|data: "09:05 Text 40 more"|data: "09:08 Edit: Fix the gate"|data: "plain line"|data: "09:09 Late"' ]
   [[ "$output" == *$'event: end\n'* ]] || false
   mv "$d/log" "$d/log.real" && ln -s "$d/log.real" "$d/log"
-  run get "/queue/api/job/$ID/log/stream"
+  run get "/dev/api/job/$ID/log/stream"
   [ "${lines[1]}" = 404 ]
 }
