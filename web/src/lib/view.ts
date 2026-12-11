@@ -103,7 +103,7 @@ export function waitsFor(state: State, job: Job) {
 
 /** Says whether a queued job waits for a free slot or for the merge of the job in `wait=`, or that the `wait=` job ended without a merge. */
 export function queuedWords(state: State, job: Job): string {
-  const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // gone from state: archived over 1 day ago
+  const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // undefined: no job has the id
   // wait_ok from the chain's state and pr: merged or done with no PR starts it; closed or a no-PR reason blocks it.
   // An archived PR can be merged without the `merged` state. With no job on its branch in the queue, the queued job counts as ready; the runner blocks it if GitHub says the PR is not merged.
   const holds = (j: Job) => !j.archived && j.repo === waited?.repo && j.branch === waited.branch && j.wait !== job.wait && ["queued", "running", "done"].includes(j.state);
