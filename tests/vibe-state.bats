@@ -490,6 +490,19 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.jobs[] | select(.branch == "b") | .wait')" = null ]
 }
 
+@test "wait: an archived job over a day old stays in jobs[] while a queued job waits for it" {
+  local a="$XDG_STATE_HOME/vibe/archive/2026-12" z=20261101-090000-proj-z w="$Q/20261207-100000-proj-a" old
+  old="$(date -d '2 days ago' '+%F %T' 2>/dev/null || date -v-2d '+%F %T')"
+  rjob "$a" "$z" "done" /x/proj z
+  echo "$old" >"$a/$z/ended"
+  rjob "$Q" "${w##*/}" queued /x/proj a "wait=$z"
+  state
+  [ "$(q '.jobs[] | "\(.branch) \(.archived)"' | sort | tr '\n' ,)" = "a false,z true," ]
+  echo blocked >"$w/status"
+  state
+  [ "$(q '[.jobs[].branch] | join(",")')" = a ]
+}
+
 @test "babysit: none is null; a URL without session_ is unknown, an unknown id gone, a live pid idle" {
   local c="$BATS_TEST_TMPDIR/claude" start
   export CLAUDE_CONFIG_DIR="$c"
