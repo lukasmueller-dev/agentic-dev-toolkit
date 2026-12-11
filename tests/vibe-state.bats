@@ -108,7 +108,7 @@ q() { jq -r "$1" "$DOC"; }
   rjob "$Q" 20261207-090000-proj-c running /x/proj c after=code
   rjob "$Q" 20261207-090000-proj-c-review1 running /x/proj c after=code review=1 step=code
   state
-  [ "$(q '.jobs[] | select(.branch == "b") | .steps | map("\(.name) \(.state) \(.dir)") | join(",")')" = "agent todo 20261207-090000-proj-b,code todo null,blast-radius todo null,gate todo null,check todo null,pr todo null" ]
+  [ "$(q '.jobs[] | select(.branch == "b") | .steps | map("\(.name) \(.state) \(.dir)") | join(",")')" = "agent todo 20261207-090000-proj-b,first-checks todo null,code todo null,blast-radius todo null,gate todo null,check todo null,pr todo null" ]
   [ "$(q '.jobs[] | select(.branch == "c") | .steps | map("\(.name) \(.state)") | join(",")')" = "agent running,code 1 running,gate todo,pr todo" ]
 }
 
@@ -263,6 +263,59 @@ q() { jq -r "$1" "$DOC"; }
   rjob "$Q" 20261207-110000-proj-b-review1 running /x/proj b after=unslop,code review=1 step=code
   state
   [ "$(q '.jobs[] | select(.branch == "b") | .steps | map("\(.name) \(.state)") | join(",")')" = "agent done,code 1 running,unslop todo,gate todo,pr todo" ]
+}
+
+@test "the first checks get their own step" {
+  local b="$Q/20261207-100000-proj-a" s='.jobs[0].steps | map("\(.name) \(.state) \(.text)") | join(",")'
+  rjob "$Q" "${b##*/}" queued /x/proj a after=code check=true
+  state
+  [ "$(q "$s")" = "agent todo ,first-checks todo ,code todo ,gate todo ,check todo ,pr todo " ]
+  echo running >"$b/status"
+  echo '$ make gate' >"$b/gate-agent.log"
+  state
+  [ "$(q "$s")" = "agent done ,first-checks running ,code todo ,gate todo ,check todo ,pr todo " ]
+  [ "$(q '.jobs[0].steps[1] | "\(.dir) \(.cmd)"')" = "${b##*/} make gate && true" ]
+  # A green gate before check= started: still running.
+  echo 0 >"$b/gate-agent"
+  state
+  [ "$(q '.jobs[0].steps[1].state')" = running ]
+  # A red check=, and the repair session runs.
+  : >"$b/check-agent.log"
+  echo 1 >"$b/check-agent"
+  echo true >"$b/check-repair"
+  : >"$b/repairing"
+  state
+  [ "$(q "$s")" = "agent running ,first-checks failed check exit 1,code todo ,gate todo ,check todo ,pr todo " ]
+  rm "$b/repairing"
+  echo failed >"$b/status"
+  state
+  [ "$(q "$s")" = "agent failed ,first-checks failed check exit 1 after a repair" ]
+  # Repaired: the review round's final run has its own files and leaves the step as it is.
+  echo "done" >"$b/status"
+  echo 0 >"$b/check-agent"
+  rjob "$Q" "${b##*/}-review1" "done" /x/proj a review=1 check=true
+  echo 2 >"$b-review1/gate"
+  state
+  [ "$(q "$s")" = "agent done ,first-checks done repaired,code 1 done ,gate failed exit 2" ]
+  [ "$(q '.jobs[0].steps[1].dir')" = "${b##*/}" ]
+  # A repo with no gate writes no gate-agent.log, so cmd is the check= line alone.
+  rm "$b/gate-agent" "$b/gate-agent.log"
+  state
+  [ "$(q '.jobs[0].steps[1] | "\(.state) \(.cmd)"')" = "done true" ]
+  # No review step: the run after the agent is the final one.
+  rjob "$Q" 20261207-110000-proj-b running /x/proj b after=
+  echo '$ make gate' >"$Q/20261207-110000-proj-b/gate.log"
+  state
+  [ "$(q '.jobs[] | select(.branch == "b") | .steps | map(.name) | join(",")')" = "agent,gate,pr" ]
+  # No check= and no gate file in the repo: no to-do box, because nothing will run.
+  local r="$BATS_TEST_TMPDIR/repo" names='.jobs[] | select(.branch == "c") | .steps | map(.name) | join(",")'
+  mkdir -p "$r/.vibe-jobs"
+  rjob "$Q" 20261207-120000-repo-c queued "$r" c after=code
+  state
+  [ "$(q "$names")" = "agent,code,gate,pr" ]
+  : >"$r/.vibe-jobs/gate"
+  state
+  [ "$(q "$names")" = "agent,first-checks,code,gate,pr" ]
 }
 
 @test "step marks: a running round with check.log and no gate.log is done, the gate step is skipped and check runs" {

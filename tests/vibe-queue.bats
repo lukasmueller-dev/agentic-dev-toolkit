@@ -322,6 +322,15 @@ EOF
   grep -q '^pr create --draft' "$STUBS/gh.log"
   grep -q '^\*\*Check:\*\* exit 1$' "$Q/01-a/pr-body.md"
   [ "$(git -C "$BATS_TEST_TMPDIR/proj.git" show task-a:work.txt)" = work ]
+  # With a review due, a red first check writes the -agent files, still shows in the PR body, and starts no review.
+  mkjob 02-b "$r" task-b ok after=unslop 'check=test -f fixed.txt'
+  drain
+  [ "$(cat "$Q/02-b/status")" = failed ]
+  [ "$(cat "$Q/02-b/check-agent")" = 1 ]
+  [ ! -e "$Q/02-b/check" ]
+  [ ! -e "$Q/02-b-review1" ]
+  grep -q '^\*\*Check:\*\* exit 1$' "$Q/02-b/pr-body.md"
+  grep -q '^\*\*Trust:\*\* check exit 1 after a repair · ' "$Q/02-b/pr-body.md"
 }
 
 @test "check: a red gate or check= that the repair session fixes ends done; a green one needs no repair" {
@@ -348,6 +357,36 @@ EOF
   drain
   [ "$(cat "$Q/03-c/status")" = "done" ]
   [ ! -e "$Q/03-c/repair.md" ]
+  # A rerun with no gate result (origin no longer has the gate, or the fetch failed) keeps no log of the red run.
+  echo 'exit 1' >"$r/.vibe-jobs/gate"
+  git -C "$r" commit -q -am "chore: red gate" && git -C "$r" push -q origin main
+  cat >"$STUBS/claude.more" <<EOF
+[ "\$mode" != repair ] || { git -C "$r" rm -q .vibe-jobs/gate && git -C "$r" commit -q -m "chore: no gate" && git -C "$r" push -q origin main; }
+EOF
+  mkjob 04-d "$r" task-d ok after=unslop 'check=test -f work.txt'
+  drain
+  [ "$(cat "$Q/04-d/status")" = "done" ]
+  [ ! -e "$Q/04-d/gate-agent.log" ]
+  [ "$("$VIBE" queue state | jq -r '.jobs[] | select(.id == "04-d") | .steps[] | select(.name == "first-checks") | .state')" = "done" ]
+}
+
+@test "check: during the fetch of the run after a repair, the agent stays done and the first checks run" {
+  local r git
+  r="$(make_repo proj)"
+  git="$(command -v git)"
+  # A git that records the queue page's steps at that fetch.
+  cat >"$STUBS/git" <<EOF
+#!/usr/bin/env bash
+if [[ " \$* " == *" fetch "* && -e "$Q/01-a/check-repair" && ! -e "$Q/01-a/repairing" && ! -e "$STUBS/during-fetch" ]]; then
+  "$VIBE" queue state | jq -r '.jobs[0].steps[:2] | map("\(.name) \(.state)") | join(",")' >"$STUBS/during-fetch"
+fi
+exec "$git" "\$@"
+EOF
+  chmod +x "$STUBS/git"
+  touch "$STUBS/repair-fix"
+  mkjob 01-a "$r" task-a ok after=unslop 'check=test -f fixed.txt'
+  drain
+  [ "$(cat "$STUBS/during-fetch")" = "agent done,first-checks running" ]
 }
 
 @test "check: a red gate on a report job or a job with no commits is a note, no repair" {
@@ -483,6 +522,7 @@ died_job() {
   died_job 01-a "$r" task-a
   # The dead run's checks: the queue page reads a left-over log as a finished agent.
   touch "$Q/01-a/gate" "$Q/01-a/gate.log" "$Q/01-a/check" "$Q/01-a/check.log" "$Q/01-a/repairing"
+  touch "$Q/01-a/gate-agent" "$Q/01-a/gate-agent.log" "$Q/01-a/check-agent" "$Q/01-a/check-agent.log" "$Q/01-a/check-repair"
   "$VIBE" queue pause >/dev/null
   drain
   [ "$(cat "$Q/01-a/status")" = queued ]
@@ -811,6 +851,26 @@ EOF
   [ "$(cat "$Q/01-a/check")" = 0 ]
 }
 
+@test "fault: a repair fault in the first checks drops their results while the job waits" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  mkjob 01-a "$r" task-a ok after=unslop 'check=test -f fixed.txt'
+  drain
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ ! -e "$Q/01-a/check-agent" ]
+  [ ! -e "$Q/01-a/check-agent.log" ]
+  [ "$("$VIBE" queue state | jq -r '.jobs[0].steps[] | select(.name == "first-checks") | .state')" = todo ]
+  rm "$STUBS/claude.more"
+  touch "$STUBS/repair-fix"
+  drain
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  [ "$(cat "$Q/01-a/check-agent")" = 0 ]
+}
+
 @test "fault: a repair session cut off with a half repair fails the job, publishes nothing and still writes fault" {
   local r w
   r="$(make_repo proj)"
@@ -1101,6 +1161,31 @@ EOF
   git -C "$r/.claude/worktrees/spec" commit -q -am "docs(spec): three"
   drain
   [ "$(find "$Q" -mindepth 1 -maxdepth 1 | wc -l)" -eq 3 ]
+}
+
+@test "milestones: a job start copies SPEC.md to spec.md in its job dir; a job without SPEC.md or with a symlinked one gets none" {
+  local r d
+  r="$(make_repo proj)"
+  mkwt "$r" spec
+  printf '# Spec\n\n- [ ] one\n- [ ] two\n' >"$r/.claude/worktrees/spec/SPEC.md"
+  git -C "$r/.claude/worktrees/spec" add SPEC.md
+  git -C "$r/.claude/worktrees/spec" commit -q -m "docs(spec): x"
+  mkjob 01-a "$r" spec milestone
+  mkjob 02-b "$r" plain ok
+  mkwt "$r" link
+  echo "secret token" >"$BATS_TEST_TMPDIR/secret"
+  ln -s "$BATS_TEST_TMPDIR/secret" "$r/.claude/worktrees/link/SPEC.md"
+  git -C "$r/.claude/worktrees/link" add SPEC.md
+  git -C "$r/.claude/worktrees/link" commit -q -m "docs(spec): a link"
+  mkjob 03-c "$r" link ok
+  drain
+  [ "$(grep -l '^branch=spec$' "$Q"/*/job | wc -l)" -eq 2 ]
+  for d in "$Q"/*/; do
+    if grep -q '^branch=spec$' "$d/job"; then grep -q '^- \[ \] two' "$d/spec.md"; fi
+  done
+  [ ! -e "$Q/02-b/spec.md" ]
+  [ "$(cat "$Q/03-c/status")" = "done" ]
+  [ ! -e "$Q/03-c/spec.md" ]
 }
 
 @test "run: --drain waits for a job that queues its follow-up after its end status" {
@@ -1760,6 +1845,11 @@ two_findings() {
   [ "$status" -eq 0 ]
   b="$Q/01-a-review2/pr-body.md"
   grep -q '^\*\*Trust:\*\* check pass after a repair · R1 unslop: 2 findings → 2 fixed · R2 unslop: 0 findings · ' "$b"
+  # The final run leaves the first checks, green with no repair, as they were.
+  [ "$(cat "$Q/01-a/check-agent")" = 0 ]
+  [ ! -e "$Q/01-a/check" ]
+  [ ! -e "$Q/01-a/check-repair" ]
+  [ "$(cat "$Q/01-a-review2/check")" = 0 ]
   grep -q '^\*\*R1\*\* — 2 findings → 2 fixed$' "$b"
   grep -q '^\*\*R2\*\* — 0 findings$' "$b"
 }

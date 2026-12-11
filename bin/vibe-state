@@ -109,8 +109,9 @@ def mark(d):
     s = status(d)
     if s == "running":
         # A check log: the agent is done, unless it repairs a red check (`repairing`). A repo with no gate writes no gate.log.
-        gate_log, check_log, repairing = (os.path.exists(os.path.join(d, f)) for f in ("gate.log", "check.log", "repairing"))
-        return "done" if (gate_log or check_log) and not repairing else "running"
+        logs = ("gate.log", "check.log", "gate-agent.log", "check-agent.log")
+        checked = any(os.path.exists(os.path.join(d, f)) for f in logs)
+        return "done" if checked and not os.path.exists(os.path.join(d, "repairing")) else "running"
     return "done" if s == "done" else "failed" if s in YOU else "todo"
 
 
@@ -122,10 +123,10 @@ CHECKS = ("app", "blast-radius")
 CMD = {"app": "verify-* skill", "report": "report.md", "pr": "gh pr create --draft"}
 
 
-def gate_cmd(d):
-    """Line 1 of gate.log: `$ <command>`, or `$ .vibe-jobs/gate` above a multi-line script (job_gate in bin/vibe); the log is uncapped, so one bounded line."""
+def gate_cmd(d, log="gate.log"):
+    """Line 1 of a gate log: `$ <command>`, or `$ .vibe-jobs/gate` above a multi-line script (job_gate in bin/vibe); the log is uncapped, so one bounded line."""
     try:
-        with open(os.path.join(d, "gate.log"), encoding="utf-8", errors="replace") as f:
+        with open(os.path.join(d, log), encoding="utf-8", errors="replace") as f:
             line = f.readline(4096)
     except OSError:
         line = ""
@@ -142,6 +143,11 @@ def command(name, job, d):
         return gate_cmd(d) if d else ".vibe-jobs/gate"
     if name == "check":
         return job.get("check", "")
+    if name == "first-checks":
+        gate = ".vibe-jobs/gate"
+        if d:  # a repo with no gate writes no gate-agent.log
+            gate = gate_cmd(d, "gate-agent.log") if os.path.exists(os.path.join(d, "gate-agent.log")) else ""
+        return " && ".join(filter(None, (gate, job.get("check"))))
     return CMD.get(name, name + " skill")
 
 
@@ -152,6 +158,26 @@ def with_cmd(out, chain, kv):
         d = path.get(s["dir"])
         s["cmd"] = command(s["name"].split(" ")[0], kv.get(d) or kv[chain[0]], d)
     return out
+
+
+def first_checks(b, job, due):
+    """Returns [the first-checks step] from gate-agent and check-agent in base dir b, or [] if the job has none. due: after= has a step and no round exists yet."""
+    codes = {n: first(b, n + "-agent") for n in ("gate", "check")}
+    logs = {n: os.path.exists(os.path.join(b, n + "-agent.log")) for n in codes}
+    open_ = status(b) not in FINAL
+    if not any(logs.values()):
+        # gate.log or check.log: the runner ran the final checks right after the agent, so no review or verify step follows.
+        final = any(os.path.exists(os.path.join(b, f)) for f in ("gate.log", "check.log"))
+        # shortcut: reads the gate in the main checkout, not on origin like job_gate. A checkout behind origin can wrongly show or hide the to-do box. Read origin's gate if that happens.
+        runs = job.get("check") or os.path.exists(os.path.join(job.get("repo", ""), ".vibe-jobs", "gate"))
+        return [step("first-checks", "todo")] if due and runs and open_ and not final else []
+    red = ", ".join("%s exit %s" % (n, v) for n, v in codes.items() if v not in ("", "0"))
+    unfinished = (logs["gate"] and not codes["gate"]) or ((logs["check"] or job.get("check")) and not codes["check"])
+    state = "failed" if red else "done" if not unfinished else "running" if open_ else "failed"
+    text = red
+    if os.path.exists(os.path.join(b, "check-repair")) and not os.path.exists(os.path.join(b, "repairing")):
+        text = red + " after a repair" if red else "repaired" if state == "done" else ""
+    return [step("first-checks", state, text, b)]
 
 
 def steps(b, chain, kv):
@@ -167,6 +193,8 @@ def steps(b, chain, kv):
     after = job["after"] if "after" in job else conf("after", "") if "after" in CONF_KEYS else "code,unslop,blast-radius"
     entries = list(dict.fromkeys("code" if e == "review" else e for e in after.split(",") if e))
     fixes, checks = [e for e in entries if e not in CHECKS], [e for e in entries if e in CHECKS]
+    if b in kv:
+        out += first_checks(b, job, bool(entries) and len(chain) == 1)
     rounds = sorted((d for d in chain if kv[d].get("review", "").isdigit()), key=lambda d: int(kv[d]["review"]))
     for d in rounds:
         n, last, m, v = kv[d]["review"], d, mark(d), ""

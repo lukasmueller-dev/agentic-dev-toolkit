@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { State, Step } from "../src/api";
-import { NOW, PR_BODY, STATE } from "../src/lib/fixture";
+import { JOB_FILE, NOW, PR_BODY, PROMPT_MD, SPEC_MD, STATE } from "../src/lib/fixture";
 
 /** Opens the page with the fixture state and the clock fixed at NOW. Records each non-GET request in `writes`. */
 async function open(page: Page, state = STATE) {
@@ -10,6 +10,10 @@ async function open(page: Page, state = STATE) {
   await page.route("**/queue/api/state", (r) => r.fulfill({ json: state }));
   await page.route("**/queue/api/settings", (r) => r.fulfill({ json: { commit: "1234abc", toolkit: [], servers: ["toolkit", "thesis"], conf: "~/.config/vibe" } }));
   await page.route("**/queue/api/job/*/pr-body.md", (r) => r.fulfill({ body: PR_BODY, contentType: "text/plain" }));
+  await page.route("**/queue/api/job/*/job", (r) => r.fulfill({ body: JOB_FILE, contentType: "text/plain" }));
+  await page.route("**/queue/api/job/*/prompt.md", (r) => r.fulfill({ body: PROMPT_MD, contentType: "text/plain" }));
+  await page.route("**/queue/api/job/*/spec.md", (r) => r.fulfill({ status: 404, json: { error: "no file" } }));
+  await page.route("**/queue/api/job/*-docs/spec.md", (r) => r.fulfill({ body: SPEC_MD, contentType: "text/plain" }));
   await page.route("**/queue/api/job/*/log/stream", (r) =>
     r.fulfill({ contentType: "text/event-stream", body: 'data: "14:52 Edit: trim the README"\n\nevent: end\ndata: \n\n' }),
   );
@@ -29,19 +33,22 @@ const at = (name: string, state: Step["state"], dir: string | null): Step => ({ 
 const side = (page: Page) => page.getByRole("navigation", { name: "Jobs by repo" });
 const bar = (page: Page) => page.getByRole("banner");
 const filter = (page: Page, name: string) => side(page).getByRole("group", { name: "Filter" }).getByRole("button", { name: new RegExp(`^${name}`) });
-const repos = (page: Page) => side(page).getByRole("region").filter({ hasNotText: /need you/ });
+const repos = (page: Page) => side(page).getByRole("region").filter({ hasNotText: /Next recurring run/ });
+const pill = (page: Page) => page.getByRole("main").getByRole("article").getByTestId("pill");
 const job = (page: Page) => page.getByRole("main").getByRole("article");
 // A card's name starts with its badge word, so find it by its text.
 const card = (page: Page, name: string) => job(page).getByRole("list").getByRole("button").filter({ hasText: new RegExp(`^${name}`) });
+const graph = (page: Page) => job(page).getByRole("region", { name: "Graph of the pipeline" });
+const boxOf = (page: Page, name: string) => graph(page).locator("li[data-box]").filter({ has: page.getByRole("button").filter({ hasText: new RegExp(`^${name}`) }) });
 
 test("Desk: the top bar, then the job list and the job; the page opens on the first job that needs you", async ({ page }) => {
   const writes = await open(page);
   await expect(bar(page).getByRole("link", { name: "vibe queue" })).toHaveAttribute("href", "#/");
-  await expect(bar(page).getByRole("navigation", { name: "Tabs" }).getByRole("link")).toHaveText(["Home", "Recurring", "Settings"]);
+  await expect(bar(page).getByRole("navigation", { name: "Tabs" }).getByRole("link")).toHaveText(["Home", /^Recurring/, "Settings"]);
   await expect(bar(page).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await expect(bar(page).locator("svg")).toHaveCount(0); // no logo
-  await expect(side(page).getByRole("region", { name: "Summary" })).toHaveText("4 jobs need you · 2 run · 2 wait1 PR merged today · 1 job failed todayNext recurring run: proofread (thesis) on 2026-12-10");
-  await expect(repos(page)).toHaveText([/^lab2Next merge: none/, /^thesis1Next merge: PR #31, by hand/, /^toolkit5Next merge: none/]);
+  await expect(repos(page)).toHaveText([/^labSweep/, /^thesisNext merge: PR #31, by hand/, /^toolkitfix\(lint\)/]); // no job count; no Next merge line that says none
+  await expect(side(page)).not.toContainText("Next merge: none");
   await expect(filter(page, "Running")).toHaveText("Running2");
   await expect(filter(page, "Open")).toHaveText("Open8");
   await expect(filter(page, "Archived")).toHaveText("Archived2");
@@ -53,8 +60,9 @@ test("Desk: the top bar, then the job list and the job; the page opens on the fi
   await expect(sweep.getByRole("img")).toHaveAccessibleName("failed");
   await expect(side(page).getByRole("button", { name: /React queue page/ })).toContainText("Needs you");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sweep the learning rate");
-  await expect(job(page).getByRole("definition").first()).toContainText("Failed");
-  await expect(card(page, "Checks")).toContainText("not in this job"); // a job with no check keeps a dashed Checks box
+  await expect(pill(page)).toHaveText("Failed");
+  await expect(job(page).getByRole("definition")).toHaveCount(0); // no Status, Stage, Time and Merge list
+  await expect(card(page, "Final checks")).toContainText("not in this job"); // a job with no check keeps a dashed Final checks box
   await expect(page).toHaveTitle("(3) vibe queue");
   expect((await side(page).boundingBox())!.width).toBeCloseTo(1440 * 0.22, 0);
   // No fullPage on the desk: it resizes the viewport and remounts JobView.
@@ -62,15 +70,60 @@ test("Desk: the top bar, then the job list and the job; the page opens on the fi
   expect(writes).toEqual([]);
 });
 
-test("Desk: at 2560 px the list column stops at 440 px and the job article at 1680 px; the boxes share its width", async ({ page }) => {
+test("Desk: at 2560 px the list column stops at 440 px and the job article at 1680 px; the graph band spans the article", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1440 });
   await open(page);
   await side(page).getByRole("button", { name: /React queue page/ }).click();
   expect((await side(page).boundingBox())!.width).toBe(440);
   expect((await job(page).boundingBox())!.width).toBe(1680);
-  const boxes = job(page).getByRole("list").first();
-  expect((await boxes.boundingBox())!.width).toBeGreaterThan(1500);
+  expect((await graph(page).boundingBox())!.width).toBe(1680); // edge to edge, over the article's padding
   await page.screenshot({ path: "test-results/desk-job-2560.png" });
+});
+
+test("Desk: one bar: the brand, the tabs at the job area's text edge, the counts and babysit; no Summary band, no path row", async ({ page }) => {
+  const writes = await open(page);
+  const header = bar(page);
+  expect((await header.boundingBox())!.height).toBe(56);
+  await expect(page.getByRole("region", { name: "Summary" })).toHaveCount(0);
+  const counts = header.getByRole("list", { name: "Summary" }).getByRole("listitem");
+  await expect(counts).toHaveText(["4 need you", "2 running", "2 waiting", "1 merged today"]);
+  await expect(counts.first()).toHaveClass(/bg-ink/); // need you > 0: a filled ink chip
+  await expect(page.locator("body")).not.toContainText(/failed\stoday/i);
+  const recurring = header.getByRole("link", { name: /^Recurring/ });
+  await expect(recurring).toHaveText("RecurringDec 10");
+  await expect(recurring.getByText("Dec 10")).toHaveAttribute("title", "proofread (thesis) on 2026-12-10");
+  const babysit = header.getByRole("link", { name: /Babysit session/ });
+  expect((await babysit.boundingBox())!.x).toBeGreaterThan((await counts.last().boundingBox())!.x);
+  // The first tab's text starts at the job area's text edge, also beside the centered article.
+  for (const width of [1440, 2560, 3440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const home = (await header.getByRole("link", { name: "Home" }).boundingBox())!;
+    expect(home.x + 10).toBeCloseTo((await job(page).boundingBox())!.x + 48, 0);
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  // No path row: the repo is a muted line 4 px above the title.
+  const repo = job(page).getByText("lab", { exact: true });
+  await expect(repo).toHaveAttribute("title", "/home/me/github/lab");
+  const line = (await repo.boundingBox())!;
+  expect((await page.getByRole("heading", { level: 1 }).boundingBox())!.y - (line.y + line.height)).toBe(4);
+  await expect(page.getByRole("main").getByText("/", { exact: true })).toHaveCount(0);
+  await expect(job(page).getByRole("link", { name: "Job page ↗" })).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 800 });
+  expect(await header.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true); // one row, nothing cut off
+  await page.screenshot({ path: "test-results/desk-bar-1024.png" });
+  // A count of 0 is muted, and "need you" at 0 has no chip. With no next run, the tab shows no date.
+  await page.route("**/queue/api/state", (r) => r.fulfill({ json: { ...STATE, jobs: [], recurring: [] } }));
+  await page.reload();
+  await expect(counts).toHaveText(["0 need you", "0 running", "0 waiting", "0 merged today"]);
+  await expect(counts.first()).not.toHaveClass(/bg-ink/);
+  await expect(recurring).toHaveText("Recurring");
+  await page.route("**/queue/api/state", (r) => r.fulfill({ json: { ...STATE, recurring: [{ ...STATE.recurring[0], next_run: null, state: "invalid" }] } }));
+  await page.reload();
+  await expect(recurring).toHaveText("Recurring1 invalid"); // with no valid next run, the tab shows the number of invalid jobs
+  await expect(recurring.getByText("1 invalid")).toHaveAttribute("title", "1 recurring job is invalid");
+  await recurring.click();
+  await expect(counts).toHaveCount(4); // the counts stay on every tab
+  expect(writes).toEqual([]);
 });
 
 test("Desk: the filters Running, Open and Archived; one is always pressed; Archived has no Next merge line", async ({ page }) => {
@@ -82,7 +135,7 @@ test("Desk: the filters Running, Open and Archived; one is always pressed; Archi
   await filter(page, "Running").click();
   await expect(filter(page, "Running")).toHaveAttribute("aria-pressed", "true");
   await filter(page, "Archived").click();
-  await expect(repos(page)).toHaveText([/^toolkit2feat/]);
+  await expect(repos(page)).toHaveText([/^toolkitfeat/]);
   await expect(side(page)).not.toContainText("Next merge");
   await expect(repos(page).getByRole("button")).toHaveText(["feat(vibe): state JSONMergedMerged 2 h ago", "chore: archived by handDoneEnded 5 d ago"]);
   await side(page).getByRole("button", { name: /chore: archived by hand/ }).click();
@@ -96,33 +149,223 @@ test("Desk: the filters Running, Open and Archived; one is always pressed; Archi
   expect(writes).toEqual([]);
 });
 
-test("Desk: a job shows its status, the needs-you box, the pipeline, the stage evidence, the log and the PR text", async ({ page }) => {
+test("Desk: a job shows its status pill, the needs-you box, the pipeline, the stage evidence, the log and the PR text", async ({ page }) => {
   await page.route("**/queue/api/job/*-review1/round-details.md", (r) =>
     r.fulfill({ body: "**R1** — 2 findings → 2 fixed\n\nweb/a.ts:3 a bug → fixed\n\n**R2** — 0 findings\n", contentType: "text/plain" }),
   );
   const writes = await open(page);
   await page.route("**/queue/api/job/*-review1/log/stream", (r) => r.fulfill({ contentType: "text/event-stream", body: "event: end\ndata: \n\n" }));
   await side(page).getByRole("button", { name: /React queue page/ }).click();
-  const fields = job(page).getByRole("definition");
-  await expect(fields).toHaveText(["Needs you Done. Checks passed. Merges after your answer.", "Merge · 1 of 2", "ended 1 h ago", "Merge 1 of 2. Waits for your answer."]);
+  await expect(pill(page)).toHaveText("Needs you");
   await expect(job(page).getByRole("complementary", { name: "Needs you" })).toHaveText("?Keep the old page one more week?Options: yes · no");
-  await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, /^\/code-review1 roundR1: 2 findings → 2 fixed$/, /^Checks/, /^PR/, /^Merge/]);
-  await expect(card(page, "Merge")).toHaveAttribute("aria-pressed", "true");
+  await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, /^\/code-review1 roundR1: 2 findings → 2 fixed$/, /^Final checks/, /^PR/, /^Merge/]);
+  await expect(card(page, "Merge")).toHaveAttribute("aria-expanded", "true");
   await expect(card(page, "/code-review").getByRole("img")).toHaveAccessibleName("done");
   await expect(job(page).getByRole("region", { name: "Stage" })).toContainText("Merge 1 of 2. Waits for your answer.");
   await card(page, "/code-review").click();
-  await expect(card(page, "Merge")).toHaveAttribute("aria-pressed", "false");
+  await expect(card(page, "Merge")).toHaveAttribute("aria-expanded", "false");
+  await expect(card(page, "/code-review")).toHaveAttribute("aria-expanded", "true");
   const stage = job(page).getByRole("region", { name: "Stage" });
-  await expect(stage).toContainText("/code-review · 1 round");
   await expect(stage).toContainText("web/a.ts:3 a bug → fixed");
   await expect(stage).not.toContainText("R2");
   const log = job(page).getByRole("region", { name: "Log" });
   await log.getByRole("button").click();
   await expect(log).toContainText("14:52 Edit: trim the README"); // the review dir has no agent text, so the log shows the job agent's lines
-  await expect(job(page).getByRole("region", { name: "PR text" })).toContainText("Why: A calm page shows only decisions.");
+  await expect(job(page).getByRole("region", { name: "PR text" })).toContainText("WhyA calm page shows only decisions.");
   await expect(page.getByRole("main").getByRole("link", { name: "PR #250 ↗" })).toHaveAttribute("href", "https://github.com/me/toolkit/pull/250");
   await page.screenshot({ path: "test-results/desk-job-1440.png" });
   expect(writes).toEqual([]);
+});
+
+test("Desk: the graph has one open box, the focus stage, with its evidence below its button; a click opens a closed box, a click on the open box closes it", async ({ page }) => {
+  await page.route("**/queue/api/job/*-review1/round-details.md", (r) => r.fulfill({ body: "**R1** — 2 findings → 2 fixed\n\nweb/a.ts:3 a bug → fixed\n", contentType: "text/plain" }));
+  const writes = await open(page);
+  await side(page).getByRole("button", { name: /React queue page/ }).click();
+  const expanded = job(page).getByRole("list").getByRole("button", { expanded: true });
+  await expect(expanded).toHaveCount(1);
+  await expect(card(page, "Merge")).toHaveAttribute("aria-expanded", "true");
+  await expect(card(page, "Merge").getByRole("region")).toHaveCount(0); // the evidence is not inside the button
+  await expect(boxOf(page, "Merge").getByRole("region", { name: "Stage" })).toHaveText("Merge 1 of 2. Waits for your answer.");
+  expect((await boxOf(page, "Merge").boundingBox())!.width).toBeCloseTo(248, 0);
+  expect((await boxOf(page, "Agent").boundingBox())!.width).toBeCloseTo(124, 0);
+  expect((await boxOf(page, "Agent").boundingBox())!.height).toBeCloseTo(88, 0);
+  await expect(card(page, "Final checks")).toHaveText("Final checksgate"); // a closed box: the name, the label, the note (none here)
+  await card(page, "/code-review").click();
+  await expect(expanded).toHaveCount(1);
+  await expect(card(page, "/code-review")).toHaveAttribute("aria-expanded", "true");
+  await expect(boxOf(page, "/code-review").getByRole("region", { name: "Stage" })).toContainText("web/a.ts:3 a bug → fixed");
+  await card(page, "/code-review").click();
+  await expect(expanded).toHaveCount(0);
+  await expect(job(page).getByRole("region", { name: "Stage" })).toHaveCount(0);
+  const tops = async () => new Set(await Promise.all((await graph(page).locator("li[data-box]").all()).map(async (li) => Math.round((await li.boundingBox())!.y)))).size;
+  await expect.poll(tops, { timeout: 8000 }).toBe(1); // at rest the top edges are in line
+  await card(page, "Merge").click();
+  await page.mouse.move(0, 0); // move the pointer away, so no hover dims a box in the screenshot
+  await page.screenshot({ path: "test-results/desk-graph-1440.png", animations: "disabled" });
+  expect(writes).toEqual([]);
+});
+
+test("Desk: a switch between two open boxes keeps the band height until the new box shows its evidence, so the page does not jump", async ({ page }) => {
+  const tall = "**R1** — 20 findings → 20 fixed\n\n" + Array.from({ length: 20 }, (_, i) => `web/a.ts:${i} a bug → fixed`).join("\n\n");
+  await page.route("**/queue/api/job/*-review1/round-details.md", (r) => r.fulfill({ body: tall, contentType: "text/plain" }));
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route("**/queue/api/job/*/gate.log", async (r) => (await held, r.fulfill({ body: "ok 1 the gate\n", contentType: "text/plain" })));
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await open(page);
+  await side(page).getByRole("button", { name: /React queue page/ }).click();
+  await card(page, "/code-review").click();
+  await expect(boxOf(page, "/code-review").getByRole("region", { name: "Stage" })).toContainText("web/a.ts:19");
+  const height = () => graph(page).evaluate((e) => (e as HTMLElement).offsetHeight);
+  await expect.poll(height).toBeGreaterThan(300);
+  const tallBand = await height();
+  // Record the lowest band height over all frames until the evidence of Final checks shows; after it the band may shrink.
+  await graph(page).evaluate((e) => {
+    const w = window as unknown as { low: number };
+    w.low = Infinity;
+    const look = () => {
+      if (e.textContent?.includes("ok 1 the gate")) return;
+      w.low = Math.min(w.low, (e as HTMLElement).offsetHeight);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await card(page, "Final checks").click();
+  await expect(card(page, "Final checks")).toHaveAttribute("aria-expanded", "true");
+  await page.waitForTimeout(300);
+  release();
+  await expect(boxOf(page, "Final checks").getByRole("region", { name: "Stage" })).toContainText("ok 1 the gate");
+  expect(await page.evaluate(() => (window as unknown as { low: number }).low)).toBeGreaterThanOrEqual(tallBand);
+  await expect.poll(height).toBeLessThan(tallBand); // then the band fits the new box
+});
+
+test("Desk: the graph camera: + and − keep k in 0.35–1.6; the wheel zooms and the page does not scroll; a drag on the ground pans; Fit fits again", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await open(page);
+  await side(page).getByRole("button", { name: /React queue page/ }).click();
+  const width = async () => (await boxOf(page, "Agent").boundingBox())!.width;
+  const x = async () => (await boxOf(page, "Agent").boundingBox())!.x;
+  await expect.poll(width).toBeCloseTo(124, 0);
+  for (let i = 0; i < 6; i++) await graph(page).getByRole("button", { name: "Zoom in" }).click();
+  expect(await width()).toBeCloseTo(124 * 1.6, 0);
+  for (let i = 0; i < 10; i++) await graph(page).getByRole("button", { name: "Zoom out" }).click();
+  expect(await width()).toBeCloseTo(124 * 0.35, 0);
+  await graph(page).getByRole("button", { name: "Fit the graph" }).click();
+  expect(await width()).toBeCloseTo(124, 0);
+  const main = page.getByRole("main");
+  expect(await main.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
+  const g = (await graph(page).boundingBox())!;
+  await page.mouse.move(g.x + g.width - 30, g.y + 10); // the empty background, right of the row
+  await page.mouse.wheel(0, 300);
+  await expect.poll(width).toBeCloseTo(124 * Math.exp(-0.45), 0);
+  expect(await main.evaluate((e) => e.scrollTop)).toBe(0);
+  await graph(page).getByRole("button", { name: "Fit the graph" }).click();
+  const x0 = await x();
+  await page.mouse.move(g.x + g.width - 30, g.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width - 130, g.y + 10, { steps: 5 });
+  await page.mouse.up();
+  expect(await x()).toBeCloseTo(x0 - 100, 0);
+  await expect(graph(page)).toHaveCSS("cursor", "grab"); // not grabbing after the release
+  await graph(page).getByRole("button", { name: "Fit the graph" }).click();
+  expect(await x()).toBeCloseTo(x0, 0);
+  await page.mouse.move(g.x + g.width - 30, g.y + 3);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width - 30, g.y - 60); // out of the band before it captures the pointer
+  await page.mouse.up();
+  await page.mouse.move(g.x + g.width - 230, g.y + 10, { steps: 5 });
+  expect(await x()).toBeCloseTo(x0, 0); // the view does not pan when no button is pressed
+  await page.mouse.wheel(40, 2); // a mostly sideways swipe keeps the fit
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await expect.poll(async () => (await boxOf(page, "Merge").boundingBox())!.x + (await boxOf(page, "Merge").boundingBox())!.width).toBeLessThanOrEqual(1024);
+  await expect(graph(page)).toHaveCSS("overflow-x", "clip"); // a box that takes the focus cannot scroll the band
+  await expect(boxOf(page, "Merge").getByRole("region", { name: "Stage" })).toHaveCSS("overscroll-behavior-y", "contain"); // evidence at its end does not scroll the page
+});
+
+test("Desk: Tab to a box outside the view pans the camera to it", async ({ page }) => {
+  await open(page);
+  await side(page).getByRole("button", { name: /React queue page/ }).click();
+  const g = (await graph(page).boundingBox())!;
+  await page.mouse.move(g.x + g.width - 30, g.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width - 830, g.y + 10, { steps: 5 });
+  await page.mouse.up();
+  await graph(page).getByRole("button", { name: "Zoom in" }).click();
+  await job(page).getByRole("button", { name: "Config and prompt" }).focus();
+  for (const name of ["Agent", "/code-review", "Final checks", "PR", "Merge"]) {
+    await page.keyboard.press("Tab");
+    await expect(card(page, name)).toBeFocused();
+    const b = (await card(page, name).boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(g.x);
+    expect(b.x + b.width).toBeLessThanOrEqual(g.x + g.width);
+  }
+});
+
+test("Desk: the open box wraps a long word in its note, and its evidence takes a sideways wheel", async ({ page }) => {
+  const url = "https://api.github.com/repos/me/toolkit/pulls/a-very-long-branch-name-with-no-break-at-all-in-it";
+  const path = "/home/me/github/toolkit/.claude/worktrees/a-very-long-branch-name/tests/a-very-long-test-file-name.bats";
+  await page.route("**/queue/api/job/*/gate.log", (r) => r.fulfill({ body: `not ok 1 ${path}\n`, contentType: "text/plain" }));
+  await open(page, withSteps([at("agent", "done", DOCS), at("gate", "running", DOCS), at("pr", "todo", null)]));
+  await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
+  const evidence = boxOf(page, "Final checks").getByRole("region", { name: "Stage" });
+  await expect(evidence).toContainText("not ok 1");
+  const e = (await evidence.boundingBox())!;
+  await page.mouse.move(e.x + e.width / 2, e.y + e.height / 2);
+  await page.mouse.wheel(300, 0);
+  await expect.poll(() => evidence.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  // A pinch (a wheel with ctrlKey) over evidence that can scroll zooms the graph, not the page.
+  await page.route("**/queue/api/job/*/gate.log", (r) => r.fulfill({ body: "not ok 1 a line\n".repeat(40), contentType: "text/plain" }));
+  await expect.poll(() => evidence.evaluate((el) => el.scrollHeight > el.clientHeight), { timeout: 8000 }).toBe(true);
+  const pinch = await evidence.evaluate((el) => !el.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, ctrlKey: true, bubbles: true, cancelable: true })));
+  expect(pinch).toBe(true);
+  await page.route("**/queue/api/state", (r) => r.fulfill({ json: withSteps([at("agent", "done", DOCS), at("gate", "done", DOCS), { ...at("pr", "failed", DOCS), text: `PR not created: ${url}` }]) }));
+  await expect(card(page, "PR")).toHaveAttribute("aria-expanded", "true", { timeout: 8000 });
+  await expect(card(page, "PR")).toContainText(url);
+  expect(await boxOf(page, "PR").locator(":scope > div").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test("Desk: Enter opens and closes a box, and the focus stays on its button", async ({ page }) => {
+  await open(page);
+  await side(page).getByRole("button", { name: /React queue page/ }).click();
+  await card(page, "Agent").focus();
+  await page.keyboard.press("Enter");
+  await expect(card(page, "Agent")).toHaveAttribute("aria-expanded", "true");
+  await expect(card(page, "Agent")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(card(page, "Agent")).toHaveAttribute("aria-expanded", "false");
+  await expect(card(page, "Agent")).toBeFocused();
+});
+
+test("Desk: a drag on a box pulls it and it floats back; the drag does not open it, a press opens it; a hover dims the boxes not joined to it", async ({ page }) => {
+  await open(page);
+  await side(page).getByRole("button", { name: /React queue page/ }).click();
+  const agent = boxOf(page, "Agent");
+  const home = (await agent.boundingBox())!;
+  await page.mouse.move(home.x + 60, home.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(home.x + 60, home.y + 120, { steps: 8 });
+  expect((await agent.boundingBox())!.y).toBeCloseTo(home.y + 80, 0);
+  await page.mouse.up();
+  await expect(card(page, "Agent")).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(async () => Math.round((await agent.boundingBox())!.y), { timeout: 8000 }).toBe(Math.round(home.y));
+  await card(page, "Final checks").hover();
+  await expect(boxOf(page, "Agent")).toHaveCSS("opacity", "0.3");
+  await expect(boxOf(page, "/code-review")).toHaveCSS("opacity", "1");
+  await expect(boxOf(page, "PR")).toHaveCSS("opacity", "1");
+  await expect(graph(page).locator("path").first()).toHaveCSS("opacity", "0.3"); // the link from Agent to /code-review
+  await card(page, "Agent").click();
+  await expect(card(page, "Agent")).toHaveAttribute("aria-expanded", "true");
+});
+
+test("Desk: the link from a done box to a running one flows, and stands still with reduced motion", async ({ page }) => {
+  await open(page, withSteps([at("agent", "done", DOCS), at("gate", "running", DOCS), at("pr", "todo", null)]));
+  await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
+  const flow = graph(page).locator('[data-link="flow"]');
+  await expect(flow).toHaveCount(1);
+  await expect(flow).toHaveCSS("animation-name", "flow");
+  await expect(graph(page).locator('[data-link="strong"]')).toHaveCount(2); // the links from Final checks to PR and from PR to Merge
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(flow).toHaveCSS("animation-name", "none");
 });
 
 test("Desk: the log is collapsed and opens on a click", async ({ page }) => {
@@ -164,8 +407,8 @@ test("Desk: a red check opens on its log; a failed job links its job page", asyn
   await open(page);
   await expect(page.getByRole("main").getByRole("link", { name: "Job page ↗" })).toHaveAttribute("href", "https://desk.example.ts.net/lab/#/sweep");
   await side(page).getByRole("button", { name: /shellcheck the hooks/ }).click();
-  await expect(card(page, "Checks")).toHaveAttribute("aria-pressed", "true");
-  await expect(card(page, "Checks").getByRole("img")).toHaveAccessibleName("failed");
+  await expect(card(page, "Final checks")).toHaveAttribute("aria-expanded", "true");
+  await expect(card(page, "Final checks").getByRole("img")).toHaveAccessibleName("failed");
   await expect(job(page).getByRole("region", { name: "Stage" })).toContainText("not ok 3 the gate");
 });
 
@@ -174,7 +417,7 @@ test("Desk: a running step's evidence refreshes, and once more when the step end
   await page.route("**/queue/api/job/*/gate.log", (r) => r.fulfill({ body: log, contentType: "text/plain" }));
   await open(page, withSteps([at("agent", "done", DOCS), at("gate", "running", DOCS), at("pr", "todo", null)]));
   await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
-  await expect(card(page, "Checks")).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page, "Final checks")).toHaveAttribute("aria-expanded", "true");
   const stage = job(page).getByRole("region", { name: "Stage" });
   await expect(stage).toContainText("line 1");
   log += "line 2\n";
@@ -184,11 +427,11 @@ test("Desk: a running step's evidence refreshes, and once more when the step end
   await expect(stage).toContainText("not ok 3 the end", { timeout: 8000 });
 });
 
-test("Desk: app and blast-radius get a box each, in step order, marked as one shared verdict; each shows the verify section once", async ({ page }) => {
+test("Desk: app and blast-radius get a box each, in step order, marked as one shared verdict; the open box with a label and no note shows its state word; each shows the verify section once", async ({ page }) => {
   await page.route("**/queue/api/job/*-verify/round-details.md", (r) => r.fulfill({ body: "**V** — pass\n\nthe page builds\n", contentType: "text/plain" }));
   await open(page, withSteps([at("agent", "done", DOCS), at("app", "done", `${DOCS}-verify`), at("blast-radius", "done", `${DOCS}-verify`), at("pr", "todo", null)]));
   await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
-  await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, "/verify-*shared verdict", "/blast-radiusshared verdict", /^Checks/, /^PR/, /^Merge/]);
+  await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, "/verify-*shared verdict", "/blast-radiusshared verdictdone", /^Final checks/, /^PR/, /^Merge/]);
   const stage = job(page).getByRole("region", { name: "Stage" });
   for (const name of ["/verify-*", "/blast-radius"]) {
     await card(page, name.replace("*", "\\*")).click();
@@ -196,14 +439,29 @@ test("Desk: app and blast-radius get a box each, in step order, marked as one sh
   }
 });
 
+test("the first checks box sits before the reviews", async ({ page }) => {
+  await page.route("**/queue/api/job/*/gate-agent.log", (r) => r.fulfill({ body: "$ bats tests/\nok 1 after the agent\n", contentType: "text/plain" }));
+  await page.route("**/queue/api/job/*/check-agent.log", (r) => r.fulfill({ status: 404, json: { error: "no file" } })); // the job has no check=
+  const first = { ...at("first-checks", "done", DOCS), text: "repaired" };
+  await open(page, withSteps([at("agent", "done", DOCS), first, at("code 1", "running", `${DOCS}-review1`), at("gate", "todo", null), at("pr", "todo", null)]));
+  await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
+  await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, "First checksdonerepaired", /^\/code-review/, /^Final checks/, /^PR/, /^Merge/]);
+  await card(page, "First checks").click();
+  const stage = boxOf(page, "First checks").getByRole("region", { name: "Stage" });
+  await expect(stage).toContainText("ok 1 after the agent");
+  await expect(stage).not.toContainText("No evidence yet."); // the absent log leaves no line
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: "test-results/desk-first-checks-1440.png", animations: "disabled" });
+});
+
 test("Desk: a clicked box that leaves the pipeline on a poll gives the selection back to the focus box", async ({ page }) => {
   await open(page, withSteps([at("agent", "running", DOCS), at("unslop", "todo", null), at("gate", "todo", null), at("pr", "todo", null)]));
   await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
   await card(page, "/unslop").click();
-  await expect(card(page, "/unslop")).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page, "/unslop")).toHaveAttribute("aria-expanded", "true");
   await page.route("**/queue/api/state", (r) => r.fulfill({ json: withSteps([at("agent", "failed", DOCS), at("gate", "todo", null), at("pr", "todo", null)]) }));
   await expect(card(page, "/unslop")).toHaveCount(0, { timeout: 8000 });
-  await expect(card(page, "Agent")).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page, "Agent")).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("docs: trim the README");
 });
 
@@ -220,9 +478,27 @@ test("Desk: a poll does not move the page to a job that needs you sooner", async
 
 test("Desk: the status pill of a skipped job says Skipped; a red check on a done job says Failed", async ({ page }) => {
   await open(page, { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-lab-sweep") ? { ...j, state: "skipped" as const } : j)) });
-  await expect(job(page).getByRole("definition").first()).toHaveText(/^Skipped /);
+  await expect(pill(page)).toHaveText("Skipped");
   await side(page).getByRole("button", { name: /shellcheck the hooks/ }).click();
-  await expect(job(page).getByRole("definition").first()).toHaveText(/^Failed /);
+  await expect(pill(page)).toHaveText("Failed");
+});
+
+test("Desk: a queued job says which job it waits for", async ({ page }) => {
+  await open(page, { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-hooks") ? { ...j, wait: DOCS } : j)) });
+  await side(page).getByRole("button", { name: /hooks: one more guard/ }).click();
+  await expect(pill(page)).toHaveText("Queued");
+  await expect(job(page)).toContainText("Queued. Waits for docs to merge.");
+});
+
+test("Desk: a long title with no break wraps and stays left of the pill", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 });
+  const title = "fix_the_very_long_unbreakable_identifier_name_in_the_queue_runner_state_module_x";
+  await open(page, { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-hooks") ? { ...j, title } : j)) });
+  await side(page).getByRole("button", { name: /fix_the_very_long/ }).click();
+  const h1 = page.getByRole("heading", { level: 1 });
+  await expect(h1).toHaveText(title);
+  expect(await h1.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  expect((await h1.boundingBox())!.x + (await h1.boundingBox())!.width).toBeLessThanOrEqual((await pill(page).boundingBox())!.x);
 });
 
 test("Desk: a log stream that got a 404 (no log yet) connects again", async ({ page }) => {
@@ -237,12 +513,61 @@ test("Desk: a log stream that got a 404 (no log yet) connects again", async ({ p
   await expect(log).toContainText("15:10 Edit: fix the finding", { timeout: 10000 });
 });
 
-test("Desk: no button but the filters, job rows, stage boxes and the log header; Recurring and Settings fill the area below the top bar; the title leads back", async ({ page }) => {
+test("Desk: Config and prompt opens a modal window: the config lines, the spec and the prompt; Esc, the Esc × button and the backdrop close it; the focus goes back", async ({ page }) => {
+  const writes = await open(page);
+  await page.route("**/queue/api/job/*-docs/prompt.md", (r) => r.fulfill({ body: PROMPT_MD + "\nA line of the task.\n".repeat(80), contentType: "text/plain" }));
+  await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
+  const button = job(page).getByRole("button", { name: "Config and prompt" });
+  const dialog = page.getByRole("dialog", { name: "Config and prompt" });
+  await expect(button).toHaveAttribute("aria-haspopup", "dialog");
+  await expect(dialog).toBeHidden();
+  await button.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading", { level: 2 }).first()).toHaveText("Config and prompt"); // the spec adds its own h2 headings when it loads
+  await expect(dialog).toContainText("docs: trim the README");
+  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Config", "Spec", "Prompt"]);
+  await expect(dialog.getByRole("term")).toHaveText(["repo", "branch", "model", "effort", "after", "check"]);
+  await expect(dialog.getByRole("definition").last()).toHaveText('test "$(wc -l <README.md)" -lt 120');
+  await expect(dialog.getByRole("region", { name: "Spec" })).toContainText("Cut the rationale");
+  await expect(dialog.getByRole("region", { name: "Prompt" }).getByRole("heading", { level: 1 })).toHaveText("Agent job: docs: trim the README");
+  const box = (await dialog.boundingBox())!;
+  expect(box.width).toBe(760);
+  expect(box.y).toBe(72);
+  expect(box.height).toBeLessThanOrEqual(1000 - 144);
+  expect(await dialog.evaluate((d) => (d.lastElementChild as HTMLElement).scrollHeight > (d.lastElementChild as HTMLElement).clientHeight)).toBe(true); // the body scrolls
+  await page.screenshot({ path: "test-results/desk-overlay.png", animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+  await button.click();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+  await button.click();
+  await dialog.getByRole("region", { name: "Config" }).click(); // a click inside keeps it open
+  await expect(dialog).toBeVisible();
+  const text = (await dialog.getByRole("region", { name: "Prompt" }).getByText("You run unattended.").boundingBox())!;
+  await page.mouse.move(text.x + 4, text.y + text.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(10, 10, { steps: 5 }); // a text selection that ends on the backdrop keeps it open
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(10, 10); // the backdrop
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+  await side(page).getByRole("button", { name: /Train the small model/ }).click();
+  await job(page).getByRole("button", { name: "Config and prompt" }).click();
+  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Config", "Prompt"]); // the job has no spec.md, so the window has no Spec section
+  expect(writes).toEqual([]);
+});
+
+test("Desk: no button but the filters, job rows, stage boxes, the graph's zoom buttons, Config and prompt and the log header; Recurring and Settings fill the area below the top bar; the title leads back", async ({ page }) => {
   const writes = await open(page, { ...STATE, paused: true });
   await expect(bar(page).getByText("Paused")).toBeVisible();
   await expect(side(page).getByRole("region").getByRole("button")).toHaveCount(8); // the open jobs
-  await expect(job(page).getByRole("list").getByRole("button")).toHaveCount(4); // only Agent, Checks, PR and Merge, because the job has no skill step
-  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4);
+  await expect(job(page).getByRole("list").getByRole("button")).toHaveCount(4); // only Agent, Final checks, PR and Merge, because the job has no skill step
+  await expect(graph(page).getByRole("button", { name: /^(Zoom in|Zoom out|Fit the graph)$/ })).toHaveCount(3);
+  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4 + 3 + 1);
   await bar(page).getByRole("link", { name: "Recurring" }).click();
   await expect(bar(page).getByRole("link", { name: "Recurring" })).toHaveAttribute("aria-current", "page");
   await expect(bar(page).getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
@@ -259,7 +584,7 @@ test("Desk: no button but the filters, job rows, stage boxes and the log header;
   await bar(page).getByRole("link", { name: "Home" }).click();
   await side(page).getByRole("button", { name: /Train the small model/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Train the small model");
-  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4 + 1); // this job started, so it has the log header
+  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4 + 3 + 1 + 1); // this job started, so it has the log header
   await expect(page).toHaveURL(/#\/$/);
   expect(writes).toEqual([]);
 });
@@ -291,11 +616,11 @@ test.describe("a phone, 390x844", () => {
   const row = (page: Page, title: RegExp) => list(page).getByRole("button", { name: title });
   const stage = (page: Page, name: string) => job(page).getByRole("list").getByRole("button").filter({ hasText: new RegExp(`^${name}`) });
 
-  test("Phone: the list shows the top row, the Summary, the filter chips and the repos with two-line rows", async ({ page }) => {
+  test("Phone: the list shows the top row, the Summary band, the filters and the repos with two-line rows", async ({ page }) => {
     const writes = await open(page);
     await expect(list(page).getByRole("link", { name: /Babysit session/ })).toHaveAttribute("href", "https://claude.ai/code/session_01abc");
-    await expect(list(page).getByRole("region", { name: "Summary" })).toContainText("4 jobs need you · 2 run · 2 wait");
-    await expect(repos(page)).toHaveText([/^lab2Next merge: none/, /^thesis1Next merge: PR #31, by hand/, /^toolkit5Next merge: none/]);
+    await expect(list(page).getByRole("region", { name: "Summary" })).toContainText("4Need you2Running2Waiting");
+    await expect(repos(page)).toHaveText([/^labSweep/, /^thesisNext merge: PR #31, by hand/, /^toolkitfix\(lint\)/]);
     await expect(row(page, /Sweep the learning rate/)).toHaveText("Sweep the learning rateFailedAgent · ended 20 min ago");
     await expect(row(page, /hooks: one more guard/)).toContainText("Queued 50 min");
     for (const r of await list(page).getByRole("region").getByRole("button").all()) expect((await r.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -324,9 +649,10 @@ test.describe("a phone, 390x844", () => {
     await expect(page.getByRole("main").getByRole("link", { name: "‹ toolkit" })).toBeVisible();
     for (const name of ["‹ toolkit", "PR #250 ↗"]) expect((await page.getByRole("main").getByRole("link", { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(page.getByRole("main").getByRole("link", { name: "PR #250 ↗" })).toHaveAttribute("href", "https://github.com/me/toolkit/pull/250");
-    await expect(job(page).getByRole("definition")).toHaveText(["Needs you Done. Checks passed. Merges after your answer.", "Merge · 1 of 2", "ended 1 h ago", "Merge 1 of 2. Waits for your answer."]);
+    await expect(pill(page)).toHaveText("Needs you");
+    await expect(job(page).getByRole("definition")).toHaveCount(0);
     await expect(job(page).getByRole("complementary", { name: "Needs you" })).toHaveText("?Keep the old page one more week?Options: yes · no");
-    await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, /^\/code-review/, /^Checks/, /^PR/, /^Merge/]);
+    await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, /^\/code-review/, /^Final checks/, /^PR/, /^Merge/]);
     await expect(stage(page, "Merge")).toHaveAttribute("aria-pressed", "true");
     await expect(job(page).getByRole("region", { name: "Stage" })).toHaveText("Merge 1 of 2. Waits for your answer.");
     await stage(page, "/code-review").click();
@@ -345,13 +671,46 @@ test.describe("a phone, 390x844", () => {
     await expect(line).toBeVisible();
     await header.click();
     await expect(line).toBeHidden();
-    await expect(job(page).getByRole("region", { name: "PR text" })).toContainText("Why: A calm page shows only decisions.");
+    await expect(job(page).getByRole("region", { name: "PR text" })).toContainText("WhyA calm page shows only decisions.");
     expect((await job(page).getByRole("region", { name: "PR text" }).getByText("Details").boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await page.screenshot({ path: "test-results/phone-job.png" });
     await page.getByRole("link", { name: "‹ toolkit" }).click();
     await expect(job(page)).toHaveCount(0);
     await expect(list(page)).toBeVisible();
     expect(writes).toEqual([]);
+  });
+
+  test("Phone: Config and prompt fills the screen and closes back to its button", async ({ page }) => {
+    const writes = await open(page);
+    await row(page, /docs: trim the README/).click();
+    const button = job(page).getByRole("button", { name: "Config and prompt" });
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await button.click();
+    const dialog = page.getByRole("dialog", { name: "Config and prompt" });
+    await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Config", "Spec", "Prompt"]);
+    expect(await dialog.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+    const close = dialog.getByRole("button", { name: "Close" });
+    expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.screenshot({ path: "test-results/phone-overlay.png" });
+    await close.click();
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
+    expect(writes).toEqual([]);
+  });
+
+  test("Phone: a long next recurring run truncates in the Summary band, and the list does not scroll sideways", async ({ page }) => {
+    await open(page, { ...STATE, recurring: [{ ...STATE.recurring[0], repo: "/home/me/github/agentic-development-toolkit" }] });
+    await expect(list(page).getByRole("region", { name: "Summary" })).toContainText("codebase-health (agentic-development-toolkit)");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
+  test("Phone: a long word in the PR text wraps inside its card", async ({ page }) => {
+    await open(page);
+    const word = "fix_the_very_long_unbreakable_identifier_name_in_the_queue_runner_state_module_x";
+    await page.route("**/queue/api/job/*/pr-body.md", (r) => r.fulfill({ body: PR_BODY.replace("A calm page shows only decisions.", word), contentType: "text/plain" }));
+    await row(page, /React queue page/).click();
+    await expect(job(page).getByRole("region", { name: "PR text" })).toContainText(word);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
   test("Phone: back closes the job screen, not the page; its entry goes when its job leaves the state; a reload keeps it", async ({ page }) => {
@@ -393,12 +752,12 @@ test.describe("a phone, 390x844", () => {
     await expect(r).toBeFocused();
   });
 
-  test("Phone: no button but the filter chips, job rows, stage rows and the log header", async ({ page }) => {
+  test("Phone: no button but the filter chips, job rows, stage rows, Config and prompt and the log header", async ({ page }) => {
     const writes = await open(page, { ...STATE, paused: true });
     await expect(list(page).getByText("Paused")).toBeVisible();
     await expect(page.getByRole("button")).toHaveCount(3 + 8);
     await row(page, /Train the small model/).click();
-    await expect(page.getByRole("button")).toHaveCount(4 + 1);
+    await expect(page.getByRole("button")).toHaveCount(4 + 1 + 1);
     expect(writes).toEqual([]);
   });
 
