@@ -204,7 +204,7 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 | `archive/<YYYY-MM>/<id>/` | reviewed jobs (`vibe queue archive`); the runner deletes each after 30 days |
 | `web/` | the queue page: the React build of the repo's `web/` (`install.sh`) |
 | `paused` | `vibe queue pause` |
-| `limit` | reset epoch of the last usage limit; no starts before it |
+| `limit` | no starts before this epoch: the latest usage-limit reset, or 15 min after an API 5xx |
 | `wait-seen` | the news lines of the last `vibe queue wait` read: the next `wait` starts from them |
 | `babysit` | the babysit session's URL (`vibe queue babysit`); `vibe queue state` adds its `busy`/`idle`/`gone`/`unknown` from the agent's `sessions/*.json` |
 

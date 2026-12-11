@@ -14,7 +14,7 @@
 #   vibe queue pause | resume       stop or allow new starts; running jobs finish
 #   vibe queue settings             the Settings page's facts as JSON: commit, toolkit, servers, conf
 #   vibe queue conf <key>=<value>   set one queue.conf key: after, review_*, memory_max
-#   vibe queue unlimit              forget the usage limit: jobs start again
+#   vibe queue unlimit              forget the usage limit or API backoff: jobs start again
 #   vibe queue set <id> now=1|after=
 #                                   a queued job: start it next, or with no review
 #   vibe queue retry <id> [<note>]  a blocked, failed, skipped or PR-less done job again as a new job; the old one archived;
@@ -690,7 +690,7 @@ agent_fault() {
 # at_time EPOCH [FORMAT] — EPOCH in FORMAT (default YYYY-MM-DD HH:MM), GNU or BSD date, C locale.
 at_time() { LC_ALL=C date -d "@$1" "+${2:-%F %H:%M}" 2>/dev/null || LC_ALL=C date -r "$1" "+${2:-%F %H:%M}"; }
 
-# limited — true until the usage limit a job hit resets.
+# limited — true until the usage limit or API backoff a job hit ends.
 limited() {
   local t
   t="$(head -n 1 "$QROOT/limit" 2>/dev/null || true)"
@@ -1533,10 +1533,10 @@ cmd_queue_resume() {
   rm -f "$QROOT/paused"
   echo "resumed"
 }
-# vibe queue unlimit — forget the usage limit: jobs start again.
+# vibe queue unlimit — forget the usage limit or API backoff: jobs start again.
 cmd_queue_unlimit() {
   rm -f "$QROOT/limit"
-  echo "usage limit cleared"
+  echo "limit cleared"
 }
 
 # vibe queue conf KEY=VALUE — set one queue.conf key; refuses an unknown key or a bad value.

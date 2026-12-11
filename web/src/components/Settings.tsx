@@ -29,7 +29,7 @@ export function Settings({ state }: { state: State }) {
     <div className="flex max-w-3xl flex-col gap-10 max-lg:gap-5">
       <h1 className="m-0 text-2xl font-semibold max-lg:pt-4 max-lg:text-[32px] max-lg:leading-[38px]">Settings</h1>
       <Group title="Queue">
-        <Line name="Claude usage limit" text={state.limit ? `Reached: resets ${new Date(state.limit * 1000).toLocaleString()}.` : "None now."} />
+        <Line name="Claude limit" text={state.limit ? `Usage limit or API error: no start before ${new Date(state.limit * 1000).toLocaleString()}.` : "None now."} />
         <Line name="Config" text={`Key=value lines in ${settings?.conf ?? "~/.config/vibe"}/queue.conf.`} />
       </Group>
       <Group title="Toolkit">

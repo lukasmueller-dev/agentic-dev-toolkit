@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "properties": {
     "paused": { "type": "boolean", "description": "vibe queue pause: no new start" },
-    "limit": { "type": ["integer", "null"], "description": "epoch of the usage-limit reset while it holds; no start before it" },
+    "limit": { "type": ["integer", "null"], "description": "epoch until which no job starts: a usage-limit reset, or 15 min after an API 5xx" },
     "machines": {
       "type": "array",
       "items": {
