@@ -14,7 +14,7 @@ export const K_MAX = 1.6;
 
 /** A box: its place, its velocity, its size and its home. */
 export type Node = { x: number; y: number; vx: number; vy: number; w: number; h: number; hx: number; hy: number };
-/** The camera: zoom k, then the row's offset in the band. */
+/** The view: zoom k, then the row's offset in the band. */
 export type View = { k: number; x: number; y: number };
 
 /** The home x of each box: one row, left to right, GAP apart. */
@@ -54,7 +54,7 @@ export function zoomAt(v: View, factor: number, px: number, py: number): View {
 export function reveal(v: View, n: Node, bandW: number, bandH: number): View {
   const left = v.x + n.x * v.k;
   const top = v.y + n.y * v.k;
-  // 19.5, not 20: a fit puts the edge boxes 20 px in, give or take a rounding error, and a pan there ends the fit.
+  // Use 19.5 because a rounding error can put a fitted edge box just under 20 px in, and a pan would then end the fit.
   const shift = (lo: number, size: number, band: number) => (lo < 19.5 ? 20 - lo : lo + size > band - 19.5 ? band - 20 - lo - size : 0);
   const dx = shift(left, n.w * v.k, bandW);
   const dy = shift(top, n.h * v.k, bandH);
@@ -84,7 +84,7 @@ function part(p: Node, q: Node, pFixed: boolean, qFixed: boolean) {
   const oy = Math.min(p.y + p.h + 12 - q.y, q.y + q.h + 12 - p.y);
   if (ox <= 0 || oy <= 0) return;
   const dx = q.x + q.w / 2 - (p.x + p.w / 2);
-  const dy = q.y - p.y; // top edges, not centres: a tall open box and its neighbour line up at the top
+  const dy = q.y - p.y; // Compare top edges, not centres, because a tall open box and its neighbour line up at the top.
   const [axis, o, d] = Math.abs(dx) / (p.w + q.w) >= Math.abs(dy) / (p.h + q.h) ? (["x", ox, dx] as const) : (["y", oy, dy] as const);
   if (axis === "x" && d >= 0 !== q.hx >= p.hx) return;
   const sign = d >= 0 ? -1 : 1; // p moves away from q
@@ -128,7 +128,7 @@ export function step(nodes: Node[], a: number, held: number, open: number) {
   // home row, then column; with no box held, y also moves to hy, so a pulled box moves back
   nodes.forEach((n, i) => {
     if (i === held) {
-      n.vx = n.vy = 0; // the pointer moves it: no speed builds up for the release
+      n.vx = n.vy = 0; // The pointer moves this box, so it gets no speed for the release.
       return;
     }
     n.vy += (n.hy - n.y) * 0.05 * a;

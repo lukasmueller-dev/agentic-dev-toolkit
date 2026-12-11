@@ -107,7 +107,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   No state colors: labels, badges, graph links and the phone's pipeline line are ink or grey. Blue marks only hyperlinks, focus and the open box.
 - Stage evidence: the open box shows it. The page fetches it when the box opens, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
 - Phone, below 1024 px: a list screen and a job screen. The list screen starts with a top row that holds the babysit link and icons for Recurring and Settings. Below it are the summary band, the filters and the repo groups with the two-line job rows. The band's cells wrap.
-  The job screen has a "‹ repo" back link, the status pill beside or below the title, the "Config and prompt" button (its window fills the screen), and a vertical pipeline; a tap on a box shows its evidence below it. Back closes the job screen.
+  The job screen has a "‹ repo" back link, the status pill beside or below the title, the "Config and prompt" button and a vertical pipeline. The button's window fills the screen. A tap on a pipeline box shows its evidence below it. Back closes the job screen.
 
 The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.
 

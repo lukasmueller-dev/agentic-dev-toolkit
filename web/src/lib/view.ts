@@ -119,7 +119,7 @@ export function prParts(md: string): { fields: { label: string; text: string }[]
   return { fields, details: d ? d[1].trim() : "" };
 }
 
-/** Each `key=value` line of a job file, in file order; a line with no key goes. */
+/** Each `key=value` line of a job file, in file order. Skips a line with no key. */
 export const configLines = (text: string) =>
   text.split("\n").flatMap((l) => (l.indexOf("=") > 0 ? [{ key: l.slice(0, l.indexOf("=")), value: l.slice(l.indexOf("=") + 1) }] : []));
 
