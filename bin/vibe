@@ -14,7 +14,7 @@
 #   vibe queue pause | resume       stop or allow new starts; running jobs finish
 #   vibe queue settings             the Settings page's facts as JSON: commit, toolkit, servers, conf
 #   vibe queue conf <key>=<value>   set one queue.conf key: after, review_*, memory_max
-#   vibe queue unlimit              clear the usage limit or API error: jobs start again
+#   vibe queue unlimit              clear the usage limit or API error so jobs start again
 #   vibe queue set <id> now=1|after=
 #                                   a queued job: start it next, or with no review
 #   vibe queue retry <id> [<note>]  a blocked, failed, skipped or PR-less done job again as a new job; the old one archived;
@@ -369,7 +369,7 @@ job_prepare() {
   echo "$def" >"$d/base"
   echo "$(basename "$main")-${branch//\//-}" >"$d/name"
   echo "$WT" >"$d/worktree"
-  # The first start only: a requeue after the agent ticked a milestone keeps the chain's count.
+  # Count the open milestones on the first start only, so a requeue keeps the chain's count.
   if [[ ! -e "$d/milestones" ]]; then milestones_open "$WT" >"$d/milestones"; fi
 }
 
@@ -453,7 +453,7 @@ job_checks() {
     cause="$(agent_fault "$d/repair.log")"
     rm -f "$d/repair.log"
     if { ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; } && job_requeue "$d" "$cause"; then
-      # A job's rerun starts at the checks: its agent run is done. A round runs again whole.
+      # A job's rerun starts at the checks. A round runs again whole.
       if [[ -z "$(jget "$d/job" review)" ]]; then : >"$d/recheck"; fi
       return 1
     fi
@@ -693,7 +693,7 @@ job_session() {
   echo "${BASH_REMATCH[1]}" >"$1/session"
 }
 
-# agent_fault LOG — <agent>/vibe-fault.sh on LOG: prints `fault <text>` or `limit <epoch>`; nothing for no cause or no such script.
+# agent_fault LOG — <agent>/vibe-fault.sh on LOG: prints `fault <text>` or `limit <epoch>`. Prints nothing if it finds no cause or the script is missing.
 agent_fault() {
   local f="$SELF_ROOT/$AGENT/vibe-fault.sh"
   if [[ -f "$f" ]]; then bash "$f" "$1" || true; fi
@@ -729,10 +729,10 @@ cause_set() {
   esac
 }
 
-FAULT_MAX=3 # faults of one job dir before it ends failed: the test call cannot see a fault of the review or verify adapter
+FAULT_MAX=3 # faults of one job dir before it ends failed
 
-# job_requeue JOB CAUSE — CAUSE from agent_fault: queues JOB again with its worktree and session, and writes the fault
-# text to `fault` or the later reset to `limit`; the FAULT_MAX-th fault ends JOB failed. False for an empty CAUSE.
+# job_requeue JOB CAUSE — queues JOB again with its worktree and session. Writes CAUSE (from agent_fault) to `fault`
+# or `limit`. The FAULT_MAX-th fault ends JOB failed. False for an empty CAUSE.
 job_requeue() {
   local d="$1" n p x
   case "$2" in
@@ -749,7 +749,7 @@ job_requeue() {
   esac
   cause_set "$2" >"$d/note"
   echo queued >"$d/status"
-  # A round runs again whole: restore the parent's PR text and rounds; delete the cut-off run's findings, verdicts and checks.
+  # A round runs again whole. Restore the parent's PR text and rounds, and delete the cut-off run's findings, verdicts and checks.
   p="$QDIR/$(jget "$d/job" parent)"
   if [[ -n "$(jget "$d/job" review)" && -d "$p" ]]; then
     for x in pr.md rounds round-details.md; do
@@ -1287,7 +1287,7 @@ mem_setup() {
 CHECK_EVERY=300 # seconds from one preflight to the next
 
 # env_check — the preflight: <agent>/vibe-preflight.sh, `gh auth status` when gh exists, 10 GB free in $HOME.
-# False and the first failed check's text when one fails.
+# When a check fails, prints its text and returns false.
 env_check() {
   local f="$SELF_ROOT/$AGENT/vibe-preflight.sh" out kb
   if [[ -f "$f" ]]; then
@@ -1298,7 +1298,7 @@ env_check() {
       return 1
     fi
   fi
-  # No gh: jobs push without a PR, as job_publish does.
+  # Without gh, jobs push and open no PR, as in job_publish.
   if command -v gh >/dev/null 2>&1 && ! bounded 60 gh auth status >/dev/null 2>&1; then
     echo "gh auth status failed; run gh auth login"
     return 1
@@ -1686,7 +1686,7 @@ cmd_queue_resume() {
   rm -f "$QROOT/paused"
   echo "resumed"
 }
-# vibe queue unlimit — clear the usage limit or API error: jobs start again.
+# vibe queue unlimit — clear the usage limit or API error so jobs start again.
 cmd_queue_unlimit() {
   rm -f "$QROOT/limit"
   echo "limit cleared"

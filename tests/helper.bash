@@ -84,7 +84,7 @@ clone_repo() {
   printf '%s' "$BATS_TEST_TMPDIR/$as"
 }
 
-# stub_preflight DIR — a df in DIR with 100 GB free in every file system, or DIR/df-free KB.
+# stub_preflight DIR — a stub df in DIR that reports 100 GB free, or the KB count in DIR/df-free.
 # A stub claude answers `auth status` itself.
 stub_preflight() {
   cat >"$1/df" <<EOF2

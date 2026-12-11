@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # vibe-fault.sh LOG — `vibe queue run` hook: the cause of a stopped Claude run from its stream-json LOG.
-# `fault <text>`: login, unknown CLI option or unavailable sandbox.
+# `fault <text>`: failed login, unknown CLI option or unavailable sandbox.
 # `limit <epoch>`: the usage-limit reset, or now + 15 min for an API 5xx after Claude's retries.
 # For any other log, the script prints nothing.
 set -euo pipefail

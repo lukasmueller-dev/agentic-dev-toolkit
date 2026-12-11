@@ -14,7 +14,7 @@
 
 ## State
 
-Milestones 1 and 2 of `SPEC.md` are done. The runner requeues a faulted job or round (`job_requeue`), writes `fault`, starts nothing while it exists, runs the preflight (`env_check`, `claude/vibe-preflight.sh`) and the test call (`env_call`), and clears `fault` (`env_pass`). Tests: `fault:` in `tests/vibe-queue.bats`. `docs/vibe-queue.md` names the runner side of `fault`.
+Milestones 1 and 2 of `SPEC.md` are done. `job_requeue` queues a faulted job or round again and writes `fault`. `queue_order` starts no job while `fault` exists. `env_pass` runs the preflight (`env_check`, `claude/vibe-preflight.sh`) and the test call (`env_call`), and deletes `fault` when they pass. Tests: `fault:` in `tests/vibe-queue.bats`. `docs/vibe-queue.md` describes what the runner does with `fault`.
 
 ## Next action
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # vibe-preflight.sh — `vibe queue run` hook before a start: prints `fault <text>` when Claude has no usable login, else nothing.
-# Token file: it is not empty. No token file: `claude auth status` shows a login that has not expired.
+# It checks that the token file is not empty or, with no token file, that `claude auth status` shows an unexpired login.
 set -euo pipefail
 
 token="$HOME/.config/vibe/claude-token"
