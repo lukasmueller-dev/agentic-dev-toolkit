@@ -80,7 +80,7 @@ test("Desk: at 2560 px the list column stops at 440 px and the job article at 16
   await page.screenshot({ path: "test-results/desk-job-2560.png" });
 });
 
-test("Desk: one bar: the brand, the tabs at the job column's text edge, the counts and babysit; no Summary band, no path row", async ({ page }) => {
+test("Desk: one bar: the brand, the tabs at the job area's text edge, the counts and babysit; no Summary band, no path row", async ({ page }) => {
   const writes = await open(page);
   const header = bar(page);
   expect((await header.boundingBox())!.height).toBe(56);
@@ -94,7 +94,7 @@ test("Desk: one bar: the brand, the tabs at the job column's text edge, the coun
   await expect(recurring.getByText("Dec 10")).toHaveAttribute("title", "proofread (thesis) on 2026-12-10");
   const babysit = header.getByRole("link", { name: /Babysit session/ });
   expect((await babysit.boundingBox())!.x).toBeGreaterThan((await counts.last().boundingBox())!.x);
-  // The first tab's text starts at the job column's text edge, also beside the centered article.
+  // The first tab's text starts at the job area's text edge, also beside the centered article.
   for (const width of [1440, 2560, 3440]) {
     await page.setViewportSize({ width, height: 1000 });
     const home = (await header.getByRole("link", { name: "Home" }).boundingBox())!;

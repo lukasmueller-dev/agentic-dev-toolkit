@@ -71,8 +71,8 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 
 - Desk, 1024 px and wider: a top bar over the full width, then Home, Recurring or Settings. The page fills the screen width.
 - Top bar, one 56 px row: "vibe queue", the tabs Home, Recurring and Settings, a grey "Paused" while the queue is paused, the counts, then the babysit link. "vibe queue" links to Home.
-  The first tab's text starts at the job column's text edge. Below about 1140 px the tabs move left, so the bar fits.
-  The Recurring tab shows the date of the next recurring run, `Dec 12`. Its hover text names the job and the repo. If all recurring jobs are invalid, it shows their number, for example `3 invalid`.
+  The first tab's text starts at the job area's text edge. Below about 1120 px, or 1180 px with "Paused", the tabs move left, so the bar fits.
+  The Recurring tab shows the date of the next recurring run, `Dec 12`. Its hover text names the job and the repo. If all recurring jobs are invalid, the tab shows their number, for example `3 invalid`.
   The counts: need you, running, waiting and merged today. Need you is a filled ink chip while it is above 0.
 - Home: the job list at the left, `clamp(280px, 22vw, 440px)` wide, and the job area, which shows one job. The page opens on the first job that needs you, else the first running job, else the newest. A poll or a filter does not change which job the page shows.
 - Job list, top to bottom: the filters, one group per repo, then "Read-only · updated HH:MM".
@@ -83,7 +83,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Row order in a repo: needs you or failed; running; queued or staged; done; newest id first within each.
 - Next merge: the repo's ready PRs in the order of the last merge pass. A manual PR reads "by hand".
 - Job area, top to bottom:
-  - The icon of the stage whose box the page opens first, with the job badge. Then the repo name above the title and the status pill. At the right, the buttons "Job page ↗" (`link=`) and "PR #n ↗".
+  - The icon of the stage whose box the page opens first, with the job badge. Beside it, the repo name is above the title and the status pill. The buttons "Job page ↗" (`link=`) and "PR #n ↗" are at the right.
   - The button "Config and prompt". It opens a window with each `key=value` line of the `job` file, then `spec.md` if the job has one, and `prompt.md`. Esc, the `Esc ×` button and a click outside close the window.
   - A queued job also shows whether it waits for a free slot or for the merge of the job in `wait=`.
   - One Needs-you box per item.
