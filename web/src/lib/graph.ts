@@ -74,7 +74,7 @@ function part(p: Node, q: Node, pFixed: boolean, qFixed: boolean) {
   if (ox <= 0 || oy <= 0) return;
   const dx = q.x + q.w / 2 - (p.x + p.w / 2);
   const dy = q.y + q.h / 2 - (p.y + p.h / 2);
-  const [axis, size, o, d] = Math.abs(dx) / (p.w + q.w) >= Math.abs(dy) / (p.h + q.h) ? (["x", "w", ox, dx] as const) : (["y", "h", oy, dy] as const);
+  const [axis, o, d] = Math.abs(dx) / (p.w + q.w) >= Math.abs(dy) / (p.h + q.h) ? (["x", ox, dx] as const) : (["y", oy, dy] as const);
   const sign = d >= 0 ? -1 : 1; // p moves away from q
   const pShare = pFixed ? 0 : qFixed ? 1 : 0.5;
   p[axis] += sign * o * pShare;

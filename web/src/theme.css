@@ -43,6 +43,22 @@
       opacity: 0.35;
     }
   }
+
+  /* A done → running link of the graph. */
+  --animate-flow: flow 1.2s linear infinite;
+  @keyframes flow {
+    to {
+      stroke-dashoffset: -16;
+    }
+  }
+}
+
+/* No pulse and no moving link; the graph does not glide either (Graph.tsx). */
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-dot,
+  .animate-flow {
+    animation: none;
+  }
 }
 
 /* A card or button shadow: ink with alpha, no new colour token. */

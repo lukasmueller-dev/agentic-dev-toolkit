@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useJobFile, useLogStream, type Job, type State, type Step } from "@/api";
+import { Graph } from "@/components/Graph";
 import { Badge, badgeWord, Line } from "@/components/Icon";
 import { Markdown } from "@/components/Markdown";
 import { cn } from "@/lib/utils";
@@ -9,6 +10,8 @@ const H2 = "m-0 text-[16px] leading-6 font-bold max-lg:leading-[22px]";
 // The path row's links: buttons on the desk, 44 px targets on a phone.
 const PATH_LINK =
   "max-lg:inline-flex max-lg:min-h-11 max-lg:items-center lg:flex lg:h-[26px] lg:items-center lg:rounded-[6px] lg:border lg:border-line-strong lg:bg-white lg:px-2.5 lg:text-[12px] lg:font-semibold lg:no-underline lg:shadow-card lg:hover:border-edge";
+// The open graph box's log: smaller, and the box scrolls, not the log.
+const PRE_BOX = "m-0 rounded-[6px] bg-soft px-2.5 py-2 font-mono text-[11px] leading-4 whitespace-pre-wrap text-ink";
 const PRE = "m-0 max-h-72 overflow-y-auto rounded-[8px] bg-soft px-4 py-3.5 font-mono text-xs leading-[18px] whitespace-pre-wrap max-lg:px-3 max-lg:py-2.5 max-lg:text-[11px] max-lg:leading-4";
 /** A chevron that points down, or points right when `closed`. */
 const Chevron = ({ closed = false }: { closed?: boolean }) => (
@@ -28,13 +31,13 @@ function Pill({ job, badge }: { job: Job; badge: BadgeKey }) {
   );
 }
 
-/** A step's evidence, fetched when shown, then every 3 s while the step runs. */
-function Evidence({ step, file }: { step: Step; file: string }) {
+/** A step's evidence, fetched when shown, then every 3 s while the step runs. COMPACT: in the open graph box. */
+function Evidence({ step, file, compact }: { step: Step; file: string; compact: boolean }) {
   const text = useJobFile(step.dir, file, step.state === "running").data;
   const shown = text ? evidenceText(step, text) : "";
   return (
-    <div className="pt-1 pb-3">
-      {!shown ? <p className="m-0 text-muted">No evidence yet.</p> : file.endsWith(".md") ? <Markdown text={shown} /> : <pre className={PRE}>{shown}</pre>}
+    <div className={compact ? "[&+&]:mt-2" : "pt-1 pb-3"}>
+      {!shown ? <p className="m-0 text-muted">No evidence yet.</p> : file.endsWith(".md") ? <Markdown text={shown} /> : <pre className={compact ? PRE_BOX : PRE}>{shown}</pre>}
     </div>
   );
 }
@@ -111,44 +114,8 @@ function PhonePipeline({ list, sel, onPick, merge }: { list: Stage[]; sel: strin
   );
 }
 
-/** The stage boxes, which share the article's width, joined by a dotted line that is dark up to the last done stage. */
-function Pipeline({ list, sel, onPick }: { list: Stage[]; sel: string; onPick: (key: Stage["key"]) => void }) {
-  let dark = false;
-  return (
-    <ol className="m-0 flex list-none items-stretch overflow-x-auto p-0.5">
-      {list.map((s, i) => {
-        if (s.state !== "skip") dark = s.state === "done";
-        return (
-          <li key={s.key} className="flex min-w-[96px] flex-1 items-center">
-            <button
-              type="button"
-              aria-pressed={s.key === sel}
-              onClick={() => onPick(s.key)}
-              className={cn(
-                "box-border flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 self-stretch rounded-[10px] border border-line bg-white p-3 text-left text-[14px] leading-5 text-ink",
-                s.key === sel && "shadow-[0_0_0_2px_var(--color-accent)]",
-              )}
-            >
-              <span className="flex items-center justify-between">
-                <span className={cn("box-border grid size-[30px] flex-none place-items-center rounded-[8px] border-[1.5px]", TILE[s.state])}>
-                  <Line name={s.key} />
-                </span>
-                <Badge state={s.state} size={20} />
-              </span>
-              <span className="font-semibold">{s.name}</span>
-              <span className="text-[13px] leading-[18px]">{s.label || badgeWord(s.state)}</span>
-              <span className="text-[12px] leading-4 text-muted">{s.note}</span>
-            </button>
-            {i < list.length - 1 && <span aria-hidden="true" className={cn("w-[18px] flex-none border-t-2 border-dotted", dark ? "border-muted" : "border-line-strong")} />}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 /** The evidence of each step in the stage; the merge stage shows the merge line in words, and the PR stage points to the PR text. */
-function StageBody({ stage, merge }: { stage: Stage; merge: string }) {
+function StageBody({ stage, merge, compact = false }: { stage: Stage; merge: string; compact?: boolean }) {
   // When two steps share a section, show it once.
   const shown = stage.steps.flatMap((s) => {
     const file = evidenceFile(s);
@@ -156,22 +123,10 @@ function StageBody({ stage, merge }: { stage: Stage; merge: string }) {
   }).filter((x, i, all) => all.findIndex((y) => y.s.dir === x.s.dir && y.file === x.file) === i);
   const fallback =
     stage.key === "merge" ? merge : stage.state === "skip" ? "Not in this job." : stage.key === "pr" && stage.label.startsWith("#") ? `PR ${stage.label}. Its text is below, under PR text.` : "No evidence yet.";
-  return shown.length ? shown.map(({ s, file }) => <Evidence key={`${s.name}:${s.dir}:${s.state}`} step={s} file={file} />) : <p className="m-0 pt-1 pb-3 text-muted">{fallback}</p>;
-}
-
-/** The desk's selected stage: its name, label and note, then its evidence. */
-function StageEvidence({ stage, merge }: { stage: Stage; merge: string }) {
-  return (
-    <section aria-label="Stage" className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-        <Chevron />
-        <span className="font-semibold">{stage.label ? `${stage.name} · ${stage.label}` : stage.name}</span>
-        <span className="text-muted">{stage.note || badgeWord(stage.state)}</span>
-      </div>
-      <div className="ml-6">
-        <StageBody stage={stage} merge={merge} />
-      </div>
-    </section>
+  return shown.length ? (
+    shown.map(({ s, file }) => <Evidence key={`${s.name}:${s.dir}:${s.state}`} step={s} file={file} compact={compact} />)
+  ) : (
+    <p className={cn("m-0 text-muted", !compact && "pt-1 pb-3")}>{fallback}</p>
   );
 }
 
@@ -209,8 +164,8 @@ function PrText({ job }: { job: Job }) {
 export function JobView({ job, state, now, phone = false }: { job: Job; state: State; now: number; phone?: boolean }) {
   const note = useJobFile(job.archived ? lastDirOf(job) : null, "note").data; // an archived job's end reason
   const { stages: list, badge, focus } = stages(state, job, note);
-  const [picked, setPicked] = useState<Stage["key"] | null>(null); // the clicked stage; null follows the job's focus stage
-  const sel = list.find((s) => s.key === picked) ?? list.find((s) => s.key === focus)!; // if a poll removes the clicked box, select the focus box
+  const [picked, setPicked] = useState<Stage["key"] | null>(null); // the clicked stage; null follows the job's focus stage, "" is no open box
+  const sel = picked === "" ? null : (list.find((s) => s.key === picked) ?? list.find((s) => s.key === focus)!); // if a poll removes the clicked box, select the focus box
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
   const pr = job.pr?.startsWith("http") ? job.pr : null;
   const link = job.link && /^https?:\/\//.test(job.link) ? job.link : null;
@@ -288,12 +243,9 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
         <section aria-label="Pipeline" className="flex flex-col gap-3 max-lg:gap-3.5">
           <h2 className={H2}>Pipeline</h2>
           {phone ? (
-            <PhonePipeline list={list} sel={sel.key} onPick={setPicked} merge={merge} />
+            <PhonePipeline list={list} sel={sel?.key ?? focus} onPick={setPicked} merge={merge} />
           ) : (
-            <>
-              <Pipeline list={list} sel={sel.key} onPick={setPicked} />
-              <StageEvidence stage={sel} merge={merge} />
-            </>
+            <Graph list={list} open={sel?.key ?? null} onToggle={(key) => setPicked(key === sel?.key ? "" : key)} body={(s) => <StageBody stage={s} merge={merge} compact />} />
           )}
         </section>
         {log.length > 0 && (

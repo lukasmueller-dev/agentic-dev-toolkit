@@ -34,6 +34,8 @@ const pill = (page: Page) => page.getByRole("main").getByRole("article").getByTe
 const job = (page: Page) => page.getByRole("main").getByRole("article");
 // A card's name starts with its badge word, so find it by its text.
 const card = (page: Page, name: string) => job(page).getByRole("list").getByRole("button").filter({ hasText: new RegExp(`^${name}`) });
+const graph = (page: Page) => job(page).getByRole("region", { name: "Graph of the pipeline" });
+const boxOf = (page: Page, name: string) => graph(page).locator("li[data-box]").filter({ has: page.getByRole("button").filter({ hasText: new RegExp(`^${name}`) }) });
 
 test("Desk: the top bar, then the job list and the job; the page opens on the first job that needs you", async ({ page }) => {
   const writes = await open(page);
@@ -64,14 +66,13 @@ test("Desk: the top bar, then the job list and the job; the page opens on the fi
   expect(writes).toEqual([]);
 });
 
-test("Desk: at 2560 px the list column stops at 440 px and the job article at 1680 px; the boxes share its width", async ({ page }) => {
+test("Desk: at 2560 px the list column stops at 440 px and the job article at 1680 px; the graph band spans the article", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1440 });
   await open(page);
   await side(page).getByRole("button", { name: /React queue page/ }).click();
   expect((await side(page).boundingBox())!.width).toBe(440);
   expect((await job(page).boundingBox())!.width).toBe(1680);
-  const boxes = job(page).getByRole("list").first();
-  expect((await boxes.boundingBox())!.width).toBeGreaterThan(1500);
+  expect((await graph(page).boundingBox())!.width).toBe(1680); // edge to edge, over the article's padding
   await page.screenshot({ path: "test-results/desk-job-2560.png" });
 });
 
@@ -142,13 +143,13 @@ test("Desk: a job shows its status pill, the needs-you box, the pipeline, the st
   await expect(pill(page)).toHaveText("Needs you");
   await expect(job(page).getByRole("complementary", { name: "Needs you" })).toHaveText("?Keep the old page one more week?Options: yes · no");
   await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, /^\/code-review1 roundR1: 2 findings → 2 fixed$/, /^Checks/, /^PR/, /^Merge/]);
-  await expect(card(page, "Merge")).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page, "Merge")).toHaveAttribute("aria-expanded", "true");
   await expect(card(page, "/code-review").getByRole("img")).toHaveAccessibleName("done");
   await expect(job(page).getByRole("region", { name: "Stage" })).toContainText("Merge 1 of 2. Waits for your answer.");
   await card(page, "/code-review").click();
-  await expect(card(page, "Merge")).toHaveAttribute("aria-pressed", "false");
+  await expect(card(page, "Merge")).toHaveAttribute("aria-expanded", "false");
+  await expect(card(page, "/code-review")).toHaveAttribute("aria-expanded", "true");
   const stage = job(page).getByRole("region", { name: "Stage" });
-  await expect(stage).toContainText("/code-review · 1 round");
   await expect(stage).toContainText("web/a.ts:3 a bug → fixed");
   await expect(stage).not.toContainText("R2");
   const log = job(page).getByRole("region", { name: "Log" });
@@ -158,6 +159,97 @@ test("Desk: a job shows its status pill, the needs-you box, the pipeline, the st
   await expect(page.getByRole("main").getByRole("link", { name: "PR #250 ↗" })).toHaveAttribute("href", "https://github.com/me/toolkit/pull/250");
   await page.screenshot({ path: "test-results/desk-job-1440.png" });
   expect(writes).toEqual([]);
+});
+
+test("Desk: the graph has one open box, the focus stage, with its evidence below its button; a click opens a closed box, a click on the open box closes it", async ({ page }) => {
+  await page.route("**/queue/api/job/*-review1/round-details.md", (r) => r.fulfill({ body: "**R1** — 2 findings → 2 fixed\n\nweb/a.ts:3 a bug → fixed\n", contentType: "text/plain" }));
+  const writes = await open(page);
+  await side(page).getByRole("button", { name: /React queue page/ }).click();
+  const expanded = job(page).getByRole("list").getByRole("button", { expanded: true });
+  await expect(expanded).toHaveCount(1);
+  await expect(card(page, "Merge")).toHaveAttribute("aria-expanded", "true");
+  await expect(card(page, "Merge").getByRole("region")).toHaveCount(0); // the evidence is not inside the button
+  await expect(boxOf(page, "Merge").getByRole("region", { name: "Stage" })).toHaveText("Merge 1 of 2. Waits for your answer.");
+  expect((await boxOf(page, "Merge").boundingBox())!.width).toBeCloseTo(248, 0);
+  expect((await boxOf(page, "Agent").boundingBox())!.width).toBeCloseTo(124, 0);
+  expect((await boxOf(page, "Agent").boundingBox())!.height).toBeCloseTo(88, 0);
+  await expect(card(page, "Checks")).toHaveText("Checksgate"); // a closed box: the name, the label, the note (none here)
+  await card(page, "/code-review").click();
+  await expect(expanded).toHaveCount(1);
+  await expect(card(page, "/code-review")).toHaveAttribute("aria-expanded", "true");
+  await expect(boxOf(page, "/code-review").getByRole("region", { name: "Stage" })).toContainText("web/a.ts:3 a bug → fixed");
+  await card(page, "/code-review").click();
+  await expect(expanded).toHaveCount(0);
+  await expect(job(page).getByRole("region", { name: "Stage" })).toHaveCount(0);
+  const tops = async () => new Set(await Promise.all((await graph(page).locator("li[data-box]").all()).map(async (li) => Math.round((await li.boundingBox())!.y)))).size;
+  await expect.poll(tops, { timeout: 8000 }).toBe(1); // at rest the top edges are in line
+  await card(page, "Merge").click();
+  await page.mouse.move(0, 0); // no hover dims in the screenshot
+  await page.screenshot({ path: "test-results/desk-graph-1440.png", animations: "disabled" });
+  expect(writes).toEqual([]);
+});
+
+test("Desk: the graph camera: + and − keep k in 0.35–1.6; the wheel zooms and the page does not scroll; a drag on the ground pans; Fit fits again", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await open(page);
+  await side(page).getByRole("button", { name: /React queue page/ }).click();
+  const width = async () => (await boxOf(page, "Agent").boundingBox())!.width;
+  const x = async () => (await boxOf(page, "Agent").boundingBox())!.x;
+  await expect.poll(width).toBeCloseTo(124, 0);
+  for (let i = 0; i < 6; i++) await graph(page).getByRole("button", { name: "Zoom in" }).click();
+  expect(await width()).toBeCloseTo(124 * 1.6, 0);
+  for (let i = 0; i < 10; i++) await graph(page).getByRole("button", { name: "Zoom out" }).click();
+  expect(await width()).toBeCloseTo(124 * 0.35, 0);
+  await graph(page).getByRole("button", { name: "Fit the graph" }).click();
+  expect(await width()).toBeCloseTo(124, 0);
+  const main = page.getByRole("main");
+  expect(await main.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
+  const g = (await graph(page).boundingBox())!;
+  await page.mouse.move(g.x + g.width - 30, g.y + 10); // the ground, right of the row
+  await page.mouse.wheel(0, 300);
+  await expect.poll(width).toBeCloseTo(124 * Math.exp(-0.45), 0);
+  expect(await main.evaluate((e) => e.scrollTop)).toBe(0);
+  await graph(page).getByRole("button", { name: "Fit the graph" }).click();
+  const x0 = await x();
+  await page.mouse.move(g.x + g.width - 30, g.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width - 130, g.y + 10, { steps: 5 });
+  await page.mouse.up();
+  expect(await x()).toBeCloseTo(x0 - 100, 0);
+  await graph(page).getByRole("button", { name: "Fit the graph" }).click();
+  expect(await x()).toBeCloseTo(x0, 0);
+});
+
+test("Desk: a drag on a box pulls it and it floats back; the drag does not open it, a press opens it; a hover dims the boxes not joined to it", async ({ page }) => {
+  await open(page);
+  await side(page).getByRole("button", { name: /React queue page/ }).click();
+  const agent = boxOf(page, "Agent");
+  const home = (await agent.boundingBox())!;
+  await page.mouse.move(home.x + 60, home.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(home.x + 60, home.y + 120, { steps: 8 });
+  expect((await agent.boundingBox())!.y).toBeCloseTo(home.y + 80, 0);
+  await page.mouse.up();
+  await expect(card(page, "Agent")).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(async () => Math.round((await agent.boundingBox())!.y), { timeout: 8000 }).toBe(Math.round(home.y));
+  await card(page, "Checks").hover();
+  await expect(boxOf(page, "Agent")).toHaveCSS("opacity", "0.3");
+  await expect(boxOf(page, "/code-review")).toHaveCSS("opacity", "1");
+  await expect(boxOf(page, "PR")).toHaveCSS("opacity", "1");
+  await expect(graph(page).locator("path").first()).toHaveCSS("opacity", "0.3"); // Agent → /code-review
+  await card(page, "Agent").click();
+  await expect(card(page, "Agent")).toHaveAttribute("aria-expanded", "true");
+});
+
+test("Desk: the link from a done box to a running one flows, and stands still with reduced motion", async ({ page }) => {
+  await open(page, withSteps([at("agent", "done", DOCS), at("gate", "running", DOCS), at("pr", "todo", null)]));
+  await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
+  const flow = graph(page).locator('[data-link="flow"]');
+  await expect(flow).toHaveCount(1);
+  await expect(flow).toHaveCSS("animation-name", "flow");
+  await expect(graph(page).locator('[data-link="strong"]')).toHaveCount(2); // Checks → PR → Merge
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(flow).toHaveCSS("animation-name", "none");
 });
 
 test("Desk: the log is collapsed and opens on a click", async ({ page }) => {
@@ -199,7 +291,7 @@ test("Desk: a red check opens on its log; a failed job links its job page", asyn
   await open(page);
   await expect(page.getByRole("main").getByRole("link", { name: "Job page ↗" })).toHaveAttribute("href", "https://desk.example.ts.net/lab/#/sweep");
   await side(page).getByRole("button", { name: /shellcheck the hooks/ }).click();
-  await expect(card(page, "Checks")).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page, "Checks")).toHaveAttribute("aria-expanded", "true");
   await expect(card(page, "Checks").getByRole("img")).toHaveAccessibleName("failed");
   await expect(job(page).getByRole("region", { name: "Stage" })).toContainText("not ok 3 the gate");
 });
@@ -209,7 +301,7 @@ test("Desk: a running step's evidence refreshes, and once more when the step end
   await page.route("**/queue/api/job/*/gate.log", (r) => r.fulfill({ body: log, contentType: "text/plain" }));
   await open(page, withSteps([at("agent", "done", DOCS), at("gate", "running", DOCS), at("pr", "todo", null)]));
   await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
-  await expect(card(page, "Checks")).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page, "Checks")).toHaveAttribute("aria-expanded", "true");
   const stage = job(page).getByRole("region", { name: "Stage" });
   await expect(stage).toContainText("line 1");
   log += "line 2\n";
@@ -219,11 +311,11 @@ test("Desk: a running step's evidence refreshes, and once more when the step end
   await expect(stage).toContainText("not ok 3 the end", { timeout: 8000 });
 });
 
-test("Desk: app and blast-radius get a box each, in step order, marked as one shared verdict; each shows the verify section once", async ({ page }) => {
+test("Desk: app and blast-radius get a box each, in step order, marked as one shared verdict; the open box with a label and no note shows its state word; each shows the verify section once", async ({ page }) => {
   await page.route("**/queue/api/job/*-verify/round-details.md", (r) => r.fulfill({ body: "**V** — pass\n\nthe page builds\n", contentType: "text/plain" }));
   await open(page, withSteps([at("agent", "done", DOCS), at("app", "done", `${DOCS}-verify`), at("blast-radius", "done", `${DOCS}-verify`), at("pr", "todo", null)]));
   await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
-  await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, "/verify-*shared verdict", "/blast-radiusshared verdict", /^Checks/, /^PR/, /^Merge/]);
+  await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, "/verify-*shared verdict", "/blast-radiusshared verdictdone", /^Checks/, /^PR/, /^Merge/]);
   const stage = job(page).getByRole("region", { name: "Stage" });
   for (const name of ["/verify-*", "/blast-radius"]) {
     await card(page, name.replace("*", "\\*")).click();
@@ -235,10 +327,10 @@ test("Desk: a clicked box that leaves the pipeline on a poll gives the selection
   await open(page, withSteps([at("agent", "running", DOCS), at("unslop", "todo", null), at("gate", "todo", null), at("pr", "todo", null)]));
   await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
   await card(page, "/unslop").click();
-  await expect(card(page, "/unslop")).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page, "/unslop")).toHaveAttribute("aria-expanded", "true");
   await page.route("**/queue/api/state", (r) => r.fulfill({ json: withSteps([at("agent", "failed", DOCS), at("gate", "todo", null), at("pr", "todo", null)]) }));
   await expect(card(page, "/unslop")).toHaveCount(0, { timeout: 8000 });
-  await expect(card(page, "Agent")).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page, "Agent")).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("docs: trim the README");
 });
 
@@ -290,12 +382,13 @@ test("Desk: a log stream that got a 404 (no log yet) connects again", async ({ p
   await expect(log).toContainText("15:10 Edit: fix the finding", { timeout: 10000 });
 });
 
-test("Desk: no button but the filters, job rows, stage boxes and the log header; Recurring and Settings fill the area below the top bar; the title leads back", async ({ page }) => {
+test("Desk: no button but the filters, job rows, stage boxes, the graph's zoom buttons and the log header; Recurring and Settings fill the area below the top bar; the title leads back", async ({ page }) => {
   const writes = await open(page, { ...STATE, paused: true });
   await expect(bar(page).getByText("Paused")).toBeVisible();
   await expect(side(page).getByRole("region").getByRole("button")).toHaveCount(8); // the open jobs
   await expect(job(page).getByRole("list").getByRole("button")).toHaveCount(4); // only Agent, Checks, PR and Merge, because the job has no skill step
-  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4);
+  await expect(graph(page).getByRole("button", { name: /^(Zoom in|Zoom out|Fit the graph)$/ })).toHaveCount(3);
+  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4 + 3);
   await bar(page).getByRole("link", { name: "Recurring" }).click();
   await expect(bar(page).getByRole("link", { name: "Recurring" })).toHaveAttribute("aria-current", "page");
   await expect(bar(page).getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
@@ -312,7 +405,7 @@ test("Desk: no button but the filters, job rows, stage boxes and the log header;
   await bar(page).getByRole("link", { name: "Home" }).click();
   await side(page).getByRole("button", { name: /Train the small model/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Train the small model");
-  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4 + 1); // this job started, so it has the log header
+  await expect(page.getByRole("button")).toHaveCount(3 + 8 + 4 + 3 + 1); // this job started, so it has the log header
   await expect(page).toHaveURL(/#\/$/);
   expect(writes).toEqual([]);
 });
