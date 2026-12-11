@@ -724,10 +724,11 @@ died_job() {
   "$VIBE" queue archive 01-a >/dev/null
   fix="$(echo "$Q"/*-proj-task-a)"
   mkjob 02-c "$r" task-c ok wait=01-a
-  # No job holds PR 3: 04-e is on its branch, but waits for it too.
+  # No job holds PR 3: 05-f is on its branch, but waits for 04-e. Counted, the two wait for ever.
   endjob 03-d "$r" task-d https://example.com/pull/3
   "$VIBE" queue archive 03-d >/dev/null
-  mkjob 04-e "$r" task-d ok wait=03-d
+  mkjob 04-e "$r" task-e ok wait=03-d
+  mkjob 05-f "$r" task-d ok wait=04-e
   timeout 60 "$VIBE" queue run --claude --drain >"$BATS_TEST_TMPDIR/run.out" 2>&1 3>&- &
   pid=$!
   for _ in $(seq 1 300); do
@@ -744,6 +745,7 @@ died_job() {
   grep -q '^pr view https://example.com/pull/1 --json state' "$STUBS/gh.log"
   [ ! -e "$Q/02-c/status" ]
   [ "$(cat "$Q/04-e/status")" = blocked ]
+  [ "$(cat "$Q/05-f/status")" = blocked ]
   echo MERGED >"$STUBS/pr-state"
   wait "$pid"
   [ "$(cat "$Q/02-c/status")" = "done" ]

@@ -1873,8 +1873,9 @@ follow_ready() {
 
 # wait_ok JOB — false while JOB's wait=<id> has not ended done with its PR merged. Job <id> counts with its
 # review rounds and verify step (<id>-*), in the queue or archived. An open PR holds the wait while a queued,
-# running or done job on its branch is in the queue, a fix job too. A wait that can no longer hold (an end
-# other than done, a failed push, a closed PR, an open PR with no such job, no job <id>) ends JOB blocked.
+# running or done job on its branch is in the queue, a fix job too; not a queued one with its own wait=.
+# A wait that can no longer hold (an end other than done, a failed push, a closed PR, an open PR with no such
+# job, no job <id>) ends JOB blocked.
 wait_ok() {
   local w d j s pr="" bad=0 found=0
   w="$(jget "$1/job" wait)"
@@ -1895,9 +1896,11 @@ wait_ok() {
     if [[ -z "$s" ]]; then return 1; fi
     if [[ "$s" == OPEN ]]; then
       while IFS= read -r d; do
-        # A job that waits for <id> too does not work on the PR: on that branch it would wait for ever.
-        [[ "$(jget "$d/job" wait)" != "$w" ]] || continue
-        case "$(jstate "$d" status)" in "" | queued | running | "done") return 1 ;; esac
+        case "$(jstate "$d" status)" in
+          running | "done") return 1 ;;
+          # A queued job with wait= does not count: it and JOB can wait for each other for ever.
+          "" | queued) [[ -n "$(jget "$d/job" wait)" ]] || return 1 ;;
+        esac
       done < <(branch_jobs "$(jget "$j/job" repo)" "$(jget "$j/job" branch)")
     fi
   fi
