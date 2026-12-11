@@ -44,8 +44,9 @@ Its boundaries, "How to ask", Phase 1 and Phase 2 apply to each row here. Its Ph
 
 - On a `fault` line, start the message with the fault text. The step is the fix that the text names, on the workstation.
   The runner deletes `fault` itself when its checks pass, and the queued jobs start again.
-- A `warn` line is one line of the message, with the fix that it names.
-- If `paused` turns true with `failed` lines, the runner paused the queue because 3 jobs in a row failed in under 5 min each.
+- For each `warn` line, add one line to the message with the fix that the warning names.
+- If `wait` prints `failed` lines and `paused` is true in `vibe queue state`, the breaker paused the queue.
+  3 jobs in a row failed, each in under 5 min.
   The step is to fix the cause. Then run `vibe queue resume` on the user's word.
 - Else the step is one row and its action from the action table of `dev-queue-review` (Phase 2).
 - Ask it as "How to ask" says. The step is the question; a step with one action gets that action and "Not now".

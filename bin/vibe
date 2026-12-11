@@ -189,9 +189,9 @@ job_end() {
 BREAK_MAX=3    # quick failures in a row that pause the queue
 BREAK_SECS=300 # a failure less than this many seconds after its start is quick
 
-# breaker JOB STATUS NOTE — counts quick failures in a row in `fails`; any other end sets the count to 0, a stop
-# leaves it. The BREAK_MAX-th quick failure writes `<id>: NOTE` to `paused`. A failure of a job with no `started` file
-# is quick.
+# breaker JOB STATUS NOTE — counts quick failures in a row in `fails`. A stop leaves the count unchanged. Any other end
+# sets it to 0. The BREAK_MAX-th quick failure writes `<id>: NOTE` to `paused`. A failure of a job with no `started`
+# file is quick.
 # shortcut: two jobs that end at the same moment can lose one count; lock `fails` if the pause comes late.
 breaker() {
   local n=0 s
@@ -1378,7 +1378,7 @@ env_check() {
   local f="$SELF_ROOT/$AGENT/vibe-preflight.sh" w="$QROOT/warn" out kb
   if [[ -f "$f" ]]; then
     out="$(bounded 60 bash "$f" 2>/dev/null || true)"
-    # Write through a temp file, so `vibe queue wait` never reads a half file.
+    # Write through a temp file, so `vibe queue wait` never reads a partly written file.
     sed -n 's/^warn //p' <<<"$out" >"$w.tmp"
     if [[ -s "$w.tmp" ]]; then mv "$w.tmp" "$w"; else rm -f "$w.tmp" "$w"; fi
     out="$(sed -n 's/^fault //p' <<<"$out")"
