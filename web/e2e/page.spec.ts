@@ -111,7 +111,7 @@ test("Desk: one bar: the brand, the tabs at the job column's text edge, the coun
   await page.setViewportSize({ width: 1024, height: 800 });
   expect(await header.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true); // one row, nothing cut off
   await page.screenshot({ path: "test-results/desk-bar-1024.png" });
-  // A 0 is muted, need you 0 is no chip; no next run gives no date.
+  // A count of 0 is muted, and "need you" at 0 has no chip. With no next run, the tab shows no date.
   await page.route("**/queue/api/state", (r) => r.fulfill({ json: { ...STATE, jobs: [], recurring: [] } }));
   await page.reload();
   await expect(counts).toHaveText(["0 need you", "0 running", "0 waiting", "0 merged today"]);
@@ -119,7 +119,7 @@ test("Desk: one bar: the brand, the tabs at the job column's text edge, the coun
   await expect(recurring).toHaveText("Recurring");
   await page.route("**/queue/api/state", (r) => r.fulfill({ json: { ...STATE, recurring: [{ ...STATE.recurring[0], next_run: null, state: "invalid" }] } }));
   await page.reload();
-  await expect(recurring).toHaveText("Recurring1 invalid"); // no valid next run: the warning, not nothing
+  await expect(recurring).toHaveText("Recurring1 invalid"); // with no valid next run, the tab shows the number of invalid jobs
   await expect(recurring.getByText("1 invalid")).toHaveAttribute("title", "1 recurring job is invalid");
   await recurring.click();
   await expect(counts).toHaveCount(4); // the counts stay on every tab

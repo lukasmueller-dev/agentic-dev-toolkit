@@ -21,7 +21,7 @@ contract and the installer's auto-discovery rules.
 ## Key decisions
 
 - 2026-12-11: **the desk header is one bar**: brand, tabs, counts and babysit in one 56 px row. The summary band stays
-  on the phone only; no page counts failed today. Decisions: PR for `desk-one-bar`.
+  on the phone only; no page shows a failed-today count. Decisions: PR for `desk-one-bar`.
 - 2026-12-11: **the queue page has a summary band, a pipeline graph and a "Config and prompt" window**: the open box
   holds the evidence; the phone keeps its stage rows. Decisions: PR for `queue-page-polish`.
 - 2026-12-10: **`dev-queue-babysit` is its own skill**: it reads the row rules of `dev-queue-review`,
