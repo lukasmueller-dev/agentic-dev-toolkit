@@ -53,7 +53,7 @@
   }
 }
 
-/* No pulse and no moving link; the graph does not glide either (Graph.tsx). */
+/* No pulse and no moving link; the graph boxes do not animate either (Graph.tsx). */
 @media (prefers-reduced-motion: reduce) {
   .animate-pulse-dot,
   .animate-flow {

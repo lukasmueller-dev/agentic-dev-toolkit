@@ -137,7 +137,7 @@ export function step(nodes: Node[], a: number, held: number, open: number) {
     n.x += n.vx + (n.hx - n.x) * 0.12;
     n.y += n.vy + (held < 0 ? (n.hy - n.y) * 0.12 : 0);
   });
-  // no overlap, 3 passes
+  // Push overlapping boxes apart in 3 passes.
   for (let pass = 0; pass < 3; pass++) {
     for (let i = 0; i < nodes.length; i++) {
       for (let j = i + 1; j < nodes.length; j++) part(nodes[i], nodes[j], i === held || i === open, j === held || j === open);

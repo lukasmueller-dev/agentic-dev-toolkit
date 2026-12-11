@@ -54,7 +54,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
     if (!n) map.set(s.key, (n = { x: hx[i], y: 0, vx: 0, vy: 0, w: 0, h: 0, hx: 0, hy: 0 }));
     return Object.assign(n, { w: ws[i], h: hs[i], hx: hx[i], hy: 0 });
   });
-  if (reduced.current && !held.current) snap(order); // no glide
+  if (reduced.current && !held.current) snap(order); // With reduced motion, move the boxes to their homes with no animation.
   const row = rowSize(order);
   // When the open box changes, the band keeps its old height until the new box shows its evidence. A band that shrinks for a moment moves the page up.
   const floor = useRef(0); // the old band height; 0 is none
@@ -77,7 +77,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
   const run = () => {
     if (!raf.current && !reduced.current) raf.current = requestAnimationFrame(tick);
   };
-  // Glide to the new homes after a box opens or closes, or after a new stage appears.
+  // Animate the boxes to the new homes after a box opens or closes, or after a new stage appears.
   useEffect(() => {
     if (!settled(order, heat.current)) run();
   });
