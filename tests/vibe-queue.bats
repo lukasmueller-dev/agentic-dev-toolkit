@@ -370,6 +370,25 @@ EOF
   [ "$("$VIBE" queue state | jq -r '.jobs[] | select(.id == "04-d") | .steps[] | select(.name == "first-checks") | .state')" = "done" ]
 }
 
+@test "check: during the fetch of the run after a repair, the agent stays done and the first checks run" {
+  local r git
+  r="$(make_repo proj)"
+  git="$(command -v git)"
+  # A git that records the queue page's steps at that fetch.
+  cat >"$STUBS/git" <<EOF
+#!/usr/bin/env bash
+if [[ " \$* " == *" fetch "* && -e "$Q/01-a/check-repair" && ! -e "$Q/01-a/repairing" && ! -e "$STUBS/during-fetch" ]]; then
+  "$VIBE" queue state | jq -r '.jobs[0].steps[:2] | map("\(.name) \(.state)") | join(",")' >"$STUBS/during-fetch"
+fi
+exec "$git" "\$@"
+EOF
+  chmod +x "$STUBS/git"
+  touch "$STUBS/repair-fix"
+  mkjob 01-a "$r" task-a ok after=unslop 'check=test -f fixed.txt'
+  drain
+  [ "$(cat "$STUBS/during-fetch")" = "agent done,first-checks running" ]
+}
+
 @test "check: a red gate on a report job or a job with no commits is a note, no repair" {
   local r
   r="$(make_repo proj)"

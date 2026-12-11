@@ -393,11 +393,14 @@ pr_title_fallback() {
 # fetch: never the worktree or a ref the job could move) in the job's worktree,
 # unsandboxed, under the hang guard. Exit code: JOB/gate<SUF>; output: JOB/gate<SUF>.log (`$ <command>`, or `$ .vibe-jobs/gate` and the script, then the output).
 job_gate() {
-  local d="$1" s="${2:-}" wt cmd label
+  local d="$1" s="${2:-}" wt cmd="" label
   wt="$(jstate "$d" worktree)"
-  rm -f "$d/gate$s" "$d/gate$s.log" # a run that returns early must not keep the last run's log
-  agent_git -C "$wt" fetch -q origin "refs/heads/$(jstate "$d" base)" 2>/dev/null || return 0
-  cmd="$(agent_git -C "$wt" show FETCH_HEAD:.vibe-jobs/gate 2>/dev/null || true)"
+  rm -f "$d/gate$s" "$d/check$s"
+  if agent_git -C "$wt" fetch -q origin "refs/heads/$(jstate "$d" base)" 2>/dev/null; then
+    cmd="$(agent_git -C "$wt" show FETCH_HEAD:.vibe-jobs/gate 2>/dev/null || true)"
+  fi
+  # The last run's logs go after the fetch: the queue page reads a running job with no log as a running agent.
+  rm -f "$d/gate$s.log" "$d/check$s.log"
   [[ -n "$cmd" ]] || return 0
   # Line 1 of the log is the gate's command for the queue page: a multi-line script has no one command, so its name goes there.
   label="$cmd"
@@ -419,8 +422,6 @@ check_run() {
 checks_red() {
   local g="gate${2:-}" c="check${2:-}"
   RED="" RED_LOG=""
-  # A red gate after a repair skips check=: its result from before the repair must go.
-  rm -f "$1/$c" "$1/$c.log"
   job_gate "$1" "${2:-}" || true
   if [[ -s "$1/$g" && "$(jstate "$1" "$g")" != 0 ]]; then
     RED=".vibe-jobs/gate" RED_LOG="$1/$g.log"
