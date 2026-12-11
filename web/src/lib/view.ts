@@ -221,7 +221,7 @@ function mergeStage(state: State, job: Job, report: boolean): { state: Badge; la
   return { state: m.blocks.every((b) => ASK_BLOCKS.includes(b)) ? "ask" : "fail", label, note };
 }
 
-/** Returns the stages of a job (Agent, First checks, a box per skill in step order, Final checks, PR, Merge), the job badge and the stage a page opens on. NOTE is the end reason of an archived job. */
+/** Returns the stages of a job (Agent, Checks, a box per skill in step order, Checks, PR, Merge), the job badge and the stage a page opens on. NOTE is the end reason of an archived job. */
 export function stages(state: State, job: Job, note?: string | null): { stages: Stage[]; badge: Badge; focus: StageKey } {
   // If the job's end reason is "check failed after repair", show failed steps in the red check's dir as done, except checks, pr, report and a failed verify verdict.
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
@@ -269,9 +269,9 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
   const m = mergeStage(state, job, report);
   const list = [
     stage("agent", "Agent", agentState, agentSteps[0]?.cmd ?? "", agentSteps[0]?.text ?? "", agentSteps),
-    ...(firstSteps.length ? [stage(FIRST_CHECKS, "First checks", stepsBadge(firstSteps, job), "", firstSteps[0].text, firstSteps)] : []),
+    ...(firstSteps.length ? [stage(FIRST_CHECKS, "Checks", stepsBadge(firstSteps, job), "", firstSteps[0].text, firstSteps)] : []),
     ...skills,
-    stage("checks", "Final checks", stepsBadge(checkSteps, job), checkSteps.map((s) => s.name).join(" · "), checkSteps.map((s) => s.text).filter(Boolean).join(" · "), checkSteps),
+    stage("checks", "Checks", stepsBadge(checkSteps, job), checkSteps.map((s) => s.name).join(" · "), checkSteps.map((s) => s.text).filter(Boolean).join(" · "), checkSteps),
     stage("pr", "PR", prState, prNumberText ? `#${prNumberText}` : report ? "report" : "", prNote, prSteps),
     stage("merge", "Merge", m.state, m.label, m.note, []),
   ];

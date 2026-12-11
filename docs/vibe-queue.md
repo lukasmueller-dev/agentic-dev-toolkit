@@ -103,11 +103,11 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   - The PR text in a panel: Changed, Why and Trust, with the details folded.
 
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
-- Pipeline: Agent, First checks, one box per skill of the job in step order, then Final checks, PR and Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
+- Pipeline: Agent, Checks, one box per skill of the job in step order, then Checks, PR and Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
   A skill box is named `/<skill>`: `code` reads `/code-review`, `app` reads `/verify-*`. It shows its round count and each round's result. A skill the job lacks gets no box.
   `app` and `blast-radius` run as one verify step with one verdict, so both boxes read "shared verdict". With no `verify-*` skill in the repo, `/verify-*` reads "no verify skill".
-  The First checks box shows the gate and `check=` that run after the agent, before the first review or verify step. It reads `repaired` when the checks pass after a repair. A job with no review or verify step, or with no gate and no `check=`, has no First checks box.
-  Final checks holds `gate` and `check`; a job with no check shows a dashed Final checks box. A report job's PR box reads `report`. A dashed box with no label reads "not in this job".
+  The Checks box after Agent shows the gate and `check=` that run before the first review or verify step. It reads `repaired` when the checks pass after a repair. A job with no review or verify step, or with no gate and no `check=`, does not have this box.
+  The Checks box before PR holds `gate` and `check`; a job with no check shows this box dashed. A report job's PR box reads `report`. A dashed box with no label reads "not in this job".
   The page opens the first box that needs you, has failed or is running. If there is none, it opens the last done box.
   The content of the job area is at most 1680 px wide.
 - Graph, desk only: the boxes in one row on a dot grid, joined by links. A closed box shows the name, the label and the note. A box with no label shows the state word in place of the label. The open box is twice as wide and shows the evidence below a horizontal line.
@@ -120,7 +120,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   The job badge is an outlined word in mono capitals. It has an ink border while the job runs and a grey border when it is done. It is dashed while the job is queued or staged, and filled ink when it failed or needs you.
   No state colors: labels, marks, badges, graph links and the phone's pipeline line are ink or grey. Blue marks only hyperlinks, focus, the open box and the current phone tab.
   The page is flat, with 4 px corners. Only the open box and the window have a shadow.
-- Stage evidence: the open box shows it. The page fetches it when the box opens, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. First checks: the last 20 lines of `gate-agent.log` and `check-agent.log`. Final checks: the same of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
+- Stage evidence: the open box shows it. The page fetches it when the box opens, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. Checks after Agent: the last 20 lines of `gate-agent.log` and `check-agent.log`. Checks before PR: the same of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
 - Phone, below 1024 px: a list screen and a job screen, and a tab bar at the bottom for Home, Recurring and Settings. The list screen starts with a top row that holds the babysit link. Below it are the summary band, the filters and the repo groups with the two-line job rows.
   The summary band holds Need you, Running, Waiting, PRs merged today and the next recurring run. Its cells wrap.
   The job screen has a "‹ repo" back link, the title, the buttons "Config and prompt" and "PR #n ↗" below it, the badge and a vertical pipeline. The "Config and prompt" window fills the screen. A tap on a stage row shows its evidence below it. Back, "‹ repo" and Home in the tab bar close the job screen. A tab opens at its top.
@@ -173,7 +173,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
   The preflight writes a warning to `warn` 3 days before the claude.ai login expires and 30 days before the token file is one year old. A warning stops no start.
 - Gate: the runner runs `.vibe-jobs/gate` with `bash -c` in the job's worktree after the agent. With a review or verify step due, the runner runs the gate again after the last such step, before the PR. The script comes from a fresh fetch of `origin/<default>`, never from the job's branch. Exit code and last 20 lines go to the PR body. No gate file: no step.
 - `check=<one shell line>` in the job file: the job's done-when as a command. After the gate it runs in the worktree, unsandboxed; exit code in `check`, output in `check.log` and the PR body.
-- First checks: with a review or verify step due, the run after the agent writes `gate-agent`, `check-agent` and their logs. The final run writes `gate`, `check`.
+- Check files: with a review or verify step due, the run after the agent writes `gate-agent`, `check-agent` and their logs. The final run writes `gate`, `check`.
 - Repair: a red gate or check after a `done` agent or the last review round resumes the job's session once with the command and its last 40 lines, then runs both again. Still red: push, a draft PR, `failed`, note `check failed after repair: <command>`.
 - Hang guard: the runner kills the agent, review, gate or check when the job's logs get no new output for 1 h (`VIBE_HANG` s). The commits go out with a draft PR; `failed`, note `no output for 1 h`. A hung fix session or a verifier that moved HEAD: no push, note `…; fix cut off, no push`.
 - A job pushes nothing itself; the runner pushes and opens a draft PR (label `agent`) when it committed, or replaces the body of the PR open on the branch.
@@ -239,7 +239,7 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 | `queue/<id>/result`, `pr.md`, `report.md` | the agent's `done:`/`blocked:`/`failed:` line; PR title + body (`templates/job-pr.md`); findings (`templates/job-report.md`). The runner copies them, `fix-draft.md`, `verdicts` and `needs-you` from `agent/` after each session, plain files only |
 | `queue/<id>/fix-draft.md` | a report job's draft of one fix job (`templates/job-fix.md`): title, done-when, task; `choose … fix` queues it |
 | `queue/<id>/gate`, `gate.log`, `check`, `check.log` | the gate's or check's exit code; `$ <command>`, then its output; a multi-line gate script: `$ .vibe-jobs/gate`, the script, then its output |
-| `queue/<id>/gate-agent`, `gate-agent.log`, `check-agent`, `check-agent.log` | the same for the first checks, when a review or verify step follows the agent |
+| `queue/<id>/gate-agent`, `gate-agent.log`, `check-agent`, `check-agent.log` | the same for the run after the agent, when a review or verify step follows |
 | `queue/<id>/check-repair` | the command that was red when the runner resumed the session to repair it |
 | `queue/<id>/session` | the agent's `session_id`; a usage-limit retry, a review fix and a repair resume it |
 | `queue/<id>/agent-pid`, `stop` | the running agent's pid; `vibe queue stop` asked to stop it |
