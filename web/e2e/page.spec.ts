@@ -193,6 +193,36 @@ test("Desk: the graph has one open box, the focus stage, with its evidence below
   expect(writes).toEqual([]);
 });
 
+test("Desk: a switch between two open boxes keeps the band height until the new box shows its evidence, so the page does not jump", async ({ page }) => {
+  const tall = "**R1** — 20 findings → 20 fixed\n\n" + Array.from({ length: 20 }, (_, i) => `web/a.ts:${i} a bug → fixed`).join("\n\n");
+  await page.route("**/queue/api/job/*-review1/round-details.md", (r) => r.fulfill({ body: tall, contentType: "text/plain" }));
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route("**/queue/api/job/*/gate.log", async (r) => (await held, r.fulfill({ body: "ok 1 the gate\n", contentType: "text/plain" })));
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await open(page);
+  await side(page).getByRole("button", { name: /React queue page/ }).click();
+  await card(page, "/code-review").click();
+  await expect(boxOf(page, "/code-review").getByRole("region", { name: "Stage" })).toContainText("web/a.ts:19");
+  const height = () => graph(page).evaluate((e) => (e as HTMLElement).offsetHeight);
+  await expect.poll(height).toBeGreaterThan(300);
+  const tallBand = await height();
+  // Record the lowest band height of each frame while the evidence of Checks is on its way.
+  await graph(page).evaluate((e) => {
+    const w = window as unknown as { low: number };
+    w.low = Infinity;
+    const look = () => ((w.low = Math.min(w.low, (e as HTMLElement).offsetHeight)), requestAnimationFrame(look));
+    look();
+  });
+  await card(page, "Checks").click();
+  await expect(card(page, "Checks")).toHaveAttribute("aria-expanded", "true");
+  await page.waitForTimeout(300);
+  release();
+  await expect(boxOf(page, "Checks").getByRole("region", { name: "Stage" })).toContainText("ok 1 the gate");
+  expect(await page.evaluate(() => (window as unknown as { low: number }).low)).toBeGreaterThanOrEqual(tallBand);
+  await expect.poll(height).toBeLessThan(tallBand); // then the band fits the new box
+});
+
 test("Desk: the graph camera: + and − keep k in 0.35–1.6; the wheel zooms and the page does not scroll; a drag on the ground pans; Fit fits again", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 700 });
   await open(page);

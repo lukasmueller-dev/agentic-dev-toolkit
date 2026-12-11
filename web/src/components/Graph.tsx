@@ -56,7 +56,12 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
   });
   if (reduced.current && !held.current) snap(order); // no glide
   const row = rowSize(order);
-  const height = bandHeight(row.h);
+  // A switch between two open boxes keeps the old band height until the new box shows its evidence. A band that shrinks for a moment moves the page up.
+  const floor = useRef(0);
+  const last = useRef({ open, height: 0 });
+  if (open !== last.current.open) floor.current = open && last.current.open ? Math.max(floor.current, last.current.height) : 0;
+  const height = Math.max(bandHeight(row.h), floor.current);
+  last.current = { open, height };
   const latest = useRef({ order, open, list });
   latest.current = { order, open, list };
 
@@ -78,17 +83,25 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
   });
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
 
-  // One observer measures the band's width and each box's height.
+  // One observer measures the band's width and each box's height. The measure ends the floor when the open box shows its evidence.
+  const remeasure = () => {
+    const el = band.current;
+    if (!el) return;
+    const box = el.querySelector(`[data-box="${latest.current.open}"] > :first-child`);
+    if (floor.current && box?.querySelector('[aria-expanded="true"]') && !box.querySelector("[data-loading]")) {
+      floor.current = 0;
+      setFrame((f) => f + 1);
+    }
+    const h: Record<string, number> = {};
+    el.querySelectorAll<HTMLElement>("[data-box] > :first-child").forEach((b) => (h[b.parentElement!.dataset.box!] = b.offsetHeight));
+    setSize((old) => (old.w === el.clientWidth && JSON.stringify(old.h) === JSON.stringify(h) ? old : { w: el.clientWidth, h }));
+  };
   const observer = useRef<ResizeObserver | null>(null);
-  if (!observer.current && typeof ResizeObserver !== "undefined") {
-    observer.current = new ResizeObserver(() => {
-      const el = band.current;
-      if (!el) return;
-      const h: Record<string, number> = {};
-      el.querySelectorAll<HTMLElement>("[data-box] > :first-child").forEach((b) => (h[b.parentElement!.dataset.box!] = b.offsetHeight));
-      setSize((old) => (old.w === el.clientWidth && JSON.stringify(old.h) === JSON.stringify(h) ? old : { w: el.clientWidth, h }));
-    });
-  }
+  if (!observer.current && typeof ResizeObserver !== "undefined") observer.current = new ResizeObserver(() => remeasure());
+  // Measure before the paint while a floor holds, so that evidence from the cache ends it at once.
+  useLayoutEffect(() => {
+    if (floor.current) remeasure();
+  });
   useEffect(() => () => observer.current?.disconnect(), []);
   const measure = useCallback((el: HTMLElement | null) => {
     if (!el || !observer.current) return;

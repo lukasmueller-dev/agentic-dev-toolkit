@@ -34,10 +34,10 @@ function Pill({ job, badge }: { job: Job; badge: BadgeKey }) {
 
 /** A step's evidence, fetched when shown, then every 3 s while the step runs. COMPACT: in the open graph box. */
 function Evidence({ step, file, compact }: { step: Step; file: string; compact: boolean }) {
-  const text = useJobFile(step.dir, file, step.state === "running").data;
+  const { data: text, isLoading } = useJobFile(step.dir, file, step.state === "running");
   const shown = text ? evidenceText(step, text) : "";
   return (
-    <div className={compact ? "[&+&]:mt-2" : "pt-1 pb-3"}>
+    <div data-loading={isLoading || undefined} className={compact ? "[&+&]:mt-2" : "pt-1 pb-3"}>
       {!shown ? <p className="m-0 text-muted">No evidence yet.</p> : file.endsWith(".md") ? <Markdown text={shown} /> : <pre className={compact ? PRE_BOX : PRE}>{shown}</pre>}
     </div>
   );
