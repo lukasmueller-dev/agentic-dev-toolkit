@@ -264,3 +264,4 @@ The PR footer line ends with the job's size, from the last `result` event of `qu
 - Your `pre-push` hook does not run on the runner's push → move a test into `.vibe-jobs/gate`. A push that adds or changes an LFS-tracked file: the runner refuses it (`git-lfs: push by hand`) → push the branch yourself.
 - `vibe queue run` started inside a sandboxed session → its jobs inherit that sandbox; use the service.
 - `/dev` returns 404 → no serve path yet; step 3. `401 ... must be root` → run it with `sudo`.
+- The Home Screen icon opens the page with browser controls → you added it at `/queue/`; remove it, then add a new one from `/dev/`.
