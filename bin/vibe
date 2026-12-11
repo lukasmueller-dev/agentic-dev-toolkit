@@ -427,7 +427,7 @@ checks_red() {
 # job_checks JOB — checks_red after the agent or the last review round. A red one: the job's session repairs once,
 # then both run again. False when the job ended: a stop, the hang guard, or still red (pushed, a draft PR, failed).
 job_checks() {
-  local d="$1"
+  local d="$1" rc=0
   checks_red "$d"
   if stopped "$d" || hung "$d"; then return 1; fi
   [[ -n "$RED" ]] || return 0
@@ -442,9 +442,12 @@ job_checks() {
     } >"$d/repair.md"
     echo "$RED" >"$d/check-repair"
     : >"$d/repairing" # the queue page: the agent runs again
-    job_agent "$d" "$d/repair.md" "$(jstate "$d" session)" || true
+    job_agent "$d" "$d/repair.md" "$(jstate "$d" session)" || rc=$?
     rm -f "$d/repairing"
     if stopped "$d" || hung "$d"; then return 1; fi
+    if { ((rc != 0)) || [[ "$(job_result "$d")" == *'"is_error":true'* ]]; } && job_requeue "$d" "$(agent_fault "$d/log")"; then
+      return 1
+    fi
     checks_red "$d"
     if stopped "$d" || hung "$d"; then return 1; fi
     [[ -n "$RED" ]] || return 0
@@ -695,26 +698,48 @@ round_fault() {
   rm -f "$1/fault.log"
 }
 
+# limit_set EPOCH — `limit` gets EPOCH or keeps its later reset; prints the one it keeps.
+limit_set() {
+  local t
+  t="$(head -n 1 "$QROOT/limit" 2>/dev/null || true)"
+  if [[ ! "$t" =~ ^[0-9]+$ ]] || (($1 > t)); then
+    echo "$1" >"$QROOT/limit"
+    echo "$1"
+  else
+    echo "$t"
+  fi
+}
+
+FAULT_MAX=3 # faults of one job dir before it ends failed: the test call cannot see a fault of the review or verify adapter
+
 # job_requeue JOB CAUSE — CAUSE from agent_fault: JOB is queued again with its worktree and session, and `fault`
-# gets the fault text or `limit` the later reset. False for an empty CAUSE.
+# gets the fault text or `limit` the later reset; the FAULT_MAX-th fault ends JOB failed. False for an empty CAUSE.
 job_requeue() {
-  local d="$1" reset t
+  local d="$1" n p x
   case "$2" in
     "fault "*)
+      n=$(($(head -n 1 "$d/faults" 2>/dev/null || echo 0) + 1))
+      echo "$n" >"$d/faults"
+      if ((n >= FAULT_MAX)); then
+        job_end "$d" failed "environment fault $n times, the test call passed: ${2#fault }"
+        return 0
+      fi
       echo "${2#fault }" >"$QROOT/fault"
       echo "environment fault — ${2#fault }" >"$d/note"
       ;;
-    "limit "*)
-      # Start nothing until this reset or the one in `limit`, whichever is later.
-      reset="${2#limit }" t="$(head -n 1 "$QROOT/limit" 2>/dev/null || true)"
-      if [[ ! "$t" =~ ^[0-9]+$ ]] || ((reset > t)); then echo "$reset" >"$QROOT/limit"; else reset="$t"; fi
-      echo "usage limit or API error — retry after $(at_time "$reset")" >"$d/note"
-      ;;
+    "limit "*) echo "usage limit or API error — retry after $(at_time "$(limit_set "${2#limit }")")" >"$d/note" ;;
     *) return 1 ;;
   esac
   echo queued >"$d/status"
-  # A round runs again whole: no findings or verdicts of the cut-off run.
-  rm -f "$d/pid" "$d/findings" "$d/verdicts" "$d/agent/verdicts"
+  # A round runs again whole: its parent's PR text and rounds, no findings, verdicts or checks of the cut-off run.
+  p="$QDIR/$(jget "$d/job" parent)"
+  if [[ -n "$(jget "$d/job" review)" && -d "$p" ]]; then
+    for x in pr.md rounds round-details.md; do
+      if [[ -f "$p/$x" ]]; then cp "$p/$x" "$d/$x"; else rm -f "${d:?}/$x"; fi
+    done
+  fi
+  rm -f "$d/pid" "$d/findings" "$d/verdicts" "$d/agent/verdicts" "$d/gate" "$d/gate.log" "$d/check" "$d/check.log" \
+    "$d/check-repair"
 }
 
 # at_time EPOCH [FORMAT] — EPOCH in FORMAT (default YYYY-MM-DD HH:MM), GNU or BSD date, C locale.
@@ -968,8 +993,8 @@ job_review() {
   cause="$(round_fault "$d" review.json)"
   result_only "$d/review.json"
   if stopped "$d" || hung "$d"; then return 0; fi
-  if job_requeue "$d" "$cause"; then return 0; fi
   if ((rc != 0)) || ! review_findings "$d"; then
+    if job_requeue "$d" "$cause"; then return 0; fi
     line="$tag: review failed"
   else
     count="$(grep -c '' "$d/findings" || true)"
@@ -1061,9 +1086,9 @@ job_verify() {
       v=dirty
     fi
     if hung "$d" "${v:+verify $v}"; then return 0; fi
-    # A clean verify with a fault runs again; a dirty one keeps its verdict.
-    if [[ -z "$v" ]] && job_requeue "$d" "$cause"; then return 0; fi
     if [[ -z "$v" ]] && { ((rc != 0)) || ! v="$(jq -er '.structured_output.verdict | select(. == "pass" or . == "fail")' "$d/verify.json" 2>/dev/null)"; }; then
+      # A failed clean verify with a fault runs again; a dirty one keeps its verdict.
+      if job_requeue "$d" "$cause"; then return 0; fi
       v="verify failed"
     fi
   fi
@@ -1255,11 +1280,12 @@ env_check() {
   fi
 }
 
-# env_call — one test call through <agent>/vibe-job.sh in a temp dir: true when it ends with no error result
-# and no agent_fault cause; else false and the cause.
-# shortcut: model haiku, a Claude name; take it from the agent once a Gemini runner can have a fault.
+# env_call — one test call through <agent>/vibe-job.sh in a temp dir; prints nothing when it passes, else the
+# agent_fault cause or `fault test call: exit N`. An agent with no vibe-fault.sh (Gemini) makes no call.
+# shortcut: model haiku, a Claude name; take it from the agent once a second agent has a vibe-fault.sh.
 env_call() {
   local t rc=0 ev cause
+  if [[ ! -f "$SELF_ROOT/$AGENT/vibe-fault.sh" ]]; then return 0; fi
   t="$(mktemp -d)"
   # shellcheck disable=SC2016 # the backticks are prompt text
   echo 'Run the Bash command `true`, then reply ok' >"$t/prompt.md"
@@ -1268,28 +1294,38 @@ env_call() {
   cause="$(agent_fault "$t/log")"
   ev="$(grep '"type":"result"' "$t/log" | tail -n 1 || true)"
   rm -rf "$t"
-  if ((rc == 0)) && [[ -z "$cause" && "$ev" != *'"is_error":true'* ]]; then return 0; fi
   if [[ -n "$cause" ]]; then
-    echo "test call: ${cause#* }"
-  else
-    echo "test call: exit $rc"
+    echo "$cause"
+  elif ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; then
+    echo "fault test call: exit $rc"
   fi
-  return 1
 }
 
-# env_pass — the preflight, plus the test call while `fault` exists: all pass, `fault` goes; else `fault` holds the
-# failed check.
+# env_pass — the preflight, plus the test call while `fault` exists and no `limit` is active: all pass, `fault`
+# goes; else `fault` holds the failed check. A `limit` from the test call goes to `limit`, `fault` stays.
 env_pass() {
   local why
-  if why="$(env_check)" && { [[ ! -e "$QROOT/fault" ]] || why="$(env_call)"; }; then
-    if [[ -e "$QROOT/fault" ]]; then
-      rm -f "$QROOT/fault"
-      info "fault cleared"
-    fi
-  else
+  if ! why="$(env_check)"; then
     echo "$why" >"$QROOT/fault"
     warn "fault: $why"
+    return 0
   fi
+  if [[ ! -e "$QROOT/fault" ]] || limited; then return 0; fi
+  why="$(env_call)"
+  case "$why" in
+    "") ;;
+    "limit "*)
+      limit_set "${why#limit }" >/dev/null
+      return 0
+      ;;
+    *)
+      echo "test call: ${why#fault }" >"$QROOT/fault"
+      warn "fault: test call: ${why#fault }"
+      return 0
+      ;;
+  esac
+  rm -f "$QROOT/fault"
+  info "fault cleared"
 }
 
 # shortcut: a fixed cap of running jobs (VIBE_RUN_MAX for the tests); make it a setting once a machine needs another number.

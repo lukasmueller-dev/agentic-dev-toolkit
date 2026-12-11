@@ -736,6 +736,77 @@ EOF
   [ "$(cat "$Q/02-b-verify/verify")" = pass ]
 }
 
+@test "fault: a review that returns findings stays done despite a rejected rate-limit event or a sandbox warning" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=review
+  printf '%s\n%s\n%s' 'warning: sandbox network proxy unavailable' \
+    '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1893456000}}' \
+    '{"type":"result","is_error":false,"structured_output":{"findings":[]}}' >"$STUBS/review-1.json"
+  drain
+  [ "$(cat "$Q/01-a-review1/status")" = "done" ]
+  [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
+  [ ! -e "$XDG_STATE_HOME/vibe/limit" ]
+}
+
+@test "fault: a repair session with an auth fault requeues the job; it runs again and the check passes" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  mkjob 01-a "$r" task-a ok 'check=test -f fixed.txt'
+  drain
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ "$(cat "$Q/01-a/note")" = "environment fault — Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ ! -e "$Q/01-a/check" ]
+  [ -s "$XDG_STATE_HOME/vibe/fault" ]
+  rm "$STUBS/claude.more"
+  touch "$STUBS/repair-fix"
+  drain
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  [ "$(cat "$Q/01-a/check")" = 0 ]
+}
+
+@test "fault: the third fault of one job ends it failed, as the test call passes each time" {
+  local r i
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = auth ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  mkjob 01-a "$r" task-a auth
+  for i in 1 2; do
+    drain
+    [ "$(cat "$Q/01-a/status")" = queued ]
+    [ "$(cat "$Q/01-a/faults")" = "$i" ]
+  done
+  drain
+  [ "$(cat "$Q/01-a/status")" = failed ]
+  [ "$(cat "$Q/01-a/note")" = "environment fault 3 times, the test call passed: Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
+}
+
+@test "fault: no test call while limit is active; a limit from the test call goes to limit and keeps the fault text" {
+  local r f="$XDG_STATE_HOME/vibe/fault" later
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  echo "Claude login: expired" >"$f"
+  echo $(($(date +%s) + 3600)) >"$XDG_STATE_HOME/vibe/limit"
+  drain
+  [ ! -e "$STUBS/claude.log" ]
+  [ "$(cat "$f")" = "Claude login: expired" ]
+  rm "$XDG_STATE_HOME/vibe/limit"
+  later=$(($(date +%s) + 7200))
+  cat >"$STUBS/claude.more" <<EOF
+case "\$prompt" in "Run the Bash command"*) echo '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":$later}}' && exit 1 ;; esac
+EOF
+  drain
+  [ "$(cat "$XDG_STATE_HOME/vibe/limit")" = "$later" ]
+  [ "$(cat "$f")" = "Claude login: expired" ]
+  [ ! -e "$Q/01-a/status" ]
+}
+
 @test "add: moves a prepared dir in as <time>-<repo>-<branch>, in order; --now; refuses bad input" {
   local r a b
   r="$(make_repo proj)"
