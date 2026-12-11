@@ -121,12 +121,12 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
     if (fitted.current && size.w) setView(fit(size.w, height, row));
   }, [size.w, height, row.w, row.h]);
 
-  // The wheel zooms about the pointer, and the page does not scroll. The graph leaves a wheel event to the evidence if the evidence can scroll, or if the wheel moves sideways. Then a wide log line or table can scroll.
+  // The wheel zooms about the pointer, and the page does not scroll. The graph leaves a wheel event to the evidence if the evidence can scroll, or if the wheel moves sideways. Then a wide log line or table can scroll. A pinch (ctrlKey) always zooms the graph, or the browser zooms the page.
   useEffect(() => {
     const el = band.current!;
     const onWheel = (e: WheelEvent) => {
       const ev = (e.target as Element).closest("[data-evidence]");
-      if (ev && (ev.scrollHeight > ev.clientHeight || Math.abs(e.deltaX) > Math.abs(e.deltaY))) return;
+      if (ev && !e.ctrlKey && (ev.scrollHeight > ev.clientHeight || Math.abs(e.deltaX) > Math.abs(e.deltaY))) return;
       e.preventDefault();
       if (!e.deltaY) return; // a sideways swipe does not zoom, so the view keeps its fit
       const r = el.getBoundingClientRect();

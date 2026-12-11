@@ -297,6 +297,11 @@ test("Desk: the open box wraps a long word in its note, and its evidence takes a
   await page.mouse.move(e.x + e.width / 2, e.y + e.height / 2);
   await page.mouse.wheel(300, 0);
   await expect.poll(() => evidence.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  // A pinch (a wheel with ctrlKey) over evidence that can scroll zooms the graph, not the page.
+  await page.route("**/queue/api/job/*/gate.log", (r) => r.fulfill({ body: "not ok 1 a line\n".repeat(40), contentType: "text/plain" }));
+  await expect.poll(() => evidence.evaluate((el) => el.scrollHeight > el.clientHeight), { timeout: 8000 }).toBe(true);
+  const pinch = await evidence.evaluate((el) => !el.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, ctrlKey: true, bubbles: true, cancelable: true })));
+  expect(pinch).toBe(true);
   await page.route("**/queue/api/state", (r) => r.fulfill({ json: withSteps([at("agent", "done", DOCS), at("gate", "done", DOCS), { ...at("pr", "failed", DOCS), text: `PR not created: ${url}` }]) }));
   await expect(card(page, "PR")).toHaveAttribute("aria-expanded", "true", { timeout: 8000 });
   await expect(card(page, "PR")).toContainText(url);
