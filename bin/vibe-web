@@ -2,7 +2,7 @@
 """vibe-web — the read-only queue page's API: GET state, settings, a job file or its live log; no write route.
 
 Listens on 127.0.0.1:<web_port> (queue.conf, default 7341); tailscale serve
-mounts it at /queue/api. Every GET needs the web_login header. Setup: docs/vibe-queue.md step 3.
+mounts it at /dev/api. Every GET needs the web_login header. Setup: docs/vibe-queue.md step 3.
 """
 import datetime
 import glob
@@ -19,7 +19,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 VIBE = os.path.join(ROOT, "bin", "vibe")
 QROOT = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "vibe")
 QCONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "vibe", "queue.conf")
-PREFIX = "/queue/api"
+# shortcut: /queue/api is the old path, remove it when `tailscale serve status` shows no /queue/api.
+PREFIX = re.compile(r"^/(dev|queue)/api(?=/)")
 JOB_ID = re.compile(r"[0-9]{8}-[0-9]{6}-[A-Za-z0-9._-]{1,200}")
 
 
@@ -94,10 +95,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def route(self):
-        p = urlsplit(self.path).path
-        if p.startswith(PREFIX + "/"):
-            p = p[len(PREFIX):]
-        return p.strip("/")
+        return PREFIX.sub("", urlsplit(self.path).path).strip("/")
 
     def one(self, name):
         """The header NAME when it occurs once; else empty."""

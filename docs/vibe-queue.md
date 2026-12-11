@@ -62,7 +62,8 @@ Build by hand: `cd web && npm ci && npm run build`, then copy `web/dist/` there.
 Serve it on the tailnet once:
 
 ```bash
-sudo tailscale serve --bg --set-path /queue ~/.local/state/vibe/web   # root: a path, not a port
+sudo tailscale serve --bg --set-path /dev ~/.local/state/vibe/web              # root: a path, not a port
+sudo tailscale serve --bg --set-path /queue ~/.local/state/vibe/web-redirect   # the old path sends the browser to /dev/
 ```
 
 On a phone, tap Share in Safari, then Add to Home Screen. The new icon opens the page full screen.
@@ -70,7 +71,7 @@ On a phone, tap Share in Safari, then Add to Home Screen. The new icon opens the
 The page is a read-only monitor. A session acts on the queue: `dev-queue-add` adds and starts on approval; `dev-queue-review` starts a held job, retries, answers and archives.
 
 - Desk, 1024 px and wider: a top bar over the full width, then Home, Recurring or Settings. The page fills the screen width.
-- Top bar, one 56 px row: "vibe queue", the tabs Home, Recurring and Settings, a grey "Paused" while the queue is paused, the counts, then the babysit link. "vibe queue" links to Home.
+- Top bar, one 56 px row: "agentic-dev", the tabs Home, Recurring and Settings, a grey "Paused" while the queue is paused, the counts, then the babysit link. "agentic-dev" links to Home.
   The first tab's text starts at the job area's text edge. Below about 1120 px, or 1180 px with "Paused", the tabs move left, so the bar fits.
   The Recurring tab shows the date of the next recurring run, `Dec 12`. Its hover text names the job and the repo. If all recurring jobs are invalid, the tab shows their number, for example `3 invalid`.
   The counts: need you, running, waiting and merged today. Need you is a filled ink chip while it is above 0.
@@ -117,7 +118,7 @@ The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue
 ```bash
 systemctl --user link ~/.claude/systemd/vibe-web.service
 systemctl --user enable --now vibe-web.service
-sudo tailscale serve --bg --set-path /queue/api http://127.0.0.1:7341   # web_port
+sudo tailscale serve --bg --set-path /dev/api http://127.0.0.1:7341   # web_port
 curl -s -H 'Tailscale-User-Login: <web_login>' http://127.0.0.1:7341/settings   # {"commit": ...}
 ```
 
@@ -262,4 +263,5 @@ The PR footer line ends with the job's size, from the last `result` event of `qu
 - A job `skipped`, note `uncommitted changes` → that worktree is dirty; commit or clean it.
 - Your `pre-push` hook does not run on the runner's push → move a test into `.vibe-jobs/gate`. A push that adds or changes an LFS-tracked file: the runner refuses it (`git-lfs: push by hand`) → push the branch yourself.
 - `vibe queue run` started inside a sandboxed session → its jobs inherit that sandbox; use the service.
-- `/queue` returns 404 → no serve path yet; step 3. `401 ... must be root` → run it with `sudo`.
+- `/dev` returns 404 → no serve path yet; step 3. `401 ... must be root` → run it with `sudo`.
+- The Home Screen icon opens the page with browser controls → you added it at `/queue/`; remove it, then add a new one from `/dev/`.
