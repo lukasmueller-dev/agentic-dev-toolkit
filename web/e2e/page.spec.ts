@@ -232,6 +232,43 @@ test("Desk: the graph camera: + and − keep k in 0.35–1.6; the wheel zooms an
   await expect(boxOf(page, "Merge").getByRole("region", { name: "Stage" })).toHaveCSS("overscroll-behavior-y", "contain"); // evidence at its end does not scroll the page
 });
 
+test("Desk: Tab to a box outside the view pans the camera to it", async ({ page }) => {
+  await open(page);
+  await side(page).getByRole("button", { name: /React queue page/ }).click();
+  const g = (await graph(page).boundingBox())!;
+  await page.mouse.move(g.x + g.width - 30, g.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width - 830, g.y + 10, { steps: 5 });
+  await page.mouse.up();
+  await graph(page).getByRole("button", { name: "Zoom in" }).click();
+  await page.getByRole("main").getByRole("link", { name: "PR #250 ↗" }).focus();
+  for (const name of ["Agent", "/code-review", "Checks", "PR", "Merge"]) {
+    await page.keyboard.press("Tab");
+    await expect(card(page, name)).toBeFocused();
+    const b = (await card(page, name).boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(g.x);
+    expect(b.x + b.width).toBeLessThanOrEqual(g.x + g.width);
+  }
+});
+
+test("Desk: the open box wraps a long word in its note, and its evidence takes a sideways wheel", async ({ page }) => {
+  const url = "https://api.github.com/repos/me/toolkit/pulls/a-very-long-branch-name-with-no-break-at-all-in-it";
+  const path = "/home/me/github/toolkit/.claude/worktrees/a-very-long-branch-name/tests/a-very-long-test-file-name.bats";
+  await page.route("**/queue/api/job/*/gate.log", (r) => r.fulfill({ body: `not ok 1 ${path}\n`, contentType: "text/plain" }));
+  await open(page, withSteps([at("agent", "done", DOCS), at("gate", "running", DOCS), at("pr", "todo", null)]));
+  await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
+  const evidence = boxOf(page, "Checks").getByRole("region", { name: "Stage" });
+  await expect(evidence).toContainText("not ok 1");
+  const e = (await evidence.boundingBox())!;
+  await page.mouse.move(e.x + e.width / 2, e.y + e.height / 2);
+  await page.mouse.wheel(300, 0);
+  await expect.poll(() => evidence.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await page.route("**/queue/api/state", (r) => r.fulfill({ json: withSteps([at("agent", "done", DOCS), at("gate", "done", DOCS), { ...at("pr", "failed", DOCS), text: `PR not created: ${url}` }]) }));
+  await expect(card(page, "PR")).toHaveAttribute("aria-expanded", "true", { timeout: 8000 });
+  await expect(card(page, "PR")).toContainText(url);
+  expect(await boxOf(page, "PR").locator(":scope > div").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test("Desk: Enter opens and closes a box, and the focus stays on its button", async ({ page }) => {
   await open(page);
   await side(page).getByRole("button", { name: /React queue page/ }).click();

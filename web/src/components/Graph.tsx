@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Badge, badgeWord, Line } from "@/components/Icon";
-import { bandHeight, BOX_H, BOX_W, cool, fit, homes, linkKind, linkPath, OPEN_W, rowSize, settled, snap, step, wheelFactor, zoomAt, type Node, type View } from "@/lib/graph";
+import { bandHeight, BOX_H, BOX_W, cool, fit, homes, linkKind, linkPath, OPEN_W, reveal, rowSize, settled, snap, step, wheelFactor, zoomAt, type Node, type View } from "@/lib/graph";
 import { cn } from "@/lib/utils";
 import type { Stage } from "@/lib/view";
 
@@ -108,12 +108,12 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
     if (fitted.current && size.w) setView(fit(size.w, height, row));
   }, [size.w, height, row.w, row.h]);
 
-  // The wheel zooms about the pointer, and the page does not scroll; evidence that can scroll takes its wheel.
+  // The wheel zooms about the pointer, and the page does not scroll. Evidence takes a wheel when it can scroll, and each sideways wheel: a wide log line or table scrolls inside it.
   useEffect(() => {
     const el = band.current!;
     const onWheel = (e: WheelEvent) => {
       const ev = (e.target as Element).closest("[data-evidence]");
-      if (ev && ev.scrollHeight > ev.clientHeight) return;
+      if (ev && (ev.scrollHeight > ev.clientHeight || Math.abs(e.deltaX) > Math.abs(e.deltaY))) return;
       e.preventDefault();
       if (!e.deltaY) return; // a sideways swipe does not zoom, so the view keeps its fit
       const r = el.getBoundingClientRect();
@@ -127,6 +127,16 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
   const zoom = (f: number) => {
     fitted.current = false;
     setView((v) => zoomAt(v, f, size.w / 2, height / 2));
+  };
+
+  // Keyboard focus on a box outside the view pans to it: the band clips, so the browser cannot scroll to it.
+  const focus = (e: React.FocusEvent, key: string) => {
+    const n = map.get(key);
+    if (!n || !size.w || !(e.target as Element).matches(":focus-visible")) return;
+    const v = reveal(view, n, size.w, height);
+    if (v === view) return;
+    fitted.current = false;
+    setView(v);
   };
 
   const toggle = (key: string) => {
@@ -234,6 +244,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
               <li
                 key={s.key}
                 data-box={s.key}
+                onFocus={(e) => focus(e, s.key)}
                 className={cn("absolute top-0 left-0", FADE, !joined(i) && "opacity-30", isOpen ? "z-10" : held.current === s.key ? "z-20" : "z-0")}
                 style={{ transform: `translate(${n.x}px, ${n.y}px)` }}
               >
@@ -255,7 +266,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
                     aria-expanded={isOpen}
                     title={isOpen ? "Close the box" : [s.name, s.label, s.note].filter(Boolean).join(" · ")}
                     onClick={() => toggle(s.key)}
-                    className={cn("m-0 flex min-h-0 cursor-pointer flex-col gap-0.5 rounded-[5px] border-0 bg-transparent text-left text-inherit", isOpen ? "p-0" : "h-full w-full px-2.5 pt-[7px] pb-2")}
+                    className={cn("m-0 flex min-h-0 cursor-pointer flex-col gap-0.5 rounded-[5px] border-0 bg-transparent text-left text-inherit", isOpen ? "p-0 [overflow-wrap:anywhere]" : "h-full w-full px-2.5 pt-[7px] pb-2")}
                   >
                     <Lines s={s} open={isOpen} />
                   </button>

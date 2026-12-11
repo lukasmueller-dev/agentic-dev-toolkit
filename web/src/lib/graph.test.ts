@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandHeight, BOX_H, BOX_W, cool, fit, homes, K_MAX, K_MIN, linkKind, linkPath, OPEN_W, rowSize, settled, snap, step, wheelFactor, zoomAt, type Node } from "@/lib/graph";
+import { bandHeight, BOX_H, BOX_W, cool, fit, homes, K_MAX, K_MIN, linkKind, linkPath, OPEN_W, reveal, rowSize, settled, snap, step, wheelFactor, zoomAt, type Node } from "@/lib/graph";
 
 /** Boxes at their homes, at rest; box OPEN is open and H high. */
 function row(n: number, open = -1, h = BOX_H): Node[] {
@@ -58,6 +58,13 @@ describe("zoom", () => {
     expect(v.k).toBe(K_MAX);
     for (let i = 0; i < 20; i++) v = zoomAt(v, 0.8, 0, 0);
     expect(v.k).toBe(K_MIN);
+  });
+
+  it("pans a box outside the band 20 px inside it, and leaves a box inside alone", () => {
+    const [n] = row(1);
+    const v = { k: 2, x: -400, y: 32 };
+    expect(reveal(v, n, 800, 200)).toEqual({ k: 2, x: 20, y: 4 }); // left of the band, and its bottom 28 px below the band's bottom 20 px
+    expect(reveal({ k: 1, x: 100, y: 32 }, n, 800, 200)).toEqual({ k: 1, x: 100, y: 32 });
   });
 
   it("zooms in on a wheel up and out on a wheel down", () => {

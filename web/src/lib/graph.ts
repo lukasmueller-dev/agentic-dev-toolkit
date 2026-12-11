@@ -50,6 +50,16 @@ export function zoomAt(v: View, factor: number, px: number, py: number): View {
   return { k, x: px - (px - v.x) * f, y: py - (py - v.y) * f };
 }
 
+/** The view panned so box N lies 20 px or more inside the band; the same view if it does. */
+export function reveal(v: View, n: Node, bandW: number, bandH: number): View {
+  const left = v.x + n.x * v.k;
+  const top = v.y + n.y * v.k;
+  const shift = (lo: number, size: number, band: number) => (lo < 20 ? 20 - lo : lo + size > band - 20 ? band - 20 - lo - size : 0);
+  const dx = shift(left, n.w * v.k, bandW);
+  const dy = shift(top, n.h * v.k, bandH);
+  return dx || dy ? { ...v, x: v.x + dx, y: v.y + dy } : v;
+}
+
 /** The zoom factor of a wheel event. */
 export const wheelFactor = (deltaY: number) => Math.exp(-deltaY * 0.0015);
 
