@@ -1916,7 +1916,7 @@ branch_idle() {
 }
 
 # follow_dir JOB — a fresh dir with JOB's job (no now=, wait=, follow=, review=, from=) and prompt.md; echoes it.
-# A review round or the verify step comes back as an agent job, not a review. from= names the new job's own source.
+# A review round or the verify step comes back as an agent job, not a review. The caller sets from= in the new job.
 follow_dir() {
   local tmp
   [[ -f "$1/prompt.md" ]] || die "no prompt.md in ${1##*/}"
@@ -2005,8 +2005,8 @@ fix_draft() {
     "$dw" "**$title**"$'\n\n'"$task"
 }
 
-# fix_queue JOB URL TEXT [KEY=value...] — queue a follow-up job of JOB: fix TEXT on the PR at URL; from=fix URL, and each
-# KEY=value replaces JOB's key. Echoes its dir.
+# fix_queue JOB URL TEXT [KEY=value...] — queue a follow-up job of JOB: fix TEXT on the PR at URL. The job gets from=fix URL.
+# Each KEY=value replaces the key of that name in the job file, from= too. Echoes its dir.
 fix_queue() {
   local tmp kv
   tmp="$(follow_dir "$1")"
@@ -2040,7 +2040,7 @@ pr_check() {
 # vibe queue new [--now] [--model M] [--title T] [--from "KIND REF"] REPO BRANCH DONE-WHEN TASK... — a job
 # from skills/dev-queue-add/references/job-prompt.md. Refuses no done-when and a branch with a queued or running job.
 # Without T, the title is the task's first **bold** line, else its first 80 characters. --from writes from= in the job file;
-# the page shows it as the job's source. Only `vibe queue choose … fix` of a report job sets it.
+# the page shows it as the job's source. Only `vibe queue choose … fix` of a report job passes --from.
 cmd_queue_new() {
   local first=0 model=sonnet repo branch dw task title="" from="" tmp n
   local use="usage: vibe queue new [--now] [--model M] [--title T] [--from \"KIND REF\"] <repo> <branch> <done-when> <task>..."

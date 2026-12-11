@@ -249,7 +249,7 @@ def context(d, job):
 
 
 def source(job):
-    """Return {kind, ref} from from= when its kind is in SOURCES, else from recurring=; return None when neither is set."""
+    """Return {kind, ref} from the from= key when its kind is in SOURCES. Else return it from recurring=. Return None when neither is set."""
     kind, _, ref = job.get("from", "").partition(" ")
     if kind in SOURCES and ref:
         return {"kind": kind, "ref": ref}
