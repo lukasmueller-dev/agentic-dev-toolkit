@@ -662,6 +662,12 @@ test.describe("a phone, 390x844", () => {
     expect(writes).toEqual([]);
   });
 
+  test("Phone: a long next recurring run truncates in the Summary band, and the list does not scroll sideways", async ({ page }) => {
+    await open(page, { ...STATE, recurring: [{ ...STATE.recurring[0], repo: "/home/me/github/agentic-research-toolkit" }] });
+    await expect(list(page).getByRole("region", { name: "Summary" })).toContainText("codebase-health (agentic-research-toolkit)");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
   test("Phone: a long word in the PR text wraps inside its card", async ({ page }) => {
     await open(page);
     const word = "fix_the_very_long_unbreakable_identifier_name_in_the_queue_runner_state_module_x";

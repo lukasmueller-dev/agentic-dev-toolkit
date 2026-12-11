@@ -23,7 +23,7 @@ export function Summary({ state, now }: { state: State; now: number }) {
           </div>
         ))}
         {/* Below 1280 px the run takes its own row; from 1280 px it stays on the row and a long value truncates. */}
-        <div className={cn(cell, "basis-full border-t border-line lg:px-0 xl:ml-auto xl:min-w-0 xl:basis-auto xl:border-t-0 xl:border-l xl:pl-7")}>
+        <div className={cn(cell, "min-w-0 basis-full border-t border-line lg:px-0 xl:ml-auto xl:basis-auto xl:border-t-0 xl:border-l xl:pl-7")}>
           <span className="truncate leading-[26px] font-semibold" title={s.next}>
             {s.next}
           </span>
