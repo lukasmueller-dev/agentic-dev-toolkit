@@ -380,6 +380,10 @@ It is the sandbox's mount point for its write-deny on `.git/config`; no setting
 removes it. `worktree add --track` and `push -u` fail on it. `vibe` clears it
 (`clear_config_lock`), and so does the `clear-config-lock.sh` hook before an unsandboxed Bash call; by hand, `rm -f` it only if it is empty and read-only.
 
+**`web/` in the sandbox:** `npm` fails with `EROFS` on `~/.npm` → set `npm_config_cache=$TMPDIR/npm-cache`.
+`ECONNREFUSED 127.0.0.1:7341` lines in `npm run e2e` come from a request with no `page.route`; they are not a failure.
+`page.screenshot` fails now and then with "Unable to capture screenshot" → run the test again.
+
 **Stage a new file under `skills/` before running `bats`.** The suite's
 `the suite creates and deletes nothing under skills/` guard greps
 `git status --porcelain` for `??` and `D` entries there, since a test that

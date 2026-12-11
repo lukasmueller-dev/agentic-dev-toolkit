@@ -5,7 +5,7 @@
 > snapshot, not a log — git history is the log, so finished work is removed
 > rather than archived here.
 
-_Last updated: 2026-12-10 · content-audit_
+_Last updated: 2026-12-11 · queue-page-polish_
 
 ## Goal
 
@@ -20,6 +20,8 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-11: **the queue page has a summary band, a pipeline graph and a "Config and prompt" window**: the open box
+  holds the evidence; the phone keeps its stage rows. Decisions: PR for `queue-page-polish`.
 - 2026-12-10: **`dev-queue-babysit` is its own skill**: it reads the row rules of `dev-queue-review`,
   which is a one-time pass. A `merge` row has a `merge` action; `retry` replaces `restage`. Decisions: PR for `content-audit`.
 - 2026-12-10: **the ASD-STE100 rule leads the global memory**: every agent, every chat reply, PR body
@@ -60,12 +62,12 @@ contract and the installer's auto-discovery rules.
   `~/.config/vibe/secrets.env` (+ `secrets/<repo>.env`); `ask` guard on GPU CLIs.
   Recipe: `docs/claude-plugins.md`; decisions: PR #220.
 - 2026-12-10: **the queue page shows one job in focus**: a top bar, the job list beside
-  the job, a pipeline box per skill, plain-dot badges; no state colors.
+  the job, a pipeline box per skill in a graph, plain-dot badges; no state colors.
   Decisions: PRs for `queue-page-redesign` and `queue-ui-fixes`.
 - 2026-12-09: **the queue page is a read-only monitor**: no action button, no write;
-  the only buttons are filters, job rows, stage boxes and the log header. Sessions
-  do every queue action (`dev-queue-add`, `dev-queue-review`). The React build of
-  `web/` replaced the bash render (2026-12-09). Decisions: PR for `page-read-only`.
+  the only buttons are filters, job rows, stage boxes, the graph's zoom buttons,
+  the log header and the "Config and prompt" button, which opens a read-only window. Sessions do every queue action (`dev-queue-add`,
+  `dev-queue-review`). The React build of `web/` replaced the bash render (2026-12-09). Decisions: PR for `page-read-only`.
 - 2026-12-09: **`dev-queue-add` replaces the stage skill; approval starts the job**:
   "approve" runs `vibe queue stage --start`, "approve, hold" only stages. Decisions: PR for `queue-add`.
 - 2026-11-07: **no repo hook runs with your credentials**: every unsandboxed

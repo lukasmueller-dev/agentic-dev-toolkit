@@ -105,3 +105,29 @@ export const PR_BODY = `**Changed:** The queue page is a React page.
 
 </details>
 `;
+
+// The Config and prompt window's three files.
+export const JOB_FILE = `repo=/home/me/github/toolkit
+branch=docs-trim-readme
+model=opus
+effort=high
+after=code unslop
+check=test "$(wc -l <README.md)" -lt 120
+`;
+
+export const SPEC_MD = `# Spec — toolkit / docs-trim-readme
+
+## Milestones
+
+- [x] 1. Cut the history
+- [ ] 2. Cut the rationale
+`;
+
+export const PROMPT_MD = `# Agent job: docs: trim the README
+
+You run unattended. Nobody reads a question until a human reviews the result.
+
+## Task
+
+Rewrite the README from its facts.
+`;

@@ -72,35 +72,42 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Desk, 1024 px and wider: a top bar over the full width, then Home, Recurring or Settings. The page fills the screen width.
 - Top bar: "vibe queue", the tabs Home, Recurring and Settings, a grey "Paused" while the queue is paused, and the babysit link at the right. "vibe queue" links to Home.
 - Home: the job list at the left, `clamp(280px, 22vw, 440px)` wide, and the job area, which shows one job. The page opens on the first job that needs you, else the first running job, else the newest. A poll or a filter does not change which job the page shows.
-- Job list, top to bottom: the Summary, the filters, one group per repo, then "Read-only · updated HH:MM".
-  - Summary: jobs that need you, run and wait; PRs merged and jobs failed today; the next recurring run.
+- Summary band, on top of the job area in each Home state: Need you, Running, Waiting, PRs merged today, Failed today, and at the right the next recurring run.
+- Job list, top to bottom: the filters, one group per repo, then "Read-only · updated HH:MM".
   - Filters: Running, Open and Archived, with counts. One filter is always on; Open is the default. The Archived filter shows `archived`, `merged` and `closed` jobs, newest first.
-  - Repo group: the name, the job count and "Next merge: …". The Archived filter hides "Next merge". A job row has two lines: the badge, the title and the state word, then the stage and the time.
+  - Repo group: the name, then "Next merge: …" if a ready PR has no block other than `manual`. The Archived filter hides "Next merge". A job row has two lines: the badge, the title and the state word, then the stage name and the time.
 - Babysit link: "Babysit session" links the babysit session. Its dot blinks while the session is `busy`, is ink when `idle` and grey when `unknown`. Desk: `claude://claude.ai/code/<id>`; phone: `https://claude.ai/code/<id>`.
   No babysit or a `gone` one: "New babysit session" opens `claude://code/new?q=<start prompt>`; a phone copies the start prompt and opens `https://claude.ai/code`.
 - Row order in a repo: needs you or failed; running; queued or staged; done; newest id first within each.
-- Next merge: the repo's ready PRs in the order of the last merge pass, or "none". A manual PR reads "by hand".
+- Next merge: the repo's ready PRs in the order of the last merge pass. A manual PR reads "by hand".
 - Job area, top to bottom:
-  - A top line with the repo and title, "Job page ↗" (`link=`) and "PR #n ↗".
-  - The icon of the stage the page selects on open, with the job badge, then the title.
-  - Status, Stage, Time and Merge in words.
+  - A path row with the repo and title, then the buttons "Job page ↗" (`link=`) and "PR #n ↗".
+  - The icon of the stage whose box the page opens first, with the job badge, then the title and the status pill.
+  - The button "Config and prompt". It opens a window with each `key=value` line of the `job` file, then `spec.md` if the job has one, and `prompt.md`. Esc, the `Esc ×` button and a click outside close the window.
+  - A queued job also shows whether it waits for a free slot or for the merge of the job in `wait=`.
   - One Needs-you box per item.
-  - The Pipeline, with the selected stage's evidence below it.
+  - The Pipeline: a graph band over the full width of the job area. The open box shows the stage's evidence.
   - The live log, closed by default. A click on its header opens or closes it.
-  - The PR text: Changed, Why and Trust, with the details folded.
+  - The PR text in a panel: Changed, Why and Trust, with the details folded.
 
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
 - Pipeline: Agent, one box per skill of the job in step order, then Checks, PR and Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
   A skill box is named `/<skill>`: `code` reads `/code-review`, `app` reads `/verify-*`. It shows its round count and each round's result. A skill the job lacks gets no box.
   `app` and `blast-radius` run as one verify step with one verdict, so both boxes read "shared verdict". With no `verify-*` skill in the repo, `/verify-*` reads "no verify skill".
   Checks holds `gate` and `check`; a job with no check shows a dashed Checks box. A report job's PR box reads `report`. A dashed box with no label reads "not in this job".
-  The page selects the first box that needs you, has failed or is running. If there is none, it selects the last done box.
-  The content of the job area is at most 1680 px wide, and the boxes share its width.
+  The page opens the first box that needs you, has failed or is running. If there is none, it opens the last done box.
+  The content of the job area is at most 1680 px wide.
+- Graph, desk only: the boxes in one row on a dot grid, joined by links. A closed box shows the name, the label and the note. A box with no label shows the state word in place of the label. The open box is twice as wide and shows the evidence below a horizontal line.
+  A click on a closed box opens it, and a click on the open box closes it. One box is open at a time.
+  Links: a link from a done box to a running box is a moving dashed ink line. A link between two done boxes is grey, and any other link is light.
+  Zoom and pan: `+`, `−` and the wheel zoom between 0.35× and 1.6×. A drag on the empty background pans, and `Fit` fits the row again. The view fits by itself until you zoom or pan.
+  A drag on a box moves it, and it moves back on release. A hover on a box dims the boxes and links not joined to it. With reduced motion, nothing animates.
+  `web/src/lib/graph.ts` computes the box positions, the forces, the fit and the zoom.
 - Badges are plain dots. Done: a grey disc. Failed and waits for you: an ink disc; the row's state word tells them apart. Running: an empty ink ring that pulses. Queued: a thin grey ring. To do: a thin light ring. Not in this job: a dashed ring.
-  No state colors: labels, badges and the pipeline line are ink or grey. Blue marks only links, focus and the selected box.
-- Stage evidence: a click on a box shows its evidence. The page fetches it then, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
-- Phone, below 1024 px: a list screen and a job screen. The list screen starts with a top row that holds the babysit link and icons for Recurring and Settings. Below it are the Summary, the filter chips and the repo groups with the two-line job rows.
-  The job screen has a "‹ repo" back link and a vertical pipeline; a tap on a box shows its evidence below it. Back closes the job screen.
+  No state colors: labels, badges, graph links and the phone's pipeline line are ink or grey. Blue marks only hyperlinks, focus and the open box.
+- Stage evidence: the open box shows it. The page fetches it when the box opens, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
+- Phone, below 1024 px: a list screen and a job screen. The list screen starts with a top row that holds the babysit link and icons for Recurring and Settings. Below it are the summary band, the filters and the repo groups with the two-line job rows. The band's cells wrap.
+  The job screen has a "‹ repo" back link, the status pill beside or below the title, the "Config and prompt" button and a vertical pipeline. The button's window fills the screen. A tap on a stage row shows its evidence below it. Back closes the job screen.
 
 The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.
 
@@ -179,6 +186,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 | ----- | ----- | ------ |
 | Every view | `GET state`, `GET settings` | `vibe queue state`; `vibe queue settings` as `{commit, toolkit, servers, conf}` |
 | Job: Log | `GET job/<id>/log/stream` | SSE: one `data: "<text>"` per agent text or tool call of `log`, the last 30 first; `event: end` once the job stops. A stopped job: the last 30, then `end` |
+| Job: Config and prompt | `GET job/<id>/<file>` | `job`, `spec.md`, `prompt.md` as text, when the window opens |
 | Job: Pipeline, PR text | `GET job/<id>/<file>` | `report.md`, `pr.md`, `pr-body.md`, `gate.log`, `check.log`, `round-details.md`, `result`, `note` as text; a log: its last 64 KiB from a line start; a job in `archive/` too |
 
 Not on the page: every write. A session runs it: `vibe queue start|retry|choose|archive` through `dev-queue-review`, `vibe queue conf`, `agentic-dev update`.
@@ -192,6 +200,7 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 | `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `check=` `context=` `now=` `wait=` `follow=` `parent=` `after=` `review=` `step=` `review_model=` `link=` (a page of the job: the job's Job page ↗); the job prompt |
 | `queue/<id>/status`, `note` | `staged` `queued` `running` `done` `blocked` `failed` `skipped`; why |
 | `queue/<id>/worktree`, `base`, `log`, `pr`, `milestones` | worktree, base branch, agent stream-json, PR URL, open `SPEC.md` milestones at start |
+| `queue/<id>/spec.md` | a copy of the worktree's `SPEC.md` at start; it stays after the end action deletes `SPEC.md` |
 | `queue/<id>/agent/` | `$VIBE_JOB_DIR`, the one job-state dir the job sandbox may write; copies of `job`, `base`, `worktree`, fresh each session |
 | `queue/<id>/result`, `pr.md`, `report.md` | the agent's `done:`/`blocked:`/`failed:` line; PR title + body (`templates/job-pr.md`); findings (`templates/job-report.md`). The runner copies them, `fix-draft.md`, `verdicts` and `needs-you` from `agent/` after each session, plain files only |
 | `queue/<id>/fix-draft.md` | a report job's draft of one fix job (`templates/job-fix.md`): title, done-when, task; `choose … fix` queues it |

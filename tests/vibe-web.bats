@@ -465,12 +465,22 @@ optin() {
   [ "$(get "/queue/api/job/$ID/round-details.md" | sed -n 1p)" = "**R1** — 0 findings" ]
   run curl -s -D - -o /dev/null -H 'Tailscale-User-Login: me@example.com' "http://127.0.0.1:$PORT/job/$ID/gate.log"
   [[ "$output" == *"Content-Type: text/plain; charset=utf-8"*"X-Content-Type-Options: nosniff"* ]] || false
-  for p in "job/$ID/log" "job/$ID/job" "job/$ID/pr.md" "job/$ID/../$ID/note" "job/$ID/.." "job/../queue/$ID/note" "job/$ID/missing/note"; do
+  for p in "job/$ID/log" "job/$ID/status" "job/$ID/pr.md" "job/$ID/../$ID/note" "job/$ID/.." "job/../queue/$ID/note" "job/$ID/missing/note"; do
     run get "/queue/api/$p" --path-as-is
     [[ "$output" == *$'\n404' ]] || false
   done
   run req GET "/job/$ID/report.md"
   [ "${lines[1]}" = 403 ]
+}
+
+@test "GET job/<id>/job, prompt.md and spec.md: the overlay's three files as plain text" {
+  local d="$Q/queue/$ID"
+  qjob "$ID" "done"
+  printf '# Agent job\n' >"$d/prompt.md"
+  printf '# Spec\n' >"$d/spec.md"
+  [ "$(get "/queue/api/job/$ID/job" | sed -n 1p)" = "$(sed -n 1p "$d/job")" ]
+  [ "$(get "/queue/api/job/$ID/prompt.md" | sed -n 1p)" = "# Agent job" ]
+  [ "$(get "/queue/api/job/$ID/spec.md" | sed -n 1p)" = "# Spec" ]
 }
 
 @test "GET job/<id>/<file> and log/stream: an archived job is read from the latest archive/<month>/" {

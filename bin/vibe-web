@@ -62,7 +62,7 @@ def qconf(key, default=""):
 
 
 # GET job/<id>/<file>: one of FILES.
-FILES = ("report.md", "gate.log", "check.log", "round-details.md", "pr.md", "pr-body.md", "result", "note")
+FILES = ("report.md", "gate.log", "check.log", "round-details.md", "pr.md", "pr-body.md", "result", "note", "job", "prompt.md", "spec.md")
 LOGS = ("gate.log", "check.log")  # uncapped: served as the last LOG_TAIL bytes from a line start
 LOG_TAIL = 1 << 16
 TIMEOUT = int(os.environ.get("VIBE_WEB_TIMEOUT") or 120)  # s per `vibe queue` read

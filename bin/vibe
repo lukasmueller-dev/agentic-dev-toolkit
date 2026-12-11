@@ -370,6 +370,9 @@ job_prepare() {
   echo "$(basename "$main")-${branch//\//-}" >"$d/name"
   echo "$WT" >"$d/worktree"
   milestones_open "$WT" >"$d/milestones"
+  # Copy SPEC.md to spec.md, so the page can read it after the end action deletes SPEC.md.
+  # Skip a symlinked SPEC.md, because the agent could point it at any file and the page would serve it.
+  if [[ -f "$WT/SPEC.md" && ! -L "$WT/SPEC.md" ]]; then cp "$WT/SPEC.md" "$d/spec.md"; fi
 }
 
 # milestones_open WT — open milestones of WT/SPEC.md; empty without one.

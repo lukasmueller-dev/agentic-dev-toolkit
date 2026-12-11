@@ -101,54 +101,15 @@ export function waitsFor(state: State, job: Job) {
   return job.merge.mode === "manual" ? "Waits for your merge." : "Waits for nothing: it merges in its turn.";
 }
 
-/** The job view's status sentence. */
-export function statusSentence(job: Job, needs: Need[], state: State): string {
-  const need = needs.find((n) => n.kind === "failed")?.text;
-  const checks = job.steps.filter((s) => s.name === "gate" || s.name === "check");
-  const checksFailed = checks.some((s) => s.state === "failed");
-  const verifyFailed = job.steps.some((s) => s.state === "failed" && s.name !== "gate" && s.name !== "check" && s.name !== "pr");
-  switch (job.state) {
-    case "running": {
-      const step = job.steps.find((s) => s.state === "running");
-      return `Running${step ? `: ${step.name}` : ""}.`;
-    }
-    case "queued": {
-      const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // gone from state: archived over 1 day ago
-      // wait_ok from the chain's state and pr: merged or done with no PR starts it; closed or a no-PR reason blocks it.
-      // An archived PR can be merged without the `merged` state. The queued job then counts as ready; the runner blocks it if GitHub says the PR is not merged.
-      if (!waited || waited.state === "merged" || (waited.state === "done" && (!waited.pr || (waited.archived && waited.pr.startsWith("http")))))
-        return "Queued. Waits for a free slot.";
-      const blocks = waited.state === "closed" || (waited.state === "done" && !waited.pr?.startsWith("http"));
-      if (FAILED.includes(waited.state) || waited.state === "blocked" || blocks)
-        return `Queued. Waits for ${otherName(job, waited)}, which ended without a merge.`;
-      return `Queued. Waits for ${otherName(job, waited)} to merge.`;
-    }
-    case "staged":
-      return "Staged. A session starts it.";
-    case "blocked":
-      return job.archived ? "Blocked, then archived." : `Has a question${need ? `: ${need}` : "."}`;
-    case "failed":
-    case "skipped":
-      return `${stateWord(job.state)}${need ? `: ${need}` : "."}`;
-    case "merged":
-      return "Merged.";
-    case "closed":
-      return "Closed without a merge.";
-  }
-  const parts = ["Done."];
-  if (checksFailed) parts.push("Checks failed.");
-  else if (checks.length) parts.push("Checks passed.");
-  if (verifyFailed) parts.push(need ? `${need}.` : "A step failed.");
-  if (job.pr && !job.pr.startsWith("http")) parts.push(`No PR: ${job.pr}.`);
-  else if (job.pr && job.archived) parts.push("Archived: the runner does not merge it.");
-  else if (job.pr && mergedWith(state, job)) parts.push(withWords(job, mergedWith(state, job)!)); // its merge file is stale
-  else if (job.pr) {
-    const b = job.merge.blocks;
-    if (b.includes("line")) parts.push("Merges after your answer.");
-    else if (b.length || job.merge.conflicts.length || job.merge.mode === "manual") parts.push(waitsFor(state, job));
-    else parts.push("Merges in its turn.");
-  }
-  return parts.join(" ");
+/** Says whether a queued job waits for a free slot or for the merge of the job in `wait=`, or that the `wait=` job ended without a merge. */
+export function queuedWords(state: State, job: Job): string {
+  const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // gone from state: archived over 1 day ago
+  // wait_ok from the chain's state and pr: merged or done with no PR starts it; closed or a no-PR reason blocks it.
+  // An archived PR can be merged without the `merged` state. The queued job then counts as ready; the runner blocks it if GitHub says the PR is not merged.
+  if (!waited || waited.state === "merged" || (waited.state === "done" && (!waited.pr || (waited.archived && waited.pr.startsWith("http"))))) return "Queued. Waits for a free slot.";
+  const blocks = waited.state === "closed" || (waited.state === "done" && !waited.pr?.startsWith("http"));
+  if (FAILED.includes(waited.state) || waited.state === "blocked" || blocks) return `Queued. Waits for ${otherName(job, waited)}, which ended without a merge.`;
+  return `Queued. Waits for ${otherName(job, waited)} to merge.`;
 }
 
 /** The PR text: Changed, Why and Trust as label and text; the <details> body as Markdown. */
@@ -157,6 +118,10 @@ export function prParts(md: string): { fields: { label: string; text: string }[]
   const d = /<details>\s*(?:<summary>[^<]*<\/summary>)?([\s\S]*?)<\/details>/.exec(md);
   return { fields, details: d ? d[1].trim() : "" };
 }
+
+/** Each `key=value` line of a job file, in file order. Skips a line with no key. */
+export const configLines = (text: string) =>
+  text.split("\n").flatMap((l) => (l.indexOf("=") > 0 ? [{ key: l.slice(0, l.indexOf("=")), value: l.slice(l.indexOf("=") + 1) }] : []));
 
 /** The dir of the step that holds the PR text: the pr step's, else the job's. */
 export const prDir = (job: Job) => job.steps.find((s) => s.name === "pr" && s.dir)?.dir ?? job.id;
@@ -356,24 +321,20 @@ const startOfDay = (now: number) => {
   return d.getTime() / 1000;
 };
 
-/** The 3 summary lines: jobs that need you, run and wait; PRs merged and jobs failed today; the next recurring run. */
-export function summary(state: State, now: number): string[] {
+/** The summary band: jobs that need you, run and wait; PRs merged and jobs failed today; the next recurring run and its caption. */
+export function summary(state: State, now: number) {
   const needs = deskRepos(state, "open").reduce((n, g) => n + g.rows.filter((r) => NEEDS.includes(r.badge)).length, 0);
   const run = state.jobs.filter((j) => j.state === "running").length;
   const wait = state.jobs.filter((j) => j.state === "queued" || j.state === "staged").length;
   const today = startOfDay(now);
   const merged = new Set(state.jobs.filter((j) => (j.merged_at ?? 0) >= today).map((j) => j.pr ?? j.id)).size; // each job on a merged PR gets a merged marker
   const failed = state.jobs.filter((j) => j.state === "failed" && (j.ended_at ?? 0) >= today).length; // `skipped` does not count, because a cancelled job did not fail
-  const next = state.recurring
+  const first = state.recurring
     .filter((r) => r.next_run && r.state !== "invalid")
     .sort((a, b) => (a.next_run! < b.next_run! ? -1 : a.next_run! > b.next_run! ? 1 : 0))[0];
   // Only an invalid row has no next run.
   const none = state.recurring.length ? plural(state.recurring.length, "recurring job is invalid", "recurring jobs are invalid") : "No recurring job";
-  return [
-    `${plural(needs, "job needs you", "jobs need you")} · ${run} ${run === 1 ? "runs" : "run"} · ${wait} ${wait === 1 ? "waits" : "wait"}`,
-    `${plural(merged, "PR", "PRs")} merged today · ${plural(failed, "job", "jobs")} failed today`,
-    next ? `Next recurring run: ${next.job} (${repoName(next.repo)}) on ${next.next_run}` : none,
-  ];
+  return { needs, run, wait, merged, failed, next: first ? `${first.job} (${repoName(first.repo)}) on ${first.next_run}` : none, nextLabel: first ? "Next recurring run" : "Recurring jobs" };
 }
 
 /** A duration in words: 10 min, 3 h, 2 d. */
@@ -388,7 +349,7 @@ function created(job: Job) {
   return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() / 1000 : null;
 }
 
-/** The Time line: merged, runs, ended, or queued since its id time; a queued review round gives no span. */
+/** The time words of a job row: merged, runs, ended, or queued since its id time; a queued review round gives no span. */
 export function timeWords(job: Job, now: number) {
   if (job.merged_at) return `merged ${span(now - job.merged_at)} ago`;
   if (job.state === "running" && job.started_at) return `runs ${span(now - job.started_at)}`;
@@ -413,17 +374,11 @@ export function mergeWords(state: State, job: Job, now: number) {
   return `${place ? `M${place.slice(1)}. ` : ""}${waitsFor(state, job)}`;
 }
 
-/** The Stage line: the focus stage and its label, or the state word for a queued, staged, merged or closed job. */
-export function stageWords(job: Job, stage: Stage) {
-  if (["queued", "staged", "merged", "closed"].includes(job.state)) return stateWord(job.state);
-  return stage.label ? `${stage.name} · ${stage.label}` : stage.name;
-}
-
-/** The second line of a job row: the stage and the time; a queued, staged, merged, closed or archived job gives the time only. */
+/** The second line of a job row: the stage name and the time; a queued, staged, merged, closed or archived job gives the time only. */
 export function rowLine(state: State, job: Job, now: number) {
   const time = timeWords(job, now);
   // An archived row names no stage, because only JobView reads its note file.
   if (job.archived || ["queued", "staged", "merged", "closed"].includes(job.state)) return time[0].toUpperCase() + time.slice(1);
   const { stages: list, focus } = stages(state, job);
-  return `${stageWords(job, list.find((s) => s.key === focus)!)} · ${time}`;
+  return `${list.find((s) => s.key === focus)!.name} · ${time}`;
 }
