@@ -1192,6 +1192,8 @@ job_verify() {
       # A failed clean verify with a fault runs again; a dirty one keeps its verdict.
       if job_requeue "$d" "$cause"; then return 0; fi
       v="verify failed"
+    elif [[ "$v" == dirty ]] && { ((rc != 0)) || ! jq -e .structured_output.verdict "$d/verify.json" >/dev/null 2>&1; }; then
+      cause_set "$cause" >/dev/null # a failed dirty verify does not run again, but its fault or limit stops the starts
     fi
   fi
   if [[ -n "$skip" ]]; then v="${v:+$v, }$skip"; fi

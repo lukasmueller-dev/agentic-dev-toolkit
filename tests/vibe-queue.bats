@@ -982,6 +982,18 @@ EOF
   [ "$(cat "$(cat "$Q/01-a/worktree")/lock.txt")" = v2 ]
 }
 
+@test "fault: a verify run that changes a file and then gets a 401 ends dirty and still writes fault" {
+  local r
+  r="$(make_repo proj)"
+  fail_call
+  touch "$STUBS/verify-dirty"
+  echo "$AUTH401" >"$STUBS/verify.json"
+  mkjob 01-a "$r" task-a ok after=blast-radius
+  drain
+  [ "$(cat "$Q/01-a-verify/verify")" = dirty ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+}
+
 @test "fault: a verify step requeued by a repair fault drops the cut-off verdict" {
   local r
   r="$(make_repo proj)"
