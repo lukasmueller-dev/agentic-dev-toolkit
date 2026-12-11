@@ -626,6 +626,28 @@ EOF
   [[ "$(cat "$Q/01-a/note")" == "usage limit or API error — retry after "* ]] || false
 }
 
+@test "limit: the fifth usage limit or API error of one job ends it failed and writes no limit" {
+  local r i l="$XDG_STATE_HOME/vibe/limit"
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = down ]; then
+  echo '{"type":"result","subtype":"success","is_error":true,"api_error_status":500,"result":"API Error: 500 Internal server error"}'
+  exit 1
+fi
+EOF
+  mkjob 01-a "$r" task-a down
+  for i in 1 2 3 4; do
+    drain
+    [ "$(cat "$Q/01-a/status")" = queued ]
+    [ "$(cat "$Q/01-a/limits")" = "$i" ]
+    rm "$l"
+  done
+  drain
+  [ "$(cat "$Q/01-a/status")" = failed ]
+  [ "$(cat "$Q/01-a/note")" = "usage limit or API error 5 times" ]
+  [ ! -e "$l" ]
+}
+
 AUTH401='{"type":"result","subtype":"success","is_error":true,"api_error_status":401,"api_error_type":"authentication_error","result":"Failed to authenticate. API Error: 401 Invalid bearer token"}'
 
 # fail_call — the stub's test call ends on a 401, so the fault stays.

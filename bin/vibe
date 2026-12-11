@@ -759,9 +759,10 @@ cause_set() {
 }
 
 FAULT_MAX=3 # faults of one job dir before it ends failed
+LIMIT_MAX=5 # usage limits or API errors of one job dir before it ends failed: a session that always gets a 5xx
 
 # job_requeue JOB CAUSE — queues JOB again with its worktree and session. Writes CAUSE (from agent_fault) to `fault`
-# or `limit`. The FAULT_MAX-th fault ends JOB failed. False for an empty CAUSE.
+# or `limit`. The FAULT_MAX-th fault or LIMIT_MAX-th limit ends JOB failed and writes neither. False for an empty CAUSE.
 job_requeue() {
   local d="$1" n p x
   case "$2" in
@@ -773,7 +774,14 @@ job_requeue() {
         return 0
       fi
       ;;
-    "limit "*) ;;
+    "limit "*)
+      n=$(($(head -n 1 "$d/limits" 2>/dev/null || echo 0) + 1))
+      echo "$n" >"$d/limits"
+      if ((n >= LIMIT_MAX)); then
+        job_end "$d" failed "usage limit or API error $n times"
+        return 0
+      fi
+      ;;
     *) return 1 ;;
   esac
   cause_set "$2" >"$d/note"
