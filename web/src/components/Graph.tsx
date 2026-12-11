@@ -9,7 +9,7 @@ const ZOOM_BTN = "h-7 min-w-7 cursor-pointer rounded-sm border border-line-stron
 const LINK: Record<ReturnType<typeof linkKind>, string> = { flow: "stroke-ink [stroke-dasharray:3_5] animate-flow", muted: "stroke-muted", strong: "stroke-line-strong" };
 const FADE = "transition-[opacity,border-color,box-shadow] duration-[120ms] ease-out motion-reduce:transition-none";
 
-/** A box's three lines: icon and name; the state dot, then the label, or the state word if there is no label; the note. An open box cuts no text, and its line 3 shows the state word if it has a label and no note. */
+/** A box's three lines: icon and name; the state dot, then the label, or the state word if there is no label; the note. An open box truncates no text, and its line 3 shows the state word if it has a label and no note. */
 function Lines({ s, open }: { s: Stage; open: boolean }) {
   const third = open && !s.note && s.label ? badgeWord(s.state) : s.note;
   return (
