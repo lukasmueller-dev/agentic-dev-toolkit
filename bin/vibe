@@ -693,8 +693,7 @@ job_session() {
   echo "${BASH_REMATCH[1]}" >"$1/session"
 }
 
-# agent_fault LOG — <agent>/vibe-fault.sh on LOG: prints `fault <text>`, `limit <epoch>` or nothing,
-# and nothing if the agent has no such script.
+# agent_fault LOG — <agent>/vibe-fault.sh on LOG: prints `fault <text>` or `limit <epoch>`; nothing for no cause or no such script.
 agent_fault() {
   local f="$SELF_ROOT/$AGENT/vibe-fault.sh"
   if [[ -f "$f" ]]; then bash "$f" "$1" || true; fi
@@ -719,7 +718,7 @@ limit_set() {
   fi
 }
 
-# cause_set CAUSE — `fault` gets the fault text of CAUSE, or `limit` its later reset; prints the job's note.
+# cause_set CAUSE — writes the fault text to `fault`, or the later reset to `limit`; prints the job's note.
 cause_set() {
   case "$1" in
     "fault "*)
@@ -732,8 +731,8 @@ cause_set() {
 
 FAULT_MAX=3 # faults of one job dir before it ends failed: the test call cannot see a fault of the review or verify adapter
 
-# job_requeue JOB CAUSE — CAUSE from agent_fault: JOB is queued again with its worktree and session, and `fault`
-# gets the fault text or `limit` the later reset; the FAULT_MAX-th fault ends JOB failed. False for an empty CAUSE.
+# job_requeue JOB CAUSE — CAUSE from agent_fault: queues JOB again with its worktree and session, and writes the fault
+# text to `fault` or the later reset to `limit`; the FAULT_MAX-th fault ends JOB failed. False for an empty CAUSE.
 job_requeue() {
   local d="$1" n p x
   case "$2" in
@@ -750,7 +749,7 @@ job_requeue() {
   esac
   cause_set "$2" >"$d/note"
   echo queued >"$d/status"
-  # A round runs again whole: its parent's PR text and rounds, no findings, verdicts or checks of the cut-off run.
+  # A round runs again whole: restore the parent's PR text and rounds; delete the cut-off run's findings, verdicts and checks.
   p="$QDIR/$(jget "$d/job" parent)"
   if [[ -n "$(jget "$d/job" review)" && -d "$p" ]]; then
     for x in pr.md rounds round-details.md; do
@@ -1027,7 +1026,7 @@ job_review() {
       if ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; then
         cause="$(agent_fault "$d/log")"
         if [[ -z "$(agent_git -C "$wt" status --porcelain -uno)" ]] && job_requeue "$d" "$cause"; then return 0; fi
-        # A half fix fails the round for `vibe queue retry`; its fault or limit still stops the starts.
+        # A half fix fails the round; its fault or limit still stops the starts.
         cause_set "$cause" >/dev/null
         # A fix cut off (API error, crash) may leave half a fix: fail, no publish; `vibe queue retry` adopts the worktree.
         e="$(ev_num "$ev" api_error_status)"
@@ -1329,8 +1328,8 @@ env_call() {
   echo "${cause:-fault test call: exit $rc}"
 }
 
-# env_pass — the preflight, plus the test call while `fault` exists and no `limit` is active: all pass, `fault`
-# goes; else `fault` holds the failed check. A `limit` from the test call goes to `limit`, `fault` stays.
+# env_pass — the preflight, and the test call while `fault` exists and no `limit` is active. Delete `fault` if all
+# pass; else write the failure to `fault`, or a usage limit from the test call to `limit`.
 env_pass() {
   local why
   if ! why="$(env_check)"; then
@@ -1434,7 +1433,7 @@ cmd_queue_run() {
           ;;
       esac
     done
-    # The preflight before a start, and the clear of a fault: at most every CHECK_EVERY seconds.
+    # Run the preflight, and try to clear a fault, at most every CHECK_EVERY seconds.
     if ((SECONDS >= next_check)) && [[ -e "$QROOT/fault" || ${#queued[@]} -gt 0 ]]; then
       env_pass
       next_check=$((SECONDS + CHECK_EVERY))
