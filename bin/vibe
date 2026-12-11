@@ -389,49 +389,53 @@ pr_title_fallback() {
   echo "agent(${b#jobs/}): ${r:-${1##*/}}" | cut -c 1-60
 }
 
-# job_gate JOB — run origin's `.vibe-jobs/gate` (default branch, a fresh
+# job_gate JOB [SUF] — run origin's `.vibe-jobs/gate` (default branch, a fresh
 # fetch: never the worktree or a ref the job could move) in the job's worktree,
-# unsandboxed, under the hang guard. Exit code: JOB/gate; output: JOB/gate.log (`$ <command>`, or `$ .vibe-jobs/gate` and the script, then the output).
+# unsandboxed, under the hang guard. Exit code: JOB/gate<SUF>; output: JOB/gate<SUF>.log (`$ <command>`, or `$ .vibe-jobs/gate` and the script, then the output).
 job_gate() {
-  local d="$1" wt cmd label
+  local d="$1" s="${2:-}" wt cmd label
   wt="$(jstate "$d" worktree)"
-  rm -f "$d/gate"
+  rm -f "$d/gate$s"
   agent_git -C "$wt" fetch -q origin "refs/heads/$(jstate "$d" base)" 2>/dev/null || return 0
   cmd="$(agent_git -C "$wt" show FETCH_HEAD:.vibe-jobs/gate 2>/dev/null || true)"
   [[ -n "$cmd" ]] || return 0
   # Line 1 of the log is the gate's command for the queue page: a multi-line script has no one command, so its name goes there.
   label="$cmd"
   if [[ "$cmd" == *$'\n'* ]]; then label=".vibe-jobs/gate"$'\n'"$cmd"; fi
-  logged_run "$d" gate "$cmd" "$label"
+  logged_run "$d" "gate$s" "$cmd" "$label"
 }
 
-# check_run JOB — the job's check= line in its worktree, unsandboxed, under the hang guard. Exit code: JOB/check; output: JOB/check.log.
+# check_run JOB [SUF] — the job's check= line in its worktree, unsandboxed, under the hang guard. Exit code: JOB/check<SUF>; output: JOB/check<SUF>.log.
 check_run() {
-  local c
+  local c n="check${2:-}"
   c="$(jget "$1/job" check)"
-  rm -f "$1/check"
+  rm -f "$1/$n"
   [[ -n "$c" ]] || return 0
-  logged_run "$1" check "$c"
+  logged_run "$1" "$n" "$c"
 }
 
-# checks_red JOB — the gate, then check=. RED: the first red one (`.vibe-jobs/gate` or the check= line), empty when
+# checks_red JOB [SUF] — the gate, then check=. RED: the first red one (`.vibe-jobs/gate` or the check= line), empty when
 # both pass; RED_LOG: its log.
 checks_red() {
+  local g="gate${2:-}" c="check${2:-}"
   RED="" RED_LOG=""
-  job_gate "$1" || true
-  if [[ -s "$1/gate" && "$(jstate "$1" gate)" != 0 ]]; then
-    RED=".vibe-jobs/gate" RED_LOG="$1/gate.log"
+  # A red gate after a repair skips check=: its result from before the repair must go.
+  rm -f "$1/$c" "$1/$c.log"
+  job_gate "$1" "${2:-}" || true
+  if [[ -s "$1/$g" && "$(jstate "$1" "$g")" != 0 ]]; then
+    RED=".vibe-jobs/gate" RED_LOG="$1/$g.log"
     return 0
   fi
-  check_run "$1"
-  if [[ -s "$1/check" && "$(jstate "$1" check)" != 0 ]]; then RED="$(jget "$1/job" check)" RED_LOG="$1/check.log"; fi
+  check_run "$1" "${2:-}"
+  if [[ -s "$1/$c" && "$(jstate "$1" "$c")" != 0 ]]; then RED="$(jget "$1/job" check)" RED_LOG="$1/$c.log"; fi
 }
 
-# job_checks JOB — checks_red after the agent or the last review round. A red one: the job's session repairs once,
+# job_checks JOB [SUF] — checks_red after the agent or the last review round. A red one: the job's session repairs once,
 # then both run again. False when the job ended: a stop, the hang guard, or still red (pushed, a draft PR, failed).
+# SUF `-agent`: a review round follows, so the files are gate-agent, check-agent and their logs.
 job_checks() {
-  local d="$1"
-  checks_red "$d"
+  local d="$1" s="${2:-}"
+  checks_red "$d" "$s"
   if stopped "$d" || hung "$d"; then return 1; fi
   [[ -n "$RED" ]] || return 0
   if [[ -s "$d/session" ]]; then
@@ -448,7 +452,7 @@ job_checks() {
     job_agent "$d" "$d/repair.md" "$(jstate "$d" session)" || true
     rm -f "$d/repairing"
     if stopped "$d" || hung "$d"; then return 1; fi
-    checks_red "$d"
+    checks_red "$d" "$s"
     if stopped "$d" || hung "$d"; then return 1; fi
     [[ -n "$RED" ]] || return 0
   fi
@@ -510,13 +514,20 @@ job_stats() {
   awk -v t="$turns" -v ms="$ms" 'BEGIN { printf "%d turns · %.0fm\n", t, ms / 60000 }'
 }
 
+# check_suffix JOB — `-agent` when JOB has no final gate or check: its checks before a review round ended it.
+check_suffix() {
+  if [[ ! -f "$1/gate" && ! -f "$1/check" ]]; then echo -agent; fi
+}
+
 # gate_md JOB — the PR-body blocks for the job's gate and check= results; nothing for one that did not run.
 gate_md() {
-  local f
+  local f n s
+  s="$(check_suffix "$1")"
   for f in gate:Gate check:Check; do
-    if [[ -f "$1/${f%:*}" ]]; then
+    n="${f%:*}$s"
+    if [[ -f "$1/$n" ]]; then
       # shellcheck disable=SC2016  # markdown fences, not command substitution
-      printf '\n**%s:** exit %s\n\n```\n%s\n```\n' "${f#*:}" "$(jstate "$1" "${f%:*}")" "$(tail -n 20 "$1/${f%:*}.log")"
+      printf '\n**%s:** exit %s\n\n```\n%s\n```\n' "${f#*:}" "$(jstate "$1" "$n")" "$(tail -n 20 "$1/$n.log")"
     fi
   done
 }
@@ -524,10 +535,11 @@ gate_md() {
 # trust_line JOB — the Trust line of the PR body: the gate and check= results and a repair · the review rounds ·
 # `merge auto`, or the blocks the PR has now (review_blocks, manual).
 trust_line() {
-  local d="$1" c="" f b t
+  local d="$1" c="" f b t s
+  s="$(check_suffix "$d")"
   for f in gate check; do
-    if [[ -f "$d/$f" ]]; then
-      if [[ "$(jstate "$d" "$f")" == 0 ]]; then c+="${c:+, }$f pass"; else c+="${c:+, }$f exit $(jstate "$d" "$f")"; fi
+    if [[ -f "$d/$f$s" ]]; then
+      if [[ "$(jstate "$d" "$f$s")" == 0 ]]; then c+="${c:+, }$f pass"; else c+="${c:+, }$f exit $(jstate "$d" "$f$s")"; fi
     fi
   done
   if [[ -n "$c" && -f "$d/check-repair" ]]; then c+=" after a repair"; fi
@@ -1086,7 +1098,7 @@ hung() {
 # job_quiet JOB — seconds since the newest write to one of JOB's logs.
 job_quiet() {
   local f t m=0
-  for f in log review.json verify.json gate.log check.log; do
+  for f in log review.json verify.json gate.log check.log gate-agent.log check-agent.log; do
     [[ -e "$1/$f" ]] || continue
     t="$(mtime "$1/$f")"
     if ((t > m)); then m="$t"; fi
@@ -1107,7 +1119,7 @@ kill_tree() {
 # limit resumes the saved session. Runs in the background; it writes the final
 # status itself, so it outlives a runner restart.
 job_run() {
-  local d="$1" rc=0 result st note="" reset r
+  local d="$1" rc=0 result st note="" reset r suf=""
   date '+%F %T' >"$d/started"
   r="$(jget "$d/job" review)"
   if [[ "$r" == verify ]]; then
@@ -1146,12 +1158,14 @@ job_run() {
   # Repair only what the job committed: a report job or one with no commits keeps a red gate as a note.
   if [[ "$st" == "done" ]] && job_code "$d"; then
     # The final gate (no review round follows): origin/<base> merged in first.
-    if ! review_due "$d" && ! merge_in "$d"; then
+    if review_due "$d"; then
+      suf=-agent
+    elif ! merge_in "$d"; then
       merge_conflict "$d"
       job_chain "$d"
       return 0
     fi
-    job_checks "$d" || return 0
+    job_checks "$d" "$suf" || return 0
   else
     job_gate "$d" || true
     # A stop during the gate: nothing is pushed.
@@ -1271,7 +1285,8 @@ cmd_queue_run() {
             # Died once (oomd, reboot): run again in its own worktree, one time.
             date '+%F %T' >"$d/requeued"
             # Else the queue page shows the dead run's checks while the job waits and runs again.
-            rm -f "$d/gate" "$d/gate.log" "$d/check" "$d/check.log" "$d/repairing"
+            rm -f "$d/gate" "$d/gate.log" "$d/check" "$d/check.log" "$d/repairing" \
+              "$d/gate-agent" "$d/gate-agent.log" "$d/check-agent" "$d/check-agent.log" "$d/check-repair"
             echo queued >"$d/status"
             echo "job process died — re-queued once" >"$d/note"
             rm -f "$d/pid"

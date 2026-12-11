@@ -322,6 +322,15 @@ EOF
   grep -q '^pr create --draft' "$STUBS/gh.log"
   grep -q '^\*\*Check:\*\* exit 1$' "$Q/01-a/pr-body.md"
   [ "$(git -C "$BATS_TEST_TMPDIR/proj.git" show task-a:work.txt)" = work ]
+  # With a review due, the red run is the first checks: its own files, still in the PR body, and no review.
+  mkjob 02-b "$r" task-b ok after=unslop 'check=test -f fixed.txt'
+  drain
+  [ "$(cat "$Q/02-b/status")" = failed ]
+  [ "$(cat "$Q/02-b/check-agent")" = 1 ]
+  [ ! -e "$Q/02-b/check" ]
+  [ ! -e "$Q/02-b-review1" ]
+  grep -q '^\*\*Check:\*\* exit 1$' "$Q/02-b/pr-body.md"
+  grep -q '^\*\*Trust:\*\* check exit 1 after a repair · ' "$Q/02-b/pr-body.md"
 }
 
 @test "check: a red gate or check= that the repair session fixes ends done; a green one needs no repair" {
@@ -483,6 +492,7 @@ died_job() {
   died_job 01-a "$r" task-a
   # The dead run's checks: the queue page reads a left-over log as a finished agent.
   touch "$Q/01-a/gate" "$Q/01-a/gate.log" "$Q/01-a/check" "$Q/01-a/check.log" "$Q/01-a/repairing"
+  touch "$Q/01-a/gate-agent" "$Q/01-a/gate-agent.log" "$Q/01-a/check-agent" "$Q/01-a/check-agent.log" "$Q/01-a/check-repair"
   "$VIBE" queue pause >/dev/null
   drain
   [ "$(cat "$Q/01-a/status")" = queued ]
@@ -1397,6 +1407,11 @@ two_findings() {
   [ "$status" -eq 0 ]
   b="$Q/01-a-review2/pr-body.md"
   grep -q '^\*\*Trust:\*\* check pass after a repair · R1 unslop: 2 findings → 2 fixed · R2 unslop: 0 findings · ' "$b"
+  # The final run leaves the first checks, green with no repair, as they were.
+  [ "$(cat "$Q/01-a/check-agent")" = 0 ]
+  [ ! -e "$Q/01-a/check" ]
+  [ ! -e "$Q/01-a/check-repair" ]
+  [ "$(cat "$Q/01-a-review2/check")" = 0 ]
   grep -q '^\*\*R1\*\* — 2 findings → 2 fixed$' "$b"
   grep -q '^\*\*R2\*\* — 0 findings$' "$b"
 }
