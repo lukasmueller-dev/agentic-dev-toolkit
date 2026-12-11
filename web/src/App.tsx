@@ -41,7 +41,10 @@ export function App() {
   const [picked, setPicked] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("open"); // here, so a tab change keeps it
   useEffect(() => {
-    const on = () => setTab(tabOf());
+    const on = () => {
+      setTab(tabOf());
+      scrollTo(0, 0); // the phone's window scrolls: a new tab opens at its top
+    };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
@@ -82,6 +85,12 @@ export function App() {
 
   // Phone: Home (the list or one job), Recurring or Settings, and the tab bar at the bottom.
   if (phone) {
+    // Home on a job screen goes back, as "‹ repo" does: a link would keep the job's history entry.
+    const home = (e: React.MouseEvent) => {
+      if (!history.state?.job) return;
+      e.preventDefault();
+      history.back();
+    };
     const top = (
       <div className="flex items-center gap-2 px-1">
         <span className="text-[15px] font-bold">agentic-dev</span>
@@ -94,7 +103,7 @@ export function App() {
         {error && <div className="px-5 pt-4">{error}</div>}
         {state.data && tab === "" && <Phone state={state.data} top={top} updated={state.dataUpdatedAt} filter={filter} onFilter={setFilter} />}
         {other && <main className="flex flex-1 flex-col gap-4 px-5 pt-6 pb-10">{other}</main>}
-        <TabBar items={TABS.map(([key, label, icon]) => ({ key, label, href: `#/${key}`, icon: <Icon name={icon} size={22} />, current: tab === key }))} />
+        <TabBar items={TABS.map(([key, label, icon]) => ({ key, label, href: `#/${key}`, icon: <Icon name={icon} size={22} />, current: tab === key, onClick: key === "" ? home : undefined }))} />
       </div>
     );
   }

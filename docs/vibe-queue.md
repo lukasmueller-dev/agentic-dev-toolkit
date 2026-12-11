@@ -116,7 +116,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Stage evidence: the open box shows it. The page fetches it when the box opens, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. First checks: the last 20 lines of `gate-agent.log` and `check-agent.log`. Final checks: the same of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
 - Phone, below 1024 px: a list screen and a job screen, and a tab bar at the bottom for Home, Recurring and Settings. The list screen starts with a top row that holds the babysit link. Below it are the summary band, the filters and the repo groups with the two-line job rows.
   The summary band holds Need you, Running, Waiting, PRs merged today and the next recurring run. Its cells wrap.
-  The job screen has a "‹ repo" back link, the title, the buttons "Config and prompt" and "PR #n ↗" below it, the badge and a vertical pipeline. The button's window fills the screen. A tap on a stage row shows its evidence below it. Back closes the job screen.
+  The job screen has a "‹ repo" back link, the title, the buttons "Config and prompt" and "PR #n ↗" below it, the badge and a vertical pipeline. The button's window fills the screen. A tap on a stage row shows its evidence below it. Back, "‹ repo" and Home in the tab bar close the job screen. A tab opens at its top.
 
 The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.
 

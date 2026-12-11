@@ -794,6 +794,34 @@ test.describe("a phone, 390x844", () => {
     await expect(list(page)).toBeVisible();
   });
 
+  test("Phone: Home in the tab bar closes a job screen and leaves no history entry, with or without #/ in the URL", async ({ page }) => {
+    await open(page);
+    const length = () => page.evaluate(() => history.length);
+    for (const hash of ["", "#/"]) {
+      if (hash) await tabBar(page).getByRole("link", { name: "Home" }).click(); // the URL is #/
+      await expect.poll(() => page.evaluate(() => location.hash)).toBe(hash);
+      await row(page, /docs: trim the README/).click();
+      await expect(job(page)).toBeVisible();
+      const n = await length();
+      await tabBar(page).getByRole("link", { name: "Home" }).click();
+      await expect(job(page)).toHaveCount(0);
+      await expect(list(page)).toBeVisible();
+      expect(await page.evaluate(() => history.state)).toBeNull();
+      expect(await length()).toBe(n); // Back cannot open the job again
+    }
+  });
+
+  test("Phone: a tab opens at its top, also after a scroll down the list", async ({ page }) => {
+    const more = Array.from({ length: 30 }, (_, i) => ({ ...STATE.jobs[2], id: `20261209-14${String(i).padStart(2, "0")}30-toolkit-more${i}`, title: `More ${i}` }));
+    const rows = Array.from({ length: 30 }, (_, i) => ({ ...STATE.recurring[0], job: `job-${i}` })); // Recurring is long too, so its scroll is not cut to 0
+    await open(page, { ...STATE, jobs: [...STATE.jobs, ...more], recurring: [...STATE.recurring, ...rows] });
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(1000);
+    await tabBar(page).getByRole("link", { name: "Recurring" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Recurring");
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  });
+
   test("Phone: Home Screen app: index.html links the manifest and the icon", async ({ page, request }) => {
     await open(page);
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "./manifest.webmanifest");
