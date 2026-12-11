@@ -1184,8 +1184,8 @@ job_verify() {
     cause="$(round_fault "$d" verify.json)"
     result_only "$d/verify.json"
     if stopped "$d"; then return 0; fi
-    # Dirty: the verifier's commit or edit (own), or a change from before it: an edit the agent did not commit, a gate
-    # or check= rewrite. A push publishes only the commits.
+    # Dirty on a moved HEAD or any uncommitted change, even an older one, because a push publishes only commits.
+    # own: the verifier made the change.
     if [[ "$(git -C "$wt" rev-parse HEAD)" != "$tip" ]] || half_edit "$wt" "$dirt"; then own=1; fi
     if [[ -n "$own" || -n "$(tree_dirt "$wt")" ]]; then v=dirty; fi
     if hung "$d" "${v:+verify $v}"; then return 0; fi
@@ -1377,7 +1377,7 @@ CHECK_EVERY=300 # seconds from one preflight to the next
 
 # env_check — the preflight: <agent>/vibe-preflight.sh, `gh auth status` when gh exists, 10 GB free in $HOME.
 # When a check fails, prints its text and returns false. The script's warnings go to `warn`, one per line.
-# shortcut: `warn` changes only with a preflight (a queued job or a fault); check an idle queue too if a warning comes late.
+# shortcut: `warn` changes only when a preflight runs, which needs a queued job or a fault; check an idle queue too if a warning comes late.
 env_check() {
   local f="$SELF_ROOT/$AGENT/vibe-preflight.sh" w="$QROOT/warn" out kb
   if [[ -f "$f" ]]; then
@@ -1527,7 +1527,7 @@ cmd_queue_run() {
           ;;
       esac
     done
-    # Run the preflight, and try to clear a fault, at most every CHECK_EVERY seconds.
+    # Run the preflight, and try to delete `fault`, at most every CHECK_EVERY seconds.
     if ((SECONDS >= next_check)) && [[ -e "$QROOT/fault" || ${#queued[@]} -gt 0 ]]; then
       env_pass
       next_check=$((SECONDS + CHECK_EVERY))
@@ -1541,7 +1541,7 @@ cmd_queue_run() {
       # A failed prepare can pause the queue, and a running job can write fault or limit, during this pass.
       can_start || break
       [[ " $busy " != *" $(branch_key "$d") "* ]] || continue
-      # env_pass can take minutes: skip a job cancelled or archived since the list. jstate gives "" for a gone dir.
+      # env_pass can take minutes, so skip a job cancelled or archived after the runner listed it. jstate gives "" for a gone dir.
       [[ -f "$d/job" ]] || continue
       case "$(jstate "$d" status)" in "" | queued) ;; *) continue ;; esac
       echo running >"$d/status"
