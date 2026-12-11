@@ -83,6 +83,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Job area, top to bottom:
   - A path row with the repo and title, then the buttons "Job page ↗" (`link=`) and "PR #n ↗".
   - The icon of the stage whose box the page opens first, with the job badge, then the title and the status pill.
+  - The button "Config and prompt". It opens a window with the job's `job` lines (key and value), its `spec.md` if it has one, and its `prompt.md`. Esc, the `Esc ×` button and a click outside close the window.
   - A queued job also shows whether it waits for a free slot or for the merge of the job in `wait=`.
   - One Needs-you box per item.
   - The Pipeline: a graph band over the full width of the job area. The open box shows the stage's evidence.
@@ -106,7 +107,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   No state colors: labels, badges, graph links and the phone's pipeline line are ink or grey. Blue marks only hyperlinks, focus and the open box.
 - Stage evidence: the open box shows it. The page fetches it when the box opens, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
 - Phone, below 1024 px: a list screen and a job screen. The list screen starts with a top row that holds the babysit link and icons for Recurring and Settings. Below it are the summary band, the filters and the repo groups with the two-line job rows. The band's cells wrap.
-  The job screen has a "‹ repo" back link, the status pill beside or below the title, and a vertical pipeline; a tap on a box shows its evidence below it. Back closes the job screen.
+  The job screen has a "‹ repo" back link, the status pill beside or below the title, the "Config and prompt" button (its window fills the screen), and a vertical pipeline; a tap on a box shows its evidence below it. Back closes the job screen.
 
 The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.
 
@@ -185,6 +186,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 | ----- | ----- | ------ |
 | Every view | `GET state`, `GET settings` | `vibe queue state`; `vibe queue settings` as `{commit, toolkit, servers, conf}` |
 | Job: Log | `GET job/<id>/log/stream` | SSE: one `data: "<text>"` per agent text or tool call of `log`, the last 30 first; `event: end` once the job stops. A stopped job: the last 30, then `end` |
+| Job: Config and prompt | `GET job/<id>/<file>` | `job`, `spec.md`, `prompt.md` as text, when the window opens |
 | Job: Pipeline, PR text | `GET job/<id>/<file>` | `report.md`, `pr.md`, `pr-body.md`, `gate.log`, `check.log`, `round-details.md`, `result`, `note` as text; a log: its last 64 KiB from a line start; a job in `archive/` too |
 
 Not on the page: every write. A session runs it: `vibe queue start|retry|choose|archive` through `dev-queue-review`, `vibe queue conf`, `agentic-dev update`.
@@ -198,6 +200,7 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 | `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `check=` `context=` `now=` `wait=` `follow=` `parent=` `after=` `review=` `step=` `review_model=` `link=` (a page of the job: the job's Job page ↗); the job prompt |
 | `queue/<id>/status`, `note` | `staged` `queued` `running` `done` `blocked` `failed` `skipped`; why |
 | `queue/<id>/worktree`, `base`, `log`, `pr`, `milestones` | worktree, base branch, agent stream-json, PR URL, open `SPEC.md` milestones at start |
+| `queue/<id>/spec.md` | a copy of the worktree's `SPEC.md` at start; it stays after the end action deletes `SPEC.md` |
 | `queue/<id>/agent/` | `$VIBE_JOB_DIR`, the one job-state dir the job sandbox may write; copies of `job`, `base`, `worktree`, fresh each session |
 | `queue/<id>/result`, `pr.md`, `report.md` | the agent's `done:`/`blocked:`/`failed:` line; PR title + body (`templates/job-pr.md`); findings (`templates/job-report.md`). The runner copies them, `fix-draft.md`, `verdicts` and `needs-you` from `agent/` after each session, plain files only |
 | `queue/<id>/fix-draft.md` | a report job's draft of one fix job (`templates/job-fix.md`): title, done-when, task; `choose … fix` queues it |
