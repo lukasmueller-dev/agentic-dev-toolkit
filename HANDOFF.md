@@ -14,11 +14,11 @@
 
 ## State
 
-`SPEC.md` is written; no milestone is done.
+Milestone 1 of `SPEC.md` is done: `claude/vibe-fault.sh` classifies a log, `bin/vibe` reads the usage limit through it (`agent_fault`), the three adapters export the token file, both settings baselines deny it. Tests: `tests/vibe-fault.bats`.
 
 ## Next action
 
-Milestone 1 of `SPEC.md`: token and classifier — done when bats tests pass for the token with and without the file (stub `claude`), one log fixture per pattern plus a clean log, and the existing usage-limit tests.
+Milestone 2 of `SPEC.md`: runner — fault requeue, the `fault` file, no start while active, review and verify rounds again, preflight, test call and clear.
 
 ## Blockers
 
@@ -27,3 +27,5 @@ None.
 ## Gotchas (unpromoted)
 
 - The real token file `~/.config/vibe/claude-token` exists on the workstation (mode 600). Tests use a stub file under `$BATS_TEST_TMPDIR`, never the real one.
+- `job_run` drops a `fault` line from `agent_fault` (a `shortcut:` comment marks it): milestone 2 replaces that `case`.
+- A result event does not always start with `"type":"result"`: grep the key anywhere in the line, as `job_result` does.

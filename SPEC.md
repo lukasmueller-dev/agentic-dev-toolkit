@@ -39,7 +39,7 @@ An environment fault (expired login, API outage, changed CLI flag, broken sandbo
 
 ## Milestones
 
-- [ ] Token and classifier: the three adapters export the token file, the read-deny rules, `claude/vibe-fault.sh` with the five patterns, `bin/vibe` reads the usage limit through it — done when bats tests pass for the token with and without the file (stub `claude`), one log fixture per pattern plus a clean log, and the existing usage-limit tests.
+- [x] Token and classifier: the three adapters export the token file, the read-deny rules, `claude/vibe-fault.sh` with the five patterns, `bin/vibe` reads the usage limit through it — done when bats tests pass for the token with and without the file (stub `claude`), one log fixture per pattern plus a clean log, and the existing usage-limit tests.
 - [ ] Runner: fault requeue, the `fault` file, no start while active, review and verify rounds again, preflight, test call and clear — done when bats tests with stub `claude`, `gh` and `df` show: an auth-fault job is `queued` with worktree and session kept; a faulted review round runs again; no job starts while `fault` exists; a failed check blocks a start; all checks pass → `fault` is gone.
 - [ ] Breaker, warnings, news: `paused` after 3 quick failures, `warn` and `fault` in `vibe queue state` and `vibe queue wait`, the babysit rule, the contract in `docs/vibe-queue.md` — done when bats tests cover the breaker, both state fields against `docs/queue-state.schema.json` and both `wait` lines, and `./bin/skill-lint --strict skills` passes.
 - [ ] End action — done when `SPEC.md` and `HANDOFF.md` are gone from the branch.
