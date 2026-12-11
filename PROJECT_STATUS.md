@@ -5,7 +5,7 @@
 > snapshot, not a log — git history is the log, so finished work is removed
 > rather than archived here.
 
-_Last updated: 2026-12-10 · content-audit_
+_Last updated: 2026-12-11 · queue-page-polish_
 
 ## Goal
 
@@ -20,6 +20,8 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-11: **the queue page has a summary band, a stage graph and a config window**: the open box
+  holds the evidence; the phone keeps its stage rows. Decisions: PR for `queue-page-polish`.
 - 2026-12-10: **`dev-queue-babysit` is its own skill**: it reads the row rules of `dev-queue-review`,
   which is a one-time pass. A `merge` row has a `merge` action; `retry` replaces `restage`. Decisions: PR for `content-audit`.
 - 2026-12-10: **the ASD-STE100 rule leads the global memory**: every agent, every chat reply, PR body
