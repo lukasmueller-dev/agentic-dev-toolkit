@@ -512,6 +512,12 @@ optin() {
   printf '$ make test\nok 1\n' >"$d/gate.log"
   run get "/queue/api/job/$ID/gate.log"
   [ "${lines[0]}" = '$ make test' ]
+  echo '$ make gate' >"$d/gate-agent.log"
+  echo '$ make first' >"$d/check-agent.log"
+  run get "/queue/api/job/$ID/gate-agent.log"
+  [ "${lines[0]}" = '$ make gate' ]
+  run get "/queue/api/job/$ID/check-agent.log"
+  [ "${lines[0]}" = '$ make first' ]
   { echo '$ make test' && seq 1 60000 && echo 'not ok 1 the end'; } >"$d/check.log"
   run get "/queue/api/job/$ID/check.log"
   [ "${lines[${#lines[@]} - 2]}" = 'not ok 1 the end' ]
