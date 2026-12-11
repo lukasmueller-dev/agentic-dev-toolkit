@@ -34,7 +34,7 @@ export function rowSize(boxes: { w: number; h: number }[]) {
 
 export const clampK = (k: number) => Math.min(K_MAX, Math.max(K_MIN, k));
 
-/** The band's height: the top pad, the highest box, the bottom pad. */
+/** The band's height: the top pad, the tallest box, the bottom pad. */
 export const bandHeight = (rowH: number) => PAD_TOP + rowH + PAD_BOTTOM;
 
 /** The view that fits the row in the band, with a zoom of 1 or less. It centres the row horizontally, and vertically between the pads. */
@@ -128,7 +128,7 @@ export function step(nodes: Node[], a: number, held: number, open: number) {
   // Move each box toward its home row, then its home column. With no box held, y also moves straight to hy, so a dragged box moves back.
   nodes.forEach((n, i) => {
     if (i === held) {
-      n.vx = n.vy = 0; // The pointer moves this box, so it gets no speed for the release.
+      n.vx = n.vy = 0; // The pointer moves this box, so it gets no velocity for the release.
       return;
     }
     n.vy += (n.hy - n.y) * 0.05 * a;

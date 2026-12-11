@@ -166,7 +166,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
   const note = useJobFile(job.archived ? lastDirOf(job) : null, "note").data; // an archived job's end reason
   const { stages: list, badge, focus } = stages(state, job, note);
   const [picked, setPicked] = useState<Stage["key"] | null>(null); // the clicked stage; null follows the job's focus stage, "" is no open box
-  const sel = picked === "" ? null : (list.find((s) => s.key === picked) ?? list.find((s) => s.key === focus)!); // if a poll removes the clicked box, select the focus box
+  const sel = picked === "" ? null : (list.find((s) => s.key === picked) ?? list.find((s) => s.key === focus)!); // if a poll removes the clicked box, open the focus box
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
   const pr = job.pr?.startsWith("http") ? job.pr : null;
   const link = job.link && /^https?:\/\//.test(job.link) ? job.link : null;
