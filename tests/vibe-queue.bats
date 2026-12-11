@@ -2812,7 +2812,8 @@ fixjob() { find "$Q" -mindepth 1 -maxdepth 1 ! -name 01-rep; }
   run "$VIBE" queue choose 01-rep 3 fix
   [ "$status" -eq 0 ]
   n="$(fixjob)"
-  [ "$(grep -c . "$n/job")" = 4 ]
+  [ "$(grep -c . "$n/job")" = 5 ]
+  grep -qx 'from=report 01-rep' "$n/job"
   grep -qx "repo=$r" "$n/job"
   grep -qx "branch=quality-review-fix-$(date +%F)" "$n/job"
   grep -qx 'context=T' "$n/job"
