@@ -112,6 +112,20 @@ describe("the forces", () => {
     nodes.forEach((n) => expect(Math.abs(n.y)).toBeLessThan(0.5));
   });
 
+  it("keep no speed in a held box: a release after a long still hold does not throw it past its home", () => {
+    const nodes = row(5);
+    nodes[2].y = 150;
+    for (let i = 0, a = 0.3; i < 600; i++) step(nodes, (a = cool(a, 0.3)), 2, -1);
+    expect([nodes[2].vx, nodes[2].vy]).toEqual([0, 0]);
+    let low = Infinity;
+    for (let a = 0.3, f = 0; f < 2000 && !settled(nodes, a); f++) {
+      step(nodes, (a = cool(a, 0)), -1, -1);
+      low = Math.min(low, nodes[2].y);
+    }
+    expect(low).toBeGreaterThan(-10);
+    nodes.forEach((n) => expect(Math.abs(n.y)).toBeLessThan(0.5));
+  });
+
   it("bring a box pulled past its neighbour back to its place in the row", () => {
     const nodes = row(5);
     nodes[0].x = 500; // Agent released right of /code-review and /unslop

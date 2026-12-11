@@ -126,7 +126,10 @@ export function step(nodes: Node[], a: number, held: number, open: number) {
   }
   // home row, then column; with no box held, y also moves to hy, so a pulled box moves back
   nodes.forEach((n, i) => {
-    if (i === held) return;
+    if (i === held) {
+      n.vx = n.vy = 0; // the pointer moves it: no speed builds up for the release
+      return;
+    }
     n.vy += (n.hy - n.y) * 0.05 * a;
     n.vx *= 0.6;
     n.vy *= 0.6;
