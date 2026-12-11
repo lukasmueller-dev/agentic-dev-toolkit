@@ -846,5 +846,9 @@ test.describe("a phone, 390x844", () => {
     expect(manifest).toMatchObject({ name: "agentic-dev", short_name: "agentic-dev", display: "standalone", start_url: "./", scope: "./", theme_color: "#fbfaf6" });
     await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute("content", "agentic-dev");
     expect((await request.get("apple-touch-icon.png")).status()).toBe(200);
+    await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute("href", "./favicon.svg");
+    await expect(page.locator('link[rel="icon"][sizes="32x32"]')).toHaveAttribute("href", "./favicon-32.png");
+    expect((await request.get("favicon.svg")).status()).toBe(200);
+    expect((await request.get("favicon-32.png")).status()).toBe(200);
   });
 });
