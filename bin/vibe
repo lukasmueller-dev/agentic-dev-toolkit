@@ -1874,7 +1874,7 @@ follow_ready() {
 # wait_ok JOB — false while JOB's wait=<id> has not ended done with its PR merged. Job <id> counts with its
 # review rounds and verify step (<id>-*), in the queue or archived. An open PR holds the wait while a queued,
 # running or done job on its branch is in the queue, a fix job too. A wait that can no longer hold (an end
-# other than done, a failed push, a PR closed or open with no such job, no job <id>) ends JOB blocked.
+# other than done, a failed push, a closed PR, an open PR with no such job, no job <id>) ends JOB blocked.
 wait_ok() {
   local w d j s pr="" bad=0 found=0
   w="$(jget "$1/job" wait)"
