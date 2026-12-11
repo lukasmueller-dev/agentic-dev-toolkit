@@ -893,7 +893,7 @@ EOF
   [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
 }
 
-@test "fault: a check that rewrites a tracked file still requeues the job" {
+@test "fault: a check that rewrites a tracked file still requeues the job, and the Trust line names no repair" {
   local r
   r="$(make_repo proj)"
   cat >"$STUBS/claude.more" <<EOF
@@ -907,6 +907,7 @@ EOF
   touch "$STUBS/env-ok"
   drain
   [ "$(cat "$Q/01-a/status")" = "done" ]
+  grep -q '^\*\*Trust:\*\* check pass · ' "$Q/01-a/pr-body.md"
 }
 
 @test "fault: a half repair of a file the check had rewritten still fails the job" {

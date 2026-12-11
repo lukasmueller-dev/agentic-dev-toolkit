@@ -467,7 +467,7 @@ half_edit() {
 # then both run again. False when the job ended: a stop, the hang guard, or still red (pushed, a draft PR, failed).
 # SUF `-agent`: a review or verify step follows, so the files are gate-agent, check-agent and their logs.
 job_checks() {
-  local d="$1" s="${2:-}" rc=0 n ev cause wt tip dirt
+  local d="$1" s="${2:-}" rc=0 n ev cause wt tip dirt old=0
   checks_red "$d" "$s"
   if stopped "$d" || hung "$d"; then return 1; fi
   [[ -n "$RED" ]] || return 0
@@ -480,6 +480,7 @@ job_checks() {
       echo
       echo "Repair the cause in a new commit. Do not change result or pr.md. Do not push."
     } >"$d/repair.md"
+    if [[ -f "$d/check-repair" ]]; then old=1; fi # an earlier run's repair committed
     echo "$RED" >"$d/check-repair"
     : >"$d/repairing" # the queue page: the agent runs again
     n="$(wc -c <"$d/log" 2>/dev/null || echo 0)"
@@ -502,6 +503,8 @@ job_checks() {
         return 1
       fi
       if job_requeue "$d" "$cause"; then
+        # No repair commit, in this run or an earlier one: the Trust line must name no repair.
+        if ((!old)) && [[ "$(agent_git -C "$wt" rev-parse HEAD)" == "$tip" ]]; then rm -f "$d/check-repair"; fi
         # A job's rerun starts at the checks. A round runs again whole.
         if [[ -z "$(jget "$d/job" review)" ]]; then : >"$d/recheck"; fi
         return 1
