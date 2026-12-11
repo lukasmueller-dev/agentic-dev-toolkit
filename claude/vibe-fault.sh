@@ -22,7 +22,9 @@ fi
 # first LINES ERE — the first line of LINES that matches ERE (any case), cut to 160 characters.
 first() { grep -iE -m 1 "$2" <<<"$1" | cut -c 1-160 || true; }
 
-if [[ "$err" == "401 "* || "$err" == *" authentication_error" ]] || [[ -n "$err" && "$text" == *"/login"* ]]; then
+# "Failed to authenticate: ": a login that cannot refresh (no status) or a revoked token (403).
+if [[ "$err" == "401 "* || "$err" == *" authentication_error" ]] ||
+  [[ -n "$err" && ("$text" == *"/login"* || "$text" == "Failed to authenticate: "*) ]]; then
   echo "fault Claude login: $text"
 elif line="$(first "$cli" '^error: unknown option')" && [[ -n "$line" ]]; then
   echo "fault Claude CLI: $line"

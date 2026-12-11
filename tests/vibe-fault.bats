@@ -71,6 +71,20 @@ adapters() {
   [ "$output" = "fault Claude login: Not logged in · Please run /login" ]
 }
 
+@test "fault: an expired login that cannot refresh is a login fault" {
+  classify "$INIT" \
+    '{"type":"assistant","message":{"model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"Failed to authenticate: OAuth session expired and could not be refreshed"}]},"error":"authentication_failed","is_api_error_message":true,"api_error_params":{"login_expired":true}}' \
+    '{"duration_api_ms":0,"terminal_reason":"api_error","is_error":true,"num_turns":1,"subtype":"success","api_error_status":null,"result":"Failed to authenticate: OAuth session expired and could not be refreshed","type":"result"}'
+  [ "$output" = "fault Claude login: Failed to authenticate: OAuth session expired and could not be refreshed" ]
+}
+
+@test "fault: a revoked token (403) is a login fault" {
+  classify "$INIT" \
+    '{"type":"assistant","message":{"model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator."}]},"error":"authentication_failed","is_api_error_message":true,"api_error_status":403,"api_error":"token_revoked","api_error_type":"permission_error"}' \
+    '{"duration_api_ms":0,"terminal_reason":"api_error","is_error":true,"num_turns":1,"subtype":"success","api_error_status":403,"api_error_type":"permission_error","api_error":"token_revoked","result":"Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator.","type":"result"}'
+  [ "$output" = "fault Claude login: Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator." ]
+}
+
 @test "fault: an unknown CLI option is a CLI fault" {
   classify "error: unknown option '--permission-prompts'"
   [ "$output" = "fault Claude CLI: error: unknown option '--permission-prompts'" ]
