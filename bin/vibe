@@ -1537,7 +1537,7 @@ cmd_queue_run() {
     while IFS= read -r d; do
       [[ -n "$d" ]] || continue
       ((running < RUN_MAX)) || break
-      # A failed prepare can trip the breaker, and a running job can write fault or limit, during this pass.
+      # A failed prepare can pause the queue, and a running job can write fault or limit, during this pass.
       can_start || break
       [[ " $busy " != *" $(branch_key "$d") "* ]] || continue
       echo running >"$d/status"

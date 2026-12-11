@@ -48,7 +48,7 @@ Its boundaries, "How to ask", Phase 1 and Phase 2 apply to each row here. Its Ph
 - For each `warn` line, add one line to the message with the fix that the warning names.
 - If `wait` prints `failed` lines and `paused` is true in `vibe queue state`, the breaker paused the queue.
   3 jobs in a row failed, each in under 5 min.
-  The step is to fix the cause. Then run `vibe queue resume` on the user's word.
+  The step is to repair the cause. Then run `vibe queue resume` on the user's word.
 - Else the step is one row and its action from the action table of `dev-queue-review` (Phase 2).
 - Ask it as "How to ask" says. The step is the question; a step with one action gets that action and "Not now".
 - The user's word for one row is its approval. Carry out that row only, then archive as Phase 2 says.
