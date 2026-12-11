@@ -83,7 +83,7 @@ function part(p: Node, q: Node, pFixed: boolean, qFixed: boolean) {
   const oy = Math.min(p.y + p.h + 12 - q.y, q.y + q.h + 12 - p.y);
   if (ox <= 0 || oy <= 0) return;
   const dx = q.x + q.w / 2 - (p.x + p.w / 2);
-  const dy = q.y + q.h / 2 - (p.y + p.h / 2);
+  const dy = q.y - p.y; // top edges, not centres: a tall open box and its neighbour line up at the top
   const [axis, o, d] = Math.abs(dx) / (p.w + q.w) >= Math.abs(dy) / (p.h + q.h) ? (["x", ox, dx] as const) : (["y", oy, dy] as const);
   if (axis === "x" && d >= 0 !== q.hx >= p.hx) return;
   const sign = d >= 0 ? -1 : 1; // p moves away from q

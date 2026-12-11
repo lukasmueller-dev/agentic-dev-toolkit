@@ -100,6 +100,14 @@ describe("the forces", () => {
     nodes.forEach((n) => expect(Math.abs(n.x - n.hx)).toBeLessThan(0.5));
   });
 
+  it("push the neighbour of a box that opens tall at once sideways, not out of the row", () => {
+    const nodes = row(5);
+    homes([BOX_W, BOX_W, OPEN_W, BOX_W, BOX_W]).forEach((hx, i) => Object.assign(nodes[i], { hx, w: i === 2 ? OPEN_W : BOX_W, h: i === 2 ? 321 : BOX_H }));
+    step(nodes, 0.5, -1, 2);
+    nodes.forEach((n) => expect(Math.abs(n.y)).toBeLessThan(1));
+    expect(nodes[3].x - (nodes[2].x + OPEN_W)).toBeGreaterThan(-2); // the overlap passes push it right of the open box
+  });
+
   it("let the neighbours follow a held box, and float it back on release", () => {
     const nodes = row(5);
     nodes[2].y = 120; // the pointer holds box 2 at 120 px below its home
