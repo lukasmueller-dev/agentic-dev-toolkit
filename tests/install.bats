@@ -769,6 +769,38 @@ EOF
   done
 }
 
+@test "claude settings: agent jobs get no ssh transport through git or rsync, which run unsandboxed" {
+  # The user baseline's excludedCommands (git clone/pull/push, rsync) run outside the sandbox with the real keys;
+  # a deny rule sees only the command text, so the transport is shut off with env instead.
+  local gap rsh src="$BATS_TEST_TMPDIR/src"
+  gap="$(jq -er '.env.GIT_ALLOW_PROTOCOL' "$REPO_ROOT/claude/vibe-job-settings.json")"
+  rsh="$(jq -er '.env.RSYNC_RSH' "$REPO_ROOT/claude/vibe-job-settings.json")"
+  mkdir -p "$src"
+  : >"$src/f"
+  git init -q "$BATS_TEST_TMPDIR/g"
+  for u in ssh://localhost/x git+ssh://localhost/x git@localhost:x localhost:x; do
+    run env GIT_ALLOW_PROTOCOL="$gap" git ls-remote "$u"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"transport 'ssh' not allowed"* ]] || false
+  done
+  # a local clone still works (the repo's own gate clones into mktemp)
+  env GIT_ALLOW_PROTOCOL="$gap" git clone -q "$BATS_TEST_TMPDIR/g" "$BATS_TEST_TMPDIR/g2"
+  if command -v rsync >/dev/null; then
+    # a stub ssh marks that rsync started it
+    mkdir -p "$BATS_TEST_TMPDIR/bin"
+    printf '#!/bin/sh\n: >"%s"\nexit 1\n' "$BATS_TEST_TMPDIR/ssh-ran" >"$BATS_TEST_TMPDIR/bin/ssh"
+    chmod +x "$BATS_TEST_TMPDIR/bin/ssh"
+    run env -u RSYNC_RSH PATH="$BATS_TEST_TMPDIR/bin:$PATH" rsync -a "$src/" localhost:/nonexistent
+    [ -f "$BATS_TEST_TMPDIR/ssh-ran" ]
+    rm "$BATS_TEST_TMPDIR/ssh-ran"
+    run env RSYNC_RSH="$rsh" PATH="$BATS_TEST_TMPDIR/bin:$PATH" rsync -a "$src/" localhost:/nonexistent
+    [ "$status" -ne 0 ]
+    [ ! -e "$BATS_TEST_TMPDIR/ssh-ran" ]
+    env RSYNC_RSH="$rsh" rsync -a "$src/" "$BATS_TEST_TMPDIR/dst/"
+    [ -f "$BATS_TEST_TMPDIR/dst/f" ]
+  fi
+}
+
 @test "claude settings: agent jobs have no unsandboxed escape and no default-branch push" {
   local f="$REPO_ROOT/claude/vibe-job-settings.json"
   jq -e '.sandbox.allowUnsandboxedCommands == false' "$f"

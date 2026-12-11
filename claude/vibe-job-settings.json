@@ -1,4 +1,8 @@
 {
+  "env": {
+    "GIT_ALLOW_PROTOCOL": "https:file",
+    "RSYNC_RSH": "false"
+  },
   "permissions": {
     "blockWritesOutsideWorkingDirectories": true,
     "deny": [
