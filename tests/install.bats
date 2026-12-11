@@ -525,7 +525,7 @@ fake_repo() {
   [ "$status" -eq 0 ]
   [ "$(readlink "$HOME/.claude/skills/local-one")" = "$r/skills/local-one" ]
   [[ "$(printf '%s\n' "$output" | plain)" == *"skipping vendor/skills/local-one/"* ]] || false
-  run "$r/install.sh" doctor
+  run "$r/install.sh" doctor skills # `doctor` alone would also check the gemini mirror, not installed here
   [[ "$(printf '%s\n' "$output" | plain)" != *"FAIL"* ]] || false
 }
 
