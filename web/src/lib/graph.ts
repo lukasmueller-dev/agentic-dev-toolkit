@@ -77,7 +77,7 @@ export function snap(nodes: Node[]) {
   for (const n of nodes) Object.assign(n, { x: n.hx, y: n.hy, vx: 0, vy: 0 });
 }
 
-/** Moves two overlapping boxes apart, so they are 12 px apart: sideways for boxes side by side, else up or down. A fixed box does not move. Two boxes that sit side by side in the wrong order pass through each other, so a pulled box can get back to its place. */
+/** Moves two overlapping boxes 12 px apart. Boxes side by side move sideways, others move up or down. A fixed box does not move. Two boxes that sit side by side in the wrong order pass through each other, so a dragged box can get back to its place. */
 function part(p: Node, q: Node, pFixed: boolean, qFixed: boolean) {
   if (pFixed && qFixed) return;
   const ox = Math.min(p.x + p.w + 12 - q.x, q.x + q.w + 12 - p.x);
@@ -125,7 +125,7 @@ export function step(nodes: Node[], a: number, held: number, open: number) {
       q.vy += (dy / d) * f;
     }
   }
-  // Move each box toward its home row, then its home column. With no box held, y also moves straight to hy, so a pulled box moves back.
+  // Move each box toward its home row, then its home column. With no box held, y also moves straight to hy, so a dragged box moves back.
   nodes.forEach((n, i) => {
     if (i === held) {
       n.vx = n.vy = 0; // The pointer moves this box, so it gets no speed for the release.

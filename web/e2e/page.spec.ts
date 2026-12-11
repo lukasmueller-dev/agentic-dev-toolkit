@@ -188,7 +188,7 @@ test("Desk: the graph has one open box, the focus stage, with its evidence below
   const tops = async () => new Set(await Promise.all((await graph(page).locator("li[data-box]").all()).map(async (li) => Math.round((await li.boundingBox())!.y)))).size;
   await expect.poll(tops, { timeout: 8000 }).toBe(1); // at rest the top edges are in line
   await card(page, "Merge").click();
-  await page.mouse.move(0, 0); // no hover dims in the screenshot
+  await page.mouse.move(0, 0); // move the pointer away, so no hover dims a box in the screenshot
   await page.screenshot({ path: "test-results/desk-graph-1440.png", animations: "disabled" });
   expect(writes).toEqual([]);
 });
@@ -258,7 +258,7 @@ test("Desk: the graph camera: + and − keep k in 0.35–1.6; the wheel zooms an
   await page.mouse.move(g.x + g.width - 30, g.y - 60); // out of the band before it captures the pointer
   await page.mouse.up();
   await page.mouse.move(g.x + g.width - 230, g.y + 10, { steps: 5 });
-  expect(await x()).toBeCloseTo(x0, 0); // no button pressed: no pan
+  expect(await x()).toBeCloseTo(x0, 0); // the view does not pan when no button is pressed
   await page.mouse.wheel(80, 0); // a sideways swipe keeps the fit
   await page.setViewportSize({ width: 1024, height: 700 });
   await expect.poll(async () => (await boxOf(page, "Merge").boundingBox())!.x + (await boxOf(page, "Merge").boundingBox())!.width).toBeLessThanOrEqual(1024);
@@ -526,7 +526,7 @@ test("Desk: Config and prompt opens a modal window: the config lines, the spec a
   await expect(button).toBeFocused();
   await side(page).getByRole("button", { name: /Train the small model/ }).click();
   await job(page).getByRole("button", { name: "Config and prompt" }).click();
-  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Config", "Prompt"]); // no spec.md, no Spec
+  await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Config", "Prompt"]); // the job has no spec.md, so the window has no Spec section
   expect(writes).toEqual([]);
 });
 

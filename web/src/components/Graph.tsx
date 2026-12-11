@@ -27,7 +27,7 @@ function Lines({ s, open }: { s: Stage; open: boolean }) {
   );
 }
 
-/** The desk's pipeline: a band with a dot grid, one box per stage in one row, links between neighbours. One box is open and shows BODY, its evidence. Pan and zoom move the view. A pull moves a box, and the forces bring the box back. */
+/** The desk's pipeline: a band with a dot grid, one box per stage in one row, links between neighbours. One box is open and shows BODY, its evidence. Pan and zoom move the view. A drag moves a box, and the forces bring the box back. */
 export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: string | null; onToggle: (key: string) => void; body: (s: Stage) => ReactNode }) {
   const band = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: Record<string, number> }>({ w: 0, h: {} });
@@ -41,7 +41,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
   const raf = useRef(0);
   const reduced = useRef(matchMedia(REDUCED).matches);
   const drag = useRef<{ key: string | null; sx: number; sy: number; x0: number; y0: number; moved: boolean } | null>(null);
-  const dragged = useRef(false); // true just after a pull, so that its click does not toggle the box
+  const dragged = useRef(false); // true just after a drag, so that its click does not toggle the box
 
   // The box widths set the homes. The observer measures the open box's height.
   const ws = list.map((s) => (s.key === open ? OPEN_W : BOX_W));
@@ -204,7 +204,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
       heat.current = Math.max(heat.current, 0.3);
       run();
     }
-    setFrame((f) => f + 1); // render to reset the grabbing cursor; with reduced motion, this render also puts a pulled box back
+    setFrame((f) => f + 1); // render to reset the grabbing cursor; with reduced motion, this render also puts a dragged box back
   };
 
   // The evidence renders again only when a box opens or a poll changes the stages, not once per frame, because Markdown parses on each render.

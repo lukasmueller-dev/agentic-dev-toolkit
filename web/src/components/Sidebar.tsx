@@ -42,7 +42,7 @@ export function Sidebar(props: { state: State; current: string | undefined; onPi
   const at = new Date(props.updated);
   const now = Date.now() / 1000;
   const repos = deskRepos(state, filter);
-  const next = (words: string) => filter !== "archived" && words !== "none"; // a Next merge line only when a PR is in line
+  const next = (words: string) => filter !== "archived" && words !== "none"; // show Next merge only if it names a PR, and not under Archived
   return (
     <nav
       aria-label="Jobs by repo"

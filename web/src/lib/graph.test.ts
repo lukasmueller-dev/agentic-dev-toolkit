@@ -144,7 +144,7 @@ describe("the forces", () => {
 
   it("bring a box pulled past its neighbour back to its place in the row", () => {
     const nodes = row(5);
-    nodes[0].x = 500; // Agent released right of /code-review and /unslop
+    nodes[0].x = 500; // the Agent box is released right of the /code-review and /unslop boxes
     expect(run(nodes, 0.3)).toBeLessThan(2000);
     nodes.forEach((n) => expect(Math.abs(n.x - n.hx)).toBeLessThan(0.5));
   });
