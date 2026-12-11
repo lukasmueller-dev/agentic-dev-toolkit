@@ -18,7 +18,13 @@ Milestone 1 of `SPEC.md` is done: `claude/vibe-fault.sh` classifies a log, `bin/
 
 ## Next action
 
-Milestone 2 of `SPEC.md`: runner — fault requeue, the `fault` file, no start while active, review and verify rounds again, preflight, test call and clear.
+Build milestone 2 of `SPEC.md`, the runner:
+
+- Requeue a faulted job and write the `fault` file.
+- Start no job while the `fault` file exists.
+- Run a faulted review or verify round again.
+- Run the preflight before a start.
+- Delete `fault` after the preflight and a test call pass.
 
 ## Blockers
 

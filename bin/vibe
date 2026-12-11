@@ -14,7 +14,7 @@
 #   vibe queue pause | resume       stop or allow new starts; running jobs finish
 #   vibe queue settings             the Settings page's facts as JSON: commit, toolkit, servers, conf
 #   vibe queue conf <key>=<value>   set one queue.conf key: after, review_*, memory_max
-#   vibe queue unlimit              forget the usage limit or API backoff: jobs start again
+#   vibe queue unlimit              clear the usage limit or API error: jobs start again
 #   vibe queue set <id> now=1|after=
 #                                   a queued job: start it next, or with no review
 #   vibe queue retry <id> [<note>]  a blocked, failed, skipped or PR-less done job again as a new job; the old one archived;
@@ -690,7 +690,7 @@ agent_fault() {
 # at_time EPOCH [FORMAT] — EPOCH in FORMAT (default YYYY-MM-DD HH:MM), GNU or BSD date, C locale.
 at_time() { LC_ALL=C date -d "@$1" "+${2:-%F %H:%M}" 2>/dev/null || LC_ALL=C date -r "$1" "+${2:-%F %H:%M}"; }
 
-# limited — true until the usage limit or API backoff a job hit ends.
+# limited — true while the epoch in `limit` is in the future.
 limited() {
   local t
   t="$(head -n 1 "$QROOT/limit" 2>/dev/null || true)"
@@ -1120,10 +1120,11 @@ job_run() {
   reset="$(agent_fault "$d/log")"
   case "$reset" in
     "limit "*) reset="${reset#limit }" ;;
-    *) reset="" ;; # shortcut: a fault fails the job like before, until the runner requeues it
+    *) reset="" ;; # shortcut: a fault fails the job, until the runner requeues it
   esac
   if [[ -n "$reset" && "$result" != "done:"* ]]; then
-    # A usage limit or an API outage: requeue, keep the worktree, start nothing until the later reset.
+    # A usage limit or an API error: requeue, keep the worktree,
+    # start nothing until this reset or the one in `limit`, whichever is later.
     t="$(head -n 1 "$QROOT/limit" 2>/dev/null || true)"
     if [[ ! "$t" =~ ^[0-9]+$ ]] || ((reset > t)); then echo "$reset" >"$QROOT/limit"; else reset="$t"; fi
     echo queued >"$d/status"
@@ -1533,7 +1534,7 @@ cmd_queue_resume() {
   rm -f "$QROOT/paused"
   echo "resumed"
 }
-# vibe queue unlimit — forget the usage limit or API backoff: jobs start again.
+# vibe queue unlimit — clear the usage limit or API error: jobs start again.
 cmd_queue_unlimit() {
   rm -f "$QROOT/limit"
   echo "limit cleared"

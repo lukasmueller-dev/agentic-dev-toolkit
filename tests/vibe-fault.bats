@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # claude/vibe-fault.sh — one log per pattern and a clean log; the token file reaches `claude` through each adapter.
-# Log lines are cut from real `claude -p --output-format stream-json --verbose` output.
+# The login and CLI-option lines are from a real `claude` run; the sandbox line is built from strings in the CLI binary.
 
 load helper
 
@@ -73,7 +73,7 @@ adapters() {
   classify "$INIT" '{"type":"result","subtype":"success","is_error":true,"api_error_status":529,"api_error_type":"overloaded_error","terminal_reason":"api_error","result":"API Error: 529 Overloaded"}'
   [[ "$output" =~ ^limit\ ([0-9]+)$ ]] || false
   ((BASH_REMATCH[1] >= now + 900 && BASH_REMATCH[1] <= now + 960)) || false
-  # a 5xx that a retry got past: the run went on
+  # a 500 followed by a successful retry prints nothing
   classify '{"type":"system","subtype":"api_retry","attempt":1,"error_status":500}' '{"type":"result","is_error":false,"result":"done"}'
   [ -z "$output" ]
 }

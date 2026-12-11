@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 #
 # vibe-fault.sh LOG — `vibe queue run` hook: the cause of a stopped Claude run from its stream-json LOG.
-# Prints `fault <text>` (login, unknown CLI option, sandbox unavailable), `limit <epoch>` (usage limit:
-# its reset; API 5xx left after Claude's retries: now + 15 min) or nothing.
+# `fault <text>`: login, unknown CLI option or unavailable sandbox.
+# `limit <epoch>`: the usage-limit reset, or now + 15 min for an API 5xx after Claude's retries.
+# Any other log prints nothing.
 set -euo pipefail
 
 log="$1"
 if [[ ! -f "$log" ]]; then exit 0; fi
-# Tool output sits escaped inside JSON lines: only the last result event and the CLI's own lines count.
+# Read only the last result event and the CLI's non-JSON lines, so an error quoted in tool output does not match.
 res="$(grep '"type":"result"' "$log" | tail -n 1 || true)"
 cli="$(grep -v '^{' "$log" || true)"
 err="" text=""

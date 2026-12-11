@@ -36,7 +36,7 @@ else
   prompt="Run /code-review $level origin/$base...HEAD. Then return its findings through the structured output."
 fi
 
-# The token of `claude setup-token`, when present: it outlives the claude.ai login.
+# Export the long-lived `claude setup-token` token if its file exists.
 token="$HOME/.config/vibe/claude-token"
 if [[ -f "$token" ]]; then
   CLAUDE_CODE_OAUTH_TOKEN="$(cat "$token")"

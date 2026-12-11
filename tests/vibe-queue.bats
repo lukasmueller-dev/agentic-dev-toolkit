@@ -610,7 +610,7 @@ died_job() {
   local r later
   r="$(make_repo proj)"
   later=$(($(date +%s) + 10800))
-  # another job's usage limit lands while this one runs; this one then ends on a 529
+  # the stub writes another job's usage limit to `limit`, then ends on a 529
   cat >"$STUBS/claude.more" <<EOF
 if [ "\$mode" = overload ]; then
   echo $later >"$XDG_STATE_HOME/vibe/limit"

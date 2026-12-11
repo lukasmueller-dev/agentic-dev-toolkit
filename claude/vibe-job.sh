@@ -8,7 +8,7 @@ set -euo pipefail
 dir="$1" name="$2" model="${3:-sonnet}" prompt="$4" effort="${5:-}" session="${6:-}" turns="${7:-}"
 here="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# The token of `claude setup-token`, when present: it outlives the claude.ai login.
+# Export the long-lived `claude setup-token` token if its file exists.
 token="$HOME/.config/vibe/claude-token"
 if [[ -f "$token" ]]; then
   CLAUDE_CODE_OAUTH_TOKEN="$(cat "$token")"
