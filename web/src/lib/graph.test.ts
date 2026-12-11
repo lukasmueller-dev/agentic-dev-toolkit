@@ -80,6 +80,10 @@ describe("zoom", () => {
     expect(wheelFactor(-100)).toBeCloseTo(Math.exp(0.15));
     expect(wheelFactor(100)).toBeLessThan(1);
   });
+
+  it("zooms a trackpad pinch 2x for a total deltaY of -69", () => {
+    expect(wheelFactor(-69, true)).toBeCloseTo(2, 0);
+  });
 });
 
 describe("the forces", () => {

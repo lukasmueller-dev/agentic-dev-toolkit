@@ -131,7 +131,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
       if (!e.deltaY) return; // a sideways swipe does not zoom, so the view keeps its fit
       const r = el.getBoundingClientRect();
       fitted.current = false;
-      setView((v) => zoomAt(v, wheelFactor(e.deltaY), e.clientX - r.left, e.clientY - r.top));
+      setView((v) => zoomAt(v, wheelFactor(e.deltaY, e.ctrlKey), e.clientX - r.left, e.clientY - r.top));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
