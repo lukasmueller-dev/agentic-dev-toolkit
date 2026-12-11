@@ -451,11 +451,23 @@ checks_red() {
   if [[ -s "$1/$c" && "$(jstate "$1" "$c")" != 0 ]]; then RED="$(jget "$1/job" check)" RED_LOG="$1/$c.log"; fi
 }
 
+# tree_dirt WT — the uncommitted changes to tracked files in WT, as a diff.
+tree_dirt() { agent_git -C "$1" diff --no-ext-diff --no-textconv HEAD; }
+
+# half_edit WT BEFORE — true when a session left uncommitted edits: WT is dirty and differs from BEFORE, its tree_dirt
+# before the session. A gate or check= that rewrites a tracked file makes WT dirty before the session starts.
+# shortcut: untracked files do not count (sandbox placeholders); count them once a leftover skips a job.
+half_edit() {
+  local now
+  now="$(tree_dirt "$1")"
+  [[ -n "$now" && "$now" != "$2" ]]
+}
+
 # job_checks JOB [SUF] — checks_red after the agent or the last review round. A red one: the job's session repairs once,
 # then both run again. False when the job ended: a stop, the hang guard, or still red (pushed, a draft PR, failed).
 # SUF `-agent`: a review or verify step follows, so the files are gate-agent, check-agent and their logs.
 job_checks() {
-  local d="$1" s="${2:-}" rc=0 n ev cause wt
+  local d="$1" s="${2:-}" rc=0 n ev cause wt tip dirt
   checks_red "$d" "$s"
   if stopped "$d" || hung "$d"; then return 1; fi
   [[ -n "$RED" ]] || return 0
@@ -471,6 +483,8 @@ job_checks() {
     echo "$RED" >"$d/check-repair"
     : >"$d/repairing" # the queue page: the agent runs again
     n="$(wc -c <"$d/log" 2>/dev/null || echo 0)"
+    wt="$(jstate "$d" worktree)"
+    tip="$(agent_git -C "$wt" rev-parse HEAD)" dirt="$(tree_dirt "$wt")"
     job_agent "$d" "$d/repair.md" "$(jstate "$d" session)" || rc=$?
     rm -f "$d/repairing"
     if stopped "$d" || hung "$d"; then return 1; fi
@@ -480,11 +494,9 @@ job_checks() {
     cause="$(agent_fault "$d/repair.log")"
     rm -f "$d/repair.log"
     if ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; then
-      wt="$(jstate "$d" worktree)"
       # A half repair fails the job with no publish, as a half review fix does. A rerun would check the uncommitted
       # edit. The repair session's fault or limit still stops the starts.
-      # shortcut: untracked files do not count (sandbox placeholders); count them once a leftover skips a job.
-      if [[ -n "$(agent_git -C "$wt" status --porcelain -uno)" ]]; then
+      if half_edit "$wt" "$dirt"; then
         cause_set "$cause" >/dev/null
         job_end "$d" failed "check failed: $RED → repair failed; $wt has uncommitted changes"
         return 1
@@ -1055,7 +1067,7 @@ review_pr_md() {
 # job's session fixes what it found. A fix that is not trivial earns another round of STEP;
 # then the next step (review_next); the last one publishes the PR with the rounds in its body.
 job_review() {
-  local d="$1" n step rc=0 count=0 before wt line f v i=0 s=s next=0 prev ev e nx tag cause own="$1/agent/"
+  local d="$1" n step rc=0 count=0 before dirt wt line f v i=0 s=s next=0 prev ev e nx tag cause own="$1/agent/"
   n="$(jget "$d/job" review)" wt="$(jstate "$d" worktree)" step="$(jget "$d/job" step)"
   step="${step:-code}" tag="R$n"
   if [[ "$step" != code ]]; then tag+=" $step"; fi
@@ -1074,13 +1086,13 @@ job_review() {
     if ((count == 1)); then s=""; fi
     line="$tag: $count finding$s"
     if ((count > 0)); then
-      before="$(agent_git -C "$wt" rev-parse HEAD)"
+      before="$(agent_git -C "$wt" rev-parse HEAD)" dirt="$(tree_dirt "$wt")"
       review_fix "$d" "$step" || rc=$?
       if stopped "$d" || hung "$d" "fix cut off"; then return 0; fi
       ev="$(job_result "$d")"
       if ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; then
         cause="$(agent_fault "$d/log")"
-        if [[ -z "$(agent_git -C "$wt" status --porcelain -uno)" ]] && job_requeue "$d" "$cause"; then return 0; fi
+        if ! half_edit "$wt" "$dirt" && job_requeue "$d" "$cause"; then return 0; fi
         # A half fix fails the round; its fault or limit still stops the starts.
         cause_set "$cause" >/dev/null
         # A fix cut off (API error, crash) may leave half a fix: fail, no publish; `vibe queue retry` adopts the worktree.

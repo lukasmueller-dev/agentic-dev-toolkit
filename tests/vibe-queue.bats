@@ -693,16 +693,21 @@ EOF
   r="$(make_repo proj)"
   cat >"$STUBS/claude.more" <<EOF
 if [ "\$mode" = repair ]; then
-  echo fixed >fixed.txt && git add fixed.txt && git commit -q -m "fix: the check"
+  [ -f fixed.txt ] || { echo fixed >fixed.txt && git add fixed.txt && git commit -q -m "fix: the check"; }
   echo '{"type":"result","subtype":"success","is_error":true,"api_error_status":529,"result":"API Error: 529 Overloaded"}'
   exit 1
 fi
 EOF
-  mkjob 01-a "$r" task-a ok 'check=test -f fixed.txt'
+  mkjob 01-a "$r" task-a ok "check=test -f $STUBS/env-ok"
   drain
   [ "$(cat "$Q/01-a/status")" = queued ]
   [ -e "$Q/01-a/recheck" ]
   rm "$XDG_STATE_HOME/vibe/limit"
+  drain
+  # the second repair made no commit
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  rm "$XDG_STATE_HOME/vibe/limit"
+  touch "$STUBS/env-ok"
   drain
   [ "$(cat "$Q/01-a/status")" = "done" ]
   grep -q '^\*\*Trust:\*\* check pass after a repair · ' "$Q/01-a/pr-body.md"
@@ -886,6 +891,51 @@ EOF
   [ ! -e "$Q/01-a/pr" ]
   [ -z "$(grep -E '^pr (create|ready)' "$STUBS/gh.log" || true)" ]
   [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+}
+
+@test "fault: a check that rewrites a tracked file still requeues the job" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  mkjob 01-a "$r" task-a ok "check=echo regenerated >>work.txt; test -f $STUBS/env-ok"
+  drain
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  rm "$STUBS/claude.more"
+  touch "$STUBS/env-ok"
+  drain
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+}
+
+@test "fault: a half repair of a file the check had rewritten still fails the job" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo half >>work.txt && echo '$AUTH401' && exit 1; fi
+EOF
+  mkjob 01-a "$r" task-a ok 'check=echo regenerated >>work.txt; false'
+  drain
+  [ "$(cat "$Q/01-a/status")" = failed ]
+  [ ! -e "$Q/01-a/pr" ]
+}
+
+@test "fault: a fix session with no edit requeues the round, though the first checks rewrote a tracked file" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = fix ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  mkjob 01-a "$r" task-a ok after=review 'check=echo regenerated >>work.txt'
+  two_findings
+  printf '1=fixed @SHA@\n2=open\n' >"$STUBS/verdicts"
+  drain
+  [ "$(cat "$Q/01-a-review1/status")" = queued ]
+  rm "$STUBS/claude.more"
+  drain
+  [ "$(cat "$Q/01-a-review1/status")" = "done" ]
 }
 
 @test "fault: a verify step requeued by a repair fault drops the cut-off verdict" {
