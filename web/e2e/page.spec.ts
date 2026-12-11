@@ -506,6 +506,18 @@ test("Desk: a queued job says which job it waits for", async ({ page }) => {
   await expect(job(page)).toContainText("Queued. Waits for docs to merge.");
 });
 
+test("Desk: source: a job a session did not add shows one grey line under its title; a native job shows none", async ({ page }) => {
+  const PR = "https://github.com/me/toolkit/pull/62";
+  const state = { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-hooks") ? { ...j, source: { kind: "fix" as const, ref: PR } } : j)) };
+  await open(page, state);
+  await side(page).getByRole("button", { name: /hooks: one more guard/ }).click();
+  await expect(job(page).getByTestId("source")).toHaveText("Fix of PR #62");
+  await expect(job(page).getByTestId("source").getByRole("link", { name: "#62" })).toHaveAttribute("href", PR);
+  await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
+  await expect(job(page)).toContainText("trim the README");
+  await expect(job(page).getByTestId("source")).toHaveCount(0);
+});
+
 test("Desk: a long title with no break wraps and stays left of the actions", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 800 });
   const title = "fix_the_very_long_unbreakable_identifier_name_in_the_queue_runner_state_module_x";
