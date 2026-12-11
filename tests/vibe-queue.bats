@@ -648,6 +648,26 @@ EOF
   [ ! -e "$l" ]
 }
 
+@test "limit: a repair that commits, then ends on an API error, keeps after a repair in the Trust line" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then
+  echo fixed >fixed.txt && git add fixed.txt && git commit -q -m "fix: the check"
+  echo '{"type":"result","subtype":"success","is_error":true,"api_error_status":529,"result":"API Error: 529 Overloaded"}'
+  exit 1
+fi
+EOF
+  mkjob 01-a "$r" task-a ok 'check=test -f fixed.txt'
+  drain
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ -e "$Q/01-a/recheck" ]
+  rm "$XDG_STATE_HOME/vibe/limit"
+  drain
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  grep -q '^\*\*Trust:\*\* check pass after a repair · ' "$Q/01-a/pr-body.md"
+}
+
 AUTH401='{"type":"result","subtype":"success","is_error":true,"api_error_status":401,"api_error_type":"authentication_error","result":"Failed to authenticate. API Error: 401 Invalid bearer token"}'
 
 # fail_call — the stub's test call ends on a 401, so the fault stays.
