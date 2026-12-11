@@ -20,7 +20,7 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
-- 2026-12-11: **an environment fault requeues the job and pauses starts**: login, CLI option, sandbox, `gh`, disk.
+- 2026-12-11: **an environment fault requeues the job and stops new starts**: login, CLI option, sandbox, `gh`, disk.
   The runner clears `fault` after its checks and a test call pass. Contract: `docs/vibe-queue.md`. Decisions: PR for `env-faults`.
 - 2026-12-11: **the desk header is one bar**: brand, tabs, counts and babysit in one 56 px row. The summary band stays
   on the phone only; no page shows a failed-today count. Decisions: PR for `desk-one-bar`.
