@@ -43,7 +43,7 @@ export function fit(bandW: number, bandH: number, row: { w: number; h: number })
   return { k, x: (bandW - row.w * k) / 2, y: PAD_TOP + Math.max(0, (bandH - PAD_TOP - PAD_BOTTOM - row.h * k) / 2) };
 }
 
-/** Zooms by FACTOR about the band point (px, py); k stays in K_MIN–K_MAX. */
+/** Zooms by FACTOR about the band point (px, py); k stays between K_MIN and K_MAX. */
 export function zoomAt(v: View, factor: number, px: number, py: number): View {
   const k = clampK(v.k * factor);
   const f = k / v.k;
@@ -95,7 +95,7 @@ function part(p: Node, q: Node, pFixed: boolean, qFixed: boolean) {
 
 /** One frame of the forces at heat A. HELD and OPEN are box indexes, or -1. The held box stays where the pointer put it. Changes NODES in place. */
 export function step(nodes: Node[], a: number, held: number, open: number) {
-  // link: a spring between neighbours, rest length the distance of their homes
+  // link: a spring joins neighbours. Its rest length is the distance between their homes.
   for (let i = 0; i + 1 < nodes.length; i++) {
     const p = nodes[i];
     const q = nodes[i + 1];
@@ -125,7 +125,7 @@ export function step(nodes: Node[], a: number, held: number, open: number) {
       q.vy += (dy / d) * f;
     }
   }
-  // home row, then column; with no box held, y also moves to hy, so a pulled box moves back
+  // Move each box toward its home row, then its home column. With no box held, y also moves straight to hy, so a pulled box moves back.
   nodes.forEach((n, i) => {
     if (i === held) {
       n.vx = n.vy = 0; // The pointer moves this box, so it gets no speed for the release.

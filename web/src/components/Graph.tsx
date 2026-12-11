@@ -9,7 +9,7 @@ const ZOOM_BTN = "h-7 min-w-7 cursor-pointer rounded-sm border border-line-stron
 const LINK: Record<ReturnType<typeof linkKind>, string> = { flow: "stroke-ink [stroke-dasharray:3_5] animate-flow", muted: "stroke-muted", strong: "stroke-line-strong" };
 const FADE = "transition-[opacity,border-color,box-shadow] duration-[120ms] ease-out motion-reduce:transition-none";
 
-/** A box's three lines: icon and name; state dot and label (the state word without one); the note. An open box cuts no text, and its line 3 shows the state word if it has a label and no note. */
+/** A box's three lines: icon and name; the state dot, then the label, or the state word if there is no label; the note. An open box cuts no text, and its line 3 shows the state word if it has a label and no note. */
 function Lines({ s, open }: { s: Stage; open: boolean }) {
   const third = open && !s.note && s.label ? badgeWord(s.state) : s.note;
   return (
@@ -43,7 +43,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
   const drag = useRef<{ key: string | null; sx: number; sy: number; x0: number; y0: number; moved: boolean } | null>(null);
   const dragged = useRef(false); // true just after a pull, so that its click does not toggle the box
 
-  // Homes from the box widths; the open box's height is measured.
+  // The box widths set the homes. The observer measures the open box's height.
   const ws = list.map((s) => (s.key === open ? OPEN_W : BOX_W));
   const hs = list.map((s) => (s.key === open ? (size.h[s.key] ?? BOX_H) : BOX_H));
   const hx = homes(ws);
@@ -72,7 +72,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
   const run = () => {
     if (!raf.current && !reduced.current) raf.current = requestAnimationFrame(tick);
   };
-  // A new home (an open, a close, a new stage): glide there.
+  // Glide to the new homes after an open, a close or a new stage.
   useEffect(() => {
     if (!settled(order, heat.current)) run();
   });

@@ -100,8 +100,8 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Graph, desk only: the boxes in one row on a dot grid, joined by links. A closed box shows the name, the label (or the state word) and the note. The open box is twice as wide and shows the evidence below a rule.
   A click on a closed box opens it, and a click on the open box closes it. One box is open at a time.
   Links: a link from a done box to a running box is a moving dashed ink line. A link between two done boxes is grey, and any other link is light.
-  Camera: `+`, `−` and the wheel zoom between 0.35× and 1.6×. A drag on the empty background pans, and `Fit` fits the row again. The view fits by itself until you zoom or pan.
-  A drag on a box moves it, and it moves back on release. A hover dims the boxes and links not joined to the box. With reduced motion, nothing animates.
+  Zoom and pan: `+`, `−` and the wheel zoom between 0.35× and 1.6×. A drag on the empty background pans, and `Fit` fits the row again. The view fits by itself until you zoom or pan.
+  A drag on a box moves it, and it moves back on release. A hover on a box dims the boxes and links not joined to it. With reduced motion, nothing animates.
   The math (box positions, forces, fit, zoom) is in `web/src/lib/graph.ts`.
 - Badges are plain dots. Done: a grey disc. Failed and waits for you: an ink disc; the row's state word tells them apart. Running: an empty ink ring that pulses. Queued: a thin grey ring. To do: a thin light ring. Not in this job: a dashed ring.
   No state colors: labels, badges, graph links and the phone's pipeline line are ink or grey. Blue marks only hyperlinks, focus and the open box.
