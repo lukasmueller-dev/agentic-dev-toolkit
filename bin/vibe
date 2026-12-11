@@ -369,7 +369,8 @@ job_prepare() {
   echo "$def" >"$d/base"
   echo "$(basename "$main")-${branch//\//-}" >"$d/name"
   echo "$WT" >"$d/worktree"
-  milestones_open "$WT" >"$d/milestones"
+  # The first start only: a requeue after the agent ticked a milestone keeps the chain's count.
+  if [[ ! -e "$d/milestones" ]]; then milestones_open "$WT" >"$d/milestones"; fi
 }
 
 # milestones_open WT — open milestones of WT/SPEC.md; empty without one.
@@ -427,7 +428,7 @@ checks_red() {
 # job_checks JOB — checks_red after the agent or the last review round. A red one: the job's session repairs once,
 # then both run again. False when the job ended: a stop, the hang guard, or still red (pushed, a draft PR, failed).
 job_checks() {
-  local d="$1" rc=0
+  local d="$1" rc=0 n ev cause
   checks_red "$d"
   if stopped "$d" || hung "$d"; then return 1; fi
   [[ -n "$RED" ]] || return 0
@@ -442,10 +443,18 @@ job_checks() {
     } >"$d/repair.md"
     echo "$RED" >"$d/check-repair"
     : >"$d/repairing" # the queue page: the agent runs again
+    n="$(wc -c <"$d/log" 2>/dev/null || echo 0)"
     job_agent "$d" "$d/repair.md" "$(jstate "$d" session)" || rc=$?
     rm -f "$d/repairing"
     if stopped "$d" || hung "$d"; then return 1; fi
-    if { ((rc != 0)) || [[ "$(job_result "$d")" == *'"is_error":true'* ]]; } && job_requeue "$d" "$(agent_fault "$d/log")"; then
+    # Classify the repair session's part of the log only.
+    tail -c +"$((n + 1))" "$d/log" >"$d/repair.log"
+    ev="$(grep '"type":"result"' "$d/repair.log" | tail -n 1 || true)"
+    cause="$(agent_fault "$d/repair.log")"
+    rm -f "$d/repair.log"
+    if { ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; } && job_requeue "$d" "$cause"; then
+      # A job's rerun starts at the checks: its agent run is done. A round runs again whole.
+      if [[ -z "$(jget "$d/job" review)" ]]; then : >"$d/recheck"; fi
       return 1
     fi
     checks_red "$d"
@@ -710,6 +719,17 @@ limit_set() {
   fi
 }
 
+# cause_set CAUSE — `fault` gets the fault text of CAUSE, or `limit` its later reset; prints the job's note.
+cause_set() {
+  case "$1" in
+    "fault "*)
+      echo "${1#fault }" >"$QROOT/fault"
+      echo "environment fault — ${1#fault }"
+      ;;
+    "limit "*) echo "usage limit or API error — retry after $(at_time "$(limit_set "${1#limit }")")" ;;
+  esac
+}
+
 FAULT_MAX=3 # faults of one job dir before it ends failed: the test call cannot see a fault of the review or verify adapter
 
 # job_requeue JOB CAUSE — CAUSE from agent_fault: JOB is queued again with its worktree and session, and `fault`
@@ -724,12 +744,11 @@ job_requeue() {
         job_end "$d" failed "environment fault $n times, the test call passed: ${2#fault }"
         return 0
       fi
-      echo "${2#fault }" >"$QROOT/fault"
-      echo "environment fault — ${2#fault }" >"$d/note"
       ;;
-    "limit "*) echo "usage limit or API error — retry after $(at_time "$(limit_set "${2#limit }")")" >"$d/note" ;;
+    "limit "*) ;;
     *) return 1 ;;
   esac
+  cause_set "$2" >"$d/note"
   echo queued >"$d/status"
   # A round runs again whole: its parent's PR text and rounds, no findings, verdicts or checks of the cut-off run.
   p="$QDIR/$(jget "$d/job" parent)"
@@ -1006,7 +1025,10 @@ job_review() {
       if stopped "$d" || hung "$d" "fix cut off"; then return 0; fi
       ev="$(job_result "$d")"
       if ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; then
-        if job_requeue "$d" "$(agent_fault "$d/log")"; then return 0; fi
+        cause="$(agent_fault "$d/log")"
+        if [[ -z "$(agent_git -C "$wt" status --porcelain -uno)" ]] && job_requeue "$d" "$cause"; then return 0; fi
+        # A half fix fails the round for `vibe queue retry`; its fault or limit still stops the starts.
+        cause_set "$cause" >/dev/null
         # A fix cut off (API error, crash) may leave half a fix: fail, no publish; `vibe queue retry` adopts the worktree.
         e="$(ev_num "$ev" api_error_status)"
         if [[ -n "$e" ]]; then
@@ -1173,12 +1195,20 @@ job_run() {
     job_review "$d"
     return 0
   fi
-  : >"$d/log"
-  job_agent "$d" "$d/prompt.md" "$(jstate "$d" session)" || rc=$?
-  job_session "$d"
-  if stopped "$d" || hung "$d"; then return 0; fi
+  if [[ -e "$d/recheck" ]]; then
+    rm -f "$d/recheck"
+  else
+    : >"$d/log"
+    job_agent "$d" "$d/prompt.md" "$(jstate "$d" session)" || rc=$?
+    job_session "$d"
+    if stopped "$d" || hung "$d"; then return 0; fi
+  fi
   result="$(jstate "$d" result)"
-  if [[ "$result" != "done:"* ]] && job_requeue "$d" "$(agent_fault "$d/log")"; then return 0; fi
+  # Only a failed run has a cause: a warning line in a done or blocked run is no fault.
+  if [[ "$result" != "done:"* ]] && { ((rc != 0)) || [[ "$(job_result "$d")" == *'"is_error":true'* ]]; } &&
+    job_requeue "$d" "$(agent_fault "$d/log")"; then
+    return 0
+  fi
   if ((rc == 137)); then
     st=failed result="" note="agent killed (SIGKILL): past its memory cap (${MEM_MAX:-none}), or oomd"
   elif ((rc != 0)); then
@@ -1257,7 +1287,7 @@ mem_setup() {
 
 CHECK_EVERY=300 # seconds from one preflight to the next
 
-# env_check — the preflight: <agent>/vibe-preflight.sh, `gh auth status`, 10 GB free in $HOME.
+# env_check — the preflight: <agent>/vibe-preflight.sh, `gh auth status` when gh exists, 10 GB free in $HOME.
 # False and the first failed check's text when one fails.
 env_check() {
   local f="$SELF_ROOT/$AGENT/vibe-preflight.sh" out kb
@@ -1269,7 +1299,8 @@ env_check() {
       return 1
     fi
   fi
-  if ! bounded 60 gh auth status >/dev/null 2>&1; then
+  # No gh: jobs push without a PR, as job_publish does.
+  if command -v gh >/dev/null 2>&1 && ! bounded 60 gh auth status >/dev/null 2>&1; then
     echo "gh auth status failed; run gh auth login"
     return 1
   fi
@@ -1280,8 +1311,8 @@ env_check() {
   fi
 }
 
-# env_call — one test call through <agent>/vibe-job.sh in a temp dir; prints nothing when it passes, else the
-# agent_fault cause or `fault test call: exit N`. An agent with no vibe-fault.sh (Gemini) makes no call.
+# env_call — one test call through <agent>/vibe-job.sh in a temp dir; prints nothing when it passes (exit 0, no
+# error result), else the agent_fault cause or `fault test call: exit N`. An agent with no vibe-fault.sh (Gemini) makes no call.
 # shortcut: model haiku, a Claude name; take it from the agent once a second agent has a vibe-fault.sh.
 env_call() {
   local t rc=0 ev cause
@@ -1294,11 +1325,8 @@ env_call() {
   cause="$(agent_fault "$t/log")"
   ev="$(grep '"type":"result"' "$t/log" | tail -n 1 || true)"
   rm -rf "$t"
-  if [[ -n "$cause" ]]; then
-    echo "$cause"
-  elif ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; then
-    echo "fault test call: exit $rc"
-  fi
+  if ((rc == 0)) && [[ "$ev" != *'"is_error":true'* ]]; then return 0; fi
+  echo "${cause:-fault test call: exit $rc}"
 }
 
 # env_pass — the preflight, plus the test call while `fault` exists and no `limit` is active: all pass, `fault`

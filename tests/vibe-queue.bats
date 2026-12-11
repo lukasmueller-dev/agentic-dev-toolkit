@@ -807,6 +807,59 @@ EOF
   [ ! -e "$Q/01-a/status" ]
 }
 
+@test "fault: a repair fault reruns the job at its checks, not its agent, and keeps the milestone chain" {
+  local r w
+  r="$(make_repo proj)"
+  mkwt "$r" spec
+  w="$r/.claude/worktrees/spec"
+  printf '# Spec\n\n- [ ] one\n- [ ] two\n- [ ] three\n' >"$w/SPEC.md"
+  git -C "$w" add SPEC.md && git -C "$w" commit -q -m "docs(spec): x"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo '$AUTH401' && exit 1; fi
+EOF
+  fail_call
+  mkjob 01-a "$r" spec milestone 'check=test -f fixed.txt'
+  drain
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ -e "$Q/01-a/recheck" ]
+  [ "$(cat "$Q/01-a/milestones")" = 3 ]
+  rm "$STUBS/claude.more"
+  touch "$STUBS/repair-fix"
+  drain
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  [ "$(cat "$Q/01-a/milestones")" = 3 ]
+  # the agent ran once, the repair twice
+  [ "$(grep -c -- '--name proj-spec ' "$STUBS/claude.log")" -ge 3 ]
+  [ "$(grep -c '^- \[x\]' "$w/SPEC.md")" -eq 3 ]
+}
+
+@test "fault: a fix session cut off with a half fix fails the round and still writes fault" {
+  local r w
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok after=review
+  two_findings
+  printf '1=fixed @SHA@\n2=open\n' >"$STUBS/verdicts"
+  echo "$AUTH401" >"$STUBS/fix-error"
+  drain
+  w="$(cat "$Q/01-a/worktree")"
+  [ "$(cat "$Q/01-a-review1/status")" = failed ]
+  [ "$(cat "$Q/01-a-review1/note")" = "R1: 2 findings → fix failed: API error 401; $w has uncommitted changes" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+}
+
+@test "fault: a warning line is no fault in a test call that passed or in a blocked run" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+echo 'warning: sandbox network proxy unavailable'
+EOF
+  echo "Claude login: expired" >"$XDG_STATE_HOME/vibe/fault"
+  mkjob 01-a "$r" task-a blocked
+  drain
+  [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
+  [ "$(cat "$Q/01-a/status")" = blocked ]
+}
+
 @test "add: moves a prepared dir in as <time>-<repo>-<branch>, in order; --now; refuses bad input" {
   local r a b
   r="$(make_repo proj)"
