@@ -27,7 +27,8 @@
     "autoAllowBashIfSandboxed": true,
     "failIfUnavailable": true,
     "credentials": {
-      "files": [{ "mode": "deny", "path": "~/.config/vibe/claude-token" }]
+      "files": [{ "mode": "deny", "path": "~/.config/vibe/claude-token" }],
+      "envVars": [{ "name": "CLAUDE_CODE_OAUTH_TOKEN", "mode": "deny" }]
     },
     "filesystem": {
       "allowWrite": [

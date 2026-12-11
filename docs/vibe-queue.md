@@ -38,7 +38,7 @@ web_port=7341      # the page endpoint, 127.0.0.1 only (step 3)
 web_login=         # your tailnet login; empty: every page read gets 403
 ```
 
-Optional: a token for the jobs that does not expire with the claude.ai login. The job adapters export it as `CLAUDE_CODE_OAUTH_TOKEN`; Remote Control and your sessions keep the login.
+Optional: a token for the jobs that does not expire with the claude.ai login. The job adapters export it as `CLAUDE_CODE_OAUTH_TOKEN`, which the job's sandboxed commands do not see. Remote Control and your sessions keep the login.
 
 ```bash
 claude setup-token                                 # prints a token, valid one year

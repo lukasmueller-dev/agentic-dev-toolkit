@@ -120,6 +120,11 @@ adapters() {
     "$REPO_ROOT/claude/settings.json" "$REPO_ROOT/claude/vibe-job-settings.json"
 }
 
+@test "token: sandboxed commands of a job, review or verify agent do not see the token variable" {
+  jq -e '.sandbox.credentials.envVars | index({name: "CLAUDE_CODE_OAUTH_TOKEN", mode: "deny"})' \
+    "$REPO_ROOT/claude/vibe-job-settings.json"
+}
+
 @test "preflight: a login that expires within 3 days warns; an expired one with no token file is a fault only" {
   local d=86400
   preflight "{\"loggedIn\":true,\"loginExpiresAt\":\"$(iso_in $((2 * d)))\"}"
