@@ -144,7 +144,9 @@ def command(name, job, d):
     if name == "check":
         return job.get("check", "")
     if name == "first-checks":
-        gate = gate_cmd(d, "gate-agent.log") if d else ".vibe-jobs/gate"
+        gate = ".vibe-jobs/gate"
+        if d:  # a repo with no gate writes no gate-agent.log
+            gate = gate_cmd(d, "gate-agent.log") if os.path.exists(os.path.join(d, "gate-agent.log")) else ""
         return " && ".join(filter(None, (gate, job.get("check"))))
     return CMD.get(name, name + " skill")
 

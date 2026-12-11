@@ -285,6 +285,10 @@ q() { jq -r "$1" "$DOC"; }
   state
   [ "$(q "$s")" = "agent done ,first-checks done repaired,code 1 done ,gate failed exit 2" ]
   [ "$(q '.jobs[0].steps[1].dir')" = "${b##*/}" ]
+  # A repo with no gate writes no gate-agent.log: cmd is the check= line alone.
+  rm "$b/gate-agent" "$b/gate-agent.log"
+  state
+  [ "$(q '.jobs[0].steps[1] | "\(.state) \(.cmd)"')" = "done true" ]
   # No review step: the run after the agent is the final one.
   rjob "$Q" 20261207-110000-proj-b running /x/proj b after=
   echo '$ make gate' >"$Q/20261207-110000-proj-b/gate.log"
