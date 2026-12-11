@@ -101,8 +101,8 @@ export function App() {
   return (
     <div className="box-border flex h-dvh flex-col bg-white">
       <header className="flex h-14 flex-none items-center border-b border-line bg-white pr-4 pl-5 whitespace-nowrap">
-        {/* The job list's width + 18 px: the first tab's text starts at the job column's text edge (list + 48 px). Below about 1140 px the cell shrinks, so the bar fits. */}
-        <div className="w-[calc(clamp(280px,22vw,440px)_+_18px)]">
+        {/* The job list's width + 18 px, + half the space beside the centered job article above 2120 px (list 440 + article 1680): the first tab's text starts at the job column's text edge. Below about 1140 px the cell shrinks, so the bar fits. */}
+        <div className="w-[calc(clamp(280px,22vw,440px)_+_18px_+_max(0px,(100vw_-_2120px)_/_2))]">
           <a href="#/" className="text-[14px] font-semibold tracking-[-0.01em] text-ink no-underline hover:text-ink">
             vibe queue
           </a>

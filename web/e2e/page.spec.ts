@@ -94,9 +94,13 @@ test("Desk: one bar: the brand, the tabs at the job column's text edge, the coun
   await expect(recurring.getByText("Dec 10")).toHaveAttribute("title", "proofread (thesis) on 2026-12-10");
   const babysit = header.getByRole("link", { name: /Babysit session/ });
   expect((await babysit.boundingBox())!.x).toBeGreaterThan((await counts.last().boundingBox())!.x);
-  // The first tab's text starts at the job column's text edge.
-  const home = (await header.getByRole("link", { name: "Home" }).boundingBox())!;
-  expect(home.x + 10).toBeCloseTo((await job(page).boundingBox())!.x + 48, 0);
+  // The first tab's text starts at the job column's text edge, also beside the centered article.
+  for (const width of [1440, 2560, 3440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const home = (await header.getByRole("link", { name: "Home" }).boundingBox())!;
+    expect(home.x + 10).toBeCloseTo((await job(page).boundingBox())!.x + 48, 0);
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
   // No path row: the repo is a muted line 4 px above the title.
   const repo = job(page).getByText("lab", { exact: true });
   await expect(repo).toHaveAttribute("title", "/home/me/github/lab");
