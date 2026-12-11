@@ -143,6 +143,8 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - `vibe queue unlimit` removes `limit`: jobs start again.
 - `vibe queue new [--title <t>] <repo> <branch> <done-when> <task>`: a job from [`job-prompt.md`](../skills/dev-queue-add/references/job-prompt.md). No `--title`: the first `**bold**` line of the task. No done-when, or a job on the branch queued or running: refused.
 - Usage limit (a `rejected` `rate_limit_event` in the log): the job goes back to `queued` in its own worktree, nothing pushed; no job starts until the reset. The retry resumes the saved session.
+- Environment fault (`claude/vibe-fault.sh`: login, unknown CLI option, no sandbox): the job, review round or verify step goes back to `queued` as for a usage limit; `fault` gets the cause. A round runs again whole.
+- Preflight, at most every 5 min before a start: `claude/vibe-preflight.sh` (the login), `gh auth status`, 10 GB free in `$HOME`. A failed check writes `fault`. While `fault` exists, the runner runs the preflight and one `haiku` test call every 5 min; all pass → it deletes `fault`.
 - Gate: after the agent (after the last review round and the verify step when due), before the PR, `bash -c` of `.vibe-jobs/gate` from a fresh fetch of `origin/<default>` — never from the job's branch — in the job's worktree. Exit code and last 20 lines go to the PR body. No gate file: no step.
 - `check=<one shell line>` in the job file: the job's done-when as a command. After the gate it runs in the worktree, unsandboxed; exit code in `check`, output in `check.log` and the PR body.
 - Repair: a red gate or check after a `done` agent or the last review round resumes the job's session once with the command and its last 40 lines, then runs both again. Still red: push, a draft PR, `failed`, note `check failed after repair: <command>`.
@@ -205,6 +207,7 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 | `web/` | the queue page: the React build of the repo's `web/` (`install.sh`) |
 | `paused` | `vibe queue pause` |
 | `limit` | no starts before this epoch: the latest usage-limit reset, or 15 min after an API 5xx |
+| `fault` | no starts: one line, the environment fault or the failed check; only the runner deletes it |
 | `wait-seen` | the news lines of the last `vibe queue wait` read: the next `wait` starts from them |
 | `babysit` | the babysit session's URL (`vibe queue babysit`); `vibe queue state` adds its `busy`/`idle`/`gone`/`unknown` from the agent's `sessions/*.json` |
 
