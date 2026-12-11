@@ -1168,9 +1168,9 @@ review_publish() {
 
 # job_verify JOB — after the last review round: a fresh agent drives the app (the repo's verify skill)
 # and/or runs blast-radius, per the check steps of `after=`. Its verdict (JOB/verify) joins the Review line, its commands
-# go in <details>; a moved HEAD or a tracked file the verifier changed is `V: dirty`. Then the gate and the PR, except on dirty.
+# go in <details>; a moved HEAD or a changed tracked file is `V: dirty`. Then the gate and the PR, except on dirty.
 job_verify() {
-  local d="$1" k wt tip dirt model rc=0 v="" skip="" prev cause=""
+  local d="$1" k wt tip dirt model rc=0 v="" skip="" prev cause="" own="" ok
   k="$(check_steps "$d")" wt="$(jstate "$d" worktree)"
   : >"$d/log"
   if [[ ",$k," == *,app,* ]] && ! compgen -G "$wt/.claude/skills/verify-*/SKILL.md" >/dev/null; then
@@ -1184,18 +1184,19 @@ job_verify() {
     cause="$(round_fault "$d" verify.json)"
     result_only "$d/verify.json"
     if stopped "$d"; then return 0; fi
-    # A gate or check= rewrite from before the verifier is not its edit.
-    if [[ "$(git -C "$wt" rev-parse HEAD)" != "$tip" ]] || half_edit "$wt" "$dirt"; then
-      v=dirty
-    fi
+    # Dirty: the verifier's commit or edit (own), or a change from before it: an edit the agent did not commit, a gate
+    # or check= rewrite. A push publishes only the commits.
+    if [[ "$(git -C "$wt" rev-parse HEAD)" != "$tip" ]] || half_edit "$wt" "$dirt"; then own=1; fi
+    if [[ -n "$own" || -n "$(tree_dirt "$wt")" ]]; then v=dirty; fi
     if hung "$d" "${v:+verify $v}"; then return 0; fi
-    if [[ -z "$v" ]] && { ((rc != 0)) || ! v="$(jq -er '.structured_output.verdict | select(. == "pass" or . == "fail")' "$d/verify.json" 2>/dev/null)"; }; then
-      # A failed clean verify with a fault runs again; a dirty one keeps its verdict.
-      if job_requeue "$d" "$cause"; then return 0; fi
-      v="verify failed"
-    elif [[ "$v" == dirty ]] && { ((rc != 0)) || ! jq -e .structured_output.verdict "$d/verify.json" >/dev/null 2>&1; }; then
-      cause_set "$cause" >/dev/null # a failed dirty verify does not run again, but its fault or limit stops the starts
+    ok="$(jq -er '.structured_output.verdict | select(. == "pass" or . == "fail")' "$d/verify.json" 2>/dev/null)" || ok=""
+    if ((rc != 0)) || [[ -z "$ok" ]]; then
+      # A failed verify with a fault and no edit of its own runs again. Else its fault or limit stops the starts.
+      if [[ -z "$own" ]] && job_requeue "$d" "$cause"; then return 0; fi
+      if [[ -n "$v" ]]; then cause_set "$cause" >/dev/null; fi
+      ok="verify failed"
     fi
+    v="${v:-$ok}"
   fi
   if [[ -n "$skip" ]]; then v="${v:+$v, }$skip"; fi
   # A verify dir with no check step left in after= gets a failed verdict, not an empty `V: `.

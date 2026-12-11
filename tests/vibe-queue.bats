@@ -1028,6 +1028,24 @@ EOF
   [ ! -e "$Q/01-a-verify/verify" ]
 }
 
+@test "verify: an edit the agent did not commit is 'V: dirty' with no push, though the verifier made no edit" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<'EOF'
+if [ "$mode" = leftover ]; then
+  echo work >work.txt && git add work.txt && git commit -q -m "feat: work" && echo left >>work.txt
+  echo "done: work.txt added" >"$VIBE_JOB_DIR/result"
+  mode=silent
+fi
+EOF
+  mkjob 01-a "$r" task-a leftover after=blast-radius
+  echo '{"type":"result","structured_output":{"verdict":"pass","checks":[]}}' >"$STUBS/verify.json"
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/01-a-verify/verify")" = dirty ]
+  [ -z "$(git -C "$BATS_TEST_TMPDIR/proj.git" branch --list task-a)" ]
+}
+
 @test "fault: a verify step requeued by a repair fault drops the cut-off verdict" {
   local r
   r="$(make_repo proj)"
