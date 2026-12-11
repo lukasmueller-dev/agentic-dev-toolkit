@@ -399,7 +399,7 @@ job_gate() {
   if agent_git -C "$wt" fetch -q origin "refs/heads/$(jstate "$d" base)" 2>/dev/null; then
     cmd="$(agent_git -C "$wt" show FETCH_HEAD:.vibe-jobs/gate 2>/dev/null || true)"
   fi
-  # The last run's logs go after the fetch: the queue page reads a running job with no log as a running agent.
+  # Remove the last run's logs only after the fetch. The queue page reads a running job with no log as a running agent.
   rm -f "$d/gate$s.log" "$d/check$s.log"
   [[ -n "$cmd" ]] || return 0
   # Line 1 of the log is the gate's command for the queue page: a multi-line script has no one command, so its name goes there.
@@ -515,7 +515,7 @@ job_stats() {
   awk -v t="$turns" -v ms="$ms" 'BEGIN { printf "%d turns · %.0fm\n", t, ms / 60000 }'
 }
 
-# check_suffix JOB — `-agent` when JOB has no final gate or check: its checks before a review round ended it.
+# check_suffix JOB — prints -agent when the first checks ended JOB, so it has no final gate or check result.
 check_suffix() {
   if [[ ! -f "$1/gate" && ! -f "$1/check" ]]; then echo -agent; fi
 }

@@ -322,7 +322,7 @@ EOF
   grep -q '^pr create --draft' "$STUBS/gh.log"
   grep -q '^\*\*Check:\*\* exit 1$' "$Q/01-a/pr-body.md"
   [ "$(git -C "$BATS_TEST_TMPDIR/proj.git" show task-a:work.txt)" = work ]
-  # With a review due, the red run is the first checks: its own files, still in the PR body, and no review.
+  # With a review due, a red first check writes the -agent files, still shows in the PR body, and starts no review.
   mkjob 02-b "$r" task-b ok after=unslop 'check=test -f fixed.txt'
   drain
   [ "$(cat "$Q/02-b/status")" = failed ]
@@ -357,7 +357,7 @@ EOF
   drain
   [ "$(cat "$Q/03-c/status")" = "done" ]
   [ ! -e "$Q/03-c/repair.md" ]
-  # A rerun with no gate result (the gate left origin, or the fetch failed) keeps no log of the red run.
+  # A rerun with no gate result (origin no longer has the gate, or the fetch failed) keeps no log of the red run.
   echo 'exit 1' >"$r/.vibe-jobs/gate"
   git -C "$r" commit -q -am "chore: red gate" && git -C "$r" push -q origin main
   cat >"$STUBS/claude.more" <<EOF

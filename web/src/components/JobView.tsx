@@ -36,7 +36,7 @@ function Pill({ job, badge }: { job: Job; badge: BadgeKey }) {
 function Evidence({ step, file, compact }: { step: Step; file: string; compact: boolean }) {
   const { data: text, isLoading } = useJobFile(step.dir, file, step.state === "running");
   const shown = text ? evidenceText(step, text) : "";
-  // The first checks have two logs: a repo with no gate, or a job with no check=, lacks one.
+  // Hide a missing first-checks log. A repo with no gate, or a job with no check=, writes only one of the two.
   if (step.name === FIRST_CHECKS && text === null) return null;
   return (
     <div data-loading={isLoading || undefined} className={compact ? "[&+&]:mt-2" : "pt-1 pb-3"}>

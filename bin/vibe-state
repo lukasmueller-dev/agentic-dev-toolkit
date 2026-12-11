@@ -168,7 +168,7 @@ def first_checks(b, job, due):
     if not any(logs.values()):
         # gate.log or check.log: the runner ran the final checks right after the agent, so no review follows.
         final = any(os.path.exists(os.path.join(b, f)) for f in ("gate.log", "check.log"))
-        # shortcut: reads the gate in the main checkout, job_gate reads origin's; a checkout behind origin shows or hides the to-do box wrongly.
+        # shortcut: reads the gate in the main checkout, not on origin like job_gate. A checkout behind origin can wrongly show or hide the to-do box. Read origin's gate if that happens.
         runs = job.get("check") or os.path.exists(os.path.join(job.get("repo", ""), ".vibe-jobs", "gate"))
         return [step("first-checks", "todo")] if due and runs and open_ and not final else []
     red = ", ".join("%s exit %s" % (n, v) for n, v in codes.items() if v not in ("", "0"))

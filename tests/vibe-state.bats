@@ -285,7 +285,7 @@ q() { jq -r "$1" "$DOC"; }
   state
   [ "$(q "$s")" = "agent done ,first-checks done repaired,code 1 done ,gate failed exit 2" ]
   [ "$(q '.jobs[0].steps[1].dir')" = "${b##*/}" ]
-  # A repo with no gate writes no gate-agent.log: cmd is the check= line alone.
+  # A repo with no gate writes no gate-agent.log, so cmd is the check= line alone.
   rm "$b/gate-agent" "$b/gate-agent.log"
   state
   [ "$(q '.jobs[0].steps[1] | "\(.state) \(.cmd)"')" = "done true" ]
