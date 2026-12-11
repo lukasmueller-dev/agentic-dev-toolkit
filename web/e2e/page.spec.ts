@@ -216,8 +216,32 @@ test("Desk: the graph camera: + and − keep k in 0.35–1.6; the wheel zooms an
   await page.mouse.move(g.x + g.width - 130, g.y + 10, { steps: 5 });
   await page.mouse.up();
   expect(await x()).toBeCloseTo(x0 - 100, 0);
+  await expect(graph(page)).toHaveCSS("cursor", "grab"); // not grabbing after the release
   await graph(page).getByRole("button", { name: "Fit the graph" }).click();
   expect(await x()).toBeCloseTo(x0, 0);
+  await page.mouse.move(g.x + g.width - 30, g.y + 3);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width - 30, g.y - 60); // out of the band before it captures the pointer
+  await page.mouse.up();
+  await page.mouse.move(g.x + g.width - 230, g.y + 10, { steps: 5 });
+  expect(await x()).toBeCloseTo(x0, 0); // no button pressed: no pan
+  await page.mouse.wheel(80, 0); // a sideways swipe keeps the fit
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await expect.poll(async () => (await boxOf(page, "Merge").boundingBox())!.x + (await boxOf(page, "Merge").boundingBox())!.width).toBeLessThanOrEqual(1024);
+  await expect(graph(page)).toHaveCSS("overflow-x", "clip"); // a box that takes the focus cannot scroll the band
+  await expect(boxOf(page, "Merge").getByRole("region", { name: "Stage" })).toHaveCSS("overscroll-behavior-y", "contain"); // evidence at its end does not scroll the page
+});
+
+test("Desk: Enter opens and closes a box, and the focus stays on its button", async ({ page }) => {
+  await open(page);
+  await side(page).getByRole("button", { name: /React queue page/ }).click();
+  await card(page, "Agent").focus();
+  await page.keyboard.press("Enter");
+  await expect(card(page, "Agent")).toHaveAttribute("aria-expanded", "true");
+  await expect(card(page, "Agent")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(card(page, "Agent")).toHaveAttribute("aria-expanded", "false");
+  await expect(card(page, "Agent")).toBeFocused();
 });
 
 test("Desk: a drag on a box pulls it and it floats back; the drag does not open it, a press opens it; a hover dims the boxes not joined to it", async ({ page }) => {

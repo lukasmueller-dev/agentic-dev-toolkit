@@ -115,6 +115,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
       const ev = (e.target as Element).closest("[data-evidence]");
       if (ev && ev.scrollHeight > ev.clientHeight) return;
       e.preventDefault();
+      if (!e.deltaY) return; // a sideways swipe does not zoom, so the view keeps its fit
       const r = el.getBoundingClientRect();
       fitted.current = false;
       setView((v) => zoomAt(v, wheelFactor(e.deltaY), e.clientX - r.left, e.clientY - r.top));
@@ -148,6 +149,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
     if (!drag.current && over !== hover) setHover(over);
     const d = drag.current;
     if (!d) return;
+    if (!(e.buttons & 1)) return up(); // released outside the band before the capture
     const dx = e.clientX - d.sx;
     const dy = e.clientY - d.sy;
     if (!d.moved) {
@@ -178,8 +180,8 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
       held.current = null;
       heat.current = Math.max(heat.current, 0.3);
       run();
-      setFrame((f) => f + 1); // with reduced motion, the render snaps it home
     }
+    setFrame((f) => f + 1); // the cursor leaves grabbing; with reduced motion, the render snaps a pulled box home
   };
 
   // The evidence renders once per open or poll, not once per frame: Markdown parses on each render.
@@ -203,7 +205,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
       onPointerUp={up}
       onPointerCancel={up}
       onPointerLeave={() => setHover(null)}
-      className={cn("relative -mx-12 touch-none overflow-hidden border-y border-line bg-soft select-none", drag.current?.moved ? "cursor-grabbing" : "cursor-grab")}
+      className={cn("relative -mx-12 touch-none overflow-clip border-y border-line bg-soft select-none", drag.current?.moved ? "cursor-grabbing" : "cursor-grab")}
       style={{
         height,
         backgroundImage: "radial-gradient(var(--color-line) 1px, transparent 1px)",
@@ -235,35 +237,34 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
                 className={cn("absolute top-0 left-0", FADE, !joined(i) && "opacity-30", isOpen ? "z-10" : held.current === s.key ? "z-20" : "z-0")}
                 style={{ transform: `translate(${n.x}px, ${n.y}px)` }}
               >
-                {isOpen ? (
-                  <div
-                    ref={measure}
-                    className="box-border flex min-h-[88px] w-[248px] flex-col rounded-[6px] border border-accent bg-white px-2.5 pt-[7px] pb-2.5 text-[13px] leading-[18px] text-ink shadow-[0_0_0_1px_var(--color-accent),0_6px_18px_color-mix(in_srgb,var(--color-ink)_10%,transparent)]"
+                {/* One container and one button whether open or closed: a swap of elements drops the keyboard focus. */}
+                <div
+                  ref={measure}
+                  className={cn(
+                    "box-border flex flex-col rounded-[6px] border text-[13px] leading-[18px] text-ink",
+                    FADE,
+                    isOpen
+                      ? "min-h-[88px] w-[248px] border-accent bg-white px-2.5 pt-[7px] pb-2.5 shadow-[0_0_0_1px_var(--color-accent),0_6px_18px_color-mix(in_srgb,var(--color-ink)_10%,transparent)]"
+                      : "h-[88px] w-[124px] border-line-strong bg-ground hover:border-ink",
+                    !isOpen && ["todo", "wait", "skip"].includes(s.state) && "text-muted",
+                    !isOpen && s.state === "skip" && "border-dashed bg-transparent",
+                  )}
+                >
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    title={isOpen ? "Close the box" : [s.name, s.label, s.note].filter(Boolean).join(" · ")}
+                    onClick={() => toggle(s.key)}
+                    className={cn("m-0 flex min-h-0 cursor-pointer flex-col gap-0.5 rounded-[5px] border-0 bg-transparent text-left text-inherit", isOpen ? "p-0" : "h-full w-full px-2.5 pt-[7px] pb-2")}
                   >
-                    <button type="button" aria-expanded="true" title="Close the box" onClick={() => toggle(s.key)} className="m-0 flex cursor-pointer flex-col gap-0.5 border-0 bg-transparent p-0 text-left text-inherit">
-                      <Lines s={s} open />
-                    </button>
-                    <section aria-label="Stage" data-evidence className="mt-1.5 max-h-60 cursor-auto overflow-y-auto border-t border-line pt-2 text-[12px] leading-[17px] text-quote select-text">
+                    <Lines s={s} open={isOpen} />
+                  </button>
+                  {isOpen && (
+                    <section aria-label="Stage" data-evidence className="mt-1.5 max-h-60 cursor-auto overflow-y-auto overscroll-contain border-t border-line pt-2 text-[12px] leading-[17px] text-quote select-text">
                       {evidence}
                     </section>
-                  </div>
-                ) : (
-                  <button
-                    ref={measure}
-                    type="button"
-                    aria-expanded="false"
-                    title={[s.name, s.label, s.note].filter(Boolean).join(" · ")}
-                    onClick={() => toggle(s.key)}
-                    className={cn(
-                      "box-border flex h-[88px] w-[124px] cursor-pointer flex-col gap-0.5 rounded-[6px] border border-line-strong bg-ground px-2.5 pt-[7px] pb-2 text-left text-[13px] leading-[18px] text-ink hover:border-ink",
-                      FADE,
-                      ["todo", "wait", "skip"].includes(s.state) && "text-muted",
-                      s.state === "skip" && "border-dashed bg-transparent",
-                    )}
-                  >
-                    <Lines s={s} open={false} />
-                  </button>
-                )}
+                  )}
+                </div>
               </li>
             );
           })}
