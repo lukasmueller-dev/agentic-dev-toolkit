@@ -726,7 +726,9 @@ died_job() {
   mkjob 02-b "$r" plain ok
   drain
   [ "$(grep -l '^branch=spec$' "$Q"/*/job | wc -l)" -eq 2 ]
-  for d in $(grep -l '^branch=spec$' "$Q"/*/job); do grep -q '^- \[ \] two' "${d%/job}/spec.md"; done
+  for d in "$Q"/*/; do
+    if grep -q '^branch=spec$' "$d/job"; then grep -q '^- \[ \] two' "$d/spec.md"; fi
+  done
   [ ! -e "$Q/02-b/spec.md" ]
 }
 
