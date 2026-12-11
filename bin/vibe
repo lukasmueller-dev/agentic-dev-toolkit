@@ -1535,6 +1535,8 @@ cmd_queue_run() {
     while IFS= read -r d; do
       [[ -n "$d" ]] || continue
       ((running < RUN_MAX)) || break
+      # A failed prepare can trip the breaker, and a running job can write fault, during this pass.
+      [[ ! -e "$QROOT/paused" && ! -e "$QROOT/fault" ]] || break
       [[ " $busy " != *" $(branch_key "$d") "* ]] || continue
       echo running >"$d/status"
       (job_prepare "$d") >>"$d/runner.log" 2>&1 || true

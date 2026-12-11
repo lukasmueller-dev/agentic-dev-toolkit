@@ -1162,6 +1162,20 @@ EOF
   [ "$(cat "$XDG_STATE_HOME/vibe/fails")" = 0 ]
 }
 
+@test "breaker: the third prepare failure of one pass stops the starts of that pass" {
+  local m="$BATS_TEST_TMPDIR/missing"
+  run_max 8
+  mkjob 01-a "$m" a ok
+  mkjob 02-b "$m" b ok
+  mkjob 03-c "$m" c ok
+  mkjob 04-d "$m" d ok
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/03-c/status")" = failed ]
+  [ ! -e "$Q/04-d/status" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/paused")" = "03-c: no directory '$m'" ]
+}
+
 @test "add: moves a prepared dir in as <time>-<repo>-<branch>, in order; --now; refuses bad input" {
   local r a b
   r="$(make_repo proj)"
