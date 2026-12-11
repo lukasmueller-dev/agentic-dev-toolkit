@@ -161,12 +161,12 @@ def with_cmd(out, chain, kv):
 
 
 def first_checks(b, job, due):
-    """The step of the checks between the agent and the first review round (gate-agent, check-agent in the base dir b), as a list; empty without one. due: after= has a step and no round exists yet."""
+    """Returns [the first-checks step] from gate-agent and check-agent in base dir b, or [] if the job has none. due: after= has a step and no round exists yet."""
     codes = {n: first(b, n + "-agent") for n in ("gate", "check")}
     logs = {n: os.path.exists(os.path.join(b, n + "-agent.log")) for n in codes}
     open_ = status(b) not in FINAL
     if not any(logs.values()):
-        # gate.log or check.log: the runner ran the final checks right after the agent, so no review follows.
+        # gate.log or check.log: the runner ran the final checks right after the agent, so no review or verify step follows.
         final = any(os.path.exists(os.path.join(b, f)) for f in ("gate.log", "check.log"))
         # shortcut: reads the gate in the main checkout, not on origin like job_gate. A checkout behind origin can wrongly show or hide the to-do box. Read origin's gate if that happens.
         runs = job.get("check") or os.path.exists(os.path.join(job.get("repo", ""), ".vibe-jobs", "gate"))

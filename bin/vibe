@@ -433,7 +433,7 @@ checks_red() {
 
 # job_checks JOB [SUF] — checks_red after the agent or the last review round. A red one: the job's session repairs once,
 # then both run again. False when the job ended: a stop, the hang guard, or still red (pushed, a draft PR, failed).
-# SUF `-agent`: a review round follows, so the files are gate-agent, check-agent and their logs.
+# SUF `-agent`: a review or verify step follows, so the files are gate-agent, check-agent and their logs.
 job_checks() {
   local d="$1" s="${2:-}"
   checks_red "$d" "$s"

@@ -94,7 +94,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Pipeline: Agent, First checks, one box per skill of the job in step order, then Final checks, PR and Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
   A skill box is named `/<skill>`: `code` reads `/code-review`, `app` reads `/verify-*`. It shows its round count and each round's result. A skill the job lacks gets no box.
   `app` and `blast-radius` run as one verify step with one verdict, so both boxes read "shared verdict". With no `verify-*` skill in the repo, `/verify-*` reads "no verify skill".
-  The First checks box shows the gate and `check=` that run after the agent, before the first review round. It reads `repaired` after a repair. A job with no review step, or with no gate and no `check=`, has no First checks box.
+  The First checks box shows the gate and `check=` that run after the agent, before the first review or verify step. It reads `repaired` when the checks pass after a repair. A job with no review or verify step, or with no gate and no `check=`, has no First checks box.
   Final checks holds `gate` and `check`; a job with no check shows a dashed Final checks box. A report job's PR box reads `report`. A dashed box with no label reads "not in this job".
   The page opens the first box that needs you, has failed or is running. If there is none, it opens the last done box.
   The content of the job area is at most 1680 px wide.
@@ -151,7 +151,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - `vibe queue unlimit` removes `limit`: jobs start again.
 - `vibe queue new [--title <t>] <repo> <branch> <done-when> <task>`: a job from [`job-prompt.md`](../skills/dev-queue-add/references/job-prompt.md). No `--title`: the first `**bold**` line of the task. No done-when, or a job on the branch queued or running: refused.
 - Usage limit (a `rejected` `rate_limit_event` in the log): the job goes back to `queued` in its own worktree, nothing pushed; no job starts until the reset. The retry resumes the saved session.
-- Gate: the runner runs `.vibe-jobs/gate` with `bash -c` in the job's worktree after the agent. It runs it again before the PR, after the last review round and the verify step when due. The script comes from a fresh fetch of `origin/<default>`, never from the job's branch. Exit code and last 20 lines go to the PR body. No gate file: no step.
+- Gate: the runner runs `.vibe-jobs/gate` with `bash -c` in the job's worktree after the agent. With a review or verify step due, the runner runs the gate again after the last such step, before the PR. The script comes from a fresh fetch of `origin/<default>`, never from the job's branch. Exit code and last 20 lines go to the PR body. No gate file: no step.
 - `check=<one shell line>` in the job file: the job's done-when as a command. After the gate it runs in the worktree, unsandboxed; exit code in `check`, output in `check.log` and the PR body.
 - First checks: with a review or verify step due, the run after the agent writes `gate-agent`, `check-agent` and their logs. The final run writes `gate`, `check`.
 - Repair: a red gate or check after a `done` agent or the last review round resumes the job's session once with the command and its last 40 lines, then runs both again. Still red: push, a draft PR, `failed`, note `check failed after repair: <command>`.

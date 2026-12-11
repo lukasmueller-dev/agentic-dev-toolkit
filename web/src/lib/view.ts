@@ -126,7 +126,7 @@ export const configLines = (text: string) =>
 /** The dir of the step that holds the PR text: the pr step's, else the job's. */
 export const prDir = (job: Job) => job.steps.find((s) => s.name === "pr" && s.dir)?.dir ?? job.id;
 
-/** The step of the checks between the agent and the first review round. */
+/** The step of the checks between the agent and the first review or verify step. */
 export const FIRST_CHECKS = "first-checks";
 const EVIDENCE: Record<string, string[]> = { agent: ["result"], [FIRST_CHECKS]: ["gate-agent.log", "check-agent.log"], gate: ["gate.log"], check: ["check.log"], pr: [], report: ["report.md"] };
 
