@@ -6,7 +6,7 @@ const when = (r: Row) => (r.schedule ? `${r.schedule}${r.day ? ` · ${r.day}` : 
 const LABEL = "font-mono text-label font-semibold text-muted uppercase";
 const H1 = "m-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] max-lg:text-[22px] max-lg:leading-7";
 const td = "border-t border-line px-4 py-2 align-top";
-// An invalid row is ink and semibold: no state colour.
+// An invalid row is ink and semibold. It has no state colour.
 const state = (r: Row) => (r.state === "invalid" ? "font-semibold text-ink" : "text-muted");
 
 /** The recurring jobs of each opted-in repo: schedule, last and next run, state. The desk: one table, a group row per repo. A phone: a list per repo. */

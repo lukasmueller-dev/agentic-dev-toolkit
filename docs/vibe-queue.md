@@ -111,12 +111,12 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   `web/src/lib/graph.ts` computes the box positions, the forces, the fit and the zoom.
 - Marks are plain dots. Done: a grey disc. Failed and waits for you: an ink disc; the row's state word tells them apart. Running: an empty ink ring that pulses. Queued: a thin grey ring. To do: a thin light ring. Not in this job: a dashed ring.
   The job badge is an outlined word in mono capitals. It has an ink border while the job runs and a grey border when it is done. It is dashed while the job is queued or staged, and filled ink when it failed or needs you.
-  No state colors: labels, marks, badges, graph links and the phone's pipeline line are ink or grey. Blue marks only links, focus, the open box and the current phone tab.
+  No state colors: labels, marks, badges, graph links and the phone's pipeline line are ink or grey. Blue marks only hyperlinks, focus, the open box and the current phone tab.
   The page is flat, with 4 px corners. Only the open box and the window have a shadow.
 - Stage evidence: the open box shows it. The page fetches it when the box opens, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. First checks: the last 20 lines of `gate-agent.log` and `check-agent.log`. Final checks: the same of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
 - Phone, below 1024 px: a list screen and a job screen, and a tab bar at the bottom for Home, Recurring and Settings. The list screen starts with a top row that holds the babysit link. Below it are the summary band, the filters and the repo groups with the two-line job rows.
   The summary band holds Need you, Running, Waiting, PRs merged today and the next recurring run. Its cells wrap.
-  The job screen has a "‹ repo" back link, the title, the buttons "Config and prompt" and "PR #n ↗" below it, the badge and a vertical pipeline. The button's window fills the screen. A tap on a stage row shows its evidence below it. Back, "‹ repo" and Home in the tab bar close the job screen. A tab opens at its top.
+  The job screen has a "‹ repo" back link, the title, the buttons "Config and prompt" and "PR #n ↗" below it, the badge and a vertical pipeline. The "Config and prompt" window fills the screen. A tap on a stage row shows its evidence below it. Back, "‹ repo" and Home in the tab bar close the job screen. A tab opens at its top.
 
 The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.
 

@@ -1,6 +1,6 @@
 import { cn } from "./cn";
 
-// Lucide paths (lucide.dev, ISC licence), each icon as one path. unslop and blast-radius are own paths: Lucide has no match.
+// Lucide paths (lucide.dev, ISC licence), each icon as one path. unslop and blast-radius are our own paths, because Lucide has no match.
 const CIRCLE = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 const PATHS = {
   "app-window": "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM14 4v4M18 4v4M2 8h20",

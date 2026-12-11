@@ -43,7 +43,7 @@ export function App() {
   useEffect(() => {
     const on = () => {
       setTab(tabOf());
-      scrollTo(0, 0); // the phone's window scrolls: a new tab opens at its top
+      scrollTo(0, 0); // open a new tab at its top, because the phone's window scrolls
     };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
@@ -85,7 +85,7 @@ export function App() {
 
   // Phone: Home (the list or one job), Recurring or Settings, and the tab bar at the bottom.
   if (phone) {
-    // Home on a job screen goes back, as "‹ repo" does: a link would keep the job's history entry.
+    // Home on a job screen goes back, as "‹ repo" does, because a link would keep the job's history entry.
     const home = (e: React.MouseEvent) => {
       if (!history.state?.job) return;
       e.preventDefault();

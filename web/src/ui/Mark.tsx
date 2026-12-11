@@ -3,7 +3,7 @@ import { cn } from "./cn";
 /** The state marks, then the result shapes. */
 export type MarkKind = "running" | "done" | "failed" | "needs-you" | "queued" | "todo" | "skipped" | "staged" | "check" | "cross" | "dash" | "diamond" | "square";
 
-// A ring or disc per state: [classes, ring width, dash]. Classes, not var(): Tailwind writes only the colours a class names.
+// A ring or disc per state: [classes, ring width, dash]. Use classes, not var(), because Tailwind writes only the colours that a class names.
 const RINGS: Partial<Record<MarkKind, [string, number, string]>> = {
   running: ["fill-none stroke-ink", 3, "none"],
   done: ["fill-edge stroke-edge", 2, "none"],
@@ -22,7 +22,7 @@ const SHAPES: Partial<Record<MarkKind, string>> = {
   square: "M5 5h14v14H5z",
 };
 
-/** A state mark or a result shape, 10–14 px, ink and grey only. The running ring pulses. TONE colours a result shape. LABEL names it for screen readers; with none it is hidden. */
+/** A state mark or a result shape, 10 to 14 px, ink and grey only. The running ring pulses. TONE colours a result shape. LABEL names it for screen readers; with none it is hidden. */
 export function Mark({ kind, label, size = 12, tone = "ink", className }: { kind: MarkKind; label?: string; size?: number; tone?: "ink" | "muted"; className?: string }) {
   const ring = RINGS[kind];
   const a11y = label ? { role: "img", "aria-label": label } : { "aria-hidden": true };

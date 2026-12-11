@@ -168,7 +168,7 @@ export type StageKey = string;
 export type Badge = "done" | "run" | "fail" | "ask" | "wait" | "todo" | "skip";
 export type Stage = { key: StageKey; name: string; state: Badge; label: string; note: string; steps: Step[] };
 
-/** A badge's mark, its word for screen readers and the box label, and the look of the job's badge. */
+/** Per `Badge` state: the mark, the word and the kind of the job's badge component. */
 export const MARK: Record<Badge, MarkKind> = { done: "done", run: "running", fail: "failed", ask: "needs-you", wait: "queued", todo: "todo", skip: "skipped" };
 const WORDS: Record<Badge, string> = { done: "done", run: "running", fail: "failed", ask: "waits for you", wait: "queued", todo: "to do", skip: "not in this job" };
 export const badgeWord = (b: Badge) => WORDS[b];

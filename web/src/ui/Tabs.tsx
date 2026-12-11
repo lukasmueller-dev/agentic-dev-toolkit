@@ -3,7 +3,7 @@ import { cn } from "./cn";
 
 export type Tab = { key: string; label: ReactNode; href: string; current?: boolean };
 
-/** Grey pills, the look of Segments: the current tab bg-hover and semibold, 4 px, 36 px high. */
+/** Grey pills like Segments, 36 px high with 4 px corners. The current tab is bg-hover and semibold. */
 export function Tabs({ items, label = "Tabs" }: { items: Tab[]; label?: string }) {
   return (
     <nav aria-label={label} className="flex flex-none items-center gap-1">

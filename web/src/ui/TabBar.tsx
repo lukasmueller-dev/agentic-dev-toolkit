@@ -3,7 +3,7 @@ import { cn } from "./cn";
 
 export type TabBarItem = { key: string; label: string; href: string; icon: ReactNode; current?: boolean; onClick?: (e: MouseEvent<HTMLAnchorElement>) => void };
 
-/** The phone's tab bar at the bottom, 56 px with its border: an icon and a word per view; the current one blue (blue is the selection, not a state). A spacer keeps the page's end above it. */
+/** The phone's tab bar at the bottom, 56 px with its border: an icon and a word per view. The current item is blue. Blue marks the selection, not a state. A spacer keeps the page's end above it. */
 export function TabBar({ items, label = "Views" }: { items: TabBarItem[]; label?: string }) {
   return (
     <>

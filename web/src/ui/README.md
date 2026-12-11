@@ -3,7 +3,7 @@
 `index.ts` exports the parts of the agentic-dev page: `Bar`, `Tabs`, `Chip`, `Button`, `Segments`, `Sidebar`, `Row`, `RowGroup`, `Mark`, `Badge`, `EntityHeader`, `Overlay`, `OverlaySection`, `TabBar`, `Icon`, `cn`.
 `../theme.css` holds the tokens and the graph ground classes: `graph-ground`, `graph-link-*`, `graph-box*`, `graph-zoom`.
 
-- A kit file imports only `react` and `./` files. Props are strings, nodes and callbacks. No prop has an app type.
+- A kit file imports only `react` and `./` files. No prop has an app type.
 - `cn` joins classes and does not merge them. Pass layout classes, not a second colour or size.
 
 ## Use it from another Vite app

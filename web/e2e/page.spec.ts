@@ -572,7 +572,7 @@ test("Desk: Config and prompt opens a modal window: the config lines, the spec a
   await expect(dialog).toBeHidden();
   await expect(button).toBeFocused();
   await side(page).getByRole("button", { name: /Train the small model/ }).click();
-  // Safari does not focus a clicked button: a click event that moves no focus opens the window, and the focus still goes back to the button.
+  // Safari does not focus a clicked button. A click that moves no focus must still return the focus to the button.
   await job(page).getByRole("button", { name: "Config and prompt" }).dispatchEvent("click");
   await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Config", "Prompt"]); // the job has no spec.md, so the window has no Spec section
   await page.keyboard.press("Escape");

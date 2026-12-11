@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "./cn";
 
-/** A segmented control: a 1 px line track with 2 px padding; the pressed item bg-hover and semibold. One item is always pressed. */
+/** A segmented control: a 1 px line track with 2 px padding. The pressed item is bg-hover and semibold. One item is always pressed. */
 export function Segments<K extends string>({ label, items, value, onChange }: { label: string; items: { key: K; label: ReactNode; count?: ReactNode }[]; value: K; onChange: (key: K) => void }) {
   return (
     <div role="group" aria-label={label} className="box-border flex gap-0.5 rounded-sm border border-line p-0.5">

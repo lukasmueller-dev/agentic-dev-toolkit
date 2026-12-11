@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Icon } from "./Icon";
 
-// Ink with alpha: a ring, then the drop shadow. The window is the one raised thing besides the open graph box.
+// Ink with alpha: a ring, then the drop shadow. Only this window and the open graph box have a shadow.
 const SHADOW = "lg:shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-ink)_8%,transparent),0_24px_64px_-12px_color-mix(in_srgb,var(--color-ink)_35%,transparent)]";
 
 /** A modal window: the TITLE, a muted SUB line, the Esc × button, then the sections, which scroll. It renders CHILDREN only while open. Esc, the button and a click on the backdrop close it. The focus goes back to OPENER, else to where it was before the window opened. */

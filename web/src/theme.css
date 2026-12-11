@@ -62,7 +62,7 @@
   }
 }
 
-/* The graph ground: a dot grid on soft, links, boxes and the zoom buttons. The camera sets the grid's size and position inline. */
+/* Graph classes for a dot grid on the soft background, the links, the boxes and the zoom buttons. The camera sets the grid's size and position inline. */
 @layer components {
   .graph-ground {
     @apply bg-soft;
@@ -111,7 +111,7 @@
   :root {
     color-scheme: light;
   }
-  /* The fixed TabBar covers the page's last 56 px: a focused element scrolls above it. */
+  /* The fixed TabBar covers the page's last 56 px. This padding scrolls a focused element above it. */
   :root:has([data-tab-bar]) {
     scroll-padding-bottom: calc(56px + env(safe-area-inset-bottom));
   }
