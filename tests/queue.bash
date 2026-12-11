@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared setup of the queue suites: throwaway repos with a bare origin. A stub
 # `claude` acts on the MODE line of its prompt; a stub `gh` records its calls
-# under $STUBS; `df` and `claude auth status` pass the preflight (stub_preflight). The stub prints a system/init event (session id sess-<job id>)
+# under $STUBS; `df` (stub_preflight) and `claude auth status` pass the preflight. The stub prints a system/init event (session id sess-<job id>)
 # unless $STUBS/no-init exists. With --input-format stream-json it reads its prompt
 # from the first message and ends with a result event. The runner runs with --drain, so each test ends.
 # A suite adds stub modes in $STUBS/claude.more: the stub sources it after its mode pick.
@@ -13,6 +13,7 @@ queue_setup() {
   git_env
   STUBS="$BATS_TEST_TMPDIR/stubs"
   mkdir -p "$STUBS"
+  # The stub answers `auth status` before it writes claude.log, else the tests that count its lines fail.
   cat >"$STUBS/claude" <<EOF
 #!/usr/bin/env bash
 if [ "\$1 \$2" = "auth status" ]; then cat "$STUBS/auth.json" 2>/dev/null || echo '{"loggedIn":true,"loginExpiresAt":"2099-01-01T00:00:00.000Z"}'; exit 0; fi
