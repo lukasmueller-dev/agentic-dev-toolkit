@@ -1168,9 +1168,9 @@ review_publish() {
 
 # job_verify JOB — after the last review round: a fresh agent drives the app (the repo's verify skill)
 # and/or runs blast-radius, per the check steps of `after=`. Its verdict (JOB/verify) joins the Review line, its commands
-# go in <details>; a moved HEAD or a changed tracked file is `V: dirty`. Then the gate and the PR, except on dirty.
+# go in <details>; a moved HEAD or a tracked file the verifier changed is `V: dirty`. Then the gate and the PR, except on dirty.
 job_verify() {
-  local d="$1" k wt tip model rc=0 v="" skip="" prev cause=""
+  local d="$1" k wt tip dirt model rc=0 v="" skip="" prev cause=""
   k="$(check_steps "$d")" wt="$(jstate "$d" worktree)"
   : >"$d/log"
   if [[ ",$k," == *,app,* ]] && ! compgen -G "$wt/.claude/skills/verify-*/SKILL.md" >/dev/null; then
@@ -1178,14 +1178,14 @@ job_verify() {
   fi
   echo "$skip" >"$d/verify-skip" # vibe-state reads it while there is no verdict, and after a stop
   if [[ -n "$k" ]]; then
-    tip="$(git -C "$wt" rev-parse HEAD)" model="$(jget "$d/job" review_model)"
+    tip="$(git -C "$wt" rev-parse HEAD)" dirt="$(tree_dirt "$wt")" model="$(jget "$d/job" review_model)"
     agent_exec "$d" vibe-verify.sh "$wt" "$(jstate "$d" name)-verify" \
       "${model:-$(qconf review_model sonnet)}" "$(jstate "$d" base)" "$k" >"$d/verify.json" 2>>"$d/log" || rc=$?
     cause="$(round_fault "$d" verify.json)"
     result_only "$d/verify.json"
     if stopped "$d"; then return 0; fi
-    # shortcut: untracked files do not count (sandbox placeholders); count them once a leftover skips a job.
-    if [[ "$(git -C "$wt" rev-parse HEAD)" != "$tip" || -n "$(git -C "$wt" status --porcelain -uno)" ]]; then
+    # A gate or check= rewrite from before the verifier is not its edit.
+    if [[ "$(git -C "$wt" rev-parse HEAD)" != "$tip" ]] || half_edit "$wt" "$dirt"; then
       v=dirty
     fi
     if hung "$d" "${v:+verify $v}"; then return 0; fi

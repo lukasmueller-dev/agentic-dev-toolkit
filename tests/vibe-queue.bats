@@ -995,6 +995,21 @@ EOF
   [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
 }
 
+@test "fault: a verify run with a 401 and no edit requeues, though the first check had rewritten a tracked file" {
+  local r
+  r="$(make_repo proj)"
+  # check run 1 (the job) rewrites a tracked file and passes
+  # shellcheck disable=SC2016  # the check script expands them, not this printf
+  printf 'n=$(($(cat %s/check-n 2>/dev/null || echo 0) + 1)); echo $n >%s/check-n; [ $n != 1 ] || echo rewritten >>work.txt\n' "$STUBS" "$STUBS" >"$STUBS/check.sh"
+  fail_call
+  echo "$AUTH401" >"$STUBS/verify.json"
+  mkjob 01-a "$r" task-a ok after=blast-radius "check=sh $STUBS/check.sh"
+  drain
+  [ "$(cat "$Q/01-a/check-agent")" = 0 ]
+  [ "$(cat "$Q/01-a-verify/status")" = queued ]
+  [ ! -e "$Q/01-a-verify/verify" ]
+}
+
 @test "fault: a verify step requeued by a repair fault drops the cut-off verdict" {
   local r
   r="$(make_repo proj)"
