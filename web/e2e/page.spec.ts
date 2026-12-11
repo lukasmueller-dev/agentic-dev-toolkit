@@ -113,6 +113,10 @@ test("Desk: one bar: the brand, the tabs at the job column's text edge, the coun
   await expect(counts).toHaveText(["0 need you", "0 running", "0 waiting", "0 merged today"]);
   await expect(counts.first()).not.toHaveClass(/bg-ink/);
   await expect(recurring).toHaveText("Recurring");
+  await page.route("**/queue/api/state", (r) => r.fulfill({ json: { ...STATE, recurring: [{ ...STATE.recurring[0], next_run: null, state: "invalid" }] } }));
+  await page.reload();
+  await expect(recurring).toHaveText("Recurring1 invalid"); // no valid next run: the warning, not nothing
+  await expect(recurring.getByText("1 invalid")).toHaveAttribute("title", "1 recurring job is invalid");
   await recurring.click();
   await expect(counts).toHaveCount(4); // the counts stay on every tab
   expect(writes).toEqual([]);

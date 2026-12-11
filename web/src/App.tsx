@@ -116,9 +116,9 @@ export function App() {
               className={cn("flex items-center border-b-2 border-transparent px-2.5 text-[14px] text-muted no-underline hover:text-ink", tab === key && "border-ink font-semibold text-ink")}
             >
               {name}
-              {key === "recurring" && s?.nextDate && (
+              {key === "recurring" && s?.nextTab && (
                 <span title={s.next} className="ml-1.5 text-[12px] font-normal text-muted tabular-nums">
-                  {s.nextDate}
+                  {s.nextTab}
                 </span>
               )}
             </a>

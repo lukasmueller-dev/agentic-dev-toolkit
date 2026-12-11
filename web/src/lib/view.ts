@@ -326,7 +326,7 @@ const startOfDay = (now: number) => {
   return d.getTime() / 1000;
 };
 
-/** The counts: jobs that need you, run and wait; PRs merged today; the next recurring run, its caption and its short date (`Dec 12`, null with no run). */
+/** The counts: jobs that need you, run and wait; PRs merged today; the next recurring run, its caption and its tab text (`Dec 12`, `<n> invalid`, or null with no recurring job). */
 export function summary(state: State, now: number) {
   const needs = deskRepos(state, "open").reduce((n, g) => n + g.rows.filter((r) => NEEDS.includes(r.badge)).length, 0);
   const run = state.jobs.filter((j) => j.state === "running").length;
@@ -346,7 +346,7 @@ export function summary(state: State, now: number) {
     merged,
     next: first ? `${first.job} (${repoName(first.repo)}) on ${first.next_run}` : none,
     nextLabel: first ? "Next recurring run" : "Recurring jobs",
-    nextDate: ymd ? `${MONTHS[+ymd[1] - 1]} ${+ymd[2]}` : null,
+    nextTab: ymd ? `${MONTHS[+ymd[1] - 1]} ${+ymd[2]}` : state.recurring.length ? `${state.recurring.length} invalid` : null,
   };
 }
 

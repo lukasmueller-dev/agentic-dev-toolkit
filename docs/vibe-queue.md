@@ -72,7 +72,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Desk, 1024 px and wider: a top bar over the full width, then Home, Recurring or Settings. The page fills the screen width.
 - Top bar, one 56 px row: "vibe queue", the tabs Home, Recurring and Settings, a grey "Paused" while the queue is paused, the counts, then the babysit link. "vibe queue" links to Home.
   The first tab's text starts at the job column's text edge. Below about 1140 px the tabs move left, so the bar fits.
-  The Recurring tab shows the date of the next recurring run, `Dec 12`. Its hover text names the job and the repo.
+  The Recurring tab shows the date of the next recurring run, `Dec 12`. Its hover text names the job and the repo. With each recurring job invalid, it shows `1 invalid`.
   The counts: need you, running, waiting and merged today. Need you is a filled ink chip while it is above 0.
 - Home: the job list at the left, `clamp(280px, 22vw, 440px)` wide, and the job area, which shows one job. The page opens on the first job that needs you, else the first running job, else the newest. A poll or a filter does not change which job the page shows.
 - Job list, top to bottom: the filters, one group per repo, then "Read-only · updated HH:MM".
