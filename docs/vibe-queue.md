@@ -191,7 +191,7 @@ It reads its agent's log with `<agent>/vibe-fault.sh LOG`, which prints `fault <
 
 | File | Holds | Written by | Deleted by | Effect |
 | --- | --- | --- | --- | --- |
-| `limit` | an epoch | any runner: a usage-limit reset, or now + 15 min after an API 5xx; the later epoch stays | `vibe queue unlimit` | no runner starts an agent call before the epoch |
+| `limit` | an epoch | any runner: a usage-limit reset, or now + 15 min after an API 5xx or a connection error; the later epoch stays | `vibe queue unlimit` | no runner starts an agent call before the epoch |
 | `fault` | one line: the fault and its fix | any runner: a fault in an agent log; `vibe queue run`: a failed preflight check or test call | `vibe queue run` only, when the preflight and the test call pass | no runner starts an agent call |
 | `paused` | empty, or `<id>: <note>` from the breaker | `vibe queue pause`, the breaker | `vibe queue resume` only | `vibe queue run` starts no job |
 | `warn` | one warning per line | `vibe queue run`: the preflight | `vibe queue run`: a preflight with no warning | none: news for `vibe queue wait` |
@@ -227,7 +227,7 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 | `archive/<YYYY-MM>/<id>/` | reviewed jobs (`vibe queue archive`); the runner deletes each after 30 days |
 | `web/` | the queue page: the React build of the repo's `web/` (`install.sh`) |
 | `paused`, `fails` | `vibe queue pause`, or the breaker's `<id>: <note>`; the count of quick failures in a row |
-| `limit` | no starts before this epoch: the latest usage-limit reset, or 15 min after an API 5xx |
+| `limit` | no starts before this epoch: the latest usage-limit reset, or 15 min after an API 5xx or a connection error |
 | `fault` | no starts: one line, the environment fault or the failed check; only the runner deletes it |
 | `warn` | the preflight's warnings, one per line |
 | `wait-seen` | the news lines of the last `vibe queue wait` read: the next `wait` starts from them |

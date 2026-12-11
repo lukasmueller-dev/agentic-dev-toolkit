@@ -2,7 +2,7 @@
 #
 # vibe-fault.sh LOG — `vibe queue run` hook: the cause of a stopped Claude run from its stream-json LOG.
 # `fault <text>`: failed login, unknown CLI option or unavailable sandbox.
-# `limit <epoch>`: the usage-limit reset, or now + 15 min for an API 5xx after Claude's retries.
+# `limit <epoch>`: the usage-limit reset, or now + 15 min for an API 5xx or a connection error after Claude's retries.
 # For any other log, the script prints nothing.
 set -euo pipefail
 
@@ -30,6 +30,8 @@ elif line="$(first "$cli"$'\n'"${err:+$text}" 'sandbox[a-z ]{0,30}(unavailable|n
   echo "fault sandbox: $line"
 elif [[ "$(grep -oE '"rate_limit_info":\{"status":"rejected"[^}]*' "$log" | tail -n 1 || true)" =~ \"resetsAt\":([0-9]+) ]]; then
   echo "limit ${BASH_REMATCH[1]}"
-elif [[ "$err" == 5[0-9][0-9]" "* ]]; then
+elif [[ "$err" == 5[0-9][0-9]" "* ]] ||
+  [[ "$err" == "0 "* && -n "$(first "$text" 'connection error|unable to connect|ECONNRE(SET|FUSED)|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed')" ]]; then
+  # An API error with no HTTP status and a connection text: the network or the API is down.
   echo "limit $(($(date +%s) + 900))"
 fi

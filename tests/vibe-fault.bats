@@ -147,3 +147,17 @@ adapters() {
   preflight '{"loggedIn":false}'
   [ "$output" = "fault Claude token: $f is empty" ]
 }
+
+@test "fault: an API error with no status and a connection text is a limit 15 minutes away; another one is no cause" {
+  local now
+  now="$(date +%s)"
+  classify "$INIT" '{"type":"result","subtype":"success","is_error":true,"result":"API Error: Connection error."}'
+  [[ "$output" =~ ^limit\ ([0-9]+)$ ]] || false
+  ((BASH_REMATCH[1] >= now + 900 && BASH_REMATCH[1] <= now + 960)) || false
+  classify '{"type":"result","is_error":true,"result":"Unable to connect to API. Check your internet connection"}'
+  [[ "$output" == "limit "* ]] || false
+  classify '{"type":"result","subtype":"error_max_turns","is_error":true,"result":"Reached max turns"}'
+  [ -z "$output" ]
+  classify '{"type":"result","is_error":true,"api_error_status":400,"result":"API Error: 400 connection error in the request"}'
+  [ -z "$output" ]
+}
