@@ -26,7 +26,7 @@ export const prNumber = (pr: string | null) => (pr?.startsWith("http") ? pr.repl
 
 const SOURCE_WORDS: Record<Source["kind"], string> = { fix: "Fix of PR", repair: "Conflict repair of PR", retry: "Retry of", report: "Fix from report", recurring: "Recurring job" };
 
-/** The line under the title of a job that a session did not add: its words, and the PR number of a fix or repair as a link. Null: no line. */
+/** Return the parts of the source line under a job title: text, and a link for the PR number of a fix or repair. Return null when `source` is null. */
 export function sourceParts(source: Source | null): (string | { href: string; text: string })[] | null {
   if (!source) return null;
   const pr = source.kind === "fix" || source.kind === "repair" ? prNumber(source.ref) : null;

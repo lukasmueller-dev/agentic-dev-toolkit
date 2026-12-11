@@ -2039,8 +2039,8 @@ pr_check() {
 
 # vibe queue new [--now] [--model M] [--title T] [--from "KIND REF"] REPO BRANCH DONE-WHEN TASK... — a job
 # from skills/dev-queue-add/references/job-prompt.md. Refuses no done-when and a branch with a queued or running job.
-# Without T, the title is the task's first **bold** line, else its first 80 characters. --from: from= of the job file
-# (the page shows it as the job's source); only `vibe queue choose … fix` of a report job sets it.
+# Without T, the title is the task's first **bold** line, else its first 80 characters. --from writes from= in the job file;
+# the page shows it as the job's source. Only `vibe queue choose … fix` of a report job sets it.
 cmd_queue_new() {
   local first=0 model=sonnet repo branch dw task title="" from="" tmp n
   local use="usage: vibe queue new [--now] [--model M] [--title T] [--from \"KIND REF\"] <repo> <branch> <done-when> <task>..."

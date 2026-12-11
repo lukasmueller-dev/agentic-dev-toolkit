@@ -249,7 +249,7 @@ def context(d, job):
 
 
 def source(job):
-    """{kind, ref} of from= (`<kind> <ref>`, a kind in SOURCES), else of recurring=; None: a job a session added."""
+    """Return {kind, ref} from from= when its kind is in SOURCES, else from recurring=; return None when neither is set."""
     kind, _, ref = job.get("from", "").partition(" ")
     if kind in SOURCES and ref:
         return {"kind": kind, "ref": ref}
