@@ -42,11 +42,11 @@ Its boundaries, "How to ask", Phase 1 and Phase 2 apply to each row here. Its Ph
 
 ## 3. The one step
 
-- A `fault` line comes first: the message starts with the fault text. The step is the fix that the text names, on the workstation.
+- On a `fault` line, start the message with the fault text. The step is the fix that the text names, on the workstation.
   The runner deletes `fault` itself when its checks pass, and the queued jobs start again.
 - A `warn` line is one line of the message, with the fix that it names.
-- If `paused` turns true with `failed` lines, the runner paused the queue: 3 jobs failed in under 5 min each.
-  The step is to fix the cause, then `vibe queue resume` on the user's word.
+- If `paused` turns true with `failed` lines, the runner paused the queue because 3 jobs in a row failed in under 5 min each.
+  The step is to fix the cause. Then run `vibe queue resume` on the user's word.
 - Else the step is one row and its action from the action table of `dev-queue-review` (Phase 2).
 - Ask it as "How to ask" says. The step is the question; a step with one action gets that action and "Not now".
 - The user's word for one row is its approval. Carry out that row only, then archive as Phase 2 says.

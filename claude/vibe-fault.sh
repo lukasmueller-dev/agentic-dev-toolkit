@@ -32,6 +32,6 @@ elif [[ "$(grep -oE '"rate_limit_info":\{"status":"rejected"[^}]*' "$log" | tail
   echo "limit ${BASH_REMATCH[1]}"
 elif [[ "$err" == 5[0-9][0-9]" "* ]] ||
   [[ "$err" == "0 "* && -n "$(first "$text" 'connection error|unable to connect|ECONNRE(SET|FUSED)|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed')" ]]; then
-  # An API error with no HTTP status and a connection text: the network or the API is down.
+  # An API error with a connection text and no HTTP status means that the network or the API is down.
   echo "limit $(($(date +%s) + 900))"
 fi
