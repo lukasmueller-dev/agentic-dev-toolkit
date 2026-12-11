@@ -94,7 +94,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Row order in a repo: needs you or failed; running; queued or staged; done; newest id first within each.
 - Next merge: the repo's ready PRs in the order of the last merge pass. A manual PR reads "by hand".
 - Job area, top to bottom:
-  - The header: the repo name in mono above the title. The buttons "Config and prompt" and "PR #n ↗" are at the right of the first title line. Below the title are the job badge and a mono line with the branch, the stage and the time.
+  - The header: the repo name in mono above the title. The buttons "Config and prompt" and "PR #n ↗" are at the right of the first title line. Under the title is a grey line with the `source` of a job that a session did not add (see `from=` in Layout). A job a session added has none. Below that are the job badge and a mono line with the branch, the stage and the time.
   - "Config and prompt" opens a window with each `key=value` line of the `job` file, then `spec.md` if the job has one, and `prompt.md`. Esc, the `Esc ×` button and a click outside close the window.
   - A queued job also shows whether it waits for a free slot or for the merge of the job in `wait=`.
   - One Needs-you box per item.
@@ -166,7 +166,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
   - `fix` runs `vibe queue new` with the report job's repo and model and the default steps. The branch is `<report branch without jobs/>-fix-<YYYY-MM-DD>`. From `fix-draft.md` it takes only text: title, done-when, task. No `fix-draft.md`: `fix` fails and the line stays open.
 - `vibe queue stop <id>`: a running job gets a `stop` file; the runner's next pass sends TERM to the agent, and the job ends `failed`, note `stopped`. No requeue, no gate, no push, no WIP commit. A recurring job does not count it as a fail.
 - `vibe queue unlimit` removes `limit`: jobs start again.
-- `vibe queue new [--title <t>] <repo> <branch> <done-when> <task>`: a job from [`job-prompt.md`](../skills/dev-queue-add/references/job-prompt.md). No `--title`: the first `**bold**` line of the task. No done-when, or a job on the branch queued or running: refused.
+- `vibe queue new [--title <t>] [--from "<kind> <ref>"] <repo> <branch> <done-when> <task>`: a job from [`job-prompt.md`](../skills/dev-queue-add/references/job-prompt.md). No `--title`: the first `**bold**` line of the task. No done-when, or a job on the branch queued or running: refused. `--from` writes `from=`. Only `choose … fix` of a report job passes `--from`.
 - Usage limit (a `rejected` `rate_limit_event` in the log): the job goes back to `queued` in its own worktree, nothing pushed; no job starts until the reset. The retry resumes the saved session.
 - Environment fault (failed login, unknown CLI option or unavailable sandbox, from `claude/vibe-fault.sh`): the job, review round or verify step goes back to `queued` as for a usage limit, and `fault` gets the cause. A round runs again whole. If a repair session faults and leaves no uncommitted edits, the runner undoes what the gate and `check=` changed in tracked files, and the job runs again from the checks. If it faults and leaves uncommitted edits, the job fails with no push, and the runner still writes `fault`. If a fix session faults and leaves uncommitted edits, the round fails and the runner still writes `fault`. If a verify run faults after it changed the worktree, the step ends `V: dirty` and the runner still writes `fault`. Changes that the gate or `check=` made to tracked files before a session do not count as its edits. The third fault of one job or round ends it `failed`, and so does the fifth usage limit or API error.
 - Preflight before a start, at most every 5 min: `claude/vibe-preflight.sh` checks the Claude login. `gh auth status` checks the GitHub login when `gh` exists. `df` checks for 10 GB free in `$HOME`. A failed check writes `fault`. While `fault` exists, the runner runs the preflight and one `haiku` test call every 5 min. It makes no test call while `limit` is active, and a usage limit from the test call goes to `limit`. When all pass, it deletes `fault`.
@@ -231,7 +231,8 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 
 | Path | Holds |
 | --- | --- |
-| `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `check=` `context=` `now=` `wait=` `follow=` `parent=` `after=` `review=` `step=` `review_model=`; the job prompt |
+| `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `check=` `context=` `now=` `wait=` `follow=` `parent=` `after=` `review=` `step=` `review_model=` `from=`; the job prompt |
+| `from=<kind> <ref>` in `job` | What made the job. `follow_dir` does not copy it. State `source` is `{kind, ref}` from `from=`. When `from=` is missing, it is kind `recurring` from `recurring=`. When both are missing, it is `null`. Kinds: `fix` (`queue fix`, `choose` with a fix; PR URL), `repair` (conflict repair; PR URL), `retry` (`queue retry`, `choose` with a retry; old job id), `report` (`choose … fix` of a report job; report job id) |
 | `queue/<id>/status`, `note` | `staged` `queued` `running` `done` `blocked` `failed` `skipped`; why |
 | `queue/<id>/worktree`, `base`, `log`, `pr`, `milestones` | worktree, base branch, agent stream-json, PR URL, open `SPEC.md` milestones at start |
 | `queue/<id>/spec.md` | a copy of the worktree's `SPEC.md` at start; it stays after the end action deletes `SPEC.md` |

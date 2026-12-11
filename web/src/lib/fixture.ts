@@ -9,6 +9,7 @@ const job = (j: Partial<Job> & Pick<Job, "id" | "state" | "title">): Job => ({
   repo: "/home/me/github/toolkit",
   branch: j.id.replace(/^\d{8}-\d{6}-toolkit-/, ""),
   context: "",
+  source: null,
   pr: null,
   steps: [],
   group: null,

@@ -3,7 +3,7 @@ import { useJobFile, useLogStream, type Job, type State, type Step } from "@/api
 import { ConfigWindow } from "@/components/ConfigWindow";
 import { Graph } from "@/components/Graph";
 import { Markdown } from "@/components/Markdown";
-import { badgeWord, evidenceFiles, evidenceText, FIRST_CHECKS, jobOf, MARK, mergeWords, PILL, pillWord, prDir, prNumber, prParts, queuedWords, repoName, rowLine, stageIcon, stages, type Stage } from "@/lib/view";
+import { badgeWord, evidenceFiles, evidenceText, FIRST_CHECKS, jobOf, MARK, mergeWords, PILL, pillWord, prDir, prNumber, prParts, queuedWords, repoName, rowLine, sourceParts, stageIcon, stages, type Stage } from "@/lib/view";
 import { Badge, Button, cn, EntityHeader, Icon, Mark } from "@/ui";
 
 // A section head: a mono upper-case label.
@@ -143,6 +143,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
   const pr = job.pr?.startsWith("http") ? job.pr : null;
   const merge = mergeWords(state, job, now);
+  const source = sourceParts(job.source);
   const log = useJobLog(job);
   const [logOpen, setLogOpen] = useState(false);
   const [config, setConfig] = useState(false);
@@ -184,6 +185,21 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
                   </Button>
                 )}
               </>
+            }
+            sub={
+              source && (
+                <span data-testid="source">
+                  {source.map((p) =>
+                    typeof p === "string" ? (
+                      p
+                    ) : (
+                      <a key={p.href} href={p.href} target="_blank" rel="noreferrer">
+                        {p.text}
+                      </a>
+                    ),
+                  )}
+                </span>
+              )
             }
             badge={
               <Badge kind={PILL[badge]} data-testid="pill">

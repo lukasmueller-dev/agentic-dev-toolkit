@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Job, State } from "@/api";
 import { JOB_FILE, NOW, PR_BODY, STATE } from "@/lib/fixture";
-import { BABYSIT_PROMPT, babysitLink, configLines, deskRepos, evidenceFiles, evidenceText, filterCount, finished, mergeWords, nextMerge, openJob, prParts, rowLine, queuedWords, stages, summary, timeWords } from "@/lib/view";
+import { BABYSIT_PROMPT, babysitLink, configLines, deskRepos, evidenceFiles, evidenceText, filterCount, finished, mergeWords, nextMerge, openJob, prParts, rowLine, queuedWords, sourceParts, stages, summary, timeWords } from "@/lib/view";
 
 const job = (id: string) => STATE.jobs.find((j) => j.id.endsWith(id))!;
 
@@ -12,6 +12,28 @@ describe("finished", () => {
     expect(finished({ ...job("docs"), archived: true })).toBe(true);
   });
 
+});
+
+describe("source", () => {
+  const PR = "https://github.com/me/toolkit/pull/62";
+
+  it("a fix and a conflict repair name the PR, and its number links to it", () => {
+    expect(sourceParts({ kind: "fix", ref: PR })).toEqual(["Fix of PR ", { href: PR, text: "#62" }]);
+    expect(sourceParts({ kind: "repair", ref: PR })).toEqual(["Conflict repair of PR ", { href: PR, text: "#62" }]);
+  });
+
+  it("a retry, a report fix and a recurring job name their ref as plain text, with no link", () => {
+    const id = "20261209-100000-toolkit-queue-ui";
+    expect(sourceParts({ kind: "retry", ref: id })).toEqual([`Retry of `, id]);
+    expect(sourceParts({ kind: "report", ref: id })).toEqual([`Fix from report `, id]);
+    expect(sourceParts({ kind: "recurring", ref: "quality-review" })).toEqual(["Recurring job ", "quality-review"]);
+  });
+
+  it("a fix whose ref is no PR URL shows the ref as text; no source: no line", () => {
+    expect(sourceParts({ kind: "fix", ref: "push failed" })).toEqual(["Fix of PR ", "push failed"]);
+    expect(sourceParts(null)).toBeNull();
+    expect(STATE.jobs.every((j) => j.source === null)).toBe(true);
+  });
 });
 
 describe("the desk", () => {

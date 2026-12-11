@@ -516,6 +516,29 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '[.jobs[].branch] | join(",")')" = a ]
 }
 
+@test "source: each kind of from= and recurring= gives {kind, ref}; a job a session added gives null; from= wins over recurring=" {
+  local pr=https://github.com/o/proj/pull/62
+  rjob "$Q" 20261207-100000-proj-fix queued /x/proj fix "from=fix $pr"
+  rjob "$Q" 20261207-100001-proj-repair queued /x/proj repair "from=repair $pr" repair=conflict
+  rjob "$Q" 20261207-100002-proj-retry queued /x/proj retry "from=retry 20261207-090000-proj-old"
+  rjob "$Q" 20261207-100003-proj-report queued /x/proj report "from=report 20261207-090001-proj-rep"
+  rjob "$Q" 20261207-100004-proj-rec queued /x/proj jobs/rec recurring=rec
+  rjob "$Q" 20261207-100005-proj-both queued /x/proj both recurring=rec "from=fix $pr"
+  rjob "$Q" 20261207-100006-proj-native queued /x/proj native
+  rjob "$Q" 20261207-100007-proj-bogus queued /x/proj bogus "from=nonsense x" model=sonnet
+  rjob "$Q" 20261207-100008-proj-noref queued /x/proj noref "from=fix"
+  state
+  [ "$(q '.jobs[] | select(.branch == "fix") | .source | "\(.kind) \(.ref)"')" = "fix $pr" ]
+  [ "$(q '.jobs[] | select(.branch == "repair") | .source | "\(.kind) \(.ref)"')" = "repair $pr" ]
+  [ "$(q '.jobs[] | select(.branch == "retry") | .source | "\(.kind) \(.ref)"')" = "retry 20261207-090000-proj-old" ]
+  [ "$(q '.jobs[] | select(.branch == "report") | .source | "\(.kind) \(.ref)"')" = "report 20261207-090001-proj-rep" ]
+  [ "$(q '.jobs[] | select(.branch == "jobs/rec") | .source | "\(.kind) \(.ref)"')" = "recurring rec" ]
+  [ "$(q '.jobs[] | select(.branch == "both") | .source | "\(.kind) \(.ref)"')" = "fix $pr" ]
+  for b in native bogus noref; do
+    [ "$(q ".jobs[] | select(.branch == \"$b\") | .source")" = null ]
+  done
+}
+
 @test "babysit: none is null; a URL without session_ is unknown, an unknown id gone, a live pid idle" {
   local c="$BATS_TEST_TMPDIR/claude" start
   export CLAUDE_CONFIG_DIR="$c"
