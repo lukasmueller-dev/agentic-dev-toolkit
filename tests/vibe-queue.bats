@@ -1658,6 +1658,80 @@ EOF
   [[ "$output" == "queued "* ]] || false
 }
 
+# jobs_but ID... — the queue dirs that are none of the IDs.
+jobs_but() {
+  local d id
+  for d in "$Q"/*; do
+    for id in "$@"; do
+      if [ "${d##*/}" = "$id" ]; then continue 2; fi
+    done
+    echo "$d"
+  done
+}
+
+@test "source: queue fix writes from=fix <PR URL>; it drops the from= of the job it follows and keeps recurring=" {
+  local r n
+  r="$(make_repo proj)"
+  endjob 01-a "$r" jobs/task-a https://github.com/o/proj/pull/9 recurring=task-a "from=retry 00-z"
+  run "$VIBE" queue fix https://github.com/o/proj/pull/9 rename X
+  [ "$status" -eq 0 ]
+  n="$(jobs_but 01-a)"
+  [ "$(grep -c '^from=' "$n/job")" = 1 ]
+  [ "$(jget "$n/job" from)" = "fix https://github.com/o/proj/pull/9" ]
+  [ "$(jget "$n/job" recurring)" = task-a ]
+}
+
+@test "source: queue retry writes from=retry <old id>; a retry of a retry names the newer job and keeps recurring=" {
+  local r n m
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" jobs/task-a ok recurring=task-a "from=fix https://github.com/o/proj/pull/9"
+  echo failed >"$Q/01-a/status"
+  run "$VIBE" queue retry 01-a
+  [ "$status" -eq 0 ]
+  n="$(jobs_but)"
+  [ "$(grep -c '^from=' "$n/job")" = 1 ]
+  [ "$(jget "$n/job" from)" = "retry 01-a" ]
+  [ "$(jget "$n/job" recurring)" = task-a ]
+  echo failed >"$n/status"
+  run "$VIBE" queue retry "${n##*/}"
+  [ "$status" -eq 0 ]
+  m="$(jobs_but)"
+  [ "$(grep -c '^from=' "$m/job")" = 1 ]
+  [ "$(jget "$m/job" from)" = "retry ${n##*/}" ]
+}
+
+@test "source: queue choose writes from=fix for a done job with a PR and from=retry for a blocked job" {
+  local r n
+  r="$(make_repo proj)"
+  endjob 01-a "$r" task-a https://github.com/o/proj/pull/9
+  printf 'Pick one [a] [b]\n' >"$Q/01-a/needs-you"
+  run "$VIBE" queue choose 01-a 1 a
+  [ "$status" -eq 0 ]
+  n="$(jobs_but 01-a)"
+  [ "$(jget "$n/job" from)" = "fix https://github.com/o/proj/pull/9" ]
+  mkjob 02-b "$r" task-b ok
+  echo blocked >"$Q/02-b/status"
+  printf 'Pick one [a] [b]\n' >"$Q/02-b/needs-you"
+  run "$VIBE" queue choose 02-b 1 b
+  [ "$status" -eq 0 ]
+  n="$(jobs_but 01-a "${n##*/}")"
+  [ "$(jget "$n/job" from)" = "retry 02-b" ]
+}
+
+@test "source: the conflict repair of a PR writes from=repair <PR URL> over the from= of its job" {
+  local r n
+  r="$(make_repo proj)"
+  prjob 01-a "$r" task-a 1 a.txt one "from=retry 00-z"
+  echo main >"$r/a.txt" && git -C "$r" add a.txt && git -C "$r" commit -q -m "feat: main" && git -C "$r" push -q origin main
+  "$VIBE" queue pause
+  drain
+  [ "$status" -eq 0 ]
+  n="$(ls -d "$Q"/2*-proj-task-a)"
+  [ "$(jget "$n/job" repair)" = conflict ]
+  [ "$(grep -c '^from=' "$n/job")" = 1 ]
+  [ "$(jget "$n/job" from)" = "repair https://github.com/o/proj/pull/1" ]
+}
+
 @test "stop: the runner ends a running job failed, note stopped; no requeue, no push, no WIP commit" {
   local r runner
   r="$(make_repo proj)"
@@ -2717,6 +2791,18 @@ fixjob() { find "$Q" -mindepth 1 -maxdepth 1 ! -name 01-rep; }
   grep -qxF '2. bin/y:9 drop c.' "$n/prompt.md"
   no_slot "$n/prompt.md"
   [ "$(cat "$Q/01-rep/answered")" = "$(printf '3\tfix')" ]
+}
+
+@test "source: report fix writes from=report <report id> and no recurring=" {
+  local r n
+  r="$(make_repo proj)"
+  FIX="$(printf '# Cut a helper\n\n**Done when:** it works\n\nDo it.')" rpt "$r"
+  run "$VIBE" queue choose 01-rep 3 fix
+  [ "$status" -eq 0 ]
+  n="$(fixjob)"
+  [ "$(grep -c '^from=' "$n/job")" = 1 ]
+  [ "$(jget "$n/job" from)" = "report 01-rep" ]
+  [ "$(grep -c '^recurring=' "$n/job")" = 0 ]
 }
 
 @test "report fix: a fix-draft.md that names check=, repo= or a slot token changes no job key" {

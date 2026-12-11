@@ -360,6 +360,26 @@ qnew() { find "$Q/queue" -mindepth 1 -maxdepth 1; }
   [ "$(qnew | wc -l | tr -d ' ')" = 1 ]
 }
 
+@test "source: queue new writes no from= key; --from writes one, and a bad --from queues nothing" {
+  local r n bad
+  r="$(make_repo proj)"
+  run "$REPO_ROOT/bin/vibe" queue new "$r" feat-x 'it works' Add x.
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^from=' "$(qnew)/job")" = 0 ]
+  rm -rf "${Q:?}/queue"
+  for bad in report "report a b" "$(printf 'report a\nmodel=opus')" "Report a"; do
+    run "$REPO_ROOT/bin/vibe" queue new --from "$bad" "$r" feat-y 'it works' Add y.
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"bad --from"* ]] || false
+  done
+  [ ! -d "$Q/queue" ] || [ -z "$(qnew)" ]
+  run "$REPO_ROOT/bin/vibe" queue new --from "report 20261104-080000-proj-rep" "$r" feat-y 'it works' Add y.
+  [ "$status" -eq 0 ]
+  n="$(qnew)"
+  [ "$(grep -c '^from=' "$n/job")" = 1 ]
+  grep -qx 'from=report 20261104-080000-proj-rep' "$n/job"
+}
+
 # optin REPO JOB — REPO opts into the catalogue JOB, committed.
 optin() {
   mkdir -p "$1/.vibe-jobs"

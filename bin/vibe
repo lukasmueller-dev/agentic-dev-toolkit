@@ -5,7 +5,7 @@
 #   vibe server-remove <name>       stop and disable claude-rc@<name>, delete its unit symlink; a .service.d/ drop-in stays
 #   vibe queue state                the queue as one JSON document (docs/queue-state.schema.json)
 #   vibe queue add [--now] <dir>... queue prepared job dirs (job, prompt.md); --now starts them first
-#   vibe queue new [--now] [--model M] [--title T] <repo> <branch> <done-when> <task>...
+#   vibe queue new [--now] [--model M] [--title T] [--from "<kind> <ref>"] <repo> <branch> <done-when> <task>...
 #                                   queue a job rendered from dev-queue-add's job-prompt.md
 #   vibe queue stage [--start] <dir>...
 #                                   queue prepared job dirs as staged (the runner starts none); --start queues them as add does
@@ -728,10 +728,10 @@ merge_conflict() {
   job_end "$d" "done" "$note"
 }
 
-# repair_queue JOB URL BASE — the conflict repair of the PR at URL: a fix job on model=sonnet, marked repair=conflict.
-# Echoes its dir.
+# repair_queue JOB URL BASE — the conflict repair of the PR at URL: a fix job on model=sonnet, marked repair=conflict,
+# from=repair URL. Echoes its dir.
 repair_queue() {
-  fix_queue "$1" "$2" "merge origin/$3, keep the intent of both sides" model=sonnet repair=conflict
+  fix_queue "$1" "$2" "merge origin/$3, keep the intent of both sides" model=sonnet repair=conflict "from=repair $2"
 }
 
 # repaired JOB — true when a job on JOB's repo and branch is a conflict repair: a PR gets one.
@@ -1864,6 +1864,7 @@ cmd_queue_retry() {
   fi
   # follow_dir: a failed review round comes back as an agent job.
   tmp="$(follow_dir "$d")"
+  jset "$tmp/job" "from=retry ${d##*/}"
   # Its own worktree: job_prepare then takes the job's own uncommitted work.
   if [[ -f "$d/worktree" ]]; then cp "$d/worktree" "$tmp/worktree"; fi
   if (($#)) && ((!ho)); then task_append "$tmp/prompt.md" "Note: $*"; fi
@@ -1914,13 +1915,13 @@ branch_idle() {
   [[ -z "$l" ]] || die "$l — wait until it ends"
 }
 
-# follow_dir JOB — a fresh dir with JOB's job (no now=, wait=, follow=, review=) and prompt.md; echoes it.
-# A review round or the verify step comes back as an agent job, not a review.
+# follow_dir JOB — a fresh dir with JOB's job (no now=, wait=, follow=, review=, from=) and prompt.md; echoes it.
+# A review round or the verify step comes back as an agent job, not a review. from= names the new job's own source.
 follow_dir() {
   local tmp
   [[ -f "$1/prompt.md" ]] || die "no prompt.md in ${1##*/}"
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/vibe-job.XXXXXX")"
-  grep -Ev '^(now|wait|follow|review)=' "$1/job" >"$tmp/job" || true
+  grep -Ev '^(now|wait|follow|review|from)=' "$1/job" >"$tmp/job" || true
   cp "$1/prompt.md" "$tmp/prompt.md"
   echo "$tmp"
 }
@@ -2000,16 +2001,16 @@ fix_draft() {
   title="$(awk 'sub(/^# +/, "") { print; exit }' "$f")"
   dw="$(awk 'sub(/^\*\*Done when:\*\* */, "") { print; exit }' "$f")"
   task="$(awk '!t && /^# / { t = 1; next } !w && /^\*\*Done when:\*\*/ { w = 1; next } NF { s = 1 } s' "$f")"
-  "$SELF_ROOT/bin/vibe" queue new --model "$(jget "$1/job" model)" --title "$title" "$(jget "$1/job" repo)" "${b#jobs/}-fix-$(date +%F)" \
+  "$SELF_ROOT/bin/vibe" queue new --model "$(jget "$1/job" model)" --title "$title" --from "report ${1##*/}" "$(jget "$1/job" repo)" "${b#jobs/}-fix-$(date +%F)" \
     "$dw" "**$title**"$'\n\n'"$task"
 }
 
-# fix_queue JOB URL TEXT [KEY=value...] — queue a follow-up job of JOB: fix TEXT on the PR at URL; each KEY=value
-# replaces JOB's key. Echoes its dir.
+# fix_queue JOB URL TEXT [KEY=value...] — queue a follow-up job of JOB: fix TEXT on the PR at URL; from=fix URL, and each
+# KEY=value replaces JOB's key. Echoes its dir.
 fix_queue() {
   local tmp kv
   tmp="$(follow_dir "$1")"
-  for kv in "${@:4}"; do jset "$tmp/job" "$kv"; done
+  for kv in "from=fix $2" "${@:4}"; do jset "$tmp/job" "$kv"; done
   task_append "$tmp/prompt.md" "Fix on $2 (the task above is done; do only this): $3"
   queue_add "$tmp"
 }
@@ -2036,22 +2037,25 @@ pr_check() {
   if grep -qxE 'PENDING|QUEUED|IN_PROGRESS|EXPECTED|WAITING|REQUESTED' <<<"$c"; then echo pending; fi
 }
 
-# vibe queue new [--now] [--model M] [--title T] REPO BRANCH DONE-WHEN TASK... — a job
+# vibe queue new [--now] [--model M] [--title T] [--from "KIND REF"] REPO BRANCH DONE-WHEN TASK... — a job
 # from skills/dev-queue-add/references/job-prompt.md. Refuses no done-when and a branch with a queued or running job.
-# Without T, the title is the task's first **bold** line, else its first 80 characters.
+# Without T, the title is the task's first **bold** line, else its first 80 characters. --from: from= of the job file
+# (the page shows it as the job's source); only `vibe queue choose … fix` of a report job sets it.
 cmd_queue_new() {
-  local first=0 model=sonnet repo branch dw task title="" tmp n
-  local use="usage: vibe queue new [--now] [--model M] [--title T] <repo> <branch> <done-when> <task>..."
+  local first=0 model=sonnet repo branch dw task title="" from="" tmp n
+  local use="usage: vibe queue new [--now] [--model M] [--title T] [--from \"KIND REF\"] <repo> <branch> <done-when> <task>..."
   while [[ "${1:-}" == --* ]]; do
     case "$1" in
       --now) first=1 ;;
       --model) model="${2:-}" && shift ;;
       --title) title="${2:-}" && shift ;;
+      --from) from="${2:-}" && shift ;;
       *) die "$use" ;;
     esac
     shift
   done
   [[ "$model" =~ ^[a-z][a-z0-9.-]*$ ]] || die "bad --model"
+  [[ -z "$from" || "$from" =~ ^[a-z]+[[:space:]][^[:space:]]+$ ]] || die "bad --from: KIND REF"
   (($# >= 4)) || die "$use"
   repo="$1" branch="$2" dw="$3"
   shift 3
@@ -2067,6 +2071,7 @@ cmd_queue_new() {
   title="${title%%$'\n'*}"
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/vibe-job.XXXXXX")"
   printf 'repo=%s\nbranch=%s\nmodel=%s\ncontext=%s\n' "$repo" "$branch" "$model" "$title" >"$tmp/job"
+  if [[ -n "$from" ]]; then jset "$tmp/job" "from=$from"; fi
   (branch_idle "$tmp") || {
     rm -rf "$tmp"
     exit 1
