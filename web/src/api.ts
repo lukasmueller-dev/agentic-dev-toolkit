@@ -23,7 +23,6 @@ export type Job = {
   merged_at: number | null;
   archived: boolean;
   merge: Merge;
-  link: string | null;
   wait: string | null;
 };
 export type Recurring = {
