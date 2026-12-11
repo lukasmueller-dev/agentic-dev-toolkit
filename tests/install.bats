@@ -1050,7 +1050,7 @@ plugin update vastai@vast-ai" ]
   [ "$(cat "$HOME/.claude/settings.json")" = 'not json {{{' ]
 }
 
-@test "install: a server gets web/dist in the page folder; a failed build or no npm fails and leaves a page that says how; no server, no build" {
+@test "install: a server gets web/dist in the page folder and a redirect to /dev/; a failed build or no npm fails and leaves a page that says how; no server, no build" {
   local copy="$BATS_TEST_TMPDIR/repo" out="$BATS_TEST_TMPDIR/state/vibe/web"
   export XDG_STATE_HOME="$BATS_TEST_TMPDIR/state"
   mkdir -p "$copy" && git -C "$REPO_ROOT" ls-files | tar -C "$REPO_ROOT" -cf - -T - | tar -C "$copy" -xf - # no web/node_modules
@@ -1061,11 +1061,13 @@ plugin update vastai@vast-ai" ]
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/npm.log" ]
   [ ! -e "$out" ]
+  [ ! -e "$out-redirect" ]
   mkdir -p "$HOME/.config/vibe" && echo server >"$HOME/.config/vibe/role"
   touch "$HOME/npm-fails"
   run "$copy/install.sh" bin
   [ "$status" -ne 0 ]
   grep -q 'Run agentic-dev update to build the page.' "$out/index.html"
+  grep -qxF '<meta http-equiv="refresh" content="0; url=/dev/">' "$out-redirect/index.html"
   [[ "$output" == *"$HOME/bin is not on your PATH"* ]] || false # the PATH warning prints before the failed build ends the run
   [[ "$output" == *"npm is not on the PATH of vibe-queue: a check= with npm fails"*"/stub/{node,npm,npx} ~/.local/bin/"* ]] || false
   rm "$HOME/npm-fails"

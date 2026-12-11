@@ -25,7 +25,7 @@
   --font-sans: "IBM Plex Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
-  /* Only --radius-sm exists: rounded-md/rounded-lg give no radius, so write rounded-[8px]. */
+  /* 4 px corners only: rounded-sm, and rounded-full for a dot. rounded-md and rounded-lg give no radius. */
   --radius-*: initial;
   --radius-sm: 4px;
 
@@ -56,20 +56,64 @@
 /* No pulse and no moving link; the graph boxes do not animate either (Graph.tsx). */
 @media (prefers-reduced-motion: reduce) {
   .animate-pulse-dot,
-  .animate-flow {
+  .animate-flow,
+  .graph-link-flow {
     animation: none;
   }
 }
 
-/* A card or button shadow: ink with alpha, no new colour token. */
-@utility shadow-card {
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink) 6%, transparent);
+/* Graph classes for a dot grid on the soft background, the links, the boxes and the zoom buttons. The camera sets the grid's size and position inline. */
+@layer components {
+  .graph-ground {
+    @apply bg-soft;
+    background-image: radial-gradient(var(--color-line) 1px, transparent 1px);
+  }
+  .graph-link {
+    fill: none;
+    stroke-width: 1.5;
+  }
+  .graph-link-flow {
+    @apply animate-flow stroke-ink;
+    stroke-dasharray: 3 5;
+  }
+  .graph-link-muted {
+    @apply stroke-muted;
+  }
+  .graph-link-strong {
+    @apply stroke-line-strong;
+  }
+  .graph-box {
+    @apply box-border flex flex-col rounded-sm border border-line-strong bg-ground text-[13px] leading-[18px] text-ink;
+  }
+  .graph-box:hover:not(.graph-box-open) {
+    @apply border-ink;
+  }
+  .graph-box-quiet {
+    @apply text-muted;
+  }
+  .graph-box-dashed {
+    @apply border-dashed bg-transparent;
+  }
+  /* The open box: white, the blue selection ring and a shadow, like the overlay window. */
+  .graph-box-open {
+    @apply border-accent bg-white;
+    box-shadow:
+      0 0 0 1px var(--color-accent),
+      0 6px 18px color-mix(in srgb, var(--color-ink) 10%, transparent);
+  }
+  .graph-zoom {
+    @apply h-7 min-w-7 cursor-pointer rounded-sm border border-line-strong bg-ground px-2 font-mono text-[12px] font-semibold text-ink hover:border-edge;
+  }
 }
 
 @layer base {
   /* OS dark mode changes nothing. */
   :root {
     color-scheme: light;
+  }
+  /* The fixed TabBar covers the page's last 56 px. With this padding, the browser scrolls a focused element above the bar. */
+  :root:has([data-tab-bar]) {
+    scroll-padding-bottom: calc(56px + env(safe-area-inset-bottom));
   }
   body {
     @apply bg-ground font-sans text-ink;
@@ -129,5 +173,5 @@
   min-width: 8em; /* a wide table scrolls, its columns keep a few words a line */
 }
 .prose-entry blockquote {
-  @apply border-l-2 border-accent pl-3 text-quote;
+  @apply border-l-2 border-line-strong pl-3 text-quote;
 }

@@ -484,15 +484,15 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.jobs[] | select(.branch == "b") | .merge | "\(.mode) \(.blocks | length) \(.order)"')" = 'auto 0 1' ]
 }
 
-@test "archived: true for a job whose last dir is in the archive, false for a queued one; no last_visit; link: link= of the job file, else null" {
+@test "archived: true for a job whose last dir is in the archive, false for a queued one; no last_visit, no link" {
   local a="$XDG_STATE_HOME/vibe/archive/2026-12"
-  rjob "$Q" 20261207-100000-proj-a queued /x/proj a link=https://example.com/r/a
+  rjob "$Q" 20261207-100000-proj-a queued /x/proj a
   rjob "$a" 20261207-100001-proj-b "done" /x/proj b
   date '+%F %T' >"$a/20261207-100001-proj-b/ended"
   state
   [ "$(q '.jobs[] | "\(.branch) \(.state) \(.archived)"' | tr '\n' ,)" = "a queued false,b done true," ]
   [ "$(q 'has("last_visit")')" = false ]
-  [ "$(q '[.jobs[].link] | join(" ")')" = 'https://example.com/r/a ' ]
+  [ "$(q '.jobs[0] | has("link")')" = false ]
 }
 
 @test "wait: wait= of the job file, else null" {
@@ -501,6 +501,19 @@ q() { jq -r "$1" "$DOC"; }
   state
   [ "$(q '.jobs[] | select(.branch == "a") | .wait')" = 20261207-090000-proj-z ]
   [ "$(q '.jobs[] | select(.branch == "b") | .wait')" = null ]
+}
+
+@test "wait: an archived job over a day old stays in jobs[] while a queued job waits for it" {
+  local a="$XDG_STATE_HOME/vibe/archive/2026-12" z=20261101-090000-proj-z w="$Q/20261207-100000-proj-a" old
+  old="$(date -d '2 days ago' '+%F %T' 2>/dev/null || date -v-2d '+%F %T')"
+  rjob "$a" "$z" "done" /x/proj z
+  echo "$old" >"$a/$z/ended"
+  rjob "$Q" "${w##*/}" queued /x/proj a "wait=$z"
+  state
+  [ "$(q '.jobs[] | "\(.branch) \(.archived)"' | sort | tr '\n' ,)" = "a false,z true," ]
+  echo blocked >"$w/status"
+  state
+  [ "$(q '[.jobs[].branch] | join(",")')" = a ]
 }
 
 @test "babysit: none is null; a URL without session_ is unknown, an unknown id gone, a live pid idle" {

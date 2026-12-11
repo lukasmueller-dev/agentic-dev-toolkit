@@ -69,29 +69,33 @@ Build by hand: `cd web && npm ci && npm run build`, then copy `web/dist/` there.
 Serve it on the tailnet once:
 
 ```bash
-sudo tailscale serve --bg --set-path /queue ~/.local/state/vibe/web   # root: a path, not a port
+sudo tailscale serve --bg --set-path /dev ~/.local/state/vibe/web              # root: a path, not a port
+sudo tailscale serve --bg --set-path /queue ~/.local/state/vibe/web-redirect   # the old path sends the browser to /dev/
 ```
 
 On a phone, tap Share in Safari, then Add to Home Screen. The new icon opens the page full screen.
 
 The page is a read-only monitor. A session acts on the queue: `dev-queue-add` adds and starts on approval; `dev-queue-review` starts a held job, retries, answers and archives.
 
+- Parts: the UI kit in `web/src/ui/`. Its README tells how another app imports it.
 - Desk, 1024 px and wider: a top bar over the full width, then Home, Recurring or Settings. The page fills the screen width.
-- Top bar, one 56 px row: "vibe queue", the tabs Home, Recurring and Settings, a grey "Paused" while the queue is paused, the counts, then the babysit link. "vibe queue" links to Home.
+- Top bar, one 56 px row: "agentic-dev", the tabs Home, Recurring and Settings as grey pills, a grey "Paused" while the queue is paused, the counts, then the babysit link. "agentic-dev" links to Home.
   The first tab's text starts at the job area's text edge. Below about 1120 px, or 1180 px with "Paused", the tabs move left, so the bar fits.
   The Recurring tab shows the date of the next recurring run, `Dec 12`. Its hover text names the job and the repo. If all recurring jobs are invalid, the tab shows their number, for example `3 invalid`.
   The counts: need you, running, waiting and merged today. Need you is a filled ink chip while it is above 0.
-- Home: the job list at the left, `clamp(280px, 22vw, 440px)` wide, and the job area, which shows one job. The page opens on the first job that needs you, else the first running job, else the newest. A poll or a filter does not change which job the page shows.
-- Job list, top to bottom: the filters, one group per repo, then "Read-only · updated HH:MM".
+- Home: the job list at the left, 280 px wide, and the job area, which shows one job. The page opens on the first job that needs you, else the first running job, else the newest. A poll or a filter does not change which job the page shows.
+- Recurring: one table of the recurring jobs, with a group row per repo. A phone shows a list per repo.
+- Job list, top to bottom: the label "Jobs", the filters, one group per repo, then "Read-only · updated HH:MM".
   - Filters: Running, Open and Archived, with counts. One filter is always on; Open is the default. The Archived filter shows `archived`, `merged` and `closed` jobs, newest first.
-  - Repo group: the name, then "Next merge: …" if a ready PR has no block other than `manual`. The Archived filter hides "Next merge". A job row has two lines: the badge, the title and the state word, then the stage name and the time.
+  - Repo group: the name in mono capitals with its row count, then "Next merge: …" if a ready PR has no block other than `manual`. A click on the name folds the rows. The Archived filter hides "Next merge".
+  - Job row, two lines: the mark, the title and the state word, then the stage name and the time. The shown job's row is grey.
 - Babysit link: "Babysit session" links the babysit session. Its dot blinks while the session is `busy`, is ink when `idle` and grey when `unknown`. Desk: `claude://claude.ai/code/<id>`; phone: `https://claude.ai/code/<id>`.
   No babysit or a `gone` one: "New babysit session" opens `claude://code/new?q=<start prompt>`; a phone copies the start prompt and opens `https://claude.ai/code`.
 - Row order in a repo: needs you or failed; running; queued or staged; done; newest id first within each.
 - Next merge: the repo's ready PRs in the order of the last merge pass. A manual PR reads "by hand".
 - Job area, top to bottom:
-  - The icon of the stage whose box the page opens first, with the job badge. Beside it, the repo name is above the title and the status pill. The buttons "Job page ↗" (`link=`) and "PR #n ↗" are at the right.
-  - The button "Config and prompt". It opens a window with each `key=value` line of the `job` file, then `spec.md` if the job has one, and `prompt.md`. Esc, the `Esc ×` button and a click outside close the window.
+  - The header: the repo name in mono above the title. The buttons "Config and prompt" and "PR #n ↗" are at the right of the first title line. Below the title are the job badge and a mono line with the branch, the stage and the time.
+  - "Config and prompt" opens a window with each `key=value` line of the `job` file, then `spec.md` if the job has one, and `prompt.md`. Esc, the `Esc ×` button and a click outside close the window.
   - A queued job also shows whether it waits for a free slot or for the merge of the job in `wait=`.
   - One Needs-you box per item.
   - The Pipeline: a graph band over the full width of the job area. The open box shows the stage's evidence.
@@ -112,19 +116,21 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   Zoom and pan: `+`, `−` and the wheel zoom between 0.35× and 1.6×. A drag on the empty background pans, and `Fit` fits the row again. The view fits by itself until you zoom or pan.
   A drag on a box moves it, and it moves back on release. A hover on a box dims the boxes and links not joined to it. With reduced motion, nothing animates.
   `web/src/lib/graph.ts` computes the box positions, the forces, the fit and the zoom.
-- Badges are plain dots. Done: a grey disc. Failed and waits for you: an ink disc; the row's state word tells them apart. Running: an empty ink ring that pulses. Queued: a thin grey ring. To do: a thin light ring. Not in this job: a dashed ring.
-  No state colors: labels, badges, graph links and the phone's pipeline line are ink or grey. Blue marks only hyperlinks, focus and the open box.
+- Marks are plain dots. Done: a grey disc. Failed and waits for you: an ink disc; the row's state word tells them apart. Running: an empty ink ring that pulses. Queued: a thin grey ring. To do: a thin light ring. Not in this job: a dashed ring.
+  The job badge is an outlined word in mono capitals. It has an ink border while the job runs and a grey border when it is done. It is dashed while the job is queued or staged, and filled ink when it failed or needs you.
+  No state colors: labels, marks, badges, graph links and the phone's pipeline line are ink or grey. Blue marks only hyperlinks, focus, the open box and the current phone tab.
+  The page is flat, with 4 px corners. Only the open box and the window have a shadow.
 - Stage evidence: the open box shows it. The page fetches it when the box opens, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. First checks: the last 20 lines of `gate-agent.log` and `check-agent.log`. Final checks: the same of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
-- Phone, below 1024 px: a list screen and a job screen. The list screen starts with a top row that holds the babysit link and icons for Recurring and Settings. Below it are the summary band, the filters and the repo groups with the two-line job rows.
+- Phone, below 1024 px: a list screen and a job screen, and a tab bar at the bottom for Home, Recurring and Settings. The list screen starts with a top row that holds the babysit link. Below it are the summary band, the filters and the repo groups with the two-line job rows.
   The summary band holds Need you, Running, Waiting, PRs merged today and the next recurring run. Its cells wrap.
-  The job screen has a "‹ repo" back link, the status pill beside or below the title, the "Config and prompt" button and a vertical pipeline. The button's window fills the screen. A tap on a stage row shows its evidence below it. Back closes the job screen.
+  The job screen has a "‹ repo" back link, the title, the buttons "Config and prompt" and "PR #n ↗" below it, the badge and a vertical pipeline. The "Config and prompt" window fills the screen. A tap on a stage row shows its evidence below it. Back, "‹ repo" and Home in the tab bar close the job screen. A tab opens at its top.
 
 The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.
 
 ```bash
 systemctl --user link ~/.claude/systemd/vibe-web.service
 systemctl --user enable --now vibe-web.service
-sudo tailscale serve --bg --set-path /queue/api http://127.0.0.1:7341   # web_port
+sudo tailscale serve --bg --set-path /dev/api http://127.0.0.1:7341   # web_port
 curl -s -H 'Tailscale-User-Login: <web_login>' http://127.0.0.1:7341/settings   # {"commit": ...}
 ```
 
@@ -149,7 +155,8 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - At most 8 jobs run at once (`RUN_MAX` in `bin/vibe`). One job per branch at a time.
 - `vibe queue add --now` starts the job before the other queued jobs. `vibe queue pause`: no new start; running jobs finish.
 - Breaker: 3 jobs in a row end `failed`, each less than 5 min after its start. Then `paused` gets `<id>: <note>` of the third job, and no job starts. The runner counts these failures in `fails`. A stop leaves the count unchanged, and any other end sets it to 0. Only `vibe queue resume` deletes `paused`.
-- A job file with `wait=<job id>` starts once job `<id>` (with its review rounds and verify step) ended `done` and its PR, if any, is `MERGED`; any other end (failed, skipped, archived or closed unmerged, no such job) ends it `blocked`, note `waits for <id>, which ended without a merge`. `retry` drops `wait=`.
+- A job file with `wait=<job id>` starts once job `<id>` (with its review rounds and verify step) ended `done` and its PR, if any, is `MERGED`; any other end (failed, skipped, PR closed unmerged, no such job) ends it `blocked`, note `waits for <id>, which ended without a merge`. `retry` drops `wait=`.
+  - While the PR is open, the waiting job stays `queued` as long as the queue has a `queued`, `running` or `done` job on the repo and branch of job `<id>`, such as a `fix` job. A `queued` job with its own `wait=` does not count. If no job counts, the waiting job ends `blocked`.
 - `vibe queue conf <key>=<value>` sets one `queue.conf` key: `after`, `review_*`, `memory_max`; other keys and bad values are refused.
 - `vibe queue stage [--start] <dir>...` queues the dirs as `add` does, with status `staged`. The runner starts a staged job only after `vibe queue start <id>...` makes it `queued`. `--start` queues the dirs at once. A session adds a job and starts it on approval; "hold" only stages it.
 - `vibe queue set <id> now=1|after=`, `cancel <id>`: queued or staged jobs only. `cancel`: `skipped`, note `cancelled`.
@@ -170,7 +177,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - Repair: a red gate or check after a `done` agent or the last review round resumes the job's session once with the command and its last 40 lines, then runs both again. Still red: push, a draft PR, `failed`, note `check failed after repair: <command>`.
 - Hang guard: the runner kills the agent, review, gate or check when the job's logs get no new output for 1 h (`VIBE_HANG` s). The commits go out with a draft PR; `failed`, note `no output for 1 h`. A hung fix session or a verifier that moved HEAD: no push, note `…; fix cut off, no push`.
 - A job pushes nothing itself; the runner pushes and opens a draft PR (label `agent`) when it committed, or replaces the body of the PR open on the branch.
-- Archive: every minute one `gh pr list --state all --label agent` per repo; a settled job whose PR merged or closed (its review rounds and verify step too) gets `merged` or `closed` (epoch s), then moves to `archive/<YYYY-MM>/`. `vibe queue state` keeps it in `jobs[]` for 1 day after its end or its PR's merge or close, the later one. The runner deletes each job dir 30 days after its archive. It also deletes each empty month dir except the current one. After the runner deletes a job dir, `vibe queue fix` on that job's PR says `no job has PR`, and a job with `wait=<that id>` ends `blocked`.
+- Archive: every minute one `gh pr list --state all --label agent` per repo; a settled job whose PR merged or closed (its review rounds and verify step too) gets `merged` or `closed` (epoch s), then moves to `archive/<YYYY-MM>/`. `vibe queue state` keeps it in `jobs[]` for 1 day after its end or its PR's merge or close, the later one. It also keeps the job while a queued job names it in `wait=`. The runner deletes each job dir 30 days after its archive. It also deletes each empty month dir except the current one. After the runner deletes a job dir, `vibe queue fix` on that job's PR says `no job has PR`, and a job with `wait=<that id>` ends `blocked`.
 - Merge-in: before the final gate and check (no review round follows, or after the last one), the runner merges `origin/<base>` into the branch. On a conflict the runner aborts the merge, pushes the branch as it is and queues the conflict repair. The job ends `done`, note `origin/<base> conflicts → repair <id>`.
 - Ready: a `done` job with a green gate and check gets `gh pr ready`. An open `SPEC.md` milestone keeps the draft until the last one.
 - Blocks keep a ready PR open: `line` (an open `needs-you` line in a job dir of the branch), `findings` (the last review round of a fix step left one open, or failed), `protect`, `manual` (`merge=manual` in the job file, by `dev-queue-add`), `checks` (a red GitHub check, or `SPEC.md` or `HANDOFF.md` in the diff), `conflict` (its one repair did not hold), `merge` (GitHub refused the merge; the next PR in order gets its turn). A pending check waits. A PR also waits until 60 s after its job ends, because GitHub lists new checks late.
@@ -224,7 +231,7 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 
 | Path | Holds |
 | --- | --- |
-| `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `check=` `context=` `now=` `wait=` `follow=` `parent=` `after=` `review=` `step=` `review_model=` `link=` (a page of the job: the job's Job page ↗); the job prompt |
+| `queue/<id>/job`, `prompt.md` | `repo=` `branch=` `model=` `effort=` `check=` `context=` `now=` `wait=` `follow=` `parent=` `after=` `review=` `step=` `review_model=`; the job prompt |
 | `queue/<id>/status`, `note` | `staged` `queued` `running` `done` `blocked` `failed` `skipped`; why |
 | `queue/<id>/worktree`, `base`, `log`, `pr`, `milestones` | worktree, base branch, agent stream-json, PR URL, open `SPEC.md` milestones at start |
 | `queue/<id>/spec.md` | a copy of the worktree's `SPEC.md` at start; it stays after the end action deletes `SPEC.md` |
@@ -289,4 +296,5 @@ The PR footer line ends with the job's size, from the last `result` event of `qu
 - A job `skipped`, note `uncommitted changes` → that worktree is dirty; commit or clean it.
 - Your `pre-push` hook does not run on the runner's push → move a test into `.vibe-jobs/gate`. A push that adds or changes an LFS-tracked file: the runner refuses it (`git-lfs: push by hand`) → push the branch yourself.
 - `vibe queue run` started inside a sandboxed session → its jobs inherit that sandbox; use the service.
-- `/queue` returns 404 → no serve path yet; step 3. `401 ... must be root` → run it with `sudo`.
+- `/dev` returns 404 → no serve path yet; step 3. `401 ... must be root` → run it with `sudo`.
+- The Home Screen icon opens the page with browser controls → you added it at `/queue/`; remove it, then add a new one from `/dev/`.

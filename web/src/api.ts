@@ -23,7 +23,6 @@ export type Job = {
   merged_at: number | null;
   archived: boolean;
   merge: Merge;
-  link: string | null;
   wait: string | null;
 };
 export type Recurring = {
@@ -55,7 +54,7 @@ async function get<T>(url: string): Promise<T> {
   return answer.json() as Promise<T>;
 }
 
-// Relative URLs: the page is /queue/, the API /queue/api/.
+// Relative URLs: the page is /dev/, the API /dev/api/.
 export function useQueueState() {
   return useQuery({ queryKey: ["state"], queryFn: () => get<State>("api/state"), refetchInterval: 3000 });
 }

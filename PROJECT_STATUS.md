@@ -5,7 +5,7 @@
 > snapshot, not a log — git history is the log, so finished work is removed
 > rather than archived here.
 
-_Last updated: 2026-12-11 · desk-one-bar_
+_Last updated: 2026-12-11 · agentic-dev-name_
 
 ## Goal
 
@@ -22,6 +22,8 @@ contract and the installer's auto-discovery rules.
 
 - 2026-12-11: **an environment fault requeues the job and stops new starts**: login, CLI option, sandbox, `gh`, disk.
   The runner deletes `fault` after its checks and a test call pass. Contract: `docs/vibe-queue.md`. Decisions: PR for `env-faults`.
+- 2026-12-11: **the queue page is named agentic-dev and is at `/dev/`**: `/queue/` redirects there; the `vibe` CLI
+  and the job queue keep their names. Decisions: PR for `agentic-dev-name`.
 - 2026-12-11: **the desk header is one bar**: brand, tabs, counts and babysit in one 56 px row. The summary band stays
   on the phone only; no page shows a failed-today count. Decisions: PR for `desk-one-bar`.
 - 2026-12-11: **the queue page has a summary band, a pipeline graph and a "Config and prompt" window**: the open box
@@ -90,7 +92,7 @@ contract and the installer's auto-discovery rules.
   job whose PR merged or closed. Design: PR for `trust-checks`.
 - 2026-10-29: **the queue has a read-only phone page**: `tailscale serve`
   delivers it; the React build of `web/` replaced the bash render (2026-12-09). `bin/vibe-web`
-  (`/queue/api`, your `web_login` only) answers GET only since 2026-12-09.
+  (`/dev/api`, your `web_login` only) answers GET only since 2026-12-09.
   Design: PR body.
 - 2026-10-28: **the queue runs only on the server**: each unit runs only with
   `role` = `server`. Design: PR body.

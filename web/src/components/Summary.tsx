@@ -1,6 +1,6 @@
 import type { State } from "@/api";
-import { cn } from "@/lib/utils";
 import { summary } from "@/lib/view";
+import { cn } from "@/ui";
 
 /** The phone's summary band: four counts, then the next recurring run, or why there is none. The cells wrap. */
 export function Summary({ state, now }: { state: State; now: number }) {
@@ -13,7 +13,7 @@ export function Summary({ state, now }: { state: State; now: number }) {
   ];
   const cell = "flex flex-col pt-2.5 pr-5 pb-[11px]";
   return (
-    <section aria-label="Summary" className="flex-none rounded-[10px] border border-line bg-white shadow-card">
+    <section aria-label="Summary" className="flex-none rounded-sm border border-line bg-white">
       <div className="box-border flex w-full flex-wrap px-3.5">
         {cells.map(([n, label]) => (
           <div key={label} className={cn(cell, "min-w-24")}>

@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Badge, badgeWord, Line } from "@/components/Icon";
 import { bandHeight, BOX_H, BOX_W, cool, fit, homes, linkKind, linkPath, OPEN_W, reveal, rowSize, settled, snap, step, wheelFactor, zoomAt, type Node, type View } from "@/lib/graph";
-import { cn } from "@/lib/utils";
-import type { Stage } from "@/lib/view";
+import { badgeWord, MARK, stageIcon, type Stage } from "@/lib/view";
+import { cn, Icon, Mark } from "@/ui";
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
-const ZOOM_BTN = "h-7 min-w-7 cursor-pointer rounded-sm border border-line-strong bg-ground px-2 font-mono text-[12px] font-semibold text-ink hover:border-edge";
-const LINK: Record<ReturnType<typeof linkKind>, string> = { flow: "stroke-ink [stroke-dasharray:3_5] animate-flow", muted: "stroke-muted", strong: "stroke-line-strong" };
+// The ground, link, box and zoom classes are in theme.css.
 const FADE = "transition-[opacity,border-color,box-shadow] duration-[120ms] ease-out motion-reduce:transition-none";
 
 /** A box's three lines: icon and name; the state dot, then the label, or the state word if there is no label; the note. An open box truncates no text, and its line 3 shows the state word if it has a label and no note. */
@@ -15,11 +13,11 @@ function Lines({ s, open }: { s: Stage; open: boolean }) {
   return (
     <>
       <span className="flex min-w-0 items-center gap-1.5">
-        <Line name={s.key} size={14} className="flex-none" />
+        <Icon name={stageIcon(s.key)} size={14} />
         <span className={cn("font-semibold", !open && "truncate")}>{s.name}</span>
       </span>
       <span className="flex min-w-0 items-center gap-1.5">
-        <Badge state={s.state} size={12} />
+        <Mark kind={MARK[s.state]} label={badgeWord(s.state)} size={12} />
         <span className={cn(!open && "truncate")}>{s.label || badgeWord(s.state)}</span>
       </span>
       <span className={cn("text-[12px] leading-4 text-muted tabular-nums", !open && "line-clamp-2")}>{third}</span>
@@ -228,10 +226,9 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
       onPointerUp={up}
       onPointerCancel={up}
       onPointerLeave={() => setHover(null)}
-      className={cn("relative -mx-12 touch-none overflow-clip border-y border-line bg-soft select-none", drag.current?.moved ? "cursor-grabbing" : "cursor-grab")}
+      className={cn("graph-ground relative -mx-12 touch-none overflow-clip border-y border-line select-none", drag.current?.moved ? "cursor-grabbing" : "cursor-grab")}
       style={{
         height,
-        backgroundImage: "radial-gradient(var(--color-line) 1px, transparent 1px)",
         backgroundSize: `${16 * view.k}px ${16 * view.k}px`,
         backgroundPosition: `${view.x}px ${view.y}px`,
       }}
@@ -243,9 +240,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
               key={list[i].key}
               data-link={linkKind(list[i].state, list[i + 1].state)}
               d={linkPath(order[i], q)}
-              fill="none"
-              strokeWidth={1.5}
-              className={cn(LINK[linkKind(list[i].state, list[i + 1].state)], FADE, hover && !(joined(i) && joined(i + 1)) && "opacity-30")}
+              className={cn("graph-link", `graph-link-${linkKind(list[i].state, list[i + 1].state)}`, FADE, hover && !(joined(i) && joined(i + 1)) && "opacity-30")}
             />
           ))}
         </svg>
@@ -265,13 +260,11 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
                 <div
                   ref={measure}
                   className={cn(
-                    "box-border flex flex-col rounded-[6px] border text-[13px] leading-[18px] text-ink",
+                    "graph-box",
                     FADE,
-                    isOpen
-                      ? "min-h-[88px] w-[248px] border-accent bg-white px-2.5 pt-[7px] pb-2.5 shadow-[0_0_0_1px_var(--color-accent),0_6px_18px_color-mix(in_srgb,var(--color-ink)_10%,transparent)]"
-                      : "h-[88px] w-[124px] border-line-strong bg-ground hover:border-ink",
-                    !isOpen && ["todo", "wait", "skip"].includes(s.state) && "text-muted",
-                    !isOpen && s.state === "skip" && "border-dashed bg-transparent",
+                    isOpen ? "graph-box-open min-h-[88px] w-[248px] px-2.5 pt-[7px] pb-2.5" : "h-[88px] w-[124px]",
+                    !isOpen && ["todo", "wait", "skip"].includes(s.state) && "graph-box-quiet",
+                    !isOpen && s.state === "skip" && "graph-box-dashed",
                   )}
                 >
                   <button
@@ -279,7 +272,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
                     aria-expanded={isOpen}
                     title={isOpen ? "Close the box" : [s.name, s.label, s.note].filter(Boolean).join(" · ")}
                     onClick={() => toggle(s.key)}
-                    className={cn("m-0 flex min-h-0 cursor-pointer flex-col gap-0.5 rounded-[5px] border-0 bg-transparent text-left text-inherit", isOpen ? "p-0 [overflow-wrap:anywhere]" : "h-full w-full px-2.5 pt-[7px] pb-2")}
+                    className={cn("m-0 flex min-h-0 cursor-pointer flex-col gap-0.5 rounded-sm border-0 bg-transparent text-left text-inherit", isOpen ? "p-0 [overflow-wrap:anywhere]" : "h-full w-full px-2.5 pt-[7px] pb-2")}
                   >
                     <Lines s={s} open={isOpen} />
                   </button>
@@ -295,10 +288,10 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
         </ol>
       </div>
       <div data-zoom className="absolute bottom-3.5 left-12 flex gap-0.5">
-        <button type="button" aria-label="Zoom in" onClick={() => zoom(1.25)} className={ZOOM_BTN}>
+        <button type="button" aria-label="Zoom in" onClick={() => zoom(1.25)} className="graph-zoom">
           +
         </button>
-        <button type="button" aria-label="Zoom out" onClick={() => zoom(0.8)} className={ZOOM_BTN}>
+        <button type="button" aria-label="Zoom out" onClick={() => zoom(0.8)} className="graph-zoom">
           −
         </button>
         <button
@@ -308,7 +301,7 @@ export function Graph({ list, open, onToggle, body }: { list: Stage[]; open: str
             fitted.current = true;
             setView(fit(size.w, height, row));
           }}
-          className={ZOOM_BTN}
+          className="graph-zoom"
         >
           Fit
         </button>

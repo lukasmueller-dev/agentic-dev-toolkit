@@ -1,4 +1,5 @@
 import type { Babysit, Job, JobState, Need, State, Step } from "@/api";
+import type { BadgeKind, IconName, MarkKind } from "@/ui";
 
 const FAILED: JobState[] = ["failed", "skipped"]; // blocked: a question, not a failure
 const GONE: JobState[] = ["merged", "closed"];
@@ -103,10 +104,12 @@ export function waitsFor(state: State, job: Job) {
 
 /** Says whether a queued job waits for a free slot or for the merge of the job in `wait=`, or that the `wait=` job ended without a merge. */
 export function queuedWords(state: State, job: Job): string {
-  const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // gone from state: archived over 1 day ago
+  const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // undefined: no job has the id
   // wait_ok from the chain's state and pr: merged or done with no PR starts it; closed or a no-PR reason blocks it.
-  // An archived PR can be merged without the `merged` state. The queued job then counts as ready; the runner blocks it if GitHub says the PR is not merged.
-  if (!waited || waited.state === "merged" || (waited.state === "done" && (!waited.pr || (waited.archived && waited.pr.startsWith("http"))))) return "Queued. Waits for a free slot.";
+  // An archived job can lack the `merged` state although its PR is merged. If no job keeps the queued job waiting, the page shows it as ready. The runner blocks it if GitHub says the PR is not merged.
+  // wait_ok reads each dir of a job, so after a failed review round the `done` agent dir still keeps the job waiting.
+  const holds = (j: Job) => !j.archived && j.repo === waited?.repo && j.branch === waited.branch && (j.state === "running" || j.state === "done" || (j.state === "queued" && !j.wait) || j.steps.some((s) => s.name === "agent" && s.state === "done"));
+  if (!waited || waited.state === "merged" || (waited.state === "done" && (!waited.pr || (waited.archived && waited.pr.startsWith("http") && !state.jobs.some(holds))))) return "Queued. Waits for a free slot.";
   const blocks = waited.state === "closed" || (waited.state === "done" && !waited.pr?.startsWith("http"));
   if (FAILED.includes(waited.state) || waited.state === "blocked" || blocks) return `Queued. Waits for ${otherName(job, waited)}, which ended without a merge.`;
   return `Queued. Waits for ${otherName(job, waited)} to merge.`;
@@ -166,6 +169,16 @@ export type StageKey = string;
 /** A badge: done, running, failed, waits for you, queued, to do, not in this job. */
 export type Badge = "done" | "run" | "fail" | "ask" | "wait" | "todo" | "skip";
 export type Stage = { key: StageKey; name: string; state: Badge; label: string; note: string; steps: Step[] };
+
+/** The mark, the word and the badge kind of each state. */
+export const MARK: Record<Badge, MarkKind> = { done: "done", run: "running", fail: "failed", ask: "needs-you", wait: "queued", todo: "todo", skip: "skipped" };
+const WORDS: Record<Badge, string> = { done: "done", run: "running", fail: "failed", ask: "waits for you", wait: "queued", todo: "to do", skip: "not in this job" };
+export const badgeWord = (b: Badge) => WORDS[b];
+export const PILL: Record<Badge, BadgeKind> = { done: "done", run: "running", fail: "failed", ask: "needs-you", wait: "queued", todo: "staged", skip: "done" };
+
+const ICONS: Record<StageKey, IconName> = { agent: "bot", [FIRST_CHECKS]: "list-checks", unslop: "unslop", "blast-radius": "blast-radius", app: "app-window", checks: "list-checks", pr: "git-pull-request", merge: "git-merge" };
+/** A stage's icon; a skill with no icon of its own gets the code icon. */
+export const stageIcon = (key: StageKey): IconName => ICONS[key] ?? "message-square-code";
 
 const VERIFY = ["app", "blast-radius"];
 const CHECKS = ["gate", "check"];

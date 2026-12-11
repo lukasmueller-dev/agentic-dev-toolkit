@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { State } from "@/api";
 import type { Filter } from "@/lib/view";
 import { JobView } from "@/components/JobView";
-import { Sidebar } from "@/components/Sidebar";
+import { JobList } from "@/components/JobList";
 
-/** The phone: the list screen, or one job's screen on its own history entry; back closes the job screen. */
-export function Phone({ state, babysit, updated, filter, onFilter }: { state: State; babysit: ReactNode; updated: number; filter: Filter; onFilter: (f: Filter) => void }) {
+/** The phone's Home: the list screen, or one job's screen on its own history entry; back closes the job screen. TOP: the list screen's top row. */
+export function Phone({ state, top, updated, filter, onFilter }: { state: State; top: ReactNode; updated: number; filter: Filter; onFilter: (f: Filter) => void }) {
   // The open job follows the history entry. Back, forward and a reload open or close it.
   const [open, setOpen] = useState<string | null>(() => history.state?.job ?? null);
   const job = state.jobs.find((j) => j.id === open);
@@ -41,8 +41,8 @@ export function Phone({ state, babysit, updated, filter, onFilter }: { state: St
   }, [id]);
   return (
     <>
-      <div hidden={!!job}>
-        <Sidebar phone state={state} current={id} onPick={setOpen} filter={filter} onFilter={onFilter} babysit={babysit} updated={updated} />
+      <div hidden={!!job} className="flex flex-1 flex-col">
+        <JobList phone state={state} current={id} onPick={setOpen} filter={filter} onFilter={onFilter} top={top} updated={updated} />
       </div>
       {job && (
         <main>

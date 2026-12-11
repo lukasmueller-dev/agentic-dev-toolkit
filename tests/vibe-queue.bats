@@ -1275,6 +1275,42 @@ EOF
   [ "$(grep -c 'proj-task-[bde]' "$STUBS/claude.log")" = 0 ]
 }
 
+@test "a wait follows its PR into a fix job" {
+  local r pid fix
+  r="$(make_repo proj)"
+  echo OPEN >"$STUBS/pr-state"
+  endjob 01-a "$r" task-a https://example.com/pull/1
+  "$VIBE" queue fix https://example.com/pull/1 "repair it" >/dev/null
+  "$VIBE" queue archive 01-a >/dev/null
+  fix="$(echo "$Q"/*-proj-task-a)"
+  mkjob 02-c "$r" task-c ok wait=01-a
+  # No job counts for PR 3. 05-f is on its branch, but waits for 04-e. If 05-f counted, 04-e and 05-f would wait for ever.
+  endjob 03-d "$r" task-d https://example.com/pull/3
+  "$VIBE" queue archive 03-d >/dev/null
+  mkjob 04-e "$r" task-e ok wait=03-d
+  mkjob 05-f "$r" task-d ok wait=04-e
+  timeout 60 "$VIBE" queue run --claude --drain >"$BATS_TEST_TMPDIR/run.out" 2>&1 3>&- &
+  pid=$!
+  for _ in $(seq 1 300); do
+    [ ! -e "$fix/ended" ] || break
+    sleep 0.1
+  done
+  [ "$(cat "$fix/status")" = "done" ]
+  # The fix job is done and the PR is still open. The runner asks gh again, and 02-c waits.
+  : >"$STUBS/gh.log"
+  for _ in $(seq 1 300); do
+    ! grep -q '^pr view https://example.com/pull/1 --json state' "$STUBS/gh.log" || break
+    sleep 0.1
+  done
+  grep -q '^pr view https://example.com/pull/1 --json state' "$STUBS/gh.log"
+  [ ! -e "$Q/02-c/status" ]
+  [ "$(cat "$Q/04-e/status")" = blocked ]
+  [ "$(cat "$Q/05-f/status")" = blocked ]
+  echo MERGED >"$STUBS/pr-state"
+  wait "$pid"
+  [ "$(cat "$Q/02-c/status")" = "done" ]
+}
+
 @test "retry: a cancelled job with wait= comes back without it, and starts" {
   local r a j id new
   r="$(make_repo proj)"

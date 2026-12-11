@@ -1,25 +1,29 @@
 import type { Recurring as Row } from "@/api";
 import { repoName } from "@/lib/view";
+import { cn } from "@/ui";
 
 const when = (r: Row) => (r.schedule ? `${r.schedule}${r.day ? ` · ${r.day}` : ""}` : "–");
-const th = "px-4 py-2 text-left font-mono text-label font-semibold text-muted uppercase";
+const LABEL = "font-mono text-label font-semibold text-muted uppercase";
+const H1 = "m-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] max-lg:text-[22px] max-lg:leading-7";
 const td = "border-t border-line px-4 py-2 align-top";
-const CARD = "rounded-[10px] border border-line bg-white shadow-card";
+// An invalid row is ink and semibold. It has no state colour.
+const state = (r: Row) => (r.state === "invalid" ? "font-semibold text-ink" : "text-muted");
 
-/** The recurring jobs of each opted-in repo: schedule, last and next run, state; a phone: a list per repo. */
+/** The recurring jobs of each opted-in repo: schedule, last and next run, state. The desk: one table, a group row per repo. A phone: a list per repo. */
 export function Recurring({ rows, phone }: { rows: Row[]; phone: boolean }) {
   const repos = [...new Set(rows.map((r) => r.repo))];
+  const empty = repos.length === 0 && <p className="m-0 text-muted">No repo has a .vibe-jobs/ file.</p>;
   if (phone) {
     return (
       <div className="flex flex-col gap-5">
-        <h1 className="m-0 pt-4 text-[32px] leading-[38px] font-semibold">Recurring</h1>
-        {repos.length === 0 && <p className="m-0 text-[17px] text-muted">No repo has a .vibe-jobs/ file.</p>}
+        <h1 className={H1}>Recurring</h1>
+        {empty}
         {repos.map((repo) => (
           <section key={repo} aria-label={repoName(repo)} className="flex flex-col gap-2">
-            <h2 className="m-0 font-mono text-label font-semibold text-muted uppercase" title={repo}>
+            <h2 className={cn("m-0", LABEL)} title={repo}>
               {repoName(repo)}
             </h2>
-            <div className={CARD}>
+            <div className="rounded-sm border border-line bg-white">
               {rows
                 .filter((r) => r.repo === repo)
                 .map((r) => (
@@ -30,7 +34,7 @@ export function Recurring({ rows, phone }: { rows: Row[]; phone: boolean }) {
                     </span>
                     <span className="flex flex-none flex-col items-end text-[15px] leading-[21px]">
                       <span>{r.next_run ?? "–"}</span>
-                      <span className={r.state === "invalid" ? "text-danger" : "text-muted"}>{r.state}</span>
+                      <span className={state(r)}>{r.state}</span>
                     </span>
                   </div>
                 ))}
@@ -41,26 +45,28 @@ export function Recurring({ rows, phone }: { rows: Row[]; phone: boolean }) {
     );
   }
   return (
-    <div className="flex flex-col gap-8">
-      <h1 className="m-0 text-2xl font-semibold">Recurring jobs</h1>
-      {repos.length === 0 && <p className="m-0 text-muted">No repo has a .vibe-jobs/ file.</p>}
-      {repos.map((repo) => (
-        <section key={repo} aria-label={repoName(repo)} className="flex flex-col gap-2">
-          <h2 className="m-0 font-mono text-[13px] font-semibold" title={repo}>
-            {repoName(repo)}
-          </h2>
-          <div className={`${CARD} overflow-x-auto`}>
-            <table className="w-full border-collapse">
-              <thead>
+    <div className="flex flex-col gap-6">
+      <h1 className={H1}>Recurring jobs</h1>
+      {empty}
+      {repos.length > 0 && (
+        <div className="overflow-x-auto rounded-sm border border-line bg-white">
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>
+                {["Job", "Schedule", "Last run", "Next run", "State"].map((h) => (
+                  <th key={h} className={cn("px-4 py-2 text-left", LABEL)}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            {repos.map((repo) => (
+              <tbody key={repo} aria-label={repoName(repo)}>
                 <tr>
-                  <th className={th}>Job</th>
-                  <th className={th}>Schedule</th>
-                  <th className={th}>Last run</th>
-                  <th className={th}>Next run</th>
-                  <th className={th}>State</th>
+                  <th colSpan={5} scope="colgroup" title={repo} className={cn("border-t border-line bg-soft px-4 py-1.5 text-left", LABEL)}>
+                    {repoName(repo)}
+                  </th>
                 </tr>
-              </thead>
-              <tbody>
                 {rows
                   .filter((r) => r.repo === repo)
                   .map((r) => (
@@ -69,14 +75,14 @@ export function Recurring({ rows, phone }: { rows: Row[]; phone: boolean }) {
                       <td className={td}>{when(r)}</td>
                       <td className={td}>{r.last_run ?? "never"}</td>
                       <td className={td}>{r.next_run ?? "–"}</td>
-                      <td className={r.state === "invalid" ? `${td} text-danger` : td}>{r.state}</td>
+                      <td className={cn(td, state(r))}>{r.state}</td>
                     </tr>
                   ))}
               </tbody>
-            </table>
-          </div>
-        </section>
-      ))}
+            ))}
+          </table>
+        </div>
+      )}
     </div>
   );
 }

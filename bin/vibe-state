@@ -17,7 +17,7 @@ ROOT = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.l
 QDIR = os.path.join(ROOT, "queue")
 CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "vibe", "queue.conf")
 FINAL = {"done", "blocked", "failed", "skipped"}
-KEEP = 86400  # an archived job stays in jobs[] this long after the latest end, PR merge or PR close of its dirs
+KEEP = 86400  # an archived job stays in jobs[] this long after the latest end, PR merge or PR close of its dirs, and while a queued job waits for it
 YOU = FINAL - {"done"}
 LIVE = {"queued", "running"}  # not staged: it never moves by itself, so a done PR beside it needs review
 
@@ -287,7 +287,8 @@ def main():
     now = time.time()
     old = {p[:-4]: os.path.basename(base_of(p[:-4], keys(p))) for p in glob.glob(os.path.join(ROOT, "archive", "*", "*", "job"))}  # maps each archived dir to its base id
     recent = {i for d, i in old.items() if now - max(epoch(d, "ended") or 0, num(d, "merged") or 0, num(d, "closed") or 0) < KEEP}
-    archived = {d for d, i in old.items() if i in recent}
+    waited = {keys(d + "/job").get("wait") for d in dirs if status(d) == "queued"}
+    archived = {d for d, i in old.items() if i in recent or i in waited}
     jobs_kv = {d: keys(d + "/job") for d in dirs + sorted(archived)}
     branch = {}  # (repo, branch) -> every dir on it, id order (by basename: queue and archive mixed), -review9 before -review10
     for d in sorted(jobs_kv, key=lambda d: re.sub(r"-review(\d)$", r"-review0\1", os.path.basename(d))):
@@ -325,7 +326,7 @@ def main():
                          "context": context(b, job), "pr": pr or None, "steps": st, "group": key, "kind": kind,
                          "started_at": epoch(b, "started"), "ended_at": epoch(last, "ended"), "merged_at": merged, "archived": last in archived,
                          "merge": merge(last if os.path.exists(os.path.join(last, "merge")) else b, job),
-                         "link": job.get("link") or None, "wait": job.get("wait") or None})
+                         "wait": job.get("wait") or None})
             if last in archived:
                 continue
             if state in YOU:
