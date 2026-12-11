@@ -59,7 +59,7 @@
     },
     "jobs": {
       "type": "array",
-      "description": "one per job in the queue, or archived with an end, merge or close in the last day; review rounds and the verify step are its steps",
+      "description": "one per job in the queue, or archived with an end, merge or close in the last day, or archived while a queued job names it in wait=; review rounds and the verify step are its steps",
       "items": {
         "type": "object",
         "required": ["id", "repo", "branch", "state", "title", "context", "pr", "steps", "group", "kind", "started_at", "ended_at", "merged_at", "archived", "merge", "link", "wait"],

@@ -1872,16 +1872,17 @@ follow_ready() {
 }
 
 # wait_ok JOB — false while JOB's wait=<id> has not ended done with its PR merged. Job <id> counts with its
-# review rounds and verify step (<id>-*), in the queue or archived. A wait that can no longer
-# hold (an end other than done, a failed push, a PR closed or archived unmerged, no such job) ends JOB blocked.
+# review rounds and verify step (<id>-*), in the queue or archived. An open PR keeps JOB waiting while a queued,
+# running or done job on its branch, such as a fix job, is in the queue. A queued job with its own wait= does not
+# count. A wait that can no longer succeed (an end other than done, a failed push, a closed PR, an open PR with
+# no job that counts, no job <id>) ends JOB blocked.
 wait_ok() {
-  local w d s pr="" bad=0 found=0 arch=0
+  local w d j s pr="" bad=0 found=0
   w="$(jget "$1/job" wait)"
   [[ -n "$w" ]] || return 0
   for d in "$QDIR/$w" "$QDIR/$w"-* "$QROOT"/archive/*/"$w" "$QROOT"/archive/*/"$w"-*; do
     [[ -f "$d/job" ]] || continue
-    found=1
-    case "$d" in "$QROOT"/archive/*) arch=1 ;; esac
+    found=1 j="$d"
     job_settled "$d" || return 1
     if [[ "$(jstate "$d" status)" != "done" ]]; then bad=1; fi
     s="$(jstate "$d" pr)"
@@ -1891,8 +1892,17 @@ wait_ok() {
   if ((found && !bad)) && [[ "$pr" == http* ]]; then
     s="$(gh pr view "$pr" --json state -q .state 2>/dev/null || true)"
     if [[ "$s" == MERGED ]]; then return 0; fi
-    # No answer from gh, or an open PR in the queue: wait.
-    if [[ -z "$s" || ("$s" == OPEN && "$arch" == 0) ]]; then return 1; fi
+    # No answer from gh: wait.
+    if [[ -z "$s" ]]; then return 1; fi
+    if [[ "$s" == OPEN ]]; then
+      while IFS= read -r d; do
+        case "$(jstate "$d" status)" in
+          running | "done") return 1 ;;
+          # A queued job with wait= does not count, because it and JOB can wait for each other for ever.
+          "" | queued) [[ -n "$(jget "$d/job" wait)" ]] || return 1 ;;
+        esac
+      done < <(branch_jobs "$(jget "$j/job" repo)" "$(jget "$j/job" branch)")
+    fi
   fi
   job_end "$1" blocked "waits for $w, which ended without a merge"
   return 1
