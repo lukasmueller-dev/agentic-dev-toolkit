@@ -138,7 +138,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - FIFO by id `<YYYYMMDD-HHMMSS>-<repo>-<branch>`; a follow-up starts once its job has an `ended` file. `vibe queue archive` skips a final job that has a `pid` file and no `ended` file: its process still writes.
 - At most 8 jobs run at once (`RUN_MAX` in `bin/vibe`). One job per branch at a time.
 - `vibe queue add --now` starts the job before the other queued jobs. `vibe queue pause`: no new start; running jobs finish.
-- Breaker: 3 jobs in a row end `failed`, each less than 5 min after its start. Then `paused` gets `<id>: <note>` of the third job, and no job starts. Any other end sets the count to 0. A stop does not count. Only `vibe queue resume` deletes `paused`.
+- Breaker: 3 jobs in a row end `failed`, each less than 5 min after its start. Then `paused` gets `<id>: <note>` of the third job, and no job starts. The runner counts these failures in `fails`. A stop leaves the count unchanged, and any other end sets it to 0. Only `vibe queue resume` deletes `paused`.
 - A job file with `wait=<job id>` starts once job `<id>` (with its review rounds and verify step) ended `done` and its PR, if any, is `MERGED`; any other end (failed, skipped, archived or closed unmerged, no such job) ends it `blocked`, note `waits for <id>, which ended without a merge`. `retry` drops `wait=`.
 - `vibe queue conf <key>=<value>` sets one `queue.conf` key: `after`, `review_*`, `memory_max`; other keys and bad values are refused.
 - `vibe queue stage [--start] <dir>...` queues the dirs as `add` does, with status `staged`. The runner starts a staged job only after `vibe queue start <id>...` makes it `queued`. `--start` queues the dirs at once. A session adds a job and starts it on approval; "hold" only stages it.
@@ -151,7 +151,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - `vibe queue unlimit` removes `limit`: jobs start again.
 - `vibe queue new [--title <t>] <repo> <branch> <done-when> <task>`: a job from [`job-prompt.md`](../skills/dev-queue-add/references/job-prompt.md). No `--title`: the first `**bold**` line of the task. No done-when, or a job on the branch queued or running: refused.
 - Usage limit (a `rejected` `rate_limit_event` in the log): the job goes back to `queued` in its own worktree, nothing pushed; no job starts until the reset. The retry resumes the saved session.
-- Environment fault (failed login, unknown CLI option or missing sandbox, from `claude/vibe-fault.sh`): the job, review round or verify step goes back to `queued` as for a usage limit, and `fault` gets the cause. A round runs again whole. If a repair session faults, its job runs again from the checks. If it faults and leaves uncommitted edits, the job fails with no push, and the runner still writes `fault`. If a fix session faults and leaves uncommitted edits, the round fails and the runner still writes `fault`. The third fault of one job or round ends it `failed`, and so does the fifth usage limit or API error.
+- Environment fault (failed login, unknown CLI option or missing sandbox, from `claude/vibe-fault.sh`): the job, review round or verify step goes back to `queued` as for a usage limit, and `fault` gets the cause. A round runs again whole. If a repair session faults and leaves no uncommitted edits, its job runs again from the checks. If it faults and leaves uncommitted edits, the job fails with no push, and the runner still writes `fault`. If a fix session faults and leaves uncommitted edits, the round fails and the runner still writes `fault`. The third fault of one job or round ends it `failed`, and so does the fifth usage limit or API error.
 - Preflight before a start, at most every 5 min: `claude/vibe-preflight.sh` checks the Claude login. `gh auth status` checks the GitHub login when `gh` exists. `df` checks for 10 GB free in `$HOME`. A failed check writes `fault`. While `fault` exists, the runner runs the preflight and one `haiku` test call every 5 min. It makes no test call while `limit` is active, and a usage limit from the test call goes to `limit`. When all pass, it deletes `fault`.
   The preflight writes its warnings to `warn`: 3 days before the claude.ai login expires, and 30 days before the token file is one year old. A warning stops no start.
 - Gate: after the agent (after the last review round and the verify step when due), before the PR, `bash -c` of `.vibe-jobs/gate` from a fresh fetch of `origin/<default>` — never from the job's branch — in the job's worktree. Exit code and last 20 lines go to the PR body. No gate file: no step.
@@ -186,7 +186,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 
 ## Fault, limit and pause files
 
-The queue root holds them. A second runner that shares the queue root obeys `limit` and `fault` and ignores `paused`.
+The queue root holds the `limit`, `fault`, `paused` and `warn` files. A second runner that shares the queue root obeys `limit` and `fault` and ignores `paused`.
 It reads its agent's log with `<agent>/vibe-fault.sh LOG`, which prints `fault <text>`, `limit <epoch>` or nothing.
 
 | File | Holds | Written by | Deleted by | Effect |

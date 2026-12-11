@@ -474,7 +474,7 @@ job_checks() {
     if ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; then
       wt="$(jstate "$d" worktree)"
       # A half repair fails the job with no publish, as a half review fix does. A rerun would check the uncommitted
-      # edit. Its fault or limit still stops the starts.
+      # edit. The repair session's fault or limit still stops the starts.
       # shortcut: untracked files do not count (sandbox placeholders); count them once a leftover skips a job.
       if [[ -n "$(agent_git -C "$wt" status --porcelain -uno)" ]]; then
         cause_set "$cause" >/dev/null
