@@ -769,6 +769,23 @@ EOF
   [ "$(cat "$Q/01-a/check")" = 0 ]
 }
 
+@test "fault: a repair session cut off with a half repair fails the job, publishes nothing and still writes fault" {
+  local r w
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = repair ]; then echo fixed >work.txt && echo '$AUTH401' && exit 1; fi
+EOF
+  mkjob 01-a "$r" task-a ok 'check=grep -q fixed work.txt'
+  drain
+  w="$(cat "$Q/01-a/worktree")"
+  [ "$(cat "$Q/01-a/status")" = failed ]
+  [ "$(cat "$Q/01-a/note")" = "check failed: grep -q fixed work.txt → repair failed; $w has uncommitted changes" ]
+  [ ! -e "$Q/01-a/recheck" ]
+  [ ! -e "$Q/01-a/pr" ]
+  [ -z "$(grep -E '^pr (create|ready)' "$STUBS/gh.log" || true)" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+}
+
 @test "fault: the third fault of one job ends it failed, as the test call passes each time" {
   local r i
   r="$(make_repo proj)"

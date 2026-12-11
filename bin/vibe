@@ -446,7 +446,7 @@ checks_red() {
 # job_checks JOB — checks_red after the agent or the last review round. A red one: the job's session repairs once,
 # then both run again. False when the job ended: a stop, the hang guard, or still red (pushed, a draft PR, failed).
 job_checks() {
-  local d="$1" rc=0 n ev cause
+  local d="$1" rc=0 n ev cause wt
   checks_red "$d"
   if stopped "$d" || hung "$d"; then return 1; fi
   [[ -n "$RED" ]] || return 0
@@ -470,10 +470,21 @@ job_checks() {
     ev="$(grep '"type":"result"' "$d/repair.log" | tail -n 1 || true)"
     cause="$(agent_fault "$d/repair.log")"
     rm -f "$d/repair.log"
-    if { ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; } && job_requeue "$d" "$cause"; then
-      # A job's rerun starts at the checks. A round runs again whole.
-      if [[ -z "$(jget "$d/job" review)" ]]; then : >"$d/recheck"; fi
-      return 1
+    if ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; then
+      wt="$(jstate "$d" worktree)"
+      # A half repair fails the job with no publish, as a half review fix does: a rerun would check the uncommitted
+      # edit. Its fault or limit still stops the starts.
+      # shortcut: untracked files do not count (sandbox placeholders); count them once a leftover skips a job.
+      if [[ -n "$(agent_git -C "$wt" status --porcelain -uno)" ]]; then
+        cause_set "$cause" >/dev/null
+        job_end "$d" failed "check failed: $RED → repair failed; $wt has uncommitted changes"
+        return 1
+      fi
+      if job_requeue "$d" "$cause"; then
+        # A job's rerun starts at the checks. A round runs again whole.
+        if [[ -z "$(jget "$d/job" review)" ]]; then : >"$d/recheck"; fi
+        return 1
+      fi
     fi
     checks_red "$d"
     if stopped "$d" || hung "$d"; then return 1; fi
