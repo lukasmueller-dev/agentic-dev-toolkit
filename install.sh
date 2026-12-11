@@ -327,9 +327,20 @@ in_map() {
   return 1
 }
 
+# mirror_dir DIR — true when the map links into DIR as a skill mirror.
+mirror_dir() {
+  local rec rest
+  for rec in ${MAP[@]+"${MAP[@]}"}; do
+    rest="${rec#*	}"
+    if [[ "${rest#*	}" == gemini-skills && "${rest%%	*}" == "$1"/* ]]; then return 0; fi
+  done
+  return 1
+}
+
 # orphan_links — one path per line: symlinks sitting directly in a managed
 # directory that this repo owns, that resolve to nothing, and that no map
-# entry claims.
+# entry claims. In a mirror dir the map fills, a live link no entry claims
+# counts too: a skill that a local one shadows leaves its old entries there.
 #
 # Deliberately not recursive. ~/.claude/agents and ~/.claude/hooks are
 # whole-directory symlinks into the repo, so descending would walk repo files
@@ -341,7 +352,7 @@ orphan_links() {
     [[ -d "$dir" ]] || continue
     for l in "$dir"/*; do
       [[ -L "$l" ]] || continue # the unmatched glob lands here too
-      if [[ -e "$l" ]]; then continue; fi
+      if [[ -e "$l" ]] && ! mirror_dir "$dir"; then continue; fi
       owned_by_repo "$l" || continue
       if in_map "$l"; then continue; fi
       printf '%s\n' "$l"

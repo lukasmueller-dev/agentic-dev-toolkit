@@ -646,6 +646,26 @@ fake_repo() {
   [ -L "$m/local-one/SKILL.md" ]
 }
 
+@test "gemini mirror: a skill that a local one shadows loses its old entries, a link in a foreign dir stays" {
+  local r m="$HOME/.gemini/config/skills"
+  r="$(fake_repo)"
+  printf 'x\n' >"$r/vendor/skills/ext-one/extra.md"
+  "$r/install.sh" gemini >/dev/null
+  [ -L "$m/ext-one/extra.md" ]
+  mkdir -p "$m/own-skill"
+  ln -s "$r/skills/local-one/SKILL.md" "$m/own-skill/SKILL.md" # a hand-made link into the repo
+  mkdir -p "$r/skills/ext-one" # a local skill now shadows the vendored one
+  printf 'local\n' >"$r/skills/ext-one/SKILL.md"
+
+  run "$r/install.sh" doctor gemini
+  [[ "$(printf '%s\n' "$output" | plain)" == *"ext-one/extra.md"*"orphaned"* ]] || false
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$m/ext-one/SKILL.md")" = "$r/skills/ext-one/SKILL.md" ]
+  [ ! -L "$m/ext-one/extra.md" ]
+  [ -L "$m/own-skill/SKILL.md" ]
+}
+
 @test "gemini mirror: --uninstall removes the links and the dirs it emptied, nothing else" {
   local r m="$HOME/.gemini/config/skills"
   r="$(fake_repo)"

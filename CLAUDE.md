@@ -155,6 +155,7 @@ Rules the installer keeps, which any change must preserve:
   meant for install destinations. A dangling link at a *mapped* path is a
   different diagnosis (`dangling`, its source is missing) and is excluded.
   One exception: an owned `~/.gemini/vibe-job.sh` link goes, though its target exists.
+  A second: in a `~/.gemini/config/skills/<name>/` mirror dir the map fills, an owned link no map entry claims goes too.
 
 ### The file that is merged, not symlinked
 
