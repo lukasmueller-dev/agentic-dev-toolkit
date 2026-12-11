@@ -94,7 +94,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Pipeline: Agent, First checks, one box per skill of the job in step order, then Final checks, PR and Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
   A skill box is named `/<skill>`: `code` reads `/code-review`, `app` reads `/verify-*`. It shows its round count and each round's result. A skill the job lacks gets no box.
   `app` and `blast-radius` run as one verify step with one verdict, so both boxes read "shared verdict". With no `verify-*` skill in the repo, `/verify-*` reads "no verify skill".
-  The First checks box shows the gate and `check=` that run after the agent, before the first review round. It reads `repaired` after a repair. A job with no review step has no First checks box.
+  The First checks box shows the gate and `check=` that run after the agent, before the first review round. It reads `repaired` after a repair. A job with no review step, or with no gate and no `check=`, has no First checks box.
   Final checks holds `gate` and `check`; a job with no check shows a dashed Final checks box. A report job's PR box reads `report`. A dashed box with no label reads "not in this job".
   The page opens the first box that needs you, has failed or is running. If there is none, it opens the last done box.
   The content of the job area is at most 1680 px wide.

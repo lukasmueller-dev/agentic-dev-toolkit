@@ -238,7 +238,7 @@ q() { jq -r "$1" "$DOC"; }
   local b="$Q/20261207-100000-proj-a"
   rjob "$Q" "${b##*/}" queued /x/proj a
   state
-  [ "$(q '.jobs[0].steps | map(.name) | join(",")')" = "agent,first-checks,code,unslop,blast-radius,gate,pr" ]
+  [ "$(q '.jobs[0].steps | map(.name) | join(",")')" = "agent,code,unslop,blast-radius,gate,pr" ]
   echo "done" >"$b/status"
   rjob "$Q" "${b##*/}-review1" "done" /x/proj a review=1 step=code
   rjob "$Q" "${b##*/}-review2" "done" /x/proj a review=2 step=unslop
@@ -294,6 +294,15 @@ q() { jq -r "$1" "$DOC"; }
   echo '$ make gate' >"$Q/20261207-110000-proj-b/gate.log"
   state
   [ "$(q '.jobs[] | select(.branch == "b") | .steps | map(.name) | join(",")')" = "agent,gate,pr" ]
+  # No check= and no gate file in the repo: no to-do box, because nothing will run.
+  local r="$BATS_TEST_TMPDIR/repo" names='.jobs[] | select(.branch == "c") | .steps | map(.name) | join(",")'
+  mkdir -p "$r/.vibe-jobs"
+  rjob "$Q" 20261207-120000-repo-c queued "$r" c after=code
+  state
+  [ "$(q "$names")" = "agent,code,gate,pr" ]
+  : >"$r/.vibe-jobs/gate"
+  state
+  [ "$(q "$names")" = "agent,first-checks,code,gate,pr" ]
 }
 
 @test "step marks: a running round with check.log and no gate.log is done, the gate step is skipped and check runs" {
