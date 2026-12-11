@@ -338,8 +338,8 @@ mirror_dir() {
 
 # orphan_links — one path per line: symlinks sitting directly in a managed
 # directory that this repo owns, that resolve to nothing, and that no map
-# entry claims. In a mirror directory the map fills, it also returns a live link that no entry claims.
-# A local skill that takes over the name of a vendored one leaves such links.
+# entry claims. In a directory that holds a gemini-skills map entry, it also returns a live link that no map entry claims.
+# A local skill with the same name as a vendored skill hides the vendored entries from the map, so links from an earlier install stay live and unclaimed.
 #
 # Deliberately not recursive. ~/.claude/agents and ~/.claude/hooks are
 # whole-directory symlinks into the repo, so descending would walk repo files
