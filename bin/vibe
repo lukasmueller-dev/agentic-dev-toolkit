@@ -1540,6 +1540,9 @@ cmd_queue_run() {
       # A failed prepare can pause the queue, and a running job can write fault or limit, during this pass.
       can_start || break
       [[ " $busy " != *" $(branch_key "$d") "* ]] || continue
+      # env_pass can take minutes: skip a job cancelled or archived since the list. jstate gives "" for a gone dir.
+      [[ -f "$d/job" ]] || continue
+      case "$(jstate "$d" status)" in "" | queued) ;; *) continue ;; esac
       echo running >"$d/status"
       (job_prepare "$d") >>"$d/runner.log" 2>&1 || true
       if [[ "$(jstate "$d" status)" != running || ! -s "$d/worktree" ]]; then

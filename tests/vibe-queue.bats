@@ -764,6 +764,24 @@ EOF
   grep -q -- '--resume sess-01-a ' "$STUBS/claude.log"
 }
 
+@test "fault: a job cancelled or archived during the test call does not start" {
+  local r
+  r="$(make_repo proj)"
+  mkjob 01-a "$r" task-a ok
+  mkjob 02-b "$r" task-b ok
+  echo "Claude login: expired" >"$XDG_STATE_HOME/vibe/fault"
+  cat >"$STUBS/claude.more" <<EOF
+case "\$prompt" in "Run the Bash command"*) echo skipped >"$Q/01-a/status" && mv "$Q/02-b" "$BATS_TEST_TMPDIR/02-b" ;; esac
+EOF
+  drain
+  [ "$status" -eq 0 ]
+  [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
+  [ "$(cat "$Q/01-a/status")" = skipped ]
+  [ ! -e "$BATS_TEST_TMPDIR/02-b/status" ]
+  # the test call is the only claude call
+  [ "$(grep -c '' "$STUBS/claude.log")" = 1 ]
+}
+
 @test "fault: a failed check (Claude login, gh, disk) blocks a start and names the check" {
   local r f="$XDG_STATE_HOME/vibe/fault"
   r="$(make_repo proj)"
