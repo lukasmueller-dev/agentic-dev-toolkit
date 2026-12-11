@@ -770,8 +770,8 @@ EOF
 }
 
 @test "claude settings: agent jobs get no ssh transport through git or rsync, which run unsandboxed" {
-  # The user baseline's excludedCommands (git clone/pull/push, rsync) run outside the sandbox with the real keys;
-  # a deny rule sees only the command text, so the transport is shut off with env instead.
+  # The user baseline's excludedCommands (git clone/pull/push, rsync) run outside the sandbox with the real keys.
+  # A deny rule sees only the command text, so env turns ssh off by default; the next test guards the override.
   local gap rsh src="$BATS_TEST_TMPDIR/src"
   gap="$(jq -er '.env.GIT_ALLOW_PROTOCOL' "$REPO_ROOT/claude/vibe-job-settings.json")"
   rsh="$(jq -er '.env.RSYNC_RSH' "$REPO_ROOT/claude/vibe-job-settings.json")"
@@ -799,6 +799,35 @@ EOF
     env RSYNC_RSH="$rsh" rsync -a "$src/" "$BATS_TEST_TMPDIR/dst/"
     [ -f "$BATS_TEST_TMPDIR/dst/f" ]
   fi
+}
+
+@test "claude settings: a job command cannot reset the git and rsync ssh guard" {
+  # env is a default: a leading VAR=x, env -u or unset on the command line beats it. Best effort:
+  # a rule matches text, so it misses a split name and the rsync -ave cluster form (see CLAUDE.md).
+  local c rule pat hit f="$REPO_ROOT/claude/vibe-job-settings.json"
+  for c in 'GIT_ALLOW_PROTOCOL=ssh git push git@h:r' 'cd x && GIT_ALLOW_PROTOCOL=ssh git pull' \
+    'env -u GIT_ALLOW_PROTOCOL git clone git@h:r' 'RSYNC_RSH=ssh rsync -a f h:/p' \
+    'GIT_SSH_COMMAND=ssh git pull' 'GIT_SSH=/x git push' 'unset RSYNC_RSH; rsync -a f h:/p'; do
+    hit=no
+    while IFS= read -r rule; do
+      pat="${rule#Bash(}"
+      pat="${pat%)}"
+      # shellcheck disable=SC2254
+      case "$c" in $pat) hit=yes ;; esac
+    done < <(jq -r '.permissions.deny[] | select(startswith("Bash(*"))' "$f")
+    [ "$hit" = yes ]
+  done
+  # a plain local clone or rsync names none of the variables
+  for c in 'git clone /tmp/src /tmp/dst' 'git pull' 'rsync -a a/ b/'; do
+    hit=no
+    while IFS= read -r rule; do
+      pat="${rule#Bash(}"
+      pat="${pat%)}"
+      # shellcheck disable=SC2254
+      case "$c" in $pat) hit=yes ;; esac
+    done < <(jq -r '.permissions.deny[] | select(startswith("Bash(*"))' "$f")
+    [ "$hit" = no ]
+  done
 }
 
 @test "claude settings: agent jobs have no unsandboxed escape and no default-branch push" {

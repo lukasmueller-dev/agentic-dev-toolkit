@@ -24,6 +24,9 @@
       "Bash(ssh:*)",
       "Bash(scp:*)",
       "Bash(sftp:*)",
+      "Bash(*GIT_ALLOW_PROTOCOL*)",
+      "Bash(*RSYNC_RSH*)",
+      "Bash(*GIT_SSH*)",
       "mcp__plugin_runpod_runpod__*",
       "Read(~/.config/vibe/claude-token)",
       "Read(~/.ssh/**)"
