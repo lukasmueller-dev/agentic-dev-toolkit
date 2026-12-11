@@ -38,6 +38,13 @@ web_port=7341      # the page endpoint, 127.0.0.1 only (step 3)
 web_login=         # your tailnet login; empty: every page read gets 403
 ```
 
+Optional: a token for the jobs that does not expire with the claude.ai login. The job adapters export it as `CLAUDE_CODE_OAUTH_TOKEN`; Remote Control and your sessions keep the login.
+
+```bash
+claude setup-token                                 # prints a token, valid one year
+(umask 077 && cat >~/.config/vibe/claude-token)    # paste the token, then Ctrl-D
+```
+
 Optional, per repo: a gate the job sandbox cannot run (docker, hardware).
 Commit it to the default branch; the runner reads it from there on `origin`.
 
@@ -120,7 +127,7 @@ curl -s -H 'Tailscale-User-Login: <web_login>' http://127.0.0.1:7341/settings   
 ```bash
 vibe queue state                                    # the queue as one JSON document: docs/queue-state.schema.json (bin/vibe-state)
 vibe queue settings                                 # the Settings page's facts as JSON: commit, toolkit, servers, conf
-vibe queue wait                                     # blocks until news, then one line each: `<state> <id> <pr|->`, `needs-you <id> <text>`
+vibe queue wait                                     # blocks until news, then one line each: `fault <text>`, `warn <text>`, `<state> <id> <pr|->`, `needs-you <id> <text>`
 vibe queue babysit https://claude.ai/code/<id>      # records the babysit session for the page; a new call writes over it
 journalctl --user -u vibe-queue -f                 # the runner's log
 vibe queue run --claude --drain                     # by hand, without the service: until nothing can start
@@ -131,6 +138,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - FIFO by id `<YYYYMMDD-HHMMSS>-<repo>-<branch>`; a follow-up starts once its job has an `ended` file. `vibe queue archive` skips a final job that has a `pid` file and no `ended` file: its process still writes.
 - At most 8 jobs run at once (`RUN_MAX` in `bin/vibe`). One job per branch at a time.
 - `vibe queue add --now` starts the job before the other queued jobs. `vibe queue pause`: no new start; running jobs finish.
+- Breaker: 3 jobs in a row end `failed`, each less than 5 min after its start. Then `paused` gets `<id>: <note>` of the third job, and no job starts. Any other end sets the count to 0. A stop does not count. Only `vibe queue resume` deletes `paused`.
 - A job file with `wait=<job id>` starts once job `<id>` (with its review rounds and verify step) ended `done` and its PR, if any, is `MERGED`; any other end (failed, skipped, archived or closed unmerged, no such job) ends it `blocked`, note `waits for <id>, which ended without a merge`. `retry` drops `wait=`.
 - `vibe queue conf <key>=<value>` sets one `queue.conf` key: `after`, `review_*`, `memory_max`; other keys and bad values are refused.
 - `vibe queue stage [--start] <dir>...` queues the dirs as `add` does, with status `staged`. The runner starts a staged job only after `vibe queue start <id>...` makes it `queued`. `--start` queues the dirs at once. A session adds a job and starts it on approval; "hold" only stages it.
@@ -145,6 +153,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - Usage limit (a `rejected` `rate_limit_event` in the log): the job goes back to `queued` in its own worktree, nothing pushed; no job starts until the reset. The retry resumes the saved session.
 - Environment fault (failed login, unknown CLI option or missing sandbox, from `claude/vibe-fault.sh`): the job, review round or verify step goes back to `queued` as for a usage limit, and `fault` gets the cause. A round runs again whole. If a repair session faults, its job runs again from the checks. If a fix session faults and leaves uncommitted edits, the round fails and the runner still writes `fault`. The third fault of one job or round ends it `failed`.
 - Preflight before a start, at most every 5 min: `claude/vibe-preflight.sh` checks the Claude login. `gh auth status` checks the GitHub login when `gh` exists. `df` checks for 10 GB free in `$HOME`. A failed check writes `fault`. While `fault` exists, the runner runs the preflight and one `haiku` test call every 5 min. It makes no test call while `limit` is active, and a usage limit from the test call goes to `limit`. When all pass, it deletes `fault`.
+  The preflight writes its warnings to `warn`: 3 days before the claude.ai login expires, and 30 days before the token file is one year old. A warning stops no start.
 - Gate: after the agent (after the last review round and the verify step when due), before the PR, `bash -c` of `.vibe-jobs/gate` from a fresh fetch of `origin/<default>` — never from the job's branch — in the job's worktree. Exit code and last 20 lines go to the PR body. No gate file: no step.
 - `check=<one shell line>` in the job file: the job's done-when as a command. After the gate it runs in the worktree, unsandboxed; exit code in `check`, output in `check.log` and the PR body.
 - Repair: a red gate or check after a `done` agent or the last review round resumes the job's session once with the command and its last 40 lines, then runs both again. Still red: push, a draft PR, `failed`, note `check failed after repair: <command>`.
@@ -174,6 +183,18 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - A `SPEC.md` job that ticks a milestone and leaves one open queues the next, with the same prompt.
 - A restart of the service stops only the runner (`KillMode=process`); running jobs finish and write their own status.
 - Memory: each agent, and the gate, runs in its own systemd scope with `MemoryMax=<memory_max>`, no swap. Past it the kernel kills the biggest process in that scope; oomd picks one scope too. The agent killed: `failed`, `agent killed (SIGKILL)`; a test it ran: the agent sees the kill and goes on. Other jobs and the runner keep running. `memory_max` is read at runner start.
+
+## Fault, limit and pause files
+
+The queue root holds them. A second runner that shares the queue root obeys `limit` and `fault` and ignores `paused`.
+It reads its agent's log with `<agent>/vibe-fault.sh LOG`, which prints `fault <text>`, `limit <epoch>` or nothing.
+
+| File | Holds | Written by | Deleted by | Effect |
+| --- | --- | --- | --- | --- |
+| `limit` | an epoch | any runner: a usage-limit reset, or now + 15 min after an API 5xx; the later epoch stays | `vibe queue unlimit` | no runner starts an agent call before the epoch |
+| `fault` | one line: the fault and its fix | any runner: a fault in an agent log; `vibe queue run`: a failed preflight check or test call | `vibe queue run` only, when the preflight and the test call pass | no runner starts an agent call |
+| `paused` | empty, or `<id>: <note>` from the breaker | `vibe queue pause`, the breaker | `vibe queue resume` only | `vibe queue run` starts no job |
+| `warn` | one warning per line | `vibe queue run`: the preflight | `vibe queue run`: a preflight with no warning | none: news for `vibe queue wait` |
 
 ## Page reads
 
@@ -205,9 +226,10 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 | `queue/<id>-verify/` | the verify step: `verify.json` (checker stream-json, then its result event), `verify` (the `V:` verdict), `verify-skip` (`no verify skill` or empty, written before the checker starts), `agent/evidence/` (screenshots, logs) |
 | `archive/<YYYY-MM>/<id>/` | reviewed jobs (`vibe queue archive`); the runner deletes each after 30 days |
 | `web/` | the queue page: the React build of the repo's `web/` (`install.sh`) |
-| `paused` | `vibe queue pause` |
+| `paused`, `fails` | `vibe queue pause`, or the breaker's `<id>: <note>`; the count of quick failures in a row |
 | `limit` | no starts before this epoch: the latest usage-limit reset, or 15 min after an API 5xx |
 | `fault` | no starts: one line, the environment fault or the failed check; only the runner deletes it |
+| `warn` | the preflight's warnings, one per line |
 | `wait-seen` | the news lines of the last `vibe queue wait` read: the next `wait` starts from them |
 | `babysit` | the babysit session's URL (`vibe queue babysit`); `vibe queue state` adds its `busy`/`idle`/`gone`/`unknown` from the agent's `sessions/*.json` |
 
@@ -225,9 +247,9 @@ One chat session watches the whole queue and takes the reviews. Sessions that ad
 
 - Start prompt: `Babysit the vibe queue: use the dev-queue-babysit skill.` (the page's "New babysit session" link).
 - It runs `vibe queue babysit <its URL>`, then keeps `vibe queue wait` running in the background.
-- News: a job ends `done`, `failed`, `blocked` or `skipped`; its PR is `merged` or `closed`; a new `needs_you[]` entry. `wait` reads the state every 30 s (`VIBE_WAIT_EVERY`) and prints the lines not in `wait-seen`, the lines of its last read. A failed read exits 1.
+- News: a job ends `done`, `failed`, `blocked` or `skipped`; its PR is `merged` or `closed`; a new `needs_you[]` entry; a new `fault`, once until it clears; a new `warn` line. `wait` reads the state every 30 s (`VIBE_WAIT_EVERY`) and prints the lines not in `wait-seen`, the lines of its last read. A failed read exits 1.
 - One `wait` at a time: two share `wait-seen` and split the news.
-- Per batch of news: one short message and one push notification. No news: it says nothing.
+- Per batch of news: one short message and one push notification. A batch of only `warn` lines gets no push. No news: it says nothing.
 - Alone it only reads. It merges, retries, answers, starts or cancels on your word only.
 
 ## Turns and minutes per job
@@ -242,8 +264,9 @@ The PR footer line ends with the job's size, from the last `result` event of `qu
 
 ## What breaks it
 
-- Every job `failed` at once, log mentions login → the claude.ai login expired; run `/login`, or, after an update, `-p` defaults to `--bare`, which does not read the login: give `claude/vibe-job.sh` the opt-out.
-- Every job `failed`, log says the sandbox cannot start → AppArmor blocks bwrap; add its profile (code.claude.com/docs/en/sandboxing).
+- `fault` names the Claude login → run `claude /login`, or write a new token file (step 1). After an update, `-p` can default to `--bare`, which does not read the login: give `claude/vibe-job.sh` the opt-out.
+- `paused` holds a note → 3 jobs failed in under 5 min; read their logs, repair the cause, run `vibe queue resume`.
+- `fault` names the sandbox → AppArmor blocks bwrap; add its profile (code.claude.com/docs/en/sandboxing).
 - A job `failed`, note `agent killed (SIGKILL)` → past its memory cap, or oomd under memory pressure; raise `memory_max=`, then restart the runner.
 - `no systemd user manager` in the runner log → `systemd-run --user --scope true` fails there; jobs run uncapped in the service's cgroup, where one oomd kill takes them all.
 - A job `failed`, note `job process died twice` → the process died on both runs (reboot, oomd); read `runner.log` and `log`, then queue it again.
