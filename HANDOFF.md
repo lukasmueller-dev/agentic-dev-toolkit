@@ -14,17 +14,16 @@
 
 ## State
 
-Milestone 1 of `SPEC.md` is done. `claude/vibe-fault.sh` classifies a log, and `bin/vibe` reads the usage limit through it (`agent_fault`). The three adapters export the token file. Both settings baselines deny reads of the token file. Tests: `tests/vibe-fault.bats`.
+Milestones 1 and 2 of `SPEC.md` are done. The runner requeues a faulted job or round (`job_requeue`), writes `fault`, starts nothing while it exists, runs the preflight (`env_check`, `claude/vibe-preflight.sh`) and the test call (`env_call`), and clears `fault` (`env_pass`). Tests: `fault:` in `tests/vibe-queue.bats`. `docs/vibe-queue.md` names the runner side of `fault`.
 
 ## Next action
 
-Build milestone 2 of `SPEC.md`, the runner:
+Build milestone 3 of `SPEC.md`:
 
-- Requeue a faulted job and write the `fault` file.
-- Start no job while the `fault` file exists.
-- Run a faulted review or verify round again.
-- Run the preflight before a start.
-- Delete `fault` after the preflight and a test call pass.
+- The breaker: `paused` after 3 quick failures.
+- `warn` and `fault` in `vibe queue state` (schema) and `vibe queue wait`.
+- The `dev-queue-babysit` rule.
+- The full `limit`/`fault` contract in `docs/vibe-queue.md`.
 
 ## Blockers
 
@@ -33,5 +32,7 @@ None.
 ## Gotchas (unpromoted)
 
 - The real token file `~/.config/vibe/claude-token` exists on the workstation (mode 600). Tests use a stub file under `$BATS_TEST_TMPDIR`, never the real one.
-- `job_run` drops a `fault` line from `agent_fault` (a `shortcut:` comment marks it): milestone 2 replaces that `case`.
 - A result event does not always start with `"type":"result"`: grep the key anywhere in the line, as `job_result` does.
+- A stub `claude` must answer `auth status` before it writes `claude.log`; else line-count assertions break. `stub_preflight` (tests/helper.bash) stubs `df`.
+- The runner checks on its first pass: a test that keeps a `fault` must make the stub test call fail (`fail_call`).
+- The warnings of milestone 3 can go in `claude/vibe-preflight.sh` as `warn <text>` lines; `env_check` reads only `fault ` lines.
