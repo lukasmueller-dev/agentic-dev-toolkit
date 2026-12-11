@@ -14,16 +14,16 @@
 
 ## State
 
-Milestones 1 and 2 of `SPEC.md` are done. `job_requeue` queues a faulted job or round again and writes `fault`. `queue_order` starts no job while `fault` exists. `env_pass` runs the preflight (`env_check`, `claude/vibe-preflight.sh`) and the test call (`env_call`), and deletes `fault` when they pass. Tests: `fault:` in `tests/vibe-queue.bats`. `docs/vibe-queue.md` describes what the runner does with `fault`.
+Milestones 1 to 3 of `SPEC.md` are done. The breaker (`breaker` in `bin/vibe`) writes `paused` after 3 quick failures. `claude/vibe-preflight.sh` prints `warn` lines, and `env_check` writes them to `warn`. `vibe queue state` has `fault` and `warn`; `vibe queue wait` prints both. `docs/vibe-queue.md` holds the contract table ("Fault, limit and pause files").
 
 ## Next action
 
-Build milestone 3 of `SPEC.md`:
+Do the end action of `SPEC.md`:
 
-- The breaker: `paused` after 3 quick failures.
-- `warn` and `fault` in `vibe queue state` (schema) and `vibe queue wait`.
-- The `dev-queue-babysit` rule.
-- The full `limit`/`fault` contract in `docs/vibe-queue.md`.
+1. Move each decision of `SPEC.md` to `pr.md` in the job dir, under `<details>`.
+2. Add one line to the Key decisions of `PROJECT_STATUS.md`: environment faults requeue the job and pause starts; pointer to the PR.
+3. Promote the gotchas below that still hold to `CLAUDE.md`, or drop them.
+4. `git rm SPEC.md HANDOFF.md` and commit.
 
 ## Blockers
 
@@ -35,4 +35,5 @@ None.
 - A result event does not always start with `"type":"result"`: grep the key anywhere in the line, as `job_result` does.
 - A stub `claude` must answer `auth status` before it writes `claude.log`; else line-count assertions break. `stub_preflight` (tests/helper.bash) stubs `df`.
 - The runner checks on its first pass: a test that keeps a `fault` must make the stub test call fail (`fail_call`).
-- The warnings of milestone 3 can go in `claude/vibe-preflight.sh` as `warn <text>` lines; `env_check` reads only `fault ` lines.
+- A test that makes 3 jobs fail in under 5 min in a row pauses the queue: the breaker counts every quick `failed` end.
+- shellcheck flags `$status` in a bats helper that sits after a `@test` (SC2030, SC2031): put helpers above the tests.
