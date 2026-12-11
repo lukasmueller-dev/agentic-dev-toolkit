@@ -169,7 +169,7 @@ describe("the merge pass reads the newest job of a PR", () => {
 
 describe("the job rows", () => {
   it("gives a row's second line: the stage name and the time, or the time only for a queued, staged, merged or closed job", () => {
-    expect(rowLine(STATE, job("lint"), NOW)).toBe("Final checks · ended 30 min ago");
+    expect(rowLine(STATE, job("lint"), NOW)).toBe("Checks · ended 30 min ago");
     expect(rowLine(STATE, job("docs"), NOW)).toBe("Agent · runs 10 min");
     expect(rowLine(STATE, job("hooks"), NOW)).toBe("Queued 50 min");
     expect(rowLine(STATE, job("old"), NOW)).toBe("Merged 2 h ago");
@@ -236,8 +236,8 @@ describe("stages", () => {
   const at = (id: string, key: string, patch: Partial<Job> = {}) => of(id, patch).stages.find((s) => s.key === key)!;
   const step = (name: string, state: Job["steps"][0]["state"], dir: string | null, text = "") => ({ name, state, text, dir, cmd: "" });
 
-  it("gives Agent, a box per skill in step order, Final checks, PR and Merge", () => {
-    expect(of("queue-ui").stages.map((s) => s.name)).toEqual(["Agent", "/code-review", "Final checks", "PR", "Merge"]);
+  it("gives Agent, a box per skill in step order, Checks, PR and Merge", () => {
+    expect(of("queue-ui").stages.map((s) => s.name)).toEqual(["Agent", "/code-review", "Checks", "PR", "Merge"]);
     const all = [step("agent", "done", "x"), step("code 1", "done", "x-review1"), step("unslop", "done", "x-review1"), step("blast-radius", "done", "x-verify"), step("app", "done", "x-verify")];
     expect(of("queue-ui", { steps: all }).stages.map((s) => [s.key, s.name])).toEqual([
       ["agent", "Agent"],
@@ -245,7 +245,7 @@ describe("stages", () => {
       ["unslop", "/unslop"],
       ["blast-radius", "/blast-radius"],
       ["app", "/verify-*"],
-      ["checks", "Final checks"],
+      ["checks", "Checks"],
       ["pr", "PR"],
       ["merge", "Merge"],
     ]);
@@ -323,7 +323,7 @@ describe("stages", () => {
     expect(of("intro", manual).badge).toBe("ask");
   });
 
-  it("opens a red gate on Final checks: the dir it failed passed its own step", () => {
+  it("opens a red gate on Checks: the dir it failed passed its own step", () => {
     const end = (text: string) => ({ ...STATE, needs_you: [{ kind: "failed" as const, id: "x-verify", text, options: [] }] });
     const red = end("check failed after repair: gate exit 1");
     const run = (st: typeof STATE, steps: Job["steps"], state: Job["state"] = "failed") => {
@@ -338,7 +338,7 @@ describe("stages", () => {
     expect(agentRed.focus).toBe("checks");
     const first = run({ ...red, needs_you: [{ ...red.needs_you[0], id: "x" }] }, [step("agent", "failed", "x"), step("first-checks", "failed", "x", "gate exit 1 after a repair")]);
     expect(first.focus).toBe("first-checks");
-    expect(first.stages.map((s) => s.state).slice(0, 3)).toEqual(["done", "fail", "skip"]); // no review, so no final checks
+    expect(first.stages.map((s) => s.state).slice(0, 3)).toEqual(["done", "fail", "skip"]); // no review, so the `checks` stage is skipped
     const verdict = [step("app", "failed", "x-verify", "fail: the page is blank"), step("gate", "failed", "x-verify", "exit 1")];
     expect(run(red, verdict).stages.find((s) => s.key === "app")!.state).toBe("fail");
     const push = [...verify.slice(0, 3), step("pr", "failed", "x-verify", "push failed")];

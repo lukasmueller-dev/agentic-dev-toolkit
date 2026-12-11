@@ -74,7 +74,7 @@ test("Desk: the top bar, then the job list and the job; the page opens on the fi
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sweep the learning rate");
   await expect(pill(page)).toHaveText("Failed");
   await expect(job(page).getByRole("definition")).toHaveCount(0); // no Status, Stage, Time and Merge list
-  await expect(card(page, "Final checks")).toContainText("not in this job"); // a job with no check keeps a dashed Final checks box
+  await expect(card(page, "Checks")).toContainText("not in this job"); // a job with no check keeps a dashed Checks box
   await expect(page).toHaveTitle("(3) agentic-dev");
   expect((await side(page).boundingBox())!.width).toBe(280);
   // No fullPage on the desk: it resizes the viewport and remounts JobView.
@@ -175,7 +175,7 @@ test("Desk: a job shows its status pill, the needs-you box, the pipeline, the st
   await side(page).getByRole("button", { name: /React queue page/ }).click();
   await expect(pill(page)).toHaveText("Needs you");
   await expect(job(page).getByRole("complementary", { name: "Needs you" })).toHaveText("?Keep the old page one more week?Options: yes · no");
-  await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, /^\/code-review1 roundR1: 2 findings → 2 fixed$/, /^Final checks/, /^PR/, /^Merge/]);
+  await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, /^\/code-review1 roundR1: 2 findings → 2 fixed$/, /^Checks/, /^PR/, /^Merge/]);
   await expect(card(page, "Merge")).toHaveAttribute("aria-expanded", "true");
   await expect(card(page, "/code-review").getByRole("img")).toHaveAccessibleName("done");
   await expect(job(page).getByRole("region", { name: "Stage" })).toContainText("Merge 1 of 2. Waits for your answer.");
@@ -206,7 +206,7 @@ test("Desk: the graph has one open box, the focus stage, with its evidence below
   expect((await boxOf(page, "Merge").boundingBox())!.width).toBeCloseTo(248, 0);
   expect((await boxOf(page, "Agent").boundingBox())!.width).toBeCloseTo(124, 0);
   expect((await boxOf(page, "Agent").boundingBox())!.height).toBeCloseTo(88, 0);
-  await expect(card(page, "Final checks")).toHaveText("Final checksgate"); // a closed box: the name, the label, the note (none here)
+  await expect(card(page, "Checks")).toHaveText("Checksgate"); // a closed box: the name, the label, the note (none here)
   await card(page, "/code-review").click();
   await expect(expanded).toHaveCount(1);
   await expect(card(page, "/code-review")).toHaveAttribute("aria-expanded", "true");
@@ -236,7 +236,7 @@ test("Desk: a switch between two open boxes keeps the band height until the new 
   const height = () => graph(page).evaluate((e) => (e as HTMLElement).offsetHeight);
   await expect.poll(height).toBeGreaterThan(300);
   const tallBand = await height();
-  // Record the lowest band height over all frames until the evidence of Final checks shows; after it the band may shrink.
+  // Record the lowest band height over all frames until the evidence of Checks shows; after it the band may shrink.
   await graph(page).evaluate((e) => {
     const w = window as unknown as { low: number };
     w.low = Infinity;
@@ -247,11 +247,11 @@ test("Desk: a switch between two open boxes keeps the band height until the new 
     };
     look();
   });
-  await card(page, "Final checks").click();
-  await expect(card(page, "Final checks")).toHaveAttribute("aria-expanded", "true");
+  await card(page, "Checks").click();
+  await expect(card(page, "Checks")).toHaveAttribute("aria-expanded", "true");
   await page.waitForTimeout(300);
   release();
-  await expect(boxOf(page, "Final checks").getByRole("region", { name: "Stage" })).toContainText("ok 1 the gate");
+  await expect(boxOf(page, "Checks").getByRole("region", { name: "Stage" })).toContainText("ok 1 the gate");
   expect(await page.evaluate(() => (window as unknown as { low: number }).low)).toBeGreaterThanOrEqual(tallBand);
   await expect.poll(height).toBeLessThan(tallBand); // then the band fits the new box
 });
@@ -309,7 +309,7 @@ test("Desk: Tab to a box outside the view pans the camera to it", async ({ page 
   await page.mouse.up();
   await graph(page).getByRole("button", { name: "Zoom in" }).click();
   await job(page).getByRole("link", { name: "PR #250 ↗" }).focus(); // the last header action
-  for (const name of ["Agent", "/code-review", "Final checks", "PR", "Merge"]) {
+  for (const name of ["Agent", "/code-review", "Checks", "PR", "Merge"]) {
     await page.keyboard.press("Tab");
     await expect(card(page, name)).toBeFocused();
     const b = (await card(page, name).boundingBox())!;
@@ -324,7 +324,7 @@ test("Desk: the open box wraps a long word in its note, and its evidence takes a
   await page.route("**/dev/api/job/*/gate.log", (r) => r.fulfill({ body: `not ok 1 ${path}\n`, contentType: "text/plain" }));
   await open(page, withSteps([at("agent", "done", DOCS), at("gate", "running", DOCS), at("pr", "todo", null)]));
   await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
-  const evidence = boxOf(page, "Final checks").getByRole("region", { name: "Stage" });
+  const evidence = boxOf(page, "Checks").getByRole("region", { name: "Stage" });
   await expect(evidence).toContainText("not ok 1");
   const e = (await evidence.boundingBox())!;
   await page.mouse.move(e.x + e.width / 2, e.y + e.height / 2);
@@ -365,7 +365,7 @@ test("Desk: a drag on a box pulls it and it floats back; the drag does not open 
   await page.mouse.up();
   await expect(card(page, "Agent")).toHaveAttribute("aria-expanded", "false");
   await expect.poll(async () => Math.round((await agent.boundingBox())!.y), { timeout: 8000 }).toBe(Math.round(home.y));
-  await card(page, "Final checks").hover();
+  await card(page, "Checks").hover();
   await expect(boxOf(page, "Agent")).toHaveCSS("opacity", "0.3");
   await expect(boxOf(page, "/code-review")).toHaveCSS("opacity", "1");
   await expect(boxOf(page, "PR")).toHaveCSS("opacity", "1");
@@ -380,7 +380,7 @@ test("Desk: the link from a done box to a running one flows, and stands still wi
   const flow = graph(page).locator('[data-link="flow"]');
   await expect(flow).toHaveCount(1);
   await expect(flow).toHaveCSS("animation-name", "flow");
-  await expect(graph(page).locator('[data-link="strong"]')).toHaveCount(2); // the links from Final checks to PR and from PR to Merge
+  await expect(graph(page).locator('[data-link="strong"]')).toHaveCount(2); // the links from Checks to PR and from PR to Merge
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(flow).toHaveCSS("animation-name", "none");
 });
@@ -423,8 +423,8 @@ test("Desk: a red check opens on its log", async ({ page }) => {
   await page.route("**/dev/api/job/*/gate.log", (r) => r.fulfill({ body: "$ bats tests/\nnot ok 3 the gate\n", contentType: "text/plain" }));
   await open(page);
   await side(page).getByRole("button", { name: /shellcheck the hooks/ }).click();
-  await expect(card(page, "Final checks")).toHaveAttribute("aria-expanded", "true");
-  await expect(card(page, "Final checks").getByRole("img")).toHaveAccessibleName("failed");
+  await expect(card(page, "Checks")).toHaveAttribute("aria-expanded", "true");
+  await expect(card(page, "Checks").getByRole("img")).toHaveAccessibleName("failed");
   await expect(job(page).getByRole("region", { name: "Stage" })).toContainText("not ok 3 the gate");
 });
 
@@ -433,7 +433,7 @@ test("Desk: a running step's evidence refreshes, and once more when the step end
   await page.route("**/dev/api/job/*/gate.log", (r) => r.fulfill({ body: log, contentType: "text/plain" }));
   await open(page, withSteps([at("agent", "done", DOCS), at("gate", "running", DOCS), at("pr", "todo", null)]));
   await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
-  await expect(card(page, "Final checks")).toHaveAttribute("aria-expanded", "true");
+  await expect(card(page, "Checks")).toHaveAttribute("aria-expanded", "true");
   const stage = job(page).getByRole("region", { name: "Stage" });
   await expect(stage).toContainText("line 1");
   log += "line 2\n";
@@ -447,7 +447,7 @@ test("Desk: app and blast-radius get a box each, in step order, marked as one sh
   await page.route("**/dev/api/job/*-verify/round-details.md", (r) => r.fulfill({ body: "**V** — pass\n\nthe page builds\n", contentType: "text/plain" }));
   await open(page, withSteps([at("agent", "done", DOCS), at("app", "done", `${DOCS}-verify`), at("blast-radius", "done", `${DOCS}-verify`), at("pr", "todo", null)]));
   await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
-  await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, "/verify-*shared verdict", "/blast-radiusshared verdictdone", /^Final checks/, /^PR/, /^Merge/]);
+  await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, "/verify-*shared verdict", "/blast-radiusshared verdictdone", /^Checks/, /^PR/, /^Merge/]);
   const stage = job(page).getByRole("region", { name: "Stage" });
   for (const name of ["/verify-*", "/blast-radius"]) {
     await card(page, name.replace("*", "\\*")).click();
@@ -455,15 +455,15 @@ test("Desk: app and blast-radius get a box each, in step order, marked as one sh
   }
 });
 
-test("the first checks box sits before the reviews", async ({ page }) => {
+test("a job with two Checks boxes shows one before the reviews", async ({ page }) => {
   await page.route("**/dev/api/job/*/gate-agent.log", (r) => r.fulfill({ body: "$ bats tests/\nok 1 after the agent\n", contentType: "text/plain" }));
   await page.route("**/dev/api/job/*/check-agent.log", (r) => r.fulfill({ status: 404, json: { error: "no file" } })); // the job has no check=
   const first = { ...at("first-checks", "done", DOCS), text: "repaired" };
   await open(page, withSteps([at("agent", "done", DOCS), first, at("code 1", "running", `${DOCS}-review1`), at("gate", "todo", null), at("pr", "todo", null)]));
   await side(page).getByRole("button", { name: /docs: trim the README/ }).click();
-  await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, "First checksdonerepaired", /^\/code-review/, /^Final checks/, /^PR/, /^Merge/]);
-  await card(page, "First checks").click();
-  const stage = boxOf(page, "First checks").getByRole("region", { name: "Stage" });
+  await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, "Checksdonerepaired", /^\/code-review/, /^Checks/, /^PR/, /^Merge/]);
+  await card(page, "Checks").first().click(); // two boxes read "Checks"; the first shows the run after the agent
+  const stage = boxOf(page, "Checks").first().getByRole("region", { name: "Stage" });
   await expect(stage).toContainText("ok 1 after the agent");
   await expect(stage).not.toContainText("No evidence yet."); // the absent log leaves no line
   await page.mouse.move(0, 0);
@@ -584,7 +584,7 @@ test("Desk: no button but the filters, repo labels, job rows, stage boxes, the g
   const writes = await open(page, { ...STATE, paused: true });
   await expect(bar(page).getByText("Paused")).toBeVisible();
   await expect(rows(page)).toHaveCount(8); // the open jobs
-  await expect(job(page).getByRole("list").getByRole("button")).toHaveCount(4); // only Agent, Final checks, PR and Merge, because the job has no skill step
+  await expect(job(page).getByRole("list").getByRole("button")).toHaveCount(4); // only Agent, Checks, PR and Merge, because the job has no skill step
   await expect(graph(page).getByRole("button", { name: /^(Zoom in|Zoom out|Fit the graph)$/ })).toHaveCount(3);
   await expect(page.getByRole("button")).toHaveCount(3 + 3 + 8 + 4 + 3 + 1);
   await bar(page).getByRole("link", { name: "Recurring" }).click();
@@ -674,7 +674,7 @@ test.describe("a phone, 390x844", () => {
     await expect(pill(page)).toHaveText("Needs you");
     await expect(job(page).getByRole("definition")).toHaveCount(0);
     await expect(job(page).getByRole("complementary", { name: "Needs you" })).toHaveText("?Keep the old page one more week?Options: yes · no");
-    await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, /^\/code-review/, /^Final checks/, /^PR/, /^Merge/]);
+    await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, /^\/code-review/, /^Checks/, /^PR/, /^Merge/]);
     await expect(stage(page, "Merge")).toHaveAttribute("aria-pressed", "true");
     await expect(job(page).getByRole("region", { name: "Stage" })).toHaveText("Merge 1 of 2. Waits for your answer.");
     await stage(page, "/code-review").click();
