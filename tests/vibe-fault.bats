@@ -30,6 +30,19 @@ classify() {
   [ "$status" -eq 0 ]
 }
 
+# preflight AUTH-JSON — vibe-preflight.sh with a `claude auth status` that prints AUTH-JSON.
+preflight() {
+  printf '#!/bin/sh\necho %q\n' "$1" >"$S/bin/claude"
+  run bash "$REPO_ROOT/claude/vibe-preflight.sh"
+  [ "$status" -eq 0 ]
+}
+
+# day_in SECONDS — the local date SECONDS from now, GNU or BSD date.
+day_in() {
+  local t=$(($(date +%s) + $1))
+  date -d "@$t" +%F 2>/dev/null || date -r "$t" +%F
+}
+
 # adapters — run the three adapters against the stub `claude`.
 adapters() {
   VIBE_JOB_DIR="$S/job" bash "$REPO_ROOT/claude/vibe-job.sh" "$S/wt" t sonnet "$S/prompt.md"
@@ -105,19 +118,6 @@ adapters() {
   jq -es --arg r "$r" --argjson f "$f" \
     'all(.[]; (.permissions.deny | index($r)) and (.sandbox.credentials.files | index($f)))' \
     "$REPO_ROOT/claude/settings.json" "$REPO_ROOT/claude/vibe-job-settings.json"
-}
-
-# preflight AUTH-JSON — vibe-preflight.sh with a `claude auth status` that prints AUTH-JSON.
-preflight() {
-  printf '#!/bin/sh\necho %q\n' "$1" >"$S/bin/claude"
-  run bash "$REPO_ROOT/claude/vibe-preflight.sh"
-  [ "$status" -eq 0 ]
-}
-
-# day_in SECONDS — the local date SECONDS from now, GNU or BSD date.
-day_in() {
-  local t=$(($(date +%s) + $1))
-  date -d "@$t" +%F 2>/dev/null || date -r "$t" +%F
 }
 
 @test "preflight: a login that expires within 3 days warns; an expired one with no token file is a fault only" {
