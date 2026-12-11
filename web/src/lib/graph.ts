@@ -50,7 +50,7 @@ export function zoomAt(v: View, factor: number, px: number, py: number): View {
   return { k, x: px - (px - v.x) * f, y: py - (py - v.y) * f };
 }
 
-/** The view panned so box N lies 20 px or more inside the band; the same view if it does. */
+/** The view panned so box N lies 20 px or more inside the band, or the same view if the box is already there. */
 export function reveal(v: View, n: Node, bandW: number, bandH: number): View {
   const left = v.x + n.x * v.k;
   const top = v.y + n.y * v.k;
@@ -63,7 +63,7 @@ export function reveal(v: View, n: Node, bandW: number, bandH: number): View {
 /** The zoom factor of a wheel event. */
 export const wheelFactor = (deltaY: number) => Math.exp(-deltaY * 0.0015);
 
-/** The heat after one frame: it moves 3.5 % to TARGET. */
+/** The heat after one frame: it moves 3.5 % of the way to TARGET. */
 export const cool = (a: number, target: number) => a + (target - a) * 0.035;
 
 const placed = (n: Node) => Math.abs(n.x - n.hx) < 0.5 && Math.abs(n.y - n.hy) < 0.5;
@@ -76,7 +76,7 @@ export function snap(nodes: Node[]) {
   for (const n of nodes) Object.assign(n, { x: n.hx, y: n.hy, vx: 0, vy: 0 });
 }
 
-/** Moves two overlapping boxes apart, so they keep 12 px: sideways for boxes side by side, else up or down. A fixed box does not move. Two boxes that sit side by side in the wrong order pass through each other, so a pulled box can get back to its place. */
+/** Moves two overlapping boxes apart, so they are 12 px apart: sideways for boxes side by side, else up or down. A fixed box does not move. Two boxes that sit side by side in the wrong order pass through each other, so a pulled box can get back to its place. */
 function part(p: Node, q: Node, pFixed: boolean, qFixed: boolean) {
   if (pFixed && qFixed) return;
   const ox = Math.min(p.x + p.w + 12 - q.x, q.x + q.w + 12 - p.x);

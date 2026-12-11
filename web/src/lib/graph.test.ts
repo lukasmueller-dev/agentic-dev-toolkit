@@ -96,13 +96,13 @@ describe("the forces", () => {
       gap = Math.min(gap, nodes[3].x - (nodes[2].x + nodes[2].w));
     }
     expect(frames).toBeLessThan(2000);
-    expect(gap).toBeGreaterThan(-2); // 3 passes of a chain of 3 boxes leave at most a px of overlap; without them box 3 lies under the open box
+    expect(gap).toBeGreaterThan(-2); // the 3 overlap passes leave about 1 px of overlap; with no pass, box 3 lies under the open box
     nodes.forEach((n) => expect(Math.abs(n.x - n.hx)).toBeLessThan(0.5));
   });
 
   it("let the neighbours follow a held box, and float it back on release", () => {
     const nodes = row(5);
-    nodes[2].y = 120; // the pointer holds box 2 120 px below its home
+    nodes[2].y = 120; // the pointer holds box 2 at 120 px below its home
     for (let i = 0; i < 120; i++) step(nodes, 0.3, 2, -1);
     expect(nodes[2].y).toBe(120);
     expect(nodes[1].y).toBeGreaterThan(10);

@@ -101,7 +101,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   Links: a link from a done box to a running box is a moving dashed ink line. A link between two done boxes is grey, and any other link is light.
   Camera: `+`, `−` and the wheel zoom between 0.35× and 1.6×. A drag on the empty background pans, and `Fit` fits the row again. The view fits by itself until you zoom or pan.
   A drag on a box moves it, and it moves back on release. A hover dims the boxes and links not joined to the box. With reduced motion, nothing animates.
-  The math (homes, forces, fit, zoom) is in `web/src/lib/graph.ts`.
+  The math (box positions, forces, fit, zoom) is in `web/src/lib/graph.ts`.
 - Badges are plain dots. Done: a grey disc. Failed and waits for you: an ink disc; the row's state word tells them apart. Running: an empty ink ring that pulses. Queued: a thin grey ring. To do: a thin light ring. Not in this job: a dashed ring.
   No state colors: labels, badges, graph links and the phone's pipeline line are ink or grey. Blue marks only hyperlinks, focus and the open box.
 - Stage evidence: the open box shows it. The page fetches it when the box opens, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. Checks: the last 20 lines of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
