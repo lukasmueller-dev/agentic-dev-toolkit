@@ -2,7 +2,7 @@ import type { State } from "@/api";
 import { cn } from "@/lib/utils";
 import { summary } from "@/lib/view";
 
-/** The summary band: five counts, then the next recurring run at the right, or why there is none. On a phone the cells wrap. */
+/** The phone's summary band: four counts, then the next recurring run, or why there is none. The cells wrap. */
 export function Summary({ state, now }: { state: State; now: number }) {
   const s = summary(state, now);
   const cells: [number, string][] = [
@@ -10,20 +10,18 @@ export function Summary({ state, now }: { state: State; now: number }) {
     [s.run, "Running"],
     [s.wait, "Waiting"],
     [s.merged, "PRs merged today"],
-    [s.failed, "Failed today"],
   ];
-  const cell = "flex flex-col pt-2.5 pb-[11px] lg:px-7 max-lg:pr-5";
+  const cell = "flex flex-col pt-2.5 pr-5 pb-[11px]";
   return (
-    <section aria-label="Summary" className="flex-none border-b border-line bg-white max-lg:rounded-[10px] max-lg:border max-lg:shadow-card">
-      <div className="mx-auto box-border flex w-full max-w-[1680px] flex-wrap px-12 max-lg:px-3.5 xl:flex-nowrap">
-        {cells.map(([n, label], i) => (
-          <div key={label} className={cn(cell, "min-w-24 xl:flex-none", i === 0 ? "lg:pl-0" : "lg:border-l lg:border-line")}>
+    <section aria-label="Summary" className="flex-none rounded-[10px] border border-line bg-white shadow-card">
+      <div className="box-border flex w-full flex-wrap px-3.5">
+        {cells.map(([n, label]) => (
+          <div key={label} className={cn(cell, "min-w-24")}>
             <span className="text-[20px] leading-[26px] font-bold tabular-nums">{n}</span>
             <span className="text-[12px] leading-4 text-muted">{label}</span>
           </div>
         ))}
-        {/* Below 1280 px the run takes its own row; from 1280 px it stays on the row and a long value truncates. */}
-        <div className={cn(cell, "min-w-0 basis-full border-t border-line lg:px-0 xl:ml-auto xl:basis-auto xl:border-t-0 xl:border-l xl:pl-7")}>
+        <div className={cn(cell, "min-w-0 basis-full border-t border-line")}>
           <span className="truncate leading-[26px] font-semibold" title={s.next}>
             {s.next}
           </span>

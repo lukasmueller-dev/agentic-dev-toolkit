@@ -326,20 +326,28 @@ const startOfDay = (now: number) => {
   return d.getTime() / 1000;
 };
 
-/** The summary band: jobs that need you, run and wait; PRs merged and jobs failed today; the next recurring run and its caption. */
+/** The counts: jobs that need you, run and wait; PRs merged today; the next recurring run, its caption and its short date (`Dec 12`, null with no run). */
 export function summary(state: State, now: number) {
   const needs = deskRepos(state, "open").reduce((n, g) => n + g.rows.filter((r) => NEEDS.includes(r.badge)).length, 0);
   const run = state.jobs.filter((j) => j.state === "running").length;
   const wait = state.jobs.filter((j) => j.state === "queued" || j.state === "staged").length;
   const today = startOfDay(now);
   const merged = new Set(state.jobs.filter((j) => (j.merged_at ?? 0) >= today).map((j) => j.pr ?? j.id)).size; // each job on a merged PR gets a merged marker
-  const failed = state.jobs.filter((j) => j.state === "failed" && (j.ended_at ?? 0) >= today).length; // `skipped` does not count, because a cancelled job did not fail
   const first = state.recurring
     .filter((r) => r.next_run && r.state !== "invalid")
     .sort((a, b) => (a.next_run! < b.next_run! ? -1 : a.next_run! > b.next_run! ? 1 : 0))[0];
   // Only an invalid row has no next run.
   const none = state.recurring.length ? plural(state.recurring.length, "recurring job is invalid", "recurring jobs are invalid") : "No recurring job";
-  return { needs, run, wait, merged, failed, next: first ? `${first.job} (${repoName(first.repo)}) on ${first.next_run}` : none, nextLabel: first ? "Next recurring run" : "Recurring jobs" };
+  const ymd = first?.next_run?.split("-");
+  return {
+    needs,
+    run,
+    wait,
+    merged,
+    next: first ? `${first.job} (${repoName(first.repo)}) on ${first.next_run}` : none,
+    nextLabel: first ? "Next recurring run" : "Recurring jobs",
+    nextDate: ymd ? `${MONTHS[+ymd[1] - 1]} ${+ymd[2]}` : null,
+  };
 }
 
 /** A duration in words: 10 min, 3 h, 2 d. */
