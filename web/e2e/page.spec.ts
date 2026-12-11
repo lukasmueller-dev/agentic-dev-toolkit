@@ -43,7 +43,7 @@ const boxOf = (page: Page, name: string) => graph(page).locator("li[data-box]").
 
 test("Desk: the top bar, then the job list and the job; the page opens on the first job that needs you", async ({ page }) => {
   const writes = await open(page);
-  await expect(bar(page).getByRole("link", { name: "vibe queue" })).toHaveAttribute("href", "#/");
+  await expect(bar(page).getByRole("link", { name: "agentic-dev" })).toHaveAttribute("href", "#/");
   await expect(bar(page).getByRole("navigation", { name: "Tabs" }).getByRole("link")).toHaveText(["Home", /^Recurring/, "Settings"]);
   await expect(bar(page).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await expect(bar(page).locator("svg")).toHaveCount(0); // no logo
@@ -63,7 +63,7 @@ test("Desk: the top bar, then the job list and the job; the page opens on the fi
   await expect(pill(page)).toHaveText("Failed");
   await expect(job(page).getByRole("definition")).toHaveCount(0); // no Status, Stage, Time and Merge list
   await expect(card(page, "Final checks")).toContainText("not in this job"); // a job with no check keeps a dashed Final checks box
-  await expect(page).toHaveTitle("(3) vibe queue");
+  await expect(page).toHaveTitle("(3) agentic-dev");
   expect((await side(page).boundingBox())!.width).toBeCloseTo(1440 * 0.22, 0);
   // No fullPage on the desk: it resizes the viewport and remounts JobView.
   await page.screenshot({ path: "test-results/desk-1440.png" });
@@ -577,7 +577,7 @@ test("Desk: no button but the filters, job rows, stage boxes, the graph's zoom b
   await bar(page).getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("main").getByLabel("Toolkit")).toContainText("At 1234abc, up to date with origin.");
   await expect(side(page)).toHaveCount(0);
-  await bar(page).getByRole("link", { name: "vibe queue" }).click();
+  await bar(page).getByRole("link", { name: "agentic-dev" }).click();
   await expect(page).toHaveURL(/#\/$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await bar(page).getByRole("link", { name: "Settings" }).click();
@@ -767,11 +767,11 @@ test.describe("a phone, 390x844", () => {
     await expect(page.getByRole("region", { name: "thesis" })).toContainText("proofread");
     await expect(page.getByRole("table")).toHaveCount(0);
     await page.screenshot({ path: "test-results/phone-recurring.png", fullPage: true });
-    await page.getByRole("link", { name: "‹ vibe queue" }).click();
+    await page.getByRole("link", { name: "‹ agentic-dev" }).click();
     await list(page).getByRole("link", { name: "Settings" }).click();
     await expect(page.getByRole("region", { name: "Toolkit" })).toContainText("At 1234abc");
     await page.screenshot({ path: "test-results/phone-settings.png", fullPage: true });
-    await page.getByRole("link", { name: "‹ vibe queue" }).click();
+    await page.getByRole("link", { name: "‹ agentic-dev" }).click();
     await expect(list(page)).toBeVisible();
   });
 
@@ -779,7 +779,8 @@ test.describe("a phone, 390x844", () => {
     await open(page);
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/queue/manifest.webmanifest");
     const manifest = await (await request.get("manifest.webmanifest")).json();
-    expect(manifest).toMatchObject({ name: "vibe queue", display: "standalone", start_url: "./", scope: "./", theme_color: "#fbfaf6" });
+    expect(manifest).toMatchObject({ name: "agentic-dev", short_name: "agentic-dev", display: "standalone", start_url: "./", scope: "./", theme_color: "#fbfaf6" });
+    await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute("content", "agentic-dev");
     expect((await request.get("apple-touch-icon.png")).status()).toBe(200);
   });
 });

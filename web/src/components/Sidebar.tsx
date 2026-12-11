@@ -53,7 +53,7 @@ export function Sidebar(props: { state: State; current: string | undefined; onPi
     >
       {phone && (
         <div className="flex items-center gap-2 px-1">
-          <span className="text-[15px] font-bold">vibe queue</span>
+          <span className="text-[15px] font-bold">agentic-dev</span>
           {state.paused && <span className="text-[12px] text-muted">Paused</span>}
           <span className="ml-auto">{props.babysit}</span>
           {LINKS.map(([key, name]) => (
