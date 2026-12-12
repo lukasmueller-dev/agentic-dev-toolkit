@@ -655,12 +655,12 @@ install_claude_plugins() {
 
 # ---------------------------------------------------------------------------
 # Gemini: the W&B MCP server, merged into mcp_config.json as an entry (traps: gemini/README.md)
-# shortcut: one key for all repos, because mcp_config.json is global; add a key per repo (secrets/<repo>.env) when needed.
+# shortcut: one key for all repos, because mcp_config.json is global; add a key per repo (secrets/<repo>.env) when two repos need different W&B accounts.
 # ---------------------------------------------------------------------------
 GEMINI_MCP="$HOME/.gemini/config/mcp_config.json"
 GEMINI_SECRETS="$HOME/.config/vibe/secrets.env"
 
-# wandb_entry_exists — true when mcp_config.json holds a wandb entry. Call it in an `if`.
+# wandb_entry_exists is true when mcp_config.json holds a wandb entry. Call it in an `if`.
 wandb_entry_exists() {
   command -v jq >/dev/null 2>&1 && [[ -f "$GEMINI_MCP" ]] && jq -e '.mcpServers.wandb' "$GEMINI_MCP" >/dev/null 2>&1
 }
@@ -687,13 +687,13 @@ install_gemini_wandb() {
     esac
     case "$key" in
       "") why="no WANDB_API_KEY= line in $GEMINI_SECRETS" ;;
-      # a comment or an escape in the value: write no key
+      # A value with a comment or an escape gets no entry.
       *[[:space:]]* | *\"* | *\'* | *\\* | *\#*) why="the WANDB_API_KEY value in $GEMINI_SECRETS has a blank, a quote, a backslash or a #; write KEY=value or KEY=\"value\"" ;;
     esac
   fi
   if [[ -z "$why" && -L "$mcp" ]]; then
     mcp="$(link_target "$mcp")" # shortcut: one hop; a chain of links ends at the second one
-    # a target outside ~/.gemini may sit in a dotfiles repo: write no key there
+    # A target outside ~/.gemini may sit in a dotfiles repo, so write no key there.
     case "$(cd -P "$(dirname "$mcp")" 2>/dev/null && pwd)/" in
       "$(cd -P "$HOME/.gemini" && pwd)"/*) ;;
       *) why="$GEMINI_MCP links to $mcp, outside ~/.gemini; add the entry by hand or make the file a regular one" ;;
@@ -705,7 +705,7 @@ install_gemini_wandb() {
     return
   fi
 
-  # the key goes in the environment: an argument shows in `ps`
+  # Pass the key in the environment, because an argument shows in `ps`.
   local base='{}' merged
   if [[ -e "$mcp" ]] && ! base="$(cat "$mcp")"; then
     err "  cannot read $mcp — leaving it alone."
@@ -738,7 +738,7 @@ install_gemini_wandb() {
     err "  cannot write next to $mcp — left as it was."
     return
   fi
-  # a failed write leaves no temp file: it holds the key
+  # Remove the temp file after a failed write, because it holds the key.
   if ! { printf '%s\n' "$merged" >"$tmp" && mv -f "$tmp" "$mcp"; }; then
     rm -f "$tmp"
     err "  cannot write $mcp — left as it was."
