@@ -32,10 +32,10 @@ Its boundaries, "How to ask", Phase 1 and Phase 2 apply to each row here. Its Ph
 ## 2. Loop
 
 1. Run `vibe queue wait` outside the sandbox as a background command with the longest timeout.
-2. `wait` prints lines (`fault <text>`, `warn <text>`, `<state> <id> <pr>`, `needs-you <id> <text>`):
+2. `wait` prints lines (`fault <text>`, `warn <text>`, `<state> <id> <pr>`, `needs-you <id> <text>`, `note <id> <text>`):
    - Run `vibe queue state`.
    - Write one short message: what changed, what needs the user, and the one step for the user (step 3).
-   - Send one push notification with the first line of the message. A batch of only `warn` lines gets no push.
+   - Send one push notification with the first line of the message. A batch of only `warn` and `note` lines gets no push.
    - Run `wait` again.
 3. `wait` ends with no lines (its timeout): run it again and say nothing.
 4. `wait` exits non-zero: tell the user its error. Do not run it again until the user answers.
@@ -46,6 +46,7 @@ Its boundaries, "How to ask", Phase 1 and Phase 2 apply to each row here. Its Ph
   Use the fix in the text, or else the one in "What breaks it" of `docs/vibe-queue.md` in the toolkit.
   The runner deletes `fault` itself when its checks pass, and the queued jobs start again.
 - For each `warn` line, add one line to the message with the fix that the warning names.
+- For each `note` line, add the note to the message. A note gets no step for the user.
 - If `wait` prints `failed` lines and `paused` is true in `vibe queue state`, the breaker paused the queue.
   3 jobs in a row failed, each in under 5 min.
   The step is to repair the cause. Then run `vibe queue resume` on the user's word.

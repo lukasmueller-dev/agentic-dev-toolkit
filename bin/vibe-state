@@ -292,7 +292,7 @@ def main():
     for d in sorted(jobs_kv, key=lambda d: re.sub(r"-review(\d)$", r"-review0\1", os.path.basename(d))):
         branch.setdefault((jobs_kv[d].get("repo", "").rstrip("/"), jobs_kv[d].get("branch", "")), []).append(d)
 
-    needs = []
+    needs, notes = [], []
     groups, jobs = {}, []
 
     def need(kind, d, text, options=(), suffix=""):
@@ -336,7 +336,10 @@ def main():
         cur = [d for d in all_ if d not in archived]
         for d in cur:
             for n, text, options in open_lines(d):
-                need("line", d, text, options, ":%d" % n)
+                if options:
+                    need("line", d, text, options, ":%d" % n)
+                else:  # a note: no answer, no merge block
+                    notes.append({"id": "%s:%d" % (os.path.basename(d), n), "text": text})
         held = [d for d in cur if os.path.exists(os.path.join(d, "merge"))]
         if cur and not live:  # the merge pass writes `merge` in the newest job with the PR (repo_merge in bin/vibe)
             m = (held or cur)[-1]
@@ -375,6 +378,7 @@ def main():
         "warn": [w for w in read(os.path.join(ROOT, "warn")).splitlines() if w.strip()],
         "machines": [{"name": socket.gethostname(), "busy": sum(status(d) == "running" for d in dirs)}],
         "needs_you": needs,
+        "notes": notes,
         "groups": list(groups.values()),
         "jobs": jobs,
         "recurring": recurring(),

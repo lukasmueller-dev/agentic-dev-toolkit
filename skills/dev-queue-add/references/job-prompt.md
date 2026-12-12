@@ -33,7 +33,7 @@ Write these files in the job dir. A human reads them on a phone in a minute.
 
 - `result` — one line: `done: <what changed>`, `blocked: <what blocks, who can unblock>` or `failed: <why>`.
 - `pr.md` — the template below, every `<token>` filled. Line 1 is the title: `agent(<branch>): <what, ≤60 characters>`. The runner adds the Why and Trust lines. Findings outside the diff go in `<details>`.
-- `needs-you` — only for a decision the user must make or a fact the user must know: one item per line, at most 20 words. Put options at the line end as `[a] [b]`; a line without brackets is information only. Everything else goes in `<details>` of `pr.md`.
+- `needs-you` — only for a decision the user must make or a fact the user must know: one item per line, at most 20 words. Put options at the line end as `[a] [b]`. A line that does not end in `[a] [b]` is a note. The page shows it. A note needs no answer and does not block the merge. Everything else goes in `<details>` of `pr.md`.
 
 ## Output template
 

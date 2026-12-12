@@ -23,9 +23,10 @@
 #   vibe queue stop <id>            the runner stops a running job: failed, note stopped, no requeue
 #   vibe queue fix <pr-url> <text>  a follow-up job on the PR's branch: fix <text>
 #   vibe queue choose <id> <n> [<option>]
-#                                   answer needs-you line n: fix on the branch's PR, else retry; no option clears it;
-#                                   a report job: fix queues one fix job from its fix-draft.md; skip and discuss only record the answer
-#   vibe queue wait                 block until news: one line per job end, PR merge or close, new needs-you entry, fault, warning
+#                                   answer needs-you line n. No option clears it. skip on a done job only records it.
+#                                   Another option queues a fix on the branch's PR, else a retry.
+#                                   A report job: fix queues one fix job from its fix-draft.md. skip and discuss only record the answer.
+#   vibe queue wait                 block until news: one line per job end, PR merge or close, new needs-you entry or note, fault, warning
 #   vibe queue babysit <url>        record the babysit session's https:// URL for the page
 #   vibe queue run --<agent> [--drain]
 #                                   the runner (vibe-queue.service); --drain: until nothing can start
@@ -1655,21 +1656,23 @@ merge_pass() {
   done < <(sort -u <<<"$repos")
 }
 
-# open_lines JOB — `<n>. <line>` per non-blank line n of JOB/needs-you that JOB/answered (`<n><tab><option>`) lacks.
+# open_lines JOB [ASK] — `<n>. <line>` per non-blank line n of JOB/needs-you that JOB/answered (`<n><tab><option>`) lacks.
+# ASK=1: only a line with options at its end (`[a] [b]`). A line without options is a note.
 open_lines() {
   [[ -s "$1/needs-you" ]] || return 0
-  awk -F'\t' 'FILENAME == ARGV[1] { a[$1]; next } /[^[:space:]]/ && !(FNR in a) { print FNR ". " $0 }' \
+  awk -F'\t' -v ask="${2:-}" 'FILENAME == ARGV[1] { a[$1]; next }
+    /[^[:space:]]/ && !(FNR in a) && (!ask || /\[[^]]*\][[:space:]]*$/) { print FNR ". " $0 }' \
     <(cat "$1/answered" 2>/dev/null || true) "$1/needs-you"
 }
 
 # review_blocks JOB — " line" and/or " findings" over every job on JOB's branch: the PR's job, its review rounds,
-# verify step and fixes. line: an open needs-you line (open_lines). findings: the last review round of a fix step left
+# verify step and fixes. line: an open needs-you line with options (open_lines ASK). findings: the last review round of a fix step left
 # one open or failed, or the verify step failed (V: fail, dirty, verify failed).
 review_blocks() {
   local j rd="" line="" last v
   while IFS= read -r j; do
     [[ -n "$j" ]] || continue
-    if [[ -n "$(open_lines "$j")" ]]; then line=" line"; fi
+    if [[ -n "$(open_lines "$j" 1)" ]]; then line=" line"; fi
     # Each follow-up copies rounds on, and job dirs sort oldest first: the last one with rounds holds them all.
     if [[ -f "$j/rounds" ]]; then rd="$j"; fi
   done < <(branch_jobs "$(jget "$1/job" repo)" "$(jget "$1/job" branch)")
@@ -1981,11 +1984,10 @@ cmd_queue_fix() {
   echo "queued ${n##*/}"
 }
 
-# vibe queue choose ID N [OPTION] — answer the open needs-you line N of ID (open_lines). OPTION, one of the line's
-# [options]: a done ID with a PR on its branch gets `vibe queue fix` of `<line> → <option>`; else `vibe queue retry ID <option>`.
-# An output=report ID: fix queues one fix job (fix_draft); skip and discuss only record the answer;
-# choose archives a done ID when its last open line gets an answer.
-# No option clears the line. ID/answered records it first; a failed fix or retry takes the record back.
+# vibe queue choose ID N [OPTION] — answer the open needs-you line N of ID (open_lines). No OPTION clears the line.
+# skip on a done ID only records the answer. On an output=report ID, skip and discuss only record it, and fix queues one fix job (fix_draft).
+# Another OPTION queues `vibe queue fix` of `<line> → <option>` for a done ID with a PR on its branch, else `vibe queue retry ID <option>`.
+# A done report ID is archived when no open line with options is left. ID/answered records the answer first. A failed fix or retry takes it back.
 cmd_queue_choose() {
   local d n="${2:-}" opt="${3:-}" line text j url="" old="" rc=0 rep=0
   (($# == 2 || $# == 3)) || die "usage: vibe queue choose <id> <line-number> [<option>]"
@@ -2005,7 +2007,7 @@ cmd_queue_choose() {
   printf '%s\t%s\n' "$n" "$opt" >>"$d/answered"
   if [[ -z "$opt" ]]; then
     echo "cleared line $n of ${d##*/}"
-  elif ((rep)) && [[ "$opt" == skip || "$opt" == discuss ]]; then
+  elif { ((rep)) && [[ "$opt" == skip || "$opt" == discuss ]]; } || [[ "$opt" == skip && "$(jstate "$d" status)" == "done" ]]; then
     echo "line $n of ${d##*/}: $opt"
   elif ((rep)) && [[ "$opt" == fix ]]; then
     fix_draft "$d" || rc=$?
@@ -2019,7 +2021,7 @@ cmd_queue_choose() {
     exit 1
   fi
   # Archive only a done report job; a blocked or failed one still waits for retry.
-  if ((rep)) && [[ -d "$d" && "$(jstate "$d" status)" == "done" && -z "$(open_lines "$d")" ]] && job_settled "$d"; then cmd_queue_archive "$d"; fi
+  if ((rep)) && [[ -d "$d" && "$(jstate "$d" status)" == "done" && -z "$(open_lines "$d" 1)" ]] && job_settled "$d"; then cmd_queue_archive "$d"; fi
 }
 
 # fix_draft JOB — `vibe queue new` of one fix job from JOB/fix-draft.md (templates/job-fix.md): its title, done-when and task as
@@ -2234,13 +2236,14 @@ cmd_queue_settings() {
 }
 
 # wait_news — one line per news item in the queue state (no recurring rows): `fault <text>`, `warn <text>`,
-# `<state> <id> <pr|->`, `needs-you <id> <text>`.
+# `<state> <id> <pr|->`, `needs-you <id> <text>`, `note <id> <text>`.
 wait_news() {
   vibe_state | jq -r '
     (.fault // empty | "fault \(gsub("\n"; " "))"),
     (.warn[] | "warn \(.)"),
     (.jobs[] | select(.state | test("^(done|failed|blocked|skipped|merged|closed)$")) | "\(.state) \(.id) \(.pr // "-")"),
-    (.needs_you[] | "needs-you \(.id) \(.text | gsub("\n"; " "))")'
+    (.needs_you[] | "needs-you \(.id) \(.text | gsub("\n"; " "))"),
+    (.notes[] | "note \(.id) \(.text | gsub("\n"; " "))")'
 }
 
 # vibe queue wait — block until a news line is not in $QROOT/wait-seen; print the new lines.

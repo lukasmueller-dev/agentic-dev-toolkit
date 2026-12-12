@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 // The `vibe queue state` document: docs/queue-state.schema.json. The page only reads: bin/vibe-web has no write route.
 export type NeedKind = "line" | "failed" | "merge" | "conflict";
 export type Need = { kind: NeedKind; id: string; text: string; options: string[] };
+/** A needs-you line without options: no answer, no merge block. */
+export type Note = { id: string; text: string };
 export type JobState = "staged" | "queued" | "running" | "done" | "blocked" | "failed" | "skipped" | "merged" | "closed";
 export type Step = { name: string; state: "todo" | "running" | "done" | "failed"; text: string; dir: string | null; cmd: string; role: "fix" | "check" | null };
 export type Source = { kind: "fix" | "repair" | "retry" | "report" | "recurring"; ref: string };
@@ -44,6 +46,7 @@ export type State = {
   limit: number | null;
   machines: { name: string; busy: number }[];
   needs_you: Need[];
+  notes: Note[];
   groups: unknown[];
   jobs: Job[];
   recurring: Recurring[];

@@ -53,6 +53,9 @@ A box answers one row or one step, and approves that row or step only.
    - each entry of `needs_you[]` (`kind`, `id`, `text`, `options`);
    - each job of `jobs[]` with state `staged`;
    - each job with state `done`, `pr` null, no dir in `needs_you[]` and no running or queued group: a report to read.
+
+   Each entry of `notes[]` (`id`, `text`) is not a row. Show it with the row of its job, or on a line of its own when its job has no row.
+   A note needs no answer and blocks no merge.
 4. Commands take job dirs only. A `line` `id` is `<dir>:<line number>`.
    The dirs of a job are the distinct `dir` values of its `steps[]`, in order: steps share a dir, and `vibe queue archive` stops at a repeated one.
 5. For each row, read the last dir of the job (the last of step 4) under `~/.local/state/vibe/queue/` (under `$XDG_STATE_HOME` when set):
@@ -65,7 +68,7 @@ One action per row:
 | Row | Actions | Command |
 | --- | --- | --- |
 | staged job | `start`, `cancel` | `vibe queue start <id>...`, `vibe queue cancel <id>` |
-| `line` | `choose` an option, `clear` | `vibe queue choose <dir> <n> [<option>]`: a done job with a PR gets a fix job, else a retry; no option clears it; a report job below |
+| `line` | `choose` an option, `clear` | `vibe queue choose <dir> <n> [<option>]`: `skip` on a done job only records it; another option on a done job with a PR gets a fix job, else a retry; no option clears it; a report job below |
 | `failed`, job state `blocked` | `retry` with the answer, `drop` | `vibe queue retry <id> <answer>`: it sends the answer to a `HANDOFF.md` |
 | `failed`, job state `failed` or `skipped` | `retry` with the cause, `drop` | `vibe queue retry <id> [<note>]` |
 | `failed`, job `pr` `push failed` or `PR not created` | `retry`, `drop` | `vibe queue retry <id>`: the new job keeps the worktree; its runner pushes and opens the PR |
@@ -95,7 +98,7 @@ One action per row:
 
     The prompt does not tell the session to show a diff.
     After you start the session or show the prompt, run `vibe queue choose <dir> <n> discuss`.
-  - `choose` archives a `done` report job when you answer its last open line.
+  - `choose` archives a `done` report job when no line with options is open. A note does not keep it in the queue.
 - A chain (`groups[]`) is one decision. A job of it queued or running: no action; show its `progress`.
 - After a row is carried out: `vibe queue archive` with every dir of its job (Phase 1 step 4) for `drop`, `ack`, `fix` and `cancel`.
   For a group: each done job of it. `retry` archives the dir it names; archive the other dirs of its job after it.

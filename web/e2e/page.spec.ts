@@ -297,6 +297,7 @@ test("Desk: a job shows its status pill, the needs-you box, the pipeline, the st
   await side(page).getByRole("button", { name: /React queue page/ }).click();
   await expect(pill(page)).toHaveText("Needs you");
   await expect(job(page).getByRole("complementary", { name: "Needs you" })).toHaveText("?Keep the old page one more week?Options: yes · no");
+  await expect(job(page).getByRole("complementary", { name: "Note" })).toHaveText("The old page stays at /old.");
   await expect(job(page).getByRole("list").getByRole("button")).toHaveText([/^Agent/, /^\/code-review1 roundR1: 2 findings → 2 fixed$/, /^Checks/, /^PR/, /^Merge/]);
   await expect(card(page, "Merge")).toHaveAttribute("aria-expanded", "true");
   await expect(card(page, "/code-review").getByRole("img")).toHaveAccessibleName("done");
