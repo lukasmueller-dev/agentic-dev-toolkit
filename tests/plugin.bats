@@ -141,6 +141,20 @@ setup() {
   [[ "$output" == *'../../docs/harness/claude-code.md'* ]] || false
 }
 
+@test "plugin: the memory hook stays under the 10,000-character hook limit" {
+  # Over the limit, the session gets a file path and a 2,000-character preview.
+  # Measured without this checkout's path, plus 200 characters for a long plugin root.
+  # jq counts characters; ${#var} counts bytes under the C locale.
+  local h="$REPO_ROOT/claude/hooks/inject-global-memory.sh" root n
+  root="$(cd -P "$REPO_ROOT" && pwd)"
+  n="$(printf '%s' '{"source":"startup"}' | bash "$h" | jq --arg r "$root" \
+    '.hookSpecificOutput.additionalContext
+     | if contains($r + "/docs/pstack-adapter.md") then length - ($r | length) + 200 else -1 end')"
+  echo "hook text without the root path, plus 200: $n characters"
+  [ "$n" -gt 0 ]
+  [ "$n" -le 10000 ]
+}
+
 @test "plugin: the memory hook fails open on junk" {
   local h="$REPO_ROOT/claude/hooks/inject-global-memory.sh"
   run bash -c "printf 'not json' | bash '$h'"

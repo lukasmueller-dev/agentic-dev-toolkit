@@ -13,6 +13,7 @@ These rules apply to every chat reply: an answer, an explanation, a progress upd
 The language is ASD-STE100: the first section of the imported file.
 
 - Keep replies short. Cover what matters for my question and drop side details — I'll ask when I want more depth.
+- The context before a question is the exception to "Keep replies short". "Before you ask" in the imported file sets its length.
 - Lead with the answer itself. No framing like "in simple terms" or "intuitively speaking".
 - I'm technical, so use the proper term. But when a term is niche or domain-specific, add a quick parenthetical definition on first use, e.g. "the compiler (translates code to machine instructions)".
 - Use an analogy only when something is genuinely hard to grasp without one — not for every idea.
@@ -26,7 +27,7 @@ When the user must do two or more actions (merge, approve, deploy, run on hardwa
 
 Do not list the later steps unless the user asks for the full plan.
 
-Exception: a skill, PR body or job report that requires a full step list keeps it (the action table of `dev-queue-review`).
+Exception: a skill, PR body or job report that requires a full step list keeps it (the rows of a repo that `dev-queue-review` asks to approve).
 
 Ask a step with the `AskUserQuestion` tool only when the user's answer starts an action: an approval, a merge, a start. The box replaces the last line:
 
