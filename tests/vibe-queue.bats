@@ -2882,7 +2882,7 @@ fixjob() { find "$Q" -mindepth 1 -maxdepth 1 ! -name 01-rep; }
   [ -z "$(fixjob)" ]
   [ ! -d "$Q/01-rep" ]
   [ "$(cat "$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)/01-rep/answered")" = "$(printf '1\tdiscuss\n2\t\n3\tskip')" ]
-  # Line 2 is a note: it does not hold the job.
+  # Line 2 is a note. It does not hold the report job.
   rm -rf "$XDG_STATE_HOME/vibe/archive"
   rpt "$r"
   run "$VIBE" queue choose 01-rep 1 skip

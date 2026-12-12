@@ -41,7 +41,7 @@ Write these files in the job dir. A human reads them on a phone in a minute.
 - `report.md` — output `report` only; the second template, every `<token>` filled. At most 25 lines.
 - `fix-draft.md` — with the fix line only; the third template, every `<token>` filled.
 - `pr.md` — when you committed; the first template. Line 1 is the title: `job(<job>): <what, ≤60 characters>`. The runner adds the Why and Trust lines. Findings go in `<details>`.
-- `needs-you` — only for a decision the user must make or a fact the user must know: one item per line, at most 20 words. Put options at the line end as `[a] [b]`; a line without brackets is a note: the page shows it; it needs no answer and does not block the merge.
+- `needs-you` — only for a decision the user must make or a fact the user must know: one item per line, at most 20 words. Put options at the line end as `[a] [b]`. A line without brackets is a note. The page shows it. A note needs no answer and does not block the merge.
 
 ## Output templates
 

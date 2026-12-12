@@ -53,7 +53,9 @@ A box answers one row or one step, and approves that row or step only.
    - each entry of `needs_you[]` (`kind`, `id`, `text`, `options`);
    - each job of `jobs[]` with state `staged`;
    - each job with state `done`, `pr` null, no dir in `needs_you[]` and no running or queued group: a report to read.
-   - Not a row: each entry of `notes[]` (`id`, `text`). Show it with the row of its job. A note needs no answer and blocks no merge.
+
+   Each entry of `notes[]` (`id`, `text`) is not a row. Show it with the row of its job, or on a line of its own when its job has no row.
+   A note needs no answer and blocks no merge.
 4. Commands take job dirs only. A `line` `id` is `<dir>:<line number>`.
    The dirs of a job are the distinct `dir` values of its `steps[]`, in order: steps share a dir, and `vibe queue archive` stops at a repeated one.
 5. For each row, read the last dir of the job (the last of step 4) under `~/.local/state/vibe/queue/` (under `$XDG_STATE_HOME` when set):

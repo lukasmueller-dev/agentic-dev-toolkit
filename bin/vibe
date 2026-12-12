@@ -24,7 +24,7 @@
 #   vibe queue fix <pr-url> <text>  a follow-up job on the PR's branch: fix <text>
 #   vibe queue choose <id> <n> [<option>]
 #                                   answer needs-you line n: fix on the branch's PR, else retry; no option clears it; skip of a done job only records it;
-#                                   a report job: fix queues one fix job from its fix-draft.md; discuss only records the answer
+#                                   a report job: fix queues one fix job from its fix-draft.md; skip and discuss only record the answer
 #   vibe queue wait                 block until news: one line per job end, PR merge or close, new needs-you entry or note, fault, warning
 #   vibe queue babysit <url>        record the babysit session's https:// URL for the page
 #   vibe queue run --<agent> [--drain]
