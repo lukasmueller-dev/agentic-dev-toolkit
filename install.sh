@@ -20,8 +20,10 @@
 #   codex    codex/* -> ~/.codex/, memory/GLOBAL.md -> ~/.codex/AGENTS.md
 #   gemini   gemini/* (not the job adapter vibe-job.sh) -> ~/.gemini/,
 #            memory/GLOBAL.md -> ~/.gemini/GEMINI.md, and each skill mirrored as
-#            a real directory of symlinks in ~/.gemini/config/skills/<name>/
-#   all      every target above (the default)
+#            a real directory of symlinks in ~/.gemini/config/skills/<name>/,
+#            and the W&B MCP server (key from ~/.config/vibe/secrets.env) as an
+#            entry merged into ~/.gemini/config/mcp_config.json
+#   all     every target above (the default)
 #
 # Auto-discovery: every target enumerates the repo at run time. Drop a file in
 # bin/, a directory in skills/, a script in claude/hooks/ — the next run picks
@@ -652,6 +654,69 @@ install_claude_plugins() {
 }
 
 # ---------------------------------------------------------------------------
+# Gemini: the W&B MCP server, as an entry of agy's own config file
+#
+# agy writes mcp_config.json itself, so the entry is merged, not symlinked. agy does not expand
+# ${WANDB_API_KEY} in a header, so the key from secrets.env is written literally, in a mode-600 file.
+# shortcut: one key for all repos, because the agy config file is global; Claude takes a key per repo
+# (secrets/<repo>.env). Add that when a repo needs its own key.
+# ---------------------------------------------------------------------------
+GEMINI_MCP="$HOME/.gemini/config/mcp_config.json"
+GEMINI_SECRETS="$HOME/.config/vibe/secrets.env"
+
+install_gemini_wandb() {
+  hdr "gemini wandb"
+  say "  target   $GEMINI_MCP"
+  if ! command -v jq >/dev/null 2>&1; then
+    warn "  jq not installed — cannot write the wandb entry."
+    return
+  fi
+
+  local key=""
+  key="$(sed -n 's/^WANDB_API_KEY=//p' "$GEMINI_SECRETS" 2>/dev/null | tail -n 1 | tr -d '\r' || true)"
+  case "$key" in
+    \"*\" | \'*\') # quoted, as systemd and a shell read it
+      key="${key#?}"
+      key="${key%?}"
+      ;;
+  esac
+  if [[ -z "$key" ]]; then
+    warn "  no WANDB_API_KEY= line in $GEMINI_SECRETS — no wandb entry written"
+    return
+  fi
+
+  # The key goes in through the environment: an argument shows in `ps`.
+  local base='{}' merged
+  if [[ -e "$GEMINI_MCP" ]] && ! base="$(cat "$GEMINI_MCP")"; then
+    err "  cannot read $GEMINI_MCP — leaving it alone."
+    return
+  fi
+  if ! merged="$(printf '%s' "$base" | GEMINI_KEY="$key" jq -e '
+      .mcpServers.wandb = {disabled: false, headers: {Authorization: ("Bearer " + $ENV.GEMINI_KEY)},
+        serverUrl: "https://mcp.withwandb.com/mcp"}' 2>/dev/null)"; then
+    err "  $GEMINI_MCP is not a JSON object with an mcpServers object — leaving it alone."
+    return
+  fi
+
+  if [[ -f "$GEMINI_MCP" && "$(jq -S . "$GEMINI_MCP")" == "$(printf '%s' "$merged" | jq -S .)" ]]; then
+    if ((DRY == 0)); then chmod 600 "$GEMINI_MCP"; fi
+    say "  ok       wandb entry"
+    return
+  fi
+  if ((DRY)); then
+    say "  would write the wandb entry to $GEMINI_MCP"
+    return
+  fi
+
+  mkdir -p "$(dirname "$GEMINI_MCP")"
+  local tmp
+  tmp="$(mktemp "$GEMINI_MCP.XXXXXX")" # mode 600
+  printf '%s\n' "$merged" >"$tmp"
+  mv -f "$tmp" "$GEMINI_MCP"
+  ok "  wrote    wandb entry (mode 600)"
+}
+
+# ---------------------------------------------------------------------------
 # doctor
 # ---------------------------------------------------------------------------
 run_doctor() {
@@ -881,6 +946,10 @@ if ((UNINSTALL)); then
     say "  Undo by restoring a backup: $CLAUDE_SETTINGS_DST.bak.*"
     say "  plugins not removed: claude plugin uninstall <plugin>"
   fi
+  if want gemini; then
+    hdr "gemini wandb"
+    say "  not removed: the wandb entry of $GEMINI_MCP holds your key. Delete it by hand."
+  fi
   printf '\n'
   ok "uninstall complete."
   exit 0
@@ -917,6 +986,8 @@ if want claude; then
   install_claude_settings
   install_claude_plugins
 fi
+
+if want gemini; then install_gemini_wandb; fi
 
 # --- PATH check -------------------------------------------------------------
 if ((DRY == 0)); then

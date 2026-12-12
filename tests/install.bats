@@ -728,6 +728,85 @@ fake_repo() {
 }
 
 # ---------------------------------------------------------------------------
+# Gemini W&B MCP entry (~/.gemini/config/mcp_config.json)
+#
+# agy does not expand ${WANDB_API_KEY} in a header, so the key is written literally. Fake HOME, fake secrets.env.
+# ---------------------------------------------------------------------------
+
+# mode FILE — the permission bits, GNU and BSD stat.
+mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+
+@test "gemini wandb: the key of secrets.env becomes the wandb entry, mode 600, another server stays" {
+  local r f="$HOME/.gemini/config/mcp_config.json"
+  r="$(fake_repo)"
+  mkdir -p "$HOME/.config/vibe" "$HOME/.gemini/config"
+  printf 'OTHER=1\nWANDB_API_KEY="test-key"\n' >"$HOME/.config/vibe/secrets.env"
+  printf '{"mcpServers":{"other":{"serverUrl":"https://example.test/mcp"}}}\n' >"$f"
+  chmod 644 "$f"
+
+  run "$r/install.sh" --dry gemini
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.mcpServers | keys' "$f")" = '["other"]' ]
+  [ "$(mode "$f")" = 644 ]
+
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [[ "$output" != *test-key* ]] || false
+  jq -e '.mcpServers.wandb == {disabled: false, headers: {Authorization: "Bearer test-key"}, serverUrl: "https://mcp.withwandb.com/mcp"}
+    and .mcpServers.other.serverUrl == "https://example.test/mcp"' "$f"
+  [ "$(mode "$f")" = 600 ]
+  [ -z "$(find "$HOME/.gemini/config" -maxdepth 1 -name 'mcp_config.json.*')" ]
+
+  run "$r/install.sh" gemini # idempotent
+  [[ "$(printf '%s\n' "$output" | plain)" == *"ok       wandb entry"* ]] || false
+
+  printf 'WANDB_API_KEY=old\nWANDB_API_KEY=new-key\n' >"$HOME/.config/vibe/secrets.env" # the last line wins
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  jq -e '.mcpServers.wandb.headers.Authorization == "Bearer new-key" and (.mcpServers.other | length) == 1' "$f"
+}
+
+@test "gemini wandb: no key, no entry: a warning, and the file stays as it is" {
+  local r f="$HOME/.gemini/config/mcp_config.json"
+  r="$(fake_repo)"
+  run "$r/install.sh" gemini # no secrets.env
+  [ "$status" -eq 0 ]
+  [[ "$(printf '%s\n' "$output" | plain)" == *"no WANDB_API_KEY= line"* ]] || false
+  [ ! -e "$f" ]
+
+  mkdir -p "$HOME/.config/vibe"
+  printf 'OTHER=1\nWANDB_API_KEY=\n' >"$HOME/.config/vibe/secrets.env" # no value
+  printf '{"mcpServers":{"other":{}}}\n' >"$f"
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [[ "$(printf '%s\n' "$output" | plain)" == *"no WANDB_API_KEY= line"* ]] || false
+  [ "$(cat "$f")" = '{"mcpServers":{"other":{}}}' ]
+}
+
+@test "gemini wandb: only the gemini target writes; a file that is not JSON stays; a missing file is created with mode 600" {
+  local r f="$HOME/.gemini/config/mcp_config.json"
+  r="$(fake_repo)"
+  mkdir -p "$HOME/.config/vibe"
+  printf 'WANDB_API_KEY=k\n' >"$HOME/.config/vibe/secrets.env"
+  run "$r/install.sh" skills
+  [ "$status" -eq 0 ]
+  [ ! -e "$f" ]
+
+  mkdir -p "$HOME/.gemini/config"
+  printf 'not json\n' >"$f"
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [[ "$(printf '%s\n' "$output" | plain)" == *"leaving it alone"* ]] || false
+  [ "$(cat "$f")" = 'not json' ]
+
+  rm "$f"
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.mcpServers | keys' "$f")" = '["wandb"]' ]
+  [ "$(mode "$f")" = 600 ]
+}
+
+# ---------------------------------------------------------------------------
 # Portable global memory
 #
 # One file, three agent homes. The failure this guards against is silent: the
