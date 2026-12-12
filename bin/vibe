@@ -500,10 +500,10 @@ job_checks() {
     if stopped "$d" || hung "$d"; then return 1; fi
     # Classify the repair session's part of the log only.
     tail -c +"$((n + 1))" "$d/log" >"$d/repair.log"
-    ev="$(grep '"type":"result"' "$d/repair.log" | tail -n 1 || true)"
+    ev="$(job_result "$d/repair.log")"
     cause="$(agent_fault "$d/repair.log")"
     rm -f "$d/repair.log"
-    if ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; then
+    if run_failed "$rc" "$ev"; then
       # A half repair fails the job with no publish, as a half review fix does. A rerun would check the uncommitted
       # edit. The repair session's fault or limit still stops the starts.
       if half_edit "$wt" "$dirt"; then
@@ -571,14 +571,17 @@ ev_num() {
   if [[ "$1" =~ $re ]]; then echo "${BASH_REMATCH[1]}"; fi
 }
 
-# job_result JOB — the last `result` event of the job's log; empty without one.
+# job_result LOG — the last `result` event of the stream-json LOG; empty without one.
 # The grep has no `^` anchor because `"type":"result"` is not always the first key of the event.
-job_result() { grep '"type":"result"' "$1/log" 2>/dev/null | tail -n 1 || true; }
+job_result() { grep '"type":"result"' "$1" 2>/dev/null | tail -n 1 || true; }
+
+# run_failed RC EVENT — true if the exit code RC is not 0 or the result EVENT has `"is_error":true`.
+run_failed() { (($1 != 0)) || [[ "$2" == *'"is_error":true'* ]]; }
 
 # job_stats JOB — `40 turns · 11m` from the job's last `result` event; empty without one.
 job_stats() {
   local ev turns ms
-  ev="$(job_result "$1")"
+  ev="$(job_result "$1/log")"
   turns="$(ev_num "$ev" num_turns)" ms="$(ev_num "$ev" duration_ms)"
   [[ -n "$turns" && -n "$ms" ]] || return 0
   awk -v t="$turns" -v ms="$ms" 'BEGIN { printf "%d turns · %.0fm\n", t, ms / 60000 }'
@@ -1000,7 +1003,7 @@ review_agent() {
 # result_only FILE — FILE cut to its last result event. The agent streams to FILE, so the hang guard sees its progress.
 result_only() {
   local r
-  r="$(grep '"type":"result"' "$1" 2>/dev/null | tail -n 1 || true)"
+  r="$(job_result "$1")"
   printf '%s\n' "$r" >"$1"
 }
 
@@ -1104,8 +1107,8 @@ job_review() {
       before="$(agent_git -C "$wt" rev-parse HEAD)" dirt="$(tree_dirt "$wt")"
       review_fix "$d" "$step" || rc=$?
       if stopped "$d" || hung "$d" "fix cut off"; then return 0; fi
-      ev="$(job_result "$d")"
-      if ((rc != 0)) || [[ "$ev" == *'"is_error":true'* ]]; then
+      ev="$(job_result "$d/log")"
+      if run_failed "$rc" "$ev"; then
         cause="$(agent_fault "$d/log")"
         if ! half_edit "$wt" "$dirt" && job_requeue "$d" "$cause"; then return 0; fi
         # A half fix fails the round; its fault or limit still stops the starts.
@@ -1289,7 +1292,7 @@ job_run() {
   fi
   result="$(jstate "$d" result)"
   # Only a failed run has a cause. A warning line in a done or blocked run is no fault.
-  if [[ "$result" != "done:"* ]] && { ((rc != 0)) || [[ "$(job_result "$d")" == *'"is_error":true'* ]]; } &&
+  if [[ "$result" != "done:"* ]] && run_failed "$rc" "$(job_result "$d/log")" &&
     job_requeue "$d" "$(agent_fault "$d/log")"; then
     return 0
   fi
@@ -1415,9 +1418,9 @@ env_call() {
   VIBE_JOB_DIR="$t" bounded 300 bash "$SELF_ROOT/$AGENT/vibe-job.sh" "$t" vibe-check haiku "$t/prompt.md" "" "" 2 \
     >"$t/log" 2>&1 </dev/null || rc=$?
   cause="$(agent_fault "$t/log")"
-  ev="$(grep '"type":"result"' "$t/log" | tail -n 1 || true)"
+  ev="$(job_result "$t/log")"
   rm -rf "$t"
-  if ((rc == 0)) && [[ "$ev" != *'"is_error":true'* ]]; then return 0; fi
+  if ! run_failed "$rc" "$ev"; then return 0; fi
   echo "${cause:-fault test call: exit $rc}"
 }
 
