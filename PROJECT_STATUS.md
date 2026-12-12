@@ -22,7 +22,7 @@ contract and the installer's auto-discovery rules.
 
 - 2026-12-12: **a Gemini member reads W&B through an `mcp_config.json` entry**: `./install.sh gemini` writes the key into
   the entry, because `agy` expands no variable. All repos share one key. The job allows 16 W&B read tools by name, denies
-  `read_file` of the key file and starts `agy` without `WANDB_API_KEY`.
+  `read_file` of `mcp_config.json` and starts `agy` without `WANDB_API_KEY`.
   Traps: `gemini/README.md`; decisions: PR for `gemini-wandb`.
 - 2026-12-12: **plain-words context before each question** ("Before you ask", global memory): a decision brief
   for a design choice; the queue review shows an overview, not the table. Decisions: PR for `before-you-ask`.

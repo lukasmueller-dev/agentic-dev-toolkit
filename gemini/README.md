@@ -79,13 +79,17 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
   - `agy mcp add` writes `{"mcpServers": {"<name>": {"disabled": false, "headers": {"Authorization": "Bearer …"}, "serverUrl": "…"}}}`.
   - Under `--sandbox`, `agy` connects to the server and the call returns its result.
   - `agy` writes a tool cache at `~/.gemini/antigravity-cli/mcp/<server>/<tool>.json`.
-  - `agy` does not expand `${WANDB_API_KEY}` in an MCP header, and `--settings` refuses `mcpServers`.
+  - `agy` does not expand `${WANDB_API_KEY}` in an MCP header.
+  - `--settings` refuses `mcpServers`.
   - Headless mode refuses an MCP call with no allow rule. `mcp(<server>)` does not match; `mcp(<server>/*)` does.
-  - A sandboxed command does not see `mcp_config.json` (`No such file or directory`), and headless mode refuses a `read_file` of it.
+  - A sandboxed command does not see `mcp_config.json` (`No such file or directory`).
+  - Headless mode refuses a `read_file` of `mcp_config.json`.
   - A sandboxed command sees `WANDB_API_KEY` of the `agy` environment.
-- Not checked: `agy` 1.5.30 (installed since), and an exact `mcp(<server>/<tool>)` rule: only `/*` was tried.
-- Not checked: the real W&B server through `agy`. After the merge, let a Gemini member of a research session call `query_wandb_tool`.
-- Checked the tool names on 2026-12-12 against `runtime-contract.json` in `wandb/wandb-mcp-server` (`main`): all 16 exist, each with access `read`. Not checked: the live server, which may run another version.
+- Not checked: `agy` 1.5.30. The facts above are from 1.5.29.
+- Not checked: an exact `mcp(<server>/<tool>)` rule. Only `mcp(<server>/*)` was tried.
+- Not checked: the real W&B server through `agy`. After this PR merges, let a Gemini member of a research session call `query_wandb_tool`.
+- The 16 tool names match `runtime-contract.json` in `wandb/wandb-mcp-server` (`main`), checked on 2026-12-12. Each has access `read`.
+- Not checked: the tool names on the live server. It may run another version.
 - Not closed: `search_wandb_docs_tool` is not allowed (it sends the query text to a docs server). The Claude baseline still allows all W&B tools.
 - Not closed: one key for all repos, because `mcp_config.json` is global. Claude takes a key per repo (`secrets/<repo>.env`).
 
