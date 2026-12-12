@@ -24,13 +24,28 @@ export function otherName(job: Pick<Job, "id" | "repo" | "title">, other: Pick<J
 
 export const prNumber = (pr: string | null) => (pr?.startsWith("http") ? pr.replace(/\/+$/, "").split("/").pop() ?? null : null);
 
-const SOURCE_WORDS: Record<Source["kind"], string> = { fix: "Fix of PR", repair: "Conflict repair of PR", retry: "Retry of", report: "Fix from report", recurring: "Recurring job" };
+const SOURCE_WORDS: Record<Source["kind"], string> = { fix: "Fix of", repair: "Conflict repair of", retry: "Retry of", report: "Fix from report", recurring: "Recurring job" };
 
-/** Return the parts of the source line under a job title: text, and a link for the PR number of a fix or repair. Return null when `source` is null. */
-export function sourceParts(source: Source | null): (string | { href: string; text: string })[] | null {
+export type SourcePart = string | { href: string; text: string } | { job: string; text: string };
+
+/** Return the newest job on JOB's source PR that is older than JOB. Return undefined if there is none, or if JOB is no fix or repair. See cmd_queue_fix in bin/vibe. */
+export function fixedJob(state: State, job: Job): Job | undefined {
+  const src = job.source;
+  if (!src || (src.kind !== "fix" && src.kind !== "repair")) return undefined;
+  return state.jobs.filter((j) => j.pr === src.ref && j.id < job.id).sort(byNewest)[0];
+}
+
+/** Return the parts of the source line under JOB's title: text, a job link and a PR link for a fix or repair (`Fix of <job> on PR #N`). Return null when JOB has no source. */
+export function sourceParts(state: State, job: Job): SourcePart[] | null {
+  const source = job.source;
   if (!source) return null;
-  const pr = source.kind === "fix" || source.kind === "repair" ? prNumber(source.ref) : null;
-  return [`${SOURCE_WORDS[source.kind]} `, pr ? { href: source.ref, text: `#${pr}` } : source.ref];
+  const word = SOURCE_WORDS[source.kind];
+  if (source.kind !== "fix" && source.kind !== "repair") return [`${word} `, source.ref];
+  const num = prNumber(source.ref);
+  if (!num) return [`${word} PR `, source.ref];
+  const fixed = fixedJob(state, job);
+  const pr = { href: source.ref, text: `#${num}` };
+  return fixed ? [`${word} `, { job: fixed.id, text: otherName(job, fixed) }, " on PR ", pr] : [`${word} PR `, pr];
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
