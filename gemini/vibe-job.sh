@@ -6,7 +6,7 @@
 # the agy sandbox, with no network; writes reach WORKTREE (not its .git file), its git dirs (not their config,
 # hooks, worktrees/, commondir or gitdir file) and $VIBE_JOB_DIR only; each folder in $VIBE_JOB_READ (`:`-joined)
 # is read-only, but WORKTREE and $VIBE_JOB_DIR stay writable inside one.
-# The job allows every W&B tool except the write tools, and starts agy without the W&B key.
+# The job allows named W&B read tools only and starts agy without the W&B key.
 # Traps: gemini/README.md.
 set -euo pipefail
 
@@ -28,17 +28,18 @@ mkdir -p "$common/hooks" # agy drops a deny rule whose path is missing
 settings="$(jq -nc --arg w "${VIBE_JOB_DIR:?}" --arg r "${VIBE_JOB_READ:-}" --arg t "$(pwd -P)" \
   --arg c "$common" --arg g "$gitdir" --arg h "$HOME" '
   ($r | split(":") | map(select(. != ""))) as $ro
-  | ["create_wandb_report_tool", "log_analysis_to_wandb", "manage_weave_agent_feedback_tool", "aria_send_message",
-      "manage_agent_lens_guidelines_tool", "manage_agent_lens_tags_tool"]
-    | map("mcp(wandb/\(.))") as $ww
+  | ["query_wandb_tool", "probe_project_tool", "get_run_history_tool", "compare_runs_tool", "diagnose_run_tool",
+      "summarize_evaluation_tool", "list_entities_tool", "infer_trace_schema_tool", "query_weave_traces_tool",
+      "count_weave_traces_tool", "resolve_trace_roots_tool", "list_artifact_versions_tool", "get_artifact_details_tool",
+      "compare_artifact_versions_tool", "list_registries_tool", "list_registry_collections_tool"]
+    | map("mcp(wandb/\(.))") as $wb
   | {toolPermission: "proceed-in-sandbox", permissions: {
-      allow: (["write_file(\($w))", "write_file(\($c))", "write_file(\($g))"] + ($ro | map("read_file(\(.))")) + ["mcp(wandb/*)"]),
+      allow: (["write_file(\($w))", "write_file(\($c))", "write_file(\($g))"] + ($ro | map("read_file(\(.))")) + $wb),
       deny: (["write_file(\($t)/.git)"]
         + (["config", "config.worktree", "hooks", "worktrees"] | map("write_file(\($c)/\(.))"))
         + (["commondir", "gitdir", "config.worktree"] | map("write_file(\($g)/\(.))"))
         + ($ro | map(select(. as $p | [$t, $w] | any(startswith($p + "/")) | not) | "write_file(\(.))"))
         + ["read_file(\($h)/.gemini/config/mcp_config.json)"]
-        + $ww
         + ["command(sudo)", "command(gh pr merge)", "command(gh pr ready)", "command(runpodctl)", "command(vastai)"])}}')"
 args=(--mode accept-edits --sandbox --settings "$settings"
   --input-format stream-json --output-format stream-json)
