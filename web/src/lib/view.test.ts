@@ -237,7 +237,7 @@ describe("the panel", () => {
 describe("stages", () => {
   const of = (id: string, patch: Partial<Job> = {}) => stages(STATE, { ...job(id), ...patch });
   const at = (id: string, key: string, patch: Partial<Job> = {}) => of(id, patch).stages.find((s) => s.key === key)!;
-  // role: as vibe-state marks the after= steps.
+  // Give each step the role vibe-state gives it.
   const role = (name: string) => (["app", "blast-radius"].includes(name) ? ("check" as const) : /^(code|unslop)/.test(name) ? ("fix" as const) : null);
   const step = (name: string, state: Job["steps"][0]["state"], dir: string | null, text = "") => ({ name, state, text, dir, cmd: "", role: role(name) });
 

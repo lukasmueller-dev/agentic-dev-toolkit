@@ -103,7 +103,7 @@ q() { jq -r "$1" "$DOC"; }
   state
   [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "failed ${b##*/}-verify V: dirty" ]
   [ "$(q '.jobs[0].steps[3].state')" = failed ]
-  # The verdict word, not the text: a pass verdict in a job that ended failed is a done check step.
+  # A pass verdict in a job that ended failed gives a done check step. vibe-state reads the verdict word, not the text.
   echo pass >"$b-verify/verify-verdict"
   echo failed >"$b-verify/status"
   state

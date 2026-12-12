@@ -931,7 +931,7 @@ CHECK_STEPS=app,blast-radius # the after= steps with a verdict and no fix; the o
 # fix_steps JOB — the steps whose findings the job's session fixes (code, unslop), one per line.
 fix_steps() { job_steps "$1" | grep -Evx "${CHECK_STEPS//,/|}" || true; }
 
-# check_steps JOB — the check steps (CHECK_STEPS), comma-separated: KINDS of vibe-verify.sh.
+# check_steps JOB — the check steps (CHECK_STEPS) as a comma-separated list, the KINDS of vibe-verify.sh.
 check_steps() { job_steps "$1" | grep -Ex "${CHECK_STEPS//,/|}" | paste -sd, - || true; }
 
 # review_next JOB N STEP AGAIN — the step after round N of STEP (N=0, STEP empty: after the agent):
@@ -1218,7 +1218,7 @@ job_verify() {
   # A verify dir with no check step left in after= gets a failed verdict, not an empty `V: `.
   if [[ -z "$v" ]]; then v="verify failed: no check step in after="; fi
   echo "$v" >"$d/verify"
-  # verify-verdict is the one word vibe-state reads. It is pass for a pass verdict or a skip alone, and fail for any other verdict.
+  # verify-verdict is the one word vibe-state reads. It is pass when the verdict starts with pass or is only the skip text, else fail.
   case "$v" in pass* | "$skip") echo pass ;; *) echo fail ;; esac >"$d/verify-verdict"
   prev="$(cat "$d/rounds" 2>/dev/null || true)"
   echo "${prev:+$prev · }V: $v" >"$d/rounds"
