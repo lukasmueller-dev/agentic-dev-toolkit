@@ -28,7 +28,7 @@ const SOURCE_WORDS: Record<Source["kind"], string> = { fix: "Fix of", repair: "C
 
 export type SourcePart = string | { href: string; text: string } | { job: string; text: string };
 
-/** The job a fix or repair JOB is for: the newest job on the PR in its source with an older id. See cmd_queue_fix in bin/vibe. */
+/** Return the newest job with the PR of JOB's source and an older id. Return undefined if there is none, or if JOB is no fix or repair. See cmd_queue_fix in bin/vibe. */
 export function fixedJob(state: State, job: Job): Job | undefined {
   const src = job.source;
   if (!src || (src.kind !== "fix" && src.kind !== "repair")) return undefined;
