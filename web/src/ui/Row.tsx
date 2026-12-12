@@ -3,7 +3,7 @@ import { cn } from "./cn";
 
 type RowProps = { mark: ReactNode; title: ReactNode; word?: ReactNode; sub?: ReactNode; current?: boolean; hover?: boolean; onClick?: () => void; children?: ReactNode } & Omit<ComponentProps<"button">, "title" | "onClick" | "children">;
 
-/** A two-line list row: mark, title and state word, then a small second line. The current row is grey. HOVER gives the row the same grey as a pointer on it. A click on the current row folds and unfolds its children; on another row it calls ONCLICK. */
+/** A two-line list row: mark, title and state word, then a small second line. The current row is grey. HOVER gives the row the same grey as a pointer on it. A click on the current row folds and unfolds its children if it has any, and otherwise calls ONCLICK. A click on another row calls ONCLICK. */
 export function Row({ mark, title, word, sub, current = false, hover = false, onClick, children, ...props }: RowProps) {
   const [open, setOpen] = useState(true);
   const fold = current && children != null && children !== false;

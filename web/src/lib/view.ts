@@ -356,7 +356,7 @@ export const stageKeys = (state: State, job: Job) =>
     .stages.filter((s) => s.state !== "skip")
     .map((s) => s.key);
 
-// Home's box order; other skill keys go between the two parts, in the order found.
+// Home's box order; other skill keys go between HEAD and TAIL, in the order found.
 const HEAD: StageKey[] = ["agent", FIRST_CHECKS, "code", "unslop", "app", "blast-radius"];
 const TAIL: StageKey[] = ["checks", "pr", "merge"];
 const homeRank = (k: StageKey) => (HEAD.includes(k) ? HEAD.indexOf(k) : TAIL.includes(k) ? 100 + TAIL.indexOf(k) : 50);
@@ -390,7 +390,7 @@ const DAY = 48 * HALF_HOUR;
 // shortcut: 8 is RUN_MAX of bin/vibe, a fixed cap; read it from the state once it is a setting.
 export const HEAT_MAX = 8;
 
-/** Returns the heat strip of the 24 h before NOW. `cells` holds 48 cells of 30 min, each with the average number of running jobs. `merges` holds the time of each PR merged in the 24 h, one per PR as summary() counts them. `ticks` holds 00:00, 06:00, 12:00 and 18:00 as a share of the width, and skips one in the first 3 % or the last 7 % of the width. The run of a running job stops at NOW. A job with no start, or with no end and not running, counts 0. */
+/** Returns the heat strip of the 24 h before NOW. `cells` holds 48 cells of 30 min, each with the average number of running jobs. `merges` holds the time of each PR merged in the 24 h, one per PR as `summary()` counts them. `ticks` holds 00:00, 06:00, 12:00 and 18:00 as a share of the width, and leaves out a tick that falls in the first 3 % or the last 7 % of the width. The run of a running job stops at NOW. A job with no start, or with no end and not running, counts 0. */
 export function heat(state: State, now: number) {
   const start = now - DAY;
   const runs = state.jobs.flatMap((j) => {
@@ -419,7 +419,7 @@ export function heat(state: State, now: number) {
 /** Returns the share of ink in percent for a heat cell. It is 0 for no job, rises linearly from 30 to 95 at HEAT_MAX jobs, and stays at 95 above that. */
 export const heatShade = (jobs: number) => (jobs > 0 ? 30 + (65 * Math.min(jobs, HEAT_MAX)) / HEAT_MAX : 0);
 
-/** Returns the hover text of a heat cell, `14:00 to 14:30 · 4.5 jobs`, or `· no job` for a cell with no job. */
+/** Returns the hover text of a heat cell, `14:00 to 14:30 · 4.5 jobs`, or `15:00 to 15:30 · no job` for a cell with no job. */
 export function cellTitle(c: { from: number; to: number; jobs: number }) {
   const n = Math.max(0.1, Math.round(c.jobs * 10) / 10);
   return `${hhmm(c.from)} to ${hhmm(c.to)} · ${c.jobs > 0 ? plural(n, "job", "jobs") : "no job"}`;

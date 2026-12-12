@@ -7,7 +7,7 @@ const LABEL = "m-0 font-mono text-label font-semibold text-muted uppercase";
 const BOX_MIN = 104;
 const LINK = 24;
 
-/** Returns the color of a heat cell. It is soft for no job, and ink mixed into soft by `heatShade` otherwise. */
+/** Returns the color of a heat cell. It is the `soft` color for no job, and otherwise the `ink` color mixed into `soft` by the percent that `heatShade` returns. */
 const fill = (jobs: number) => (heatShade(jobs) ? `color-mix(in srgb, var(--color-ink) ${heatShade(jobs)}%, var(--color-soft))` : "var(--color-soft)");
 
 /** Desk Home with no job open shows the pipeline of the jobs in the Open filter, a box per stage with a mark per job, then the heat strip of the last 24 h. HOVER is the job under the pointer or focus, in the list or on a mark. */

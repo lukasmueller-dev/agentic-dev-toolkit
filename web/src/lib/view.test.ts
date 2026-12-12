@@ -140,7 +140,7 @@ describe("the desk", () => {
     // the run of a running job stops now; a job with no end and not running counts 0
     expect(half({ state: "running", started_at: NOW - 900, ended_at: NOW - 5000 }).slice(46)).toEqual([0, 0.5]);
     expect(half({ state: "failed", started_at: NOW - 900, ended_at: null }).every((n) => n === 0)).toBe(true);
-    expect(h.cells.slice(44).map((c) => c.jobs)).toEqual([2, 2, 1, (600 + 900) / 1800]); // Queue-ui and lint run in cells 44 and 45, lint runs in cell 46, and docs and lab-train run in cell 47
+    expect(h.cells.slice(44).map((c) => c.jobs)).toEqual([2, 2, 1, (600 + 900) / 1800]); // cells 44 and 45 hold queue-ui and lint, cell 46 holds lint, and cell 47 holds docs and lab-train
     expect(cellTitle(h.cells[44])).toBe("13:00 to 13:30 · 2 jobs");
     expect(cellTitle(h.cells[47])).toBe("14:30 to 15:00 · 0.8 jobs");
     expect(cellTitle(h.cells[0])).toBe("15:00 to 15:30 · no job");

@@ -85,7 +85,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   The counts: need you, running, waiting and merged today. Need you is a filled ink chip while it is above 0.
 - Home: the job list at the left, 280 px wide, and the job area. The page opens on Home with no job open.
   A click on a job row opens the job. A click on the open job's row, on the Home tab or on "agentic-dev" closes it.
-  A poll or a filter does not open or close a job. The page closes a job that is no longer in the queue state.
+  A filter does not open or close a job. A poll does not open a job. A poll that drops the open job from the queue state closes it.
 - Recurring: one table of the recurring jobs, with a group row per repo. A phone shows a list per repo.
 - Job list, top to bottom: the label "Jobs", the filters, one group per repo, then "Read-only · updated HH:MM".
   - Filters: Running, Open and Archived, with counts. One filter is always on; Open is the default. The Archived filter shows `archived`, `merged` and `closed` jobs, newest first.
@@ -106,7 +106,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
     A pointer on a mark gives its job row a grey background. Focus on a mark does not.
   - Jobs running, last 24 h: a strip of 48 cells of 30 min. A cell with no running job is light grey. A cell gets darker with more running jobs.
     A cell reaches its darkest at 8 jobs, the `RUN_MAX` of `bin/vibe`.
-    Under the strip: a grey mark per PR merged in the 24 h, then the times 00:00, 06:00, 12:00, 18:00 and "now".
+    Under the strip: a grey mark per PR merged in the 24 h, then the times 00:00, 06:00, 12:00, 18:00 and "now". The strip leaves out a time label in its first 3 % or its last 7 %.
 - Job area, top to bottom:
   - The header: the repo name in mono above the title. The buttons "Config and prompt" and "PR #n ↗" are at the right of the first title line. Under the title is a grey line with the `source` of a job that a session did not add (see `from=` in Layout). A job a session added has none. Below that are the job badge and a mono line with the branch, the stage and the time.
   - "Config and prompt" opens a window with each `key=value` line of the `job` file, then `spec.md` if the job has one, and `prompt.md`. Esc, the `Esc ×` button and a click outside close the window.
