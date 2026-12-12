@@ -664,6 +664,11 @@ install_claude_plugins() {
 GEMINI_MCP="$HOME/.gemini/config/mcp_config.json"
 GEMINI_SECRETS="$HOME/.config/vibe/secrets.env"
 
+# wandb_entry_exists — true when mcp_config.json holds a wandb entry. Call it in an `if`.
+wandb_entry_exists() {
+  command -v jq >/dev/null 2>&1 && [[ -f "$GEMINI_MCP" ]] && jq -e '.mcpServers.wandb' "$GEMINI_MCP" >/dev/null 2>&1
+}
+
 install_gemini_wandb() {
   hdr "gemini wandb"
   say "  target   $GEMINI_MCP"
@@ -672,48 +677,69 @@ install_gemini_wandb() {
     return
   fi
 
-  local key=""
-  # The install trims whitespace around the line and the value, as systemd does for claude-rc@. A CR counts as whitespace.
-  key="$(sed -n -E 's/^[[:space:]]*WANDB_API_KEY=[[:space:]]*(.*[^[:space:]])?[[:space:]]*$/\1/p' "$GEMINI_SECRETS" 2>/dev/null | tail -n 1 || true)"
-  case "$key" in
-    \"*\" | \'*\') # quoted, as systemd and a shell read it
-      key="${key#?}"
-      key="${key%?}"
-      ;;
-  esac
-  if [[ -z "$key" ]]; then
-    warn "  no WANDB_API_KEY= line in $GEMINI_SECRETS — no wandb entry written"
+  local key="" why=""
+  if [[ ! -r "$GEMINI_SECRETS" ]]; then
+    why="$GEMINI_SECRETS is missing or not readable"
+  else
+    # The install trims whitespace around the line and the value, as systemd does for claude-rc@. A CR counts as whitespace.
+    key="$(sed -n -E 's/^[[:space:]]*WANDB_API_KEY=[[:space:]]*(.*[^[:space:]])?[[:space:]]*$/\1/p' "$GEMINI_SECRETS" 2>/dev/null | tail -n 1 || true)"
+    case "$key" in
+      \"*\" | \'*\') # quoted, as systemd and a shell read it
+        key="${key#?}"
+        key="${key%?}"
+        ;;
+    esac
+    case "$key" in
+      "") why="no WANDB_API_KEY= line in $GEMINI_SECRETS" ;;
+      # a comment after the value, or an escape: systemd reads these another way, so write no key at all
+      *[[:space:]]* | *\"* | *\'* | *\\* | *\#*) why="the WANDB_API_KEY value in $GEMINI_SECRETS has a blank, a quote, a backslash or a #; write KEY=value or KEY=\"value\"" ;;
+    esac
+  fi
+  if [[ -n "$why" ]]; then
+    warn "  $why — no wandb entry written"
+    if wandb_entry_exists; then say "  the existing wandb entry stays as it is"; fi
     return
   fi
 
+  # A symlinked file stays a symlink: write its target. shortcut: one hop; a chain of links ends at the second one.
+  local mcp="$GEMINI_MCP"
+  if [[ -L "$mcp" ]]; then mcp="$(link_target "$mcp")"; fi
+
   # Pass the key in the environment. An argument shows in `ps`.
   local base='{}' merged
-  if [[ -e "$GEMINI_MCP" ]] && ! base="$(cat "$GEMINI_MCP")"; then
-    err "  cannot read $GEMINI_MCP — leaving it alone."
+  if [[ -e "$mcp" ]] && ! base="$(cat "$mcp")"; then
+    err "  cannot read $mcp — leaving it alone."
     return
   fi
   if ! merged="$(printf '%s' "$base" | GEMINI_KEY="$key" jq -e '
       .mcpServers.wandb |= ((. // {disabled: false}) + {headers: {Authorization: ("Bearer " + $ENV.GEMINI_KEY)},
         serverUrl: "https://mcp.withwandb.com/mcp"})' 2>/dev/null)"; then
-    err "  $GEMINI_MCP is not a JSON object with an mcpServers object — leaving it alone."
+    err "  $mcp is not a JSON object with an mcpServers object — leaving it alone."
     return
   fi
 
-  if [[ -f "$GEMINI_MCP" && "$(jq -S . "$GEMINI_MCP")" == "$(printf '%s' "$merged" | jq -S .)" ]]; then
-    if ((DRY == 0)); then chmod 600 "$GEMINI_MCP"; fi
+  if [[ -f "$mcp" && "$(jq -S . "$mcp")" == "$(printf '%s' "$merged" | jq -S .)" ]]; then
+    if ((DRY == 0)); then chmod 600 "$mcp"; fi
     say "  ok       wandb entry"
     return
   fi
   if ((DRY)); then
-    say "  would write the wandb entry to $GEMINI_MCP"
+    say "  would write the wandb entry to $mcp"
     return
   fi
 
-  mkdir -p "$(dirname "$GEMINI_MCP")"
+  mkdir -p "$(dirname "$mcp")"
   local tmp
-  tmp="$(mktemp "$GEMINI_MCP.XXXXXX")" # mode 600
-  printf '%s\n' "$merged" >"$tmp"
-  mv -f "$tmp" "$GEMINI_MCP"
+  if ! tmp="$(mktemp "$mcp.XXXXXX")"; then # mode 600
+    err "  cannot write next to $mcp — left as it was."
+    return
+  fi
+  # A failed write must not leave the temp file: it holds the key, in a folder agy scans.
+  if ! { printf '%s\n' "$merged" >"$tmp" && mv -f "$tmp" "$mcp"; }; then
+    rm -f "$tmp"
+    err "  cannot write $mcp — left as it was."
+    return
+  fi
   ok "  wrote    wandb entry (mode 600)"
 }
 
@@ -947,7 +973,7 @@ if ((UNINSTALL)); then
     say "  Undo by restoring a backup: $CLAUDE_SETTINGS_DST.bak.*"
     say "  plugins not removed: claude plugin uninstall <plugin>"
   fi
-  if want gemini; then
+  if want gemini && wandb_entry_exists; then
     hdr "gemini wandb"
     say "  not removed: the wandb entry of $GEMINI_MCP holds your key. Delete it by hand."
   fi

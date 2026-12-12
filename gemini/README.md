@@ -40,7 +40,8 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 - A command leaves the sandbox → the call has `--dangerously-skip-permissions` or `--mode auto`; add neither.
 - `agy` takes the next word as its prompt → the call has `--print`; leave it out.
 - The agent's shell starts outside `WORKTREE` → the call has `--add-dir`; use a `write_file(<dir>)` rule.
-- `./install.sh gemini` warns `no WANDB_API_KEY= line` and writes no `wandb` entry → add the line to `secrets.env`, run it again.
+- `./install.sh gemini` warns `no WANDB_API_KEY= line` or `secrets.env is missing or not readable` and writes no `wandb` entry → fix `secrets.env`, run it again. An old entry stays as it is.
+- `./install.sh gemini` warns `has a blank, a quote, a backslash or a #` → only `KEY=value` and `KEY="value"` work; remove the comment or the escape.
 - The W&B server gets the text `${WANDB_API_KEY}` as the key → `agy` does not expand variables in an MCP header; `./install.sh gemini` writes the key itself.
 - `--settings` fails with `unknown setting "mcpServers"` → it refuses `mcpServers`; the server is in `~/.gemini/config/mcp_config.json`.
 - Headless mode refuses a W&B call → no allow rule matches; `mcp(wandb)` does not match. `vibe-job.sh` lists each read tool as `mcp(wandb/<tool>)`; add the tool there.
@@ -88,9 +89,9 @@ It mirrors each skill of `skills/` and `vendor/skills/` as a real directory of s
 It never reads or writes `~/.gemini/config/skills.json`.
 It merges a `wandb` entry into `~/.gemini/config/mcp_config.json`.
 The entry has the URL `https://mcp.withwandb.com/mcp` and the key of `secrets.env`.
-The file gets mode 600 and the other servers stay.
+The file gets mode 600 and the other servers stay. A symlinked file stays a link, and its target gets the entry.
 It sets only `headers` and `serverUrl` of an existing entry, so `disabled` and other fields stay.
-With no key it warns and writes nothing. `--uninstall` leaves the entry.
+With no key it warns and writes nothing. `--uninstall` leaves the entry and says so, if there is one.
 It links each other file here to `~/.gemini/<name>`, except these:
 
 | Skipped | Why |
