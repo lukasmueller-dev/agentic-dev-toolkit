@@ -135,7 +135,8 @@ curl -s -H 'Tailscale-User-Login: <web_login>' http://127.0.0.1:7341/settings   
 ```
 
 - Every GET needs `Tailscale-User-Login` = `web_login`, else 403: job logs hold code.
-- Every GET needs a `Host` of `127.0.0.1`, `localhost`, `::1` or `*.ts.net`, else 403 (DNS rebinding). `tailscale serve` forwards the browser's own `Host` (`<machine>.<tailnet>.ts.net`), so the page works.
+- Every GET needs a `Host` of `127.0.0.1`, `localhost`, `::1` or `*.ts.net`, with or without a port. Any other `Host` gets 403 `{"error": "host"}`, so a web page whose domain resolves to `127.0.0.1` (DNS rebinding) cannot read the queue.
+- `tailscale serve` forwards the browser's own `Host`, `<machine>.<tailnet>.ts.net`, so the page at `https://<machine>.<tailnet>.ts.net/dev/` passes the check.
 - A POST gets 501. No route writes.
 - The page reads `GET state` (`vibe queue state`) every 3 s. Routes: [Page reads](#page-reads).
 

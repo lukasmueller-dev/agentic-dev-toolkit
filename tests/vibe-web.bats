@@ -53,7 +53,7 @@ ID=20261104-080000-proj-task
     run get /dev/api/settings -H "$h"
     [ "${lines[1]}" = 403 ]
   done
-  # curl sends one Host header only: a duplicate needs a raw request
+  # curl sends one Host header only. A duplicate needs a raw request.
   run python3 -c '
 import socket, sys
 s = socket.create_connection(("127.0.0.1", int(sys.argv[1])))
