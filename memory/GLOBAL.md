@@ -121,6 +121,23 @@ under a minute. Shape: `~/github/agentic-dev-toolkit/templates/job-pr.md`
   job as scope: `agent(<branch>): …`, `job(codebase-health): …`.
 - Language: ASD-STE100, the first section.
 
+# Before you ask
+
+The user opened no report, no PR and no file. Give the context in the reply that asks, in plain words.
+
+- A ref never stands alone: a row number, a job id, a PR number, a `file:line`. Name the thing in words; the ref follows in brackets.
+- State only what a file or the code shows. A reason that is not known: say so.
+- **An approval of actions:** one line per action before the question: the thing, the action, the reason.
+- **A design or scope choice:** a decision brief, at most 250 words:
+  1. What the user decides, in one sentence.
+  2. The problem: what goes wrong, with 2 or 3 examples.
+  3. Where it already happens: one case.
+  4. The choices, numbered, each with its effect and its cost. The recommended one comes first, with a mark.
+  5. Last line: what the user answers, and the next step.
+- Lines 1, 4 and 5 are fixed. Keep each other line, or add one for a part or a trade-off, only if the user cannot compare the choices without it.
+- Do not repeat what the user wrote in this session, or what an earlier brief gave in plain words. A table with `file:line` refs does not count. A new session starts from zero.
+- A diff, a table and `file:line` refs wait until the user asks.
+
 # Least new code, whole task
 
 Solve the whole task with the least new code. Stop at the first step that
