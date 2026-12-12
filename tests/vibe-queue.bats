@@ -2605,7 +2605,7 @@ EOF
     # A follow-up job on the branch, not the PR's job, holds needs-you and the rounds (a review round, verify, a fix).
     mkdir "$Q/01-a-review1" && cp "$Q/01-a/job" "$Q/01-a/status" "$Q/01-a/ended" "$Q/01-a-review1/"
     case "$k" in
-      line) echo "a question" >"$Q/01-a-review1/needs-you" ;;
+      line) echo "a question [yes] [no]" >"$Q/01-a-review1/needs-you" ;;
       findings) echo "R1: 2 findings → 1 fixed, 1 open" >"$Q/01-a-review1/rounds" ;;
       unreviewed) echo "R1: review failed" >"$Q/01-a-review1/rounds" ;;
       vfail) echo "R1: 0 findings · V: fail" >"$Q/01-a-review1/rounds" ;;
@@ -2632,6 +2632,17 @@ EOF
   prjob 01-a "$r" b-later 1 a.txt a
   echo "R1: 2 findings → 1 fixed, 1 open · R2: 1 finding → 1 fixed · V: pass" >"$Q/01-a/rounds"
   drain
+  [ -n "$(merges)" ]
+}
+
+@test "merge pass: a needs-you line without options is a note: no line block, the PR merges" {
+  local r
+  r="$(make_repo proj)"
+  prjob 01-a "$r" b-note 1 a.txt a
+  echo "The docs moved to docs/x.md." >"$Q/01-a/needs-you"
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(jget "$Q/01-a/merge" blocks)" = "" ]
   [ -n "$(merges)" ]
 }
 
@@ -2753,6 +2764,16 @@ EOF
   [ "$output" = "fault gh auth status failed; run gh auth login" ]
 }
 
+@test "queue wait: a line with options is a needs-you line, a line without is a note line" {
+  rjob "$Q" 01-a running /x/proj task-a
+  VIBE_WAIT_EVERY=0.2 run timeout 2 "$VIBE" queue wait
+  [ "$status" -eq 124 ]
+  printf 'The docs moved.\nPick one [a] [b]\n' >"$Q/01-a/needs-you"
+  VIBE_WAIT_EVERY=0.2 run timeout 10 "$VIBE" queue wait
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'needs-you 01-a:2 Pick one\nnote 01-a:1 The docs moved.')" ]
+}
+
 @test "queue babysit: refuses an http:// URL; writes an https:// one over the last" {
   run "$VIBE" queue babysit http://x
   [ "$status" -ne 0 ]
@@ -2827,21 +2848,29 @@ fixjob() { find "$Q" -mindepth 1 -maxdepth 1 ! -name 01-rep; }
   [ ! -e "$BATS_TEST_TMPDIR/pwned" ]
 }
 
-@test "report fix: skip and discuss queue nothing; the last open line archives a done report job, not a blocked one" {
+@test "report fix: skip and discuss queue nothing; the last open line with options archives a done report job, not a blocked one" {
   local r
   r="$(make_repo proj)"
   rpt "$r"
   run "$VIBE" queue choose 01-rep 1 discuss
   [ "$status" -eq 0 ]
-  run "$VIBE" queue choose 01-rep 3 skip
-  [ "$status" -eq 0 ]
-  [ -z "$(fixjob)" ]
-  [ -d "$Q/01-rep" ]
   run "$VIBE" queue choose 01-rep 2
   [ "$status" -eq 0 ]
   [ -z "$(fixjob)" ]
+  [ -d "$Q/01-rep" ]
+  run "$VIBE" queue choose 01-rep 3 skip
+  [ "$status" -eq 0 ]
+  [ -z "$(fixjob)" ]
   [ ! -d "$Q/01-rep" ]
-  [ "$(cat "$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)/01-rep/answered")" = "$(printf '1\tdiscuss\n3\tskip\n2\t')" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)/01-rep/answered")" = "$(printf '1\tdiscuss\n2\t\n3\tskip')" ]
+  # Line 2 is a note: it does not hold the job.
+  rm -rf "$XDG_STATE_HOME/vibe/archive"
+  rpt "$r"
+  run "$VIBE" queue choose 01-rep 1 skip
+  [ "$status" -eq 0 ]
+  run "$VIBE" queue choose 01-rep 3 skip
+  [ "$status" -eq 0 ]
+  [ ! -d "$Q/01-rep" ]
   rjob "$Q" 02-rep blocked "$r" jobs/quality-review output=report
   echo 'The review skill file is missing.' >"$Q/02-rep/needs-you"
   run "$VIBE" queue choose 02-rep 1
