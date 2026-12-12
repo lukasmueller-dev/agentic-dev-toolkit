@@ -84,6 +84,7 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 It mirrors each skill of `skills/` and `vendor/skills/` as a real directory of symlinks in `~/.gemini/config/skills/<name>/`.
 It never reads or writes `~/.gemini/config/skills.json`.
 It merges a `wandb` entry (`https://mcp.withwandb.com/mcp`, the key of `secrets.env`) into `~/.gemini/config/mcp_config.json`, mode 600, and keeps the other servers.
+It sets only `headers` and `serverUrl` of an existing entry, so `disabled` and other fields stay.
 With no key it warns and writes nothing. `--uninstall` leaves the entry.
 It links each other file here to `~/.gemini/<name>`, except these:
 

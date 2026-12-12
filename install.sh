@@ -658,6 +658,7 @@ install_claude_plugins() {
 #
 # agy writes mcp_config.json itself, so the entry is merged, not symlinked. agy does not expand
 # ${WANDB_API_KEY} in a header, so the key from secrets.env is written literally, in a mode-600 file.
+# Only headers and serverUrl are set: `disabled` and any other field of an existing entry stay.
 # shortcut: one key for all repos, because the agy config file is global; Claude takes a key per repo
 # (secrets/<repo>.env). Add that when a repo needs its own key.
 # ---------------------------------------------------------------------------
@@ -692,8 +693,8 @@ install_gemini_wandb() {
     return
   fi
   if ! merged="$(printf '%s' "$base" | GEMINI_KEY="$key" jq -e '
-      .mcpServers.wandb = {disabled: false, headers: {Authorization: ("Bearer " + $ENV.GEMINI_KEY)},
-        serverUrl: "https://mcp.withwandb.com/mcp"}' 2>/dev/null)"; then
+      .mcpServers.wandb |= ((. // {disabled: false}) + {headers: {Authorization: ("Bearer " + $ENV.GEMINI_KEY)},
+        serverUrl: "https://mcp.withwandb.com/mcp"})' 2>/dev/null)"; then
     err "  $GEMINI_MCP is not a JSON object with an mcpServers object — leaving it alone."
     return
   fi

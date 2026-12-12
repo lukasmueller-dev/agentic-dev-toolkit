@@ -766,6 +766,20 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   jq -e '.mcpServers.wandb.headers.Authorization == "Bearer new-key" and (.mcpServers.other | length) == 1' "$f"
 }
 
+@test "gemini wandb: an existing entry keeps its other fields; the key and the URL are set again" {
+  local r f="$HOME/.gemini/config/mcp_config.json"
+  r="$(fake_repo)"
+  mkdir -p "$HOME/.config/vibe" "$HOME/.gemini/config"
+  printf 'WANDB_API_KEY=new-key\n' >"$HOME/.config/vibe/secrets.env"
+  printf '{"mcpServers":{"wandb":{"disabled":true,"disabledTools":["a"],"serverUrl":"https://x","headers":{"Authorization":"Bearer old"}}}}\n' >"$f"
+
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  jq -e '.mcpServers.wandb == {disabled: true, disabledTools: ["a"], headers: {Authorization: "Bearer new-key"},
+    serverUrl: "https://mcp.withwandb.com/mcp"}' "$f"
+  [ "$(mode "$f")" = 600 ]
+}
+
 @test "gemini wandb: no key, no entry: a warning, and the file stays as it is" {
   local r f="$HOME/.gemini/config/mcp_config.json"
   r="$(fake_repo)"
