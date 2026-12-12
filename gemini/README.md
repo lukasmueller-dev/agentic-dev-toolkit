@@ -47,7 +47,7 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 - Headless mode refuses a W&B call → no allow rule matches; `mcp(wandb)` does not match. `vibe-job.sh` lists each read tool as `mcp(wandb/<tool>)`; add the tool there.
 - A job writes to W&B, for example a report → `mcp(wandb/*)` is in the call; an MCP call leaves the sandbox, so allow read tools by name only.
 - A command of the job prints the real W&B key → `agy` started with it in its environment, and a sandboxed command sees that; keep `env -u WANDB_API_KEY` in the call.
-- A job cannot read `~/.gemini/config/mcp_config.json` → expected; the file holds the key, and `vibe-job.sh` denies `read_file` of it.
+- A job cannot read `~/.gemini/config/mcp_config.json` → expected; the file holds the key, and `vibe-job.sh` denies `read_file` of it and of its physical path (a symlink target, a symlinked `$HOME`).
 - `./install.sh gemini` warns `outside ~/.gemini` → `mcp_config.json` links to a file outside `~/.gemini` (a dotfiles repo); add the entry by hand, or make the file a regular one.
 - Every W&B call is refused, though the tool is listed → `agy` may not match `mcp(wandb/<tool>)` by name, or the name is wrong; check it against `runtime-contract.json`. Never allow `mcp(wandb/*)`. It allows every write tool.
 - No skill of `~/.claude/skills` loads in `agy` → it skips a symlinked skill directory; `./install.sh gemini` mirrors each skill into `~/.gemini/config/skills/<name>/`.
@@ -85,6 +85,7 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
   - A sandboxed command does not see `mcp_config.json` (`No such file or directory`).
   - Headless mode refuses a `read_file` of `mcp_config.json`.
   - A sandboxed command sees `WANDB_API_KEY` of the `agy` environment.
+- Not checked: the `read_file` deny of the physical path on `agy`, and a sandboxed command that reads the target of a symlinked `mcp_config.json`.
 - Not checked: `agy` 1.5.30. The facts above are from 1.5.29.
 - Not checked: the exact-name rule `mcp(wandb/<tool>)` on `agy`. Only `mcp(<server>/*)` was tried. A wrong name blocks that read and allows no write.
 - Not checked: the real W&B server through `agy`. After this PR merges, let a Gemini member of a research session call `query_wandb_tool`.

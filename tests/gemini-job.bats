@@ -53,6 +53,17 @@ value() { grep -x -A1 -- "$1" "$S/args" | tail -n 1; }
   value --settings | jq -e --arg s "$S" '[.permissions.allow[] | select(contains("/.git") or startswith("mcp(") | not)] == ["write_file(\($s)/job)"]'
 }
 
+@test "gemini job: the mcp_config.json deny also holds the physical path of a symlinked file and of a symlinked HOME" {
+  mkdir -p "$S/home/.gemini/config"
+  echo '{}' >"$S/home/.gemini/real.json"
+  ln -s ../real.json "$S/home/.gemini/config/mcp_config.json"
+  ln -s home "$S/hl"
+  HOME="$S/hl" VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/wt" proj-task "" "$S/prompt.md"
+  [ "$status" -eq 0 ]
+  value --settings | jq -e --arg h "$S/hl" --arg p "$(cd -P "$S/home/.gemini" && pwd)/real.json" '
+    [.permissions.deny[] | select(startswith("read_file("))] == (["\($h)/.gemini/config/mcp_config.json", $p] | unique | map("read_file(\(.))"))'
+}
+
 @test "gemini job: the .git deny holds the physical path of a linked WORKTREE" {
   ln -s wt "$S/link"
   VIBE_JOB_DIR="$S/job" run bash "$JOB" "$S/link" proj-task "" "$S/prompt.md"
