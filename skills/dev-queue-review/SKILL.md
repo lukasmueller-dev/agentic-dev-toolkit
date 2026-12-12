@@ -21,7 +21,7 @@ Queue layout: `docs/vibe-queue.md` in the toolkit; the document's fields: `docs/
 ## How to ask
 
 Before each question, write its context as a message to the user. A progress note or the text of a box is not enough.
-The reader opened no report and no PR ("Before you ask" in the global memory).
+The user opened no report and no PR ("Before you ask" in the global memory).
 
 - Per job, 2 or 3 lines: what the job did. For a PR: what keeps it open.
 - Per row with one sensible action: one or two sentences in plain words, then `→` and the action. A `skip` or a `drop` gives its reason. The row number comes last, in brackets.
@@ -93,7 +93,7 @@ One action per row:
     - the user queues the result;
     - a decision to keep the code as it is goes to `PROJECT_STATUS.md`.
 
-    The prompt does not tell the session to show a diff or the lines that differ.
+    The prompt does not tell the session to show a diff.
     After you start the session or show the prompt, run `vibe queue choose <dir> <n> discuss`.
   - `choose` archives a `done` report job when you answer its last open line.
 - A chain (`groups[]`) is one decision. A job of it queued or running: no action; show its `progress`.
@@ -110,13 +110,13 @@ then `# · id · kind · title · context · Changed · action · why`. Do not a
 
 ## Phase 3 — Walk each repo
 
-For each repo in overview order:
+For each repo, in the order of the row numbers:
 
 1. Write its rows with a plan as text (How to ask).
 2. **Stop and wait for one approval of these rows.** Apply every change the user asks for, then write the rows again.
 3. Each row where the user chooses or gives a fact gets its block and its own question (How to ask), for example the question a `blocked` job waits on.
    Each `merge` gets its own question too, because the approval of step 2 does not cover it.
-4. Carry out the approved and answered rows top to bottom. An answer holds only for the state it asked about (How to ask).
+4. Carry out the approved and answered rows top to bottom. An answer holds only for the state of its question (How to ask).
    Report each row as one line. A failed command stops that row only: report the error and go on.
 5. Archive as Phase 2 says.
 6. **Stop and wait before the next repo.** Ask only: "Next: `<repo>` (`<n>` rows)?"
