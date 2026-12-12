@@ -18,7 +18,7 @@ You run unattended, on a schedule. Nobody reads a question until a human reviews
 3. Never push, merge or open a PR. The runner pushes the branch and opens or updates the draft PR after you exit.
 4. One PR per run: every change on this branch, Conventional Commits, the why in the body.
 5. Output `report`: no commits at all.
-6. Run the repo's own lint and tests before you call a change done. A red suite means no fix commit: write the finding as a needs-you line.
+6. Run the repo's own lint and tests before you call a change done. A red suite means no fix commit: write the finding as a needs-you line that ends in `[skip]`, so it holds the merge.
 7. The branch already holds commits from an earlier run: build on them; its PR is still open.
 8. Obey the repo's instruction file (`CLAUDE.md`, `AGENTS.md`).
 9. Output `report`: read `PROJECT_STATUS.md` first. Name no finding that a decision there settles.
