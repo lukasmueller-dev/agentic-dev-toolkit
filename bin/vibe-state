@@ -2,7 +2,8 @@
 """vibe-state — the queue state as one JSON document on stdout; `vibe queue state` runs it.
 
 Reads $XDG_STATE_HOME/vibe (queue/, archive/ of the last day, paused, limit, fault, warn, babysit) and the agent's sessions/*.json; writes nothing.
-bin/vibe (vibe_state) passes its rules: $VIBE_AFTER, $VIBE_CHECK_STEPS, $VIBE_REVIEW_LEVEL, $VIBE_REVIEW_MODEL, and $VIBE_RECURRING (recurring_rows).
+bin/vibe (vibe_state) passes the runner's values: $VIBE_AFTER, $VIBE_CHECK_STEPS, $VIBE_REVIEW_LEVEL, $VIBE_REVIEW_MODEL,
+and the recurring-job rows in $VIBE_RECURRING (recurring_rows).
 Contract: docs/queue-state.schema.json. Standard library only: the symlink install has no venv.
 """
 import glob

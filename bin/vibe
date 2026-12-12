@@ -901,7 +901,7 @@ job_agent() {
     "$2" "$(jget "$1/job" effort)" "${3:-}" >>"$1/log" 2>&1
 }
 
-# queue_after — the queue-wide after=: queue.conf's, else `code,unslop,blast-radius`. Present but empty means no step.
+# queue_after — the queue-wide after=, from queue.conf, else `code,unslop,blast-radius`. Present but empty means no step.
 queue_after() {
   if grep -q '^after=' "$QCONF/queue.conf" 2>/dev/null; then
     qconf after "" # qconf drops a trailing # comment
@@ -1218,7 +1218,7 @@ job_verify() {
   # A verify dir with no check step left in after= gets a failed verdict, not an empty `V: `.
   if [[ -z "$v" ]]; then v="verify failed: no check step in after="; fi
   echo "$v" >"$d/verify"
-  # The one verdict word vibe-state reads: fail on fail, dirty or verify failed.
+  # verify-verdict is the one word vibe-state reads. It is pass for a pass verdict or a skip alone, and fail for any other verdict.
   case "$v" in pass* | "$skip") echo pass ;; *) echo fail ;; esac >"$d/verify-verdict"
   prev="$(cat "$d/rounds" 2>/dev/null || true)"
   echo "${prev:+$prev · }V: $v" >"$d/rounds"
@@ -1542,7 +1542,8 @@ cmd_queue_run() {
           fi
           ;;
         "" | queued)
-          # waits-for: the answer for vibe-state, slot or merge (of wait=); none while the parent runs.
+          # waits-for: slot if the job can start in a free slot, merge if it waits for the merge of its wait= job.
+          # The runner writes no waits-for file while the parent job runs.
           if ! follow_ready "$d"; then
             waiting=$((waiting + 1))
           elif wait_ok "$d"; then
@@ -2207,7 +2208,7 @@ cmd_server_remove() {
   echo "removed claude-rc@$1"
 }
 
-# vibe_state — bin/vibe-state with the runner's facts: the queue-wide after= (queue_after), the check steps, and
+# vibe_state — bin/vibe-state with the runner's values: the queue-wide after= (queue_after), the check steps, and
 # review_level and review_model of queue.conf. vibe-state reads no queue.conf.
 vibe_state() {
   VIBE_AFTER="$(queue_after)" VIBE_CHECK_STEPS="$CHECK_STEPS" VIBE_REVIEW_LEVEL="$(qconf review_level high)" \
