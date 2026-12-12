@@ -1,6 +1,7 @@
 # UI kit
 
 `index.ts` exports the parts of the agentic-dev page: `Bar`, `Tabs`, `Chip`, `Button`, `Segments`, `Sidebar`, `Row`, `RowGroup`, `Mark`, `Badge`, `EntityHeader`, `Overlay`, `OverlaySection`, `TabBar`, `Icon`, `cn`.
+Phone parts: `usePhone()` is true up to 1023 px, the breakpoint of the `max-lg:` classes. A phone tab screen is a `PhonePage` that takes the `TabBar` as `tabBar` and puts it at the bottom. The screen starts with a `TitleRow`. A job screen starts with a `BackLink`. `Sidebar full` is the list at the page's full width.
 `../theme.css` holds the tokens and the graph classes: `graph-ground`, `graph-link-*`, `graph-box*`, `graph-zoom`.
 
 - A kit file imports only `react` and `./` files. No prop has an app type.

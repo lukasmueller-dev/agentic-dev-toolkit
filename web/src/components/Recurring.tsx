@@ -1,46 +1,52 @@
 import type { Recurring as Row } from "@/api";
 import { repoName } from "@/lib/view";
-import { cn } from "@/ui";
+import { cn, TitleRow } from "@/ui";
 
 const when = (r: Row) => (r.schedule ? `${r.schedule}${r.day ? ` · ${r.day}` : ""}` : "–");
 const LABEL = "font-mono text-label font-semibold text-muted uppercase";
-const H1 = "m-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] max-lg:text-[22px] max-lg:leading-7";
+const H1 = "m-0 text-[26px] leading-8 font-semibold tracking-[-0.02em]";
 const td = "border-t border-line px-4 py-2 align-top";
 // An invalid row is ink and semibold. It has no state colour.
 const state = (r: Row) => (r.state === "invalid" ? "font-semibold text-ink" : "text-muted");
 
-/** The recurring jobs of each opted-in repo: schedule, last and next run, state. The desk: one table, a group row per repo. A phone: a list per repo. */
-export function Recurring({ rows, phone }: { rows: Row[]; phone: boolean }) {
+/** The recurring jobs of each opted-in repo: schedule, last and next run, state. The desk: one table, a group row per repo. A phone: the title row, the NEXT run line, then a flat list per repo. */
+export function Recurring({ rows, phone, next }: { rows: Row[]; phone: boolean; next?: string }) {
   const repos = [...new Set(rows.map((r) => r.repo))];
   const empty = repos.length === 0 && <p className="m-0 text-muted">No repo has a .vibe-jobs/ file.</p>;
   if (phone) {
     return (
-      <div className="flex flex-col gap-5">
-        <h1 className={H1}>Recurring</h1>
-        {empty}
-        {repos.map((repo) => (
-          <section key={repo} aria-label={repoName(repo)} className="flex flex-col gap-2">
-            <h2 className={cn("m-0", LABEL)} title={repo}>
-              {repoName(repo)}
-            </h2>
-            <div className="rounded-sm border border-line bg-white">
+      <div className="flex flex-col">
+        <TitleRow title="Recurring" />
+        {repos.length > 0 && next && (
+          <p title={next} className="m-0 truncate text-[13px] leading-5 text-muted">
+            {next}
+          </p>
+        )}
+        {/* A hairline between the groups; no box around the rows. */}
+        <div className="mt-5 flex flex-col divide-y divide-line">
+          {empty}
+          {repos.map((repo) => (
+            <section key={repo} aria-label={repoName(repo)} className="flex flex-col py-3 first:pt-0">
+              <h2 className={cn("m-0 py-1", LABEL)} title={repo}>
+                {repoName(repo)}
+              </h2>
               {rows
                 .filter((r) => r.repo === repo)
                 .map((r) => (
-                  <div key={r.job} className="flex min-h-[62px] items-center gap-4 border-t border-line px-3.5 py-2.5 first:border-t-0">
+                  <div key={r.job} className="flex min-h-11 items-center gap-4 py-1.5">
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-[17px] leading-6">{r.job}</span>
-                      <span className="truncate text-[15px] leading-[21px] text-muted">{when(r)}</span>
+                      <span className="truncate leading-5">{r.job}</span>
+                      <span className="truncate text-[12px] leading-[18px] text-muted">{when(r)}</span>
                     </span>
-                    <span className="flex flex-none flex-col items-end text-[15px] leading-[21px]">
-                      <span>{r.next_run ?? "–"}</span>
-                      <span className={state(r)}>{r.state}</span>
+                    <span className="flex flex-none flex-col items-end">
+                      <span className="leading-5 tabular-nums">{r.next_run ?? "–"}</span>
+                      <span className={cn("text-[12px] leading-[18px]", state(r))}>{r.state}</span>
                     </span>
                   </div>
                 ))}
-            </div>
-          </section>
-        ))}
+            </section>
+          ))}
+        </div>
       </div>
     );
   }

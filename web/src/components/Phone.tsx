@@ -4,7 +4,7 @@ import type { Filter } from "@/lib/view";
 import { JobView } from "@/components/JobView";
 import { JobList } from "@/components/JobList";
 
-/** The phone's Home: the list screen, or one job's screen on its own history entry; back closes the job screen. TOP: the list screen's top row. */
+/** The phone's Home: the list screen, or one job's screen on its own history entry; back closes the job screen. TOP: the list screen's title row and counts. */
 export function Phone({ state, top, updated, filter, onFilter }: { state: State; top: ReactNode; updated: number; filter: Filter; onFilter: (f: Filter) => void }) {
   // The open job follows the history entry. Back, forward and a reload open or close it.
   const [open, setOpen] = useState<string | null>(() => history.state?.job ?? null);
@@ -41,8 +41,9 @@ export function Phone({ state, top, updated, filter, onFilter }: { state: State;
   }, [id]);
   return (
     <>
-      <div hidden={!!job} className="flex flex-1 flex-col">
-        <JobList phone state={state} current={id} onPick={setOpen} filter={filter} onFilter={onFilter} top={top} updated={updated} />
+      <div hidden={!!job} className="flex flex-1 flex-col gap-4">
+        {top}
+        <JobList phone state={state} current={id} onPick={setOpen} filter={filter} onFilter={onFilter} updated={updated} />
       </div>
       {job && (
         <main>

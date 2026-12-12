@@ -37,7 +37,7 @@ const at = (name: string, state: Step["state"], dir: string | null): Step => ({ 
 const side = (page: Page) => page.getByRole("navigation", { name: "Jobs by repo" });
 const bar = (page: Page) => page.getByRole("banner");
 const filter = (page: Page, name: string) => side(page).getByRole("group", { name: "Filter" }).getByRole("button", { name: new RegExp(`^${name}`) });
-const repos = (page: Page) => side(page).getByRole("region").filter({ hasNotText: /Next recurring run/ });
+const repos = (page: Page) => side(page).getByRole("region");
 const rows = (page: Page) => side(page).locator("button[data-job]"); // the job rows, not the repo labels
 const pill = (page: Page) => page.getByRole("main").getByRole("article").getByTestId("pill");
 const job = (page: Page) => page.getByRole("main").getByRole("article");
@@ -213,10 +213,11 @@ test("Desk: at 2560 px the list column stays 280 px and the job article stops at
   await page.screenshot({ path: "test-results/desk-job-2560.png" });
 });
 
-test("Desk: one bar: the brand, the tabs at the job area's text edge, the counts and babysit; no Summary band, no path row", async ({ page }) => {
+test("Desk: one bar: the brand in mono, the tabs at the job area's text edge, the counts and babysit; no Summary band, no path row", async ({ page }) => {
   const writes = await open(page, STATE, SWEEP);
   const header = bar(page);
   expect((await header.boundingBox())!.height).toBe(56);
+  await expect(header.getByRole("link", { name: "agentic-dev" })).toHaveCSS("font-family", /IBM Plex Mono/);
   await expect(page.getByRole("region", { name: "Summary" })).toHaveCount(0);
   const counts = header.getByRole("list", { name: "Summary" }).getByRole("listitem");
   await expect(counts).toHaveText(["4 need you", "2 running", "2 waiting", "1 merged today"]);
@@ -721,6 +722,7 @@ test("Desk: Config and prompt opens a modal window: the config lines, the spec a
   await expect(dialog).toBeHidden();
   await expect(button).toBeFocused();
   await button.click();
+  await expect(dialog.getByRole("button", { name: "Close" }).getByText("Esc")).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toBeHidden();
   await expect(button).toBeFocused();
@@ -760,6 +762,7 @@ test("Desk: no button but the filters, repo labels, job rows, stage boxes, the g
   await expect(page.getByRole("button")).toHaveCount(0);
   await bar(page).getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("main").getByLabel("Toolkit")).toContainText("At 1234abc, up to date with origin.");
+  await expect(page.getByRole("main").locator(".bg-white")).toHaveCount(0); // flat: no white box
   await expect(side(page)).toHaveCount(0);
   await bar(page).getByRole("link", { name: "agentic-dev" }).click();
   await expect(page).toHaveURL(/#\/$/);
@@ -800,15 +803,33 @@ test.describe("a phone, 390x844", () => {
   const row = (page: Page, title: RegExp) => list(page).getByRole("button", { name: title });
   const stage = (page: Page, name: string) => job(page).getByRole("list").getByRole("button").filter({ hasText: new RegExp(`^${name}`) });
 
-  test("Phone: the list shows the top row, the Summary band, the filters and the repos with two-line rows; the tab bar is at the bottom", async ({ page }) => {
+  test("Phone: Home shows the title row, one line of counts and no Summary box, then the filters and the repos with two-line rows; the tab bar is at the bottom", async ({ page }) => {
     const writes = await open(page);
-    await expect(list(page).getByRole("link", { name: /Babysit session/ })).toHaveAttribute("href", "https://claude.ai/code/session_01abc");
-    await expect(list(page).getByRole("region", { name: "Summary" })).toContainText("4Need you2Running2Waiting");
+    const title = page.getByRole("heading", { level: 1 });
+    await expect(title).toHaveText("agentic-dev");
+    await expect(title.getByText("agentic-dev")).toHaveCSS("font-family", /IBM Plex Mono/);
+    await expect(title).toHaveCSS("font-size", "22px");
+    const titleRow = title.locator("..");
+    expect((await titleRow.boundingBox())!.height).toBe(44);
+    const babysit = page.getByRole("link", { name: /Babysit session/ });
+    await expect(babysit).toHaveAttribute("href", "https://claude.ai/code/session_01abc");
+    expect((await babysit.boundingBox())!.y).toBeGreaterThanOrEqual((await titleRow.boundingBox())!.y); // the babysit link is in the title row
+    expect((await babysit.boundingBox())!.x).toBeGreaterThan(200);
+    await expect(page.getByRole("region", { name: "Summary" })).toHaveCount(0); // no Summary box
+    const counts = page.getByRole("list", { name: "Summary" }).getByRole("listitem");
+    await expect(counts).toHaveText(["4 need you", "2 running", "2 waiting", "1 merged today"]);
+    await expect(counts.first()).toHaveClass(/bg-ink/);
+    expect((await page.getByRole("list", { name: "Summary" }).boundingBox())!.height).toBe(24); // one line: the need-you chip's height
+    expect((await counts.first().boundingBox())!.y).toBeGreaterThan((await title.boundingBox())!.y); // under the title
+    await expect(page.getByText("Next recurring run")).toHaveCount(0); // the next run is on Recurring
+    expect((await title.boundingBox())!.x).toBe(20); // the page's 20 px edge
+    expect(await list(page).getByRole("group", { name: "Filter" }).boundingBox()).toMatchObject({ x: 20, width: 350 }); // the filter track starts at the 20 px edge
+    expect((await list(page).getByText(/^Read-only/).boundingBox())!.x).toBe(20); // so does the footer's hairline
     await expect(repos(page)).toHaveText([/^lab2Sweep/, /^thesis1Next merge: PR #31, by hand/, /^toolkit5fix\(lint\)/]);
     await expect(row(page, /Sweep the learning rate/)).toHaveText("Sweep the learning rateFailedAgent · ended 20 min ago");
     await expect(row(page, /hooks: one more guard/)).toContainText("Queued 50 min");
     for (const r of await list(page).getByRole("region").getByRole("button").all()) expect((await r.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    const targets = [chip(page, "Running"), chip(page, "Open"), chip(page, "Archived"), ...(await tabBar(page).getByRole("link").all()), list(page).getByRole("link", { name: /Babysit session/ })];
+    const targets = [chip(page, "Running"), chip(page, "Open"), chip(page, "Archived"), ...(await tabBar(page).getByRole("link").all()), babysit];
     for (const t of targets) expect((await t.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(list(page)).toContainText("Read-only · updated 15:00");
     await expect(page.getByRole("navigation", { name: "Tabs" })).toHaveCount(0);
@@ -833,8 +854,8 @@ test.describe("a phone, 390x844", () => {
     await row(page, /React queue page/).click();
     await expect(list(page)).toBeHidden();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("agent(queue-ui): React queue page");
-    await expect(page.getByRole("main").getByRole("link", { name: "‹ toolkit" })).toBeVisible();
-    for (const name of ["‹ toolkit", "PR #250 ↗"]) expect((await page.getByRole("main").getByRole("link", { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(page.getByRole("main").getByRole("link", { name: "Home" })).toBeVisible();
+    for (const name of ["Home", "PR #250 ↗"]) expect((await page.getByRole("main").getByRole("link", { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(page.getByRole("main").getByRole("link", { name: "PR #250 ↗" })).toHaveAttribute("href", "https://github.com/me/toolkit/pull/250");
     await expect(pill(page)).toHaveText("Needs you");
     await expect(job(page).getByRole("definition")).toHaveCount(0);
@@ -851,7 +872,8 @@ test.describe("a phone, 390x844", () => {
     const header = log.getByRole("button");
     const line = log.getByText("14:52 Edit: trim the README");
     await expect(header).toHaveAttribute("aria-expanded", "false");
-    await expect(header.locator("svg")).toBeVisible(); // the chevron
+    await expect(header).toHaveText("Log");
+    await expect(header.locator("svg")).toHaveCount(0); // no chevron
     expect((await header.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(line).toBeHidden();
     await header.click();
@@ -864,7 +886,7 @@ test.describe("a phone, 390x844", () => {
     await stage(page, "/code-review").click();
     await expect(stage(page, "/code-review")).toHaveAttribute("aria-pressed", "false");
     await expect(job(page).getByRole("region", { name: "Stage" })).toHaveCount(0);
-    await page.getByRole("link", { name: "‹ toolkit" }).click();
+    await page.getByRole("main").getByRole("link", { name: "Home" }).click();
     await expect(job(page)).toHaveCount(0);
     await expect(list(page)).toBeVisible();
     expect(writes).toEqual([]);
@@ -880,7 +902,9 @@ test.describe("a phone, 390x844", () => {
     await expect(dialog.getByRole("heading", { level: 3 })).toHaveText(["Config", "Spec", "Prompt"]);
     expect(await dialog.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
     const close = dialog.getByRole("button", { name: "Close" });
-    expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(close.getByText("Esc")).toBeHidden(); // only the ×
+    await expect(close.locator("svg")).toBeVisible();
+    expect(await close.boundingBox()).toMatchObject({ width: 44, height: 44 });
     await page.screenshot({ path: "test-results/phone-overlay.png" });
     await close.click();
     await expect(dialog).toBeHidden();
@@ -888,10 +912,50 @@ test.describe("a phone, 390x844", () => {
     expect(writes).toEqual([]);
   });
 
-  test("Phone: a long next recurring run truncates in the Summary band, and the list does not scroll sideways", async ({ page }) => {
-    await open(page, { ...STATE, recurring: [{ ...STATE.recurring[0], repo: "/home/me/github/agentic-development-toolkit" }] });
-    await expect(list(page).getByRole("region", { name: "Summary" })).toContainText("codebase-health (agentic-development-toolkit)");
+  test("Phone: Recurring starts with its title row, then one muted line with the next recurring run, then flat groups; a long line truncates", async ({ page }) => {
+    await open(page);
+    await tabBar(page).getByRole("link", { name: "Recurring" }).click();
+    const title = page.getByRole("heading", { level: 1 });
+    await expect(title).toHaveText("Recurring");
+    await expect(title).toHaveCSS("font-size", "22px");
+    const next = page.getByRole("main").getByText(/^Next recurring run/);
+    await expect(next).toHaveText("Next recurring run: proofread (thesis) on 2026-12-10");
+    await expect(next).toHaveCSS("color", "rgb(94, 90, 80)"); // muted
+    expect((await next.boundingBox())!.y).toBeGreaterThan((await title.boundingBox())!.y);
+    expect((await page.getByRole("region", { name: "thesis" }).boundingBox())!.y).toBeGreaterThan((await next.boundingBox())!.y);
+    await expect(page.getByRole("main").locator(".bg-white")).toHaveCount(0); // flat: no white box
+    const bad = { ...STATE.recurring[0], next_run: null, state: "invalid" as const };
+    await page.route("**/dev/api/state", (r) => r.fulfill({ json: { ...STATE, recurring: [bad, { ...bad, job: "proofread" }] } }));
+    await page.reload();
+    await expect(page.getByRole("main").getByText("2 recurring jobs are invalid", { exact: true })).toBeVisible(); // no label before it
+    await page.route("**/dev/api/state", (r) => r.fulfill({ json: { ...STATE, recurring: [{ ...STATE.recurring[1], repo: "/home/me/github/agentic-development-toolkit-with-a-long-name" }] } }));
+    await page.reload();
+    await expect(next).toContainText("proofread (agentic-development-toolkit-with-a-long-name)");
+    expect((await next.boundingBox())!.height).toBe(20); // one line
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
+  test("Phone: the job screen starts with ‹ Home, then the repo line over the title and the buttons under the title; ‹ Home goes back", async ({ page }) => {
+    const writes = await open(page);
+    await row(page, /React queue page/).click();
+    const back = page.getByRole("main").getByRole("link", { name: "Home" });
+    await expect(back).toHaveText("Home");
+    await expect(back.locator("svg")).toBeVisible(); // the chevron
+    await expect(back).toHaveCSS("font-size", "16px");
+    await expect(back).toHaveCSS("text-decoration-line", "none");
+    await expect(back).toHaveCSS("color", "rgb(43, 74, 155)"); // accent
+    const repo = job(page).getByText("toolkit", { exact: true });
+    await expect(repo).toHaveAttribute("title", "/home/me/github/toolkit");
+    const h1 = page.getByRole("heading", { level: 1 });
+    expect((await back.boundingBox())!.y).toBeLessThan((await repo.boundingBox())!.y);
+    expect((await h1.boundingBox())!.y - ((await repo.boundingBox())!.y + (await repo.boundingBox())!.height)).toBe(4); // as on the desk
+    const config = job(page).getByRole("button", { name: "Config and prompt" });
+    expect((await config.boundingBox())!.y).toBeGreaterThan((await h1.boundingBox())!.y + (await h1.boundingBox())!.height - 1); // under the title
+    await page.screenshot({ path: "test-results/phone-job-top.png" });
+    await back.click();
+    await expect(job(page)).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => history.state)).toBeNull();
+    expect(writes).toEqual([]);
   });
 
   test("Phone: a long word in the PR text wraps inside its card", async ({ page }) => {
@@ -919,7 +983,7 @@ test.describe("a phone, 390x844", () => {
     await row(page, /docs: trim the README/).click();
     await page.reload();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("docs: trim the README");
-    await page.getByRole("link", { name: "‹ toolkit" }).click();
+    await page.getByRole("main").getByRole("link", { name: "Home" }).click();
     await expect(job(page)).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => history.state)).toBeNull();
     await page.goForward();
@@ -944,7 +1008,7 @@ test.describe("a phone, 390x844", () => {
 
   test("Phone: no button but the filter chips, repo labels, job rows, stage rows, Config and prompt and the log header", async ({ page }) => {
     const writes = await open(page, { ...STATE, paused: true });
-    await expect(list(page).getByText("Paused")).toBeVisible();
+    await expect(page.getByText("Paused")).toBeVisible();
     await expect(page.getByRole("button")).toHaveCount(3 + 3 + 8);
     await row(page, /Train the small model/).click();
     await expect(page.getByRole("button")).toHaveCount(4 + 1 + 1);
@@ -958,8 +1022,14 @@ test.describe("a phone, 390x844", () => {
     await expect(page.getByRole("region", { name: "thesis" })).toContainText("proofread");
     await expect(page.getByRole("table")).toHaveCount(0);
     await page.screenshot({ path: "test-results/phone-recurring.png", fullPage: true });
+    // A server name with hyphens, as rc_servers in bin/vibe gives it, stays on one line.
+    await page.route("**/dev/api/settings", (r) => r.fulfill({ json: { commit: "1234abc", toolkit: [], servers: ["agentic-dev-toolkit"], conf: "~/.config/vibe" } }));
     await tabBar(page).getByRole("link", { name: "Settings" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
+    expect((await page.getByRole("region", { name: "Session servers" }).getByText("agentic-dev-toolkit").boundingBox())!.height).toBeLessThanOrEqual(24);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "22px");
     await expect(page.getByRole("region", { name: "Toolkit" })).toContainText("At 1234abc");
+    await expect(page.getByRole("main").locator(".bg-white")).toHaveCount(0); // flat: no white box
     await page.screenshot({ path: "test-results/phone-settings.png", fullPage: true });
     await tabBar(page).getByRole("link", { name: "Home" }).click();
     await expect(list(page)).toBeVisible();

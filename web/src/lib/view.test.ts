@@ -66,10 +66,10 @@ describe("the desk", () => {
     expect(summary(STATE, NOW)).toEqual({ needs: 4, run: 2, wait: 2, merged: 1, next: "proofread (thesis) on 2026-12-10", nextLabel: "Next recurring run", nextTab: "Dec 10" });
     const fix = { ...job("old"), id: "20261209-090000-toolkit-old-fix" }; // a second job on PR #249 still counts as one PR
     expect(summary({ ...STATE, jobs: [...STATE.jobs, fix] }, NOW)).toMatchObject({ merged: 1 });
-    expect(summary({ ...STATE, jobs: [], recurring: [] }, NOW)).toEqual({ needs: 0, run: 0, wait: 0, merged: 0, next: "No recurring job", nextLabel: "Recurring jobs", nextTab: null });
+    expect(summary({ ...STATE, jobs: [], recurring: [] }, NOW)).toEqual({ needs: 0, run: 0, wait: 0, merged: 0, next: "No recurring job", nextLabel: null, nextTab: null });
     const bad = { ...STATE.recurring[0], next_run: null, state: "invalid" as const };
     expect(summary({ ...STATE, recurring: [bad] }, NOW)).toMatchObject({ next: "1 recurring job is invalid", nextTab: "1 invalid" });
-    expect(summary({ ...STATE, recurring: [bad, bad] }, NOW)).toMatchObject({ next: "2 recurring jobs are invalid", nextLabel: "Recurring jobs" });
+    expect(summary({ ...STATE, recurring: [bad, bad] }, NOW)).toMatchObject({ next: "2 recurring jobs are invalid", nextLabel: null });
     expect(summary({ ...STATE, recurring: [{ ...STATE.recurring[0], next_run: "2027-01-05" }] }, NOW).nextTab).toBe("Jan 5");
   });
 

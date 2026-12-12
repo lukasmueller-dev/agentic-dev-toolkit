@@ -24,6 +24,8 @@ contract and the installer's auto-discovery rules.
   the entry, because `agy` expands no variable in an MCP header. All repos share one key. The job allows 16 W&B read
   tools by name, denies `read_file` of `mcp_config.json` and starts `agy` without `WANDB_API_KEY`.
   Traps: `gemini/README.md`; decisions: PR for `gemini-wandb`.
+- 2026-12-12: **one phone look for the dev and research pages**: the kit's phone parts, up to 1023 px; a 22 px title
+  row on each tab screen, flat lists, the desk counts in one line on Home. Decisions: PR for `phone-kit`.
 - 2026-12-12: **the runner is the one source of the job model**: `bin/vibe-state` reads only the files and the environment
   the runner gives it, and the page only shows the JSON. `bin/vibe-web` keeps its own `qconf` for `web_port` and
   `web_login`, which the runner never reads. Decisions: PR for `job-model-one-source`.
@@ -33,9 +35,9 @@ contract and the installer's auto-discovery rules.
   The runner deletes `fault` after its checks and a test call pass. Contract: `docs/vibe-queue.md`. Decisions: PR for `env-faults`.
 - 2026-12-11: **the queue page is named agentic-dev and is at `/dev/`**: `/queue/` redirects there; the `vibe` CLI
   and the job queue keep their names. Decisions: PR for `agentic-dev-name`.
-- 2026-12-11: **the desk header is one bar**: brand, tabs, counts and babysit in one 56 px row. The summary band stays
-  on the phone only; no page shows a failed-today count. Decisions: PR for `desk-one-bar`.
-- 2026-12-11: **the queue page has a summary band, a pipeline graph and a "Config and prompt" window**: the open box
+- 2026-12-11: **the desk header is one bar**: brand, tabs, counts and babysit in one 56 px row. No page shows a
+  failed-today count. Decisions: PR for `desk-one-bar`.
+- 2026-12-11: **the queue page has a pipeline graph and a "Config and prompt" window**: the open box
   holds the evidence; the phone keeps its stage rows. Decisions: PR for `queue-page-polish`.
 - 2026-12-10: **`dev-queue-babysit` is its own skill**: it reads the row rules of `dev-queue-review`,
   which is a one-time pass. A `merge` row has a `merge` action; `retry` replaces `restage`. Decisions: PR for `content-audit`.

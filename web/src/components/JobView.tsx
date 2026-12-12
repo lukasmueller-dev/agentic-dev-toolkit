@@ -4,7 +4,7 @@ import { ConfigWindow } from "@/components/ConfigWindow";
 import { Graph } from "@/components/Graph";
 import { Markdown } from "@/components/Markdown";
 import { badgeWord, evidenceFiles, evidenceText, FIRST_CHECKS, jobOf, MARK, mergeWords, PILL, pillWord, prDir, prNumber, prParts, queuedWords, repoName, rowLine, sourceParts, stageIcon, stages, type Stage } from "@/lib/view";
-import { Badge, Button, cn, EntityHeader, Icon, Mark } from "@/ui";
+import { BackLink, Badge, Button, cn, EntityHeader, Icon, Mark } from "@/ui";
 
 // A section head: a mono upper-case label.
 const LABEL = "m-0 font-mono text-label font-semibold text-muted uppercase";
@@ -152,27 +152,24 @@ export function JobView({ job, state, now, onOpen, phone = false }: { job: Job; 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       {phone && (
-        <div className="box-border flex flex-none items-center border-b border-line px-[18px] pt-2 pb-1 text-[13px]">
-          {/* Back closes the job screen. */}
-          <a
-            href="#/"
-            onClick={(e) => {
-              e.preventDefault();
-              history.back();
-            }}
-            className="inline-flex min-h-11 items-center pr-3 no-underline"
-          >
-            ‹ {repoName(job.repo)}
-          </a>
-        </div>
+        // Back closes the job screen.
+        <BackLink
+          href="#/"
+          onClick={(e) => {
+            e.preventDefault();
+            history.back();
+          }}
+        >
+          Home
+        </BackLink>
       )}
       <article
         aria-label={job.title}
-        className="mx-auto box-border flex w-full max-w-[1680px] flex-col gap-7 px-12 pt-7 pb-14 text-[15px] leading-6 max-lg:gap-5 max-lg:px-[18px] max-lg:pt-4 max-lg:pb-7 max-lg:text-[14px] max-lg:leading-5"
+        className="mx-auto box-border flex w-full max-w-[1680px] flex-col gap-7 px-12 pt-7 pb-14 text-[15px] leading-6 max-lg:gap-5 max-lg:px-0 max-lg:pt-1 max-lg:pb-7 max-lg:text-[14px] max-lg:leading-5"
       >
         <div className="flex flex-col gap-4 max-lg:gap-3.5">
           <EntityHeader
-            over={phone ? undefined : repoName(job.repo)}
+            over={repoName(job.repo)}
             overTitle={job.repo}
             title={job.title}
             actions={
@@ -255,7 +252,6 @@ export function JobView({ job, state, now, onOpen, phone = false }: { job: Job; 
               onClick={() => setLogOpen(!logOpen)}
               className="flex cursor-pointer items-center gap-2 self-start border-0 bg-transparent p-0 text-left text-muted hover:text-ink max-lg:min-h-11"
             >
-              <Icon name={logOpen ? "chevron-down" : "chevron-right"} size={14} />
               <span className="font-mono text-label font-semibold uppercase">{job.state === "running" ? "Live log" : "Log"}</span>
               {job.state === "running" && <Mark kind="running" label="live" size={10} />}
             </button>
