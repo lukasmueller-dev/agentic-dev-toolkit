@@ -5,7 +5,7 @@
 > snapshot, not a log — git history is the log, so finished work is removed
 > rather than archived here.
 
-_Last updated: 2026-12-11 · agentic-dev-name_
+_Last updated: 2026-12-12 · job-model-one-source_
 
 ## Goal
 
@@ -20,6 +20,9 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-12: **the runner is the one source of the job model**: `bin/vibe-state` reads only the files and the environment
+  `bin/vibe` gives it, and the page only shows the JSON. `bin/vibe-web` keeps its own `qconf` for `web_port` and
+  `web_login`, which the runner never reads. Decisions: PR for `job-model-one-source`.
 - 2026-12-12: **plain-words context before each question** ("Before you ask", global memory): a decision brief
   for a design choice; the queue review shows an overview, not the table. Decisions: PR for `before-you-ask`.
 - 2026-12-11: **an environment fault requeues the job and stops new starts**: login, CLI option, sandbox, `gh`, disk.
