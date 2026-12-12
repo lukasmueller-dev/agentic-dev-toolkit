@@ -5,9 +5,7 @@
 # agy has no flag for NAME or for a turn limit. Nothing answers a permission prompt: a command runs in
 # the agy sandbox, with no network; writes reach WORKTREE (not its .git file), its git dirs (not their config,
 # hooks, worktrees/, commondir or gitdir file) and $VIBE_JOB_DIR only; each folder in $VIBE_JOB_READ (`:`-joined)
-# is read-only, but WORKTREE and $VIBE_JOB_DIR stay writable inside one. agy may call the W&B read tools,
-# by name: an MCP call leaves the sandbox, so a write tool (a report) stays refused. The script starts agy
-# without WANDB_API_KEY; `./install.sh gemini` adds the server.
+# is read-only, but WORKTREE and $VIBE_JOB_DIR stay writable inside one. W&B: named read tools only, no key in the environment.
 # Traps: gemini/README.md.
 set -euo pipefail
 
@@ -27,7 +25,7 @@ mkdir -p "$common/hooks" # agy drops a deny rule whose path is missing
 # The longer path wins: the own gitdir is writable inside the denied worktrees/. Not for a file tool:
 # any deny over a path wins, so a read folder that holds WORKTREE or $VIBE_JOB_DIR gets no deny.
 settings="$(jq -nc --arg w "${VIBE_JOB_DIR:?}" --arg r "${VIBE_JOB_READ:-}" --arg t "$(pwd -P)" \
-  --arg c "$common" --arg g "$gitdir" '
+  --arg c "$common" --arg g "$gitdir" --arg h "$HOME" '
   ($r | split(":") | map(select(. != ""))) as $ro
   | ["query_wandb_tool", "probe_project_tool", "get_run_history_tool", "compare_runs_tool", "diagnose_run_tool",
       "summarize_evaluation_tool", "list_entities_tool", "infer_trace_schema_tool", "query_weave_traces_tool",
@@ -40,6 +38,7 @@ settings="$(jq -nc --arg w "${VIBE_JOB_DIR:?}" --arg r "${VIBE_JOB_READ:-}" --ar
         + (["config", "config.worktree", "hooks", "worktrees"] | map("write_file(\($c)/\(.))"))
         + (["commondir", "gitdir", "config.worktree"] | map("write_file(\($g)/\(.))"))
         + ($ro | map(select(. as $p | [$t, $w] | any(startswith($p + "/")) | not) | "write_file(\(.))"))
+        + ["read_file(\($h)/.gemini/config/mcp_config.json)"]
         + ["command(sudo)", "command(gh pr merge)", "command(gh pr ready)", "command(runpodctl)", "command(vastai)"])}}')"
 args=(--mode accept-edits --sandbox --settings "$settings"
   --input-format stream-json --output-format stream-json)
@@ -49,5 +48,5 @@ if [[ -n "$session" ]]; then args+=(--conversation "$session"); fi
 
 # user — stdin as one stream-json user message.
 user() { jq -Rsc '{event: "user", message: {content: .}}'; }
-# A sandboxed command sees the environment of agy. The W&B key is in mcp_config.json, so agy starts without it.
+# A sandboxed command sees the environment of agy: start it without the W&B key.
 exec env -u WANDB_API_KEY agy "${args[@]}" < <(user <"$prompt")
