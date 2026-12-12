@@ -98,7 +98,7 @@ One action per row:
 
     The prompt does not tell the session to show a diff.
     After you start the session or show the prompt, run `vibe queue choose <dir> <n> discuss`.
-  - `choose` archives a `done` report job when no line with options is open. A note does not hold it.
+  - `choose` archives a `done` report job when no line with options is open. A note does not keep it in the queue.
 - A chain (`groups[]`) is one decision. A job of it queued or running: no action; show its `progress`.
 - After a row is carried out: `vibe queue archive` with every dir of its job (Phase 1 step 4) for `drop`, `ack`, `fix` and `cancel`.
   For a group: each done job of it. `retry` archives the dir it names; archive the other dirs of its job after it.

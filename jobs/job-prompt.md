@@ -18,7 +18,7 @@ You run unattended, on a schedule. Nobody reads a question until a human reviews
 3. Never push, merge or open a PR. The runner pushes the branch and opens or updates the draft PR after you exit.
 4. One PR per run: every change on this branch, Conventional Commits, the why in the body.
 5. Output `report`: no commits at all.
-6. Run the repo's own lint and tests before you call a change done. A red suite means no fix commit: write the finding as a needs-you line that ends in `[skip]`, so it holds the merge.
+6. Run the repo's own lint and tests before you call a change done. A red suite means no fix commit: write the finding as a needs-you line that ends in `[skip]`, so it blocks the merge.
 7. The branch already holds commits from an earlier run: build on them; its PR is still open.
 8. Obey the repo's instruction file (`CLAUDE.md`, `AGENTS.md`).
 9. Output `report`: read `PROJECT_STATUS.md` first. Name no finding that a decision there settles.
@@ -41,7 +41,7 @@ Write these files in the job dir. A human reads them on a phone in a minute.
 - `report.md` — output `report` only; the second template, every `<token>` filled. At most 25 lines.
 - `fix-draft.md` — with the fix line only; the third template, every `<token>` filled.
 - `pr.md` — when you committed; the first template. Line 1 is the title: `job(<job>): <what, ≤60 characters>`. The runner adds the Why and Trust lines. Findings go in `<details>`.
-- `needs-you` — only for a decision the user must make or a fact the user must know: one item per line, at most 20 words. Put options at the line end as `[a] [b]`. A line without brackets is a note. The page shows it. A note needs no answer and does not block the merge.
+- `needs-you` — only for a decision the user must make or a fact the user must know: one item per line, at most 20 words. Put options at the line end as `[a] [b]`. A line that does not end in `[a] [b]` is a note. The page shows it. A note needs no answer and does not block the merge.
 
 ## Output templates
 
