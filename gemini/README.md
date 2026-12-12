@@ -39,6 +39,7 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 - A command leaves the sandbox → the call has `--dangerously-skip-permissions` or `--mode auto`; add neither.
 - `agy` takes the next word as its prompt → the call has `--print`; leave it out.
 - The agent's shell starts outside `WORKTREE` → the call has `--add-dir`; use a `write_file(<dir>)` rule.
+- No skill of `~/.claude/skills` loads in `agy` → it skips a symlinked skill directory; `./install.sh gemini` mirrors each skill into `~/.gemini/config/skills/<name>/`.
 
 ## What `vibe queue run --gemini` lacks
 
@@ -67,6 +68,8 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 ## Install
 
 `./install.sh gemini` links the shared global memory to `~/.gemini/GEMINI.md`.
+It mirrors each skill of `skills/` and `vendor/skills/` as a real directory of symlinks in `~/.gemini/config/skills/<name>/`.
+It never reads or writes `~/.gemini/config/skills.json`.
 It links each other file here to `~/.gemini/<name>`, except these:
 
 | Skipped | Why |

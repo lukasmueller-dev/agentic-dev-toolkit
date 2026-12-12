@@ -525,7 +525,7 @@ fake_repo() {
   [ "$status" -eq 0 ]
   [ "$(readlink "$HOME/.claude/skills/local-one")" = "$r/skills/local-one" ]
   [[ "$(printf '%s\n' "$output" | plain)" == *"skipping vendor/skills/local-one/"* ]] || false
-  run "$r/install.sh" doctor
+  run "$r/install.sh" doctor skills # `doctor` alone would also check the gemini mirror, not installed here
   [[ "$(printf '%s\n' "$output" | plain)" != *"FAIL"* ]] || false
 }
 
@@ -573,6 +573,158 @@ fake_repo() {
   [ ! -L "$HOME/.claude/skills/ext-one" ]
   [ ! -L "$HOME/.claude/skills/local-one" ]
   [ "$(readlink "$HOME/.claude/skills/ext-shared")" = "$other/vendor/skills/ext-shared" ]
+}
+
+# ---------------------------------------------------------------------------
+# Gemini skill mirror (~/.gemini/config/skills)
+#
+# agy skips a symlinked skill directory, so each skill is a real directory holding
+# one symlink per top-level entry. Run against the fake repo above.
+# ---------------------------------------------------------------------------
+
+@test "gemini mirror: each skill is a real directory of symlinks, a local skill wins, skills.json stays" {
+  local r m="$HOME/.gemini/config/skills"
+  r="$(fake_repo)"
+  mkdir -p "$r/skills/local-one/references" "$r/vendor/skills/local-one"
+  printf 'vendored\n' >"$r/vendor/skills/local-one/SKILL.md"
+  mkdir -p "$HOME/.gemini/config"
+  printf '{"keep":1}\n' >"$HOME/.gemini/config/skills.json"
+
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [ -d "$m/local-one" ]
+  [ ! -L "$m/local-one" ]
+  [ "$(readlink "$m/local-one/SKILL.md")" = "$r/skills/local-one/SKILL.md" ]
+  [ "$(readlink "$m/local-one/references")" = "$r/skills/local-one/references" ]
+  [ "$(readlink "$m/ext-one/SKILL.md")" = "$r/vendor/skills/ext-one/SKILL.md" ]
+  [ ! -e "$m/_hidden" ]
+  [ ! -e "$m/README.md" ]
+  [ "$(cat "$HOME/.gemini/config/skills.json")" = '{"keep":1}' ]
+  # the gemini target leaves ~/.claude alone
+  [ ! -e "$HOME/.claude" ]
+
+  run "$r/install.sh" gemini # idempotent
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | plain | grep -c '^  linked')" -eq 0 ]
+  run "$r/install.sh" doctor gemini
+  [ "$status" -eq 0 ]
+  [[ "$(printf '%s\n' "$output" | plain)" != *"orphaned"* ]] || false
+  [[ "$(printf '%s\n' "$output" | plain)" == *"ok   $m/ext-one/SKILL.md"* ]] || false
+}
+
+@test "gemini mirror: doctor fails on a missing entry, warns on a stale one" {
+  local r m="$HOME/.gemini/config/skills"
+  r="$(fake_repo)"
+  "$r/install.sh" gemini >/dev/null
+  rm "$m/ext-one/SKILL.md"
+  run "$r/install.sh" doctor gemini
+  [ "$status" -eq 1 ]
+  [[ "$(printf '%s\n' "$output" | plain)" == *"ext-one/SKILL.md missing"* ]] || false
+  "$r/install.sh" gemini >/dev/null
+  rm "$r/skills/local-one/SKILL.md" # the entry is gone from the source
+  run "$r/install.sh" doctor gemini
+  [[ "$(printf '%s\n' "$output" | plain)" == *"local-one/SKILL.md"*"orphaned"* ]] || false
+}
+
+@test "gemini mirror: the mirror of a removed skill goes, a directory holding a foreign file stays" {
+  local r m="$HOME/.gemini/config/skills"
+  r="$(fake_repo)"
+  mkdir -p "$r/skills/local-two"
+  printf 'x\n' >"$r/skills/local-two/SKILL.md"
+  "$r/install.sh" gemini >/dev/null
+  printf 'mine\n' >"$m/ext-one/notes.md"
+  mkdir -p "$m/own-skill"
+  printf 'own\n' >"$m/own-skill/SKILL.md"
+  rm -rf "$r/vendor/skills/ext-one" "$r/skills/local-two"
+
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [ ! -e "$m/local-two" ]
+  [ ! -L "$m/ext-one/SKILL.md" ]
+  [ -f "$m/ext-one/notes.md" ]
+  [ -f "$m/own-skill/SKILL.md" ]
+  [ -L "$m/local-one/SKILL.md" ]
+}
+
+@test "gemini mirror: a skill that a local one shadows loses its old entries, a link in a foreign directory stays" {
+  local r m="$HOME/.gemini/config/skills"
+  r="$(fake_repo)"
+  printf 'x\n' >"$r/vendor/skills/ext-one/extra.md"
+  "$r/install.sh" gemini >/dev/null
+  [ -L "$m/ext-one/extra.md" ]
+  mkdir -p "$m/own-skill"
+  ln -s "$r/skills/local-one/SKILL.md" "$m/own-skill/SKILL.md" # a hand-made link into the repo
+  # a local skill now shadows the vendored one
+  mkdir -p "$r/skills/ext-one"
+  printf 'local\n' >"$r/skills/ext-one/SKILL.md"
+
+  run "$r/install.sh" doctor gemini
+  [[ "$(printf '%s\n' "$output" | plain)" == *"ext-one/extra.md"*"orphaned"* ]] || false
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$m/ext-one/SKILL.md")" = "$r/skills/ext-one/SKILL.md" ]
+  [ ! -L "$m/ext-one/extra.md" ]
+  [ -L "$m/own-skill/SKILL.md" ]
+}
+
+@test "gemini mirror: --uninstall removes the links and the directories it emptied, nothing else" {
+  local r m="$HOME/.gemini/config/skills"
+  r="$(fake_repo)"
+  "$r/install.sh" gemini >/dev/null
+  printf 'mine\n' >"$m/ext-one/notes.md"
+  printf '{}\n' >"$HOME/.gemini/config/skills.json"
+
+  run "$r/install.sh" --dry --uninstall gemini
+  [ -L "$m/local-one/SKILL.md" ]
+  run "$r/install.sh" --uninstall gemini
+  [ "$status" -eq 0 ]
+  [ ! -e "$m/local-one" ]
+  [ ! -L "$m/ext-one/SKILL.md" ]
+  [ -f "$m/ext-one/notes.md" ]
+  [ -f "$HOME/.gemini/config/skills.json" ]
+}
+
+@test "gemini mirror: a symlinked mirror directory is replaced, a symlinked skills directory is left alone" {
+  local r m="$HOME/.gemini/config/skills"
+  r="$(fake_repo)"
+  mkdir -p "$m"
+  ln -s "$r/skills/local-one" "$m/local-one" # what agy skips
+
+  run "$r/install.sh" --dry gemini
+  [ -L "$m/local-one" ]
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [ ! -L "$m/local-one" ]
+  [ -d "$m/local-one" ]
+  [ -L "$m/local-one/SKILL.md" ]
+  [ -f "$r/skills/local-one/SKILL.md" ] # the repo's own file stays a file
+
+  rm -rf "$HOME/.gemini/config"
+  mkdir -p "$HOME/.gemini/config" "$BATS_TEST_TMPDIR/theirs"
+  ln -s "$BATS_TEST_TMPDIR/theirs" "$m"
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [ -L "$m" ]
+  [ -z "$(ls -A "$BATS_TEST_TMPDIR/theirs")" ]
+
+  # pruning does not follow the symlink either, so a dangling link into the repo there stays
+  mkdir -p "$BATS_TEST_TMPDIR/theirs/gone"
+  ln -s "$r/skills/gone/SKILL.md" "$BATS_TEST_TMPDIR/theirs/gone/SKILL.md"
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [ -L "$BATS_TEST_TMPDIR/theirs/gone/SKILL.md" ]
+}
+
+@test "gemini mirror: a real file at an entry path is backed up, never deleted" {
+  local r m="$HOME/.gemini/config/skills"
+  r="$(fake_repo)"
+  mkdir -p "$m/ext-one"
+  printf 'PRECIOUS-COPY\n' >"$m/ext-one/SKILL.md"
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [ -L "$m/ext-one/SKILL.md" ]
+  run grep -rl PRECIOUS-COPY "$HOME/.agentic-dev-toolkit-backups"
+  [ "$status" -eq 0 ]
 }
 
 # ---------------------------------------------------------------------------

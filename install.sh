@@ -19,7 +19,8 @@
 #            claude/settings.json into your real settings.json
 #   codex    codex/* -> ~/.codex/, memory/GLOBAL.md -> ~/.codex/AGENTS.md
 #   gemini   gemini/* (not the job adapter vibe-job.sh) -> ~/.gemini/,
-#            memory/GLOBAL.md -> ~/.gemini/GEMINI.md
+#            memory/GLOBAL.md -> ~/.gemini/GEMINI.md, and each skill mirrored as
+#            a real directory of symlinks in ~/.gemini/config/skills/<name>/
 #   all      every target above (the default)
 #
 # Auto-discovery: every target enumerates the repo at run time. Drop a file in
@@ -144,6 +145,8 @@ map_add() { MAP+=("$1	$2	$3"); }
 # under a name CLAUDE.md imports — see memory/README.md.
 GLOBAL_MEMORY="$REPO/memory/GLOBAL.md"
 GLOBAL_MEMORY_CLAUDE="$HOME/.claude/global-memory.md"
+# agy skips a symlinked skill directory, so each skill here is a real directory with one symlink per top-level entry of the source.
+GEMINI_SKILLS="$HOME/.gemini/config/skills"
 
 # map_agent_home KIND SRCDIR DSTDIR [SKIP...] — link an agent's config
 # directory into that agent's home, leaving the named basenames alone:
@@ -186,27 +189,27 @@ build_map() {
     fi
   fi
 
-  if want skills && [[ -d "$REPO/skills" ]]; then
-    for d in "$REPO"/skills/*/; do
+  # Skills to install: skills/ and vendor/skills/ (written by bin/plug).
+  # A local skills/<name> always wins.
+  local skill_dirs=()
+  if want skills || want gemini; then
+    for d in "$REPO"/skills/*/ "$REPO"/vendor/skills/*/; do
+      [[ -d "$d" ]] || continue # the glob stayed literal because there is no subdirectory
       d="${d%/}"
       # _template is scaffolding, not a skill. Claude Code does NOT skip
       # underscore-prefixed directories — it would load it as a real skill —
       # so the installer has to be the thing that keeps it out of ~/.claude.
       case "$(basename "$d")" in _*) continue ;; esac
-      map_add "$d" "$HOME/.claude/skills/$(basename "$d")" skills
-    done
-  fi
-
-  # Vendored skills (written by bin/plug). A local skills/<name> always wins.
-  if want skills && [[ -d "$REPO/vendor/skills" ]]; then
-    for d in "$REPO"/vendor/skills/*/; do
-      [[ -d "$d" ]] || continue # no subdirectories: the glob stayed literal
-      d="${d%/}"
-      case "$(basename "$d")" in _*) continue ;; esac
-      if [[ -d "$REPO/skills/$(basename "$d")" ]]; then
+      if [[ "$d" == "$REPO/vendor/"* && -d "$REPO/skills/$(basename "$d")" ]]; then
         warn "skipping vendor/skills/$(basename "$d")/ — skills/$(basename "$d")/ has the same name and wins"
         continue
       fi
+      skill_dirs+=("$d")
+    done
+  fi
+
+  if want skills; then
+    for d in ${skill_dirs[@]+"${skill_dirs[@]}"}; do
       map_add "$d" "$HOME/.claude/skills/$(basename "$d")" skills
     done
   fi
@@ -248,6 +251,16 @@ build_map() {
     map_agent_home gemini "$REPO/gemini" "$HOME/.gemini" README.md settings.json vibe-job.sh
     [[ -f "$GLOBAL_MEMORY" ]] &&
       map_add "$GLOBAL_MEMORY" "$HOME/.gemini/GEMINI.md" gemini
+    if [[ -L "$GEMINI_SKILLS" ]]; then
+      warn "skipping the skill mirror — $GEMINI_SKILLS is a symlink, not ours to fill"
+    else
+      for d in ${skill_dirs[@]+"${skill_dirs[@]}"}; do
+        for f in "$d"/*; do
+          [[ -e "$f" ]] || continue # the glob stayed literal because the skill directory is empty
+          map_add "$f" "$GEMINI_SKILLS/$(basename "$d")/$(basename "$f")" gemini-skills
+        done
+      done
+    fi
   fi
   return 0
 }
@@ -279,7 +292,7 @@ build_map() {
 # map, not hardcoded, so a new destination directory never needs an edit here —
 # and a target left out of TARGETS is never scanned.
 managed_dirs() {
-  local rec rest dst
+  local rec rest dst d
   {
     for rec in ${MAP[@]+"${MAP[@]}"}; do
       rest="${rec#*	}"
@@ -289,6 +302,13 @@ managed_dirs() {
     # shortcut: the completion dirs of the gone completions/ stay scanned so their links get pruned; drop after a release.
     if want bin; then
       printf '%s\n' "$HOME/.local/share/bash-completion/completions" "$HOME/.local/share/zsh/site-functions"
+    fi
+    # The map has no entry for a removed skill, so its mirror links dangle and need pruning.
+    # A symlinked skills directory belongs to someone else, so build_map skips the mirror there too.
+    if want gemini && [[ ! -L "$GEMINI_SKILLS" ]]; then
+      for d in "$GEMINI_SKILLS"/*/; do
+        if [[ -d "$d" && ! -L "${d%/}" ]]; then printf '%s\n' "${d%/}"; fi
+      done
     fi
   } | sort -u
 }
@@ -306,9 +326,20 @@ in_map() {
   return 1
 }
 
+# mirror_dir DIR returns true when the map links into DIR as a skill mirror.
+mirror_dir() {
+  local rec rest
+  for rec in ${MAP[@]+"${MAP[@]}"}; do
+    rest="${rec#*	}"
+    if [[ "${rest#*	}" == gemini-skills && "${rest%%	*}" == "$1"/* ]]; then return 0; fi
+  done
+  return 1
+}
+
 # orphan_links — one path per line: symlinks sitting directly in a managed
 # directory that this repo owns, that resolve to nothing, and that no map
-# entry claims.
+# entry claims. In a directory that holds a gemini-skills map entry, it also returns a live link that no map entry claims.
+# A local skill with the same name as a vendored skill hides the vendored entries from the map, so links from an earlier install stay live and unclaimed.
 #
 # Deliberately not recursive. ~/.claude/agents and ~/.claude/hooks are
 # whole-directory symlinks into the repo, so descending would walk repo files
@@ -320,7 +351,7 @@ orphan_links() {
     [[ -d "$dir" ]] || continue
     for l in "$dir"/*; do
       [[ -L "$l" ]] || continue # the unmatched glob lands here too
-      if [[ -e "$l" ]]; then continue; fi
+      if [[ -e "$l" ]] && ! mirror_dir "$dir"; then continue; fi
       owned_by_repo "$l" || continue
       if in_map "$l"; then continue; fi
       printf '%s\n' "$l"
@@ -343,6 +374,8 @@ prune_orphans() {
     else
       rm "$l"
       ok "  pruned   $l (no longer installed)"
+      # remove the mirror directory if it is now empty; rmdir fails on a directory that holds another file
+      case "$l" in "$GEMINI_SKILLS"/*) rmdir "${l%/*}" 2>/dev/null || true ;; esac
     fi
   done < <(orphan_links)
   return 0
@@ -368,6 +401,15 @@ backup() { # backup PATH KIND — move a real file out of the way, never delete
 
 do_link() {
   local src="$1" dst="$2" kind="$3"
+
+  # If the mirror directory is a symlink, agy skips it, and a link created through it would be written into its target.
+  if [[ "$kind" == gemini-skills && -L "${dst%/*}" ]]; then
+    if ((DRY)); then
+      say "  replace  ${dst%/*} (a symlink, not a real directory)"
+      return
+    fi
+    rm "${dst%/*}"
+  fi
 
   # Already correct? Say nothing and touch nothing.
   if [[ -L "$dst" ]] && [[ "$(link_target "$dst" 2>/dev/null)" == "$src" ]]; then
@@ -823,6 +865,10 @@ if ((UNINSTALL)); then
   for rec in ${MAP[@]+"${MAP[@]}"}; do
     rest="${rec#*	}"
     do_unlink "${rest%%	*}"
+    if [[ "${rest#*	}" == gemini-skills ]] && ((DRY == 0)); then
+      # remove the directory if the unlink emptied it; rmdir fails on a directory that holds another file
+      rmdir "$(dirname "${rest%%	*}")" 2>/dev/null || true
+    fi
   done
   # Mapped links are gone by now, so whatever is still owned and dangling is
   # something an earlier version of this repo left behind. Leaving it would
