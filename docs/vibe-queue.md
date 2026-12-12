@@ -85,7 +85,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   The counts: need you, running, waiting and merged today. Need you is a filled ink chip while it is above 0.
 - Home: the job list at the left, 280 px wide, and the job area. The page opens on Home with no job open.
   A click on a job row opens the job. A click on the open job's row, on the Home tab or on "agentic-dev" closes it.
-  A poll or a filter does not open or close a job. A job that leaves the state closes.
+  A poll or a filter does not open or close a job. The page closes a job that is no longer in the queue state.
 - Recurring: one table of the recurring jobs, with a group row per repo. A phone shows a list per repo.
 - Job list, top to bottom: the label "Jobs", the filters, one group per repo, then "Read-only · updated HH:MM".
   - Filters: Running, Open and Archived, with counts. One filter is always on; Open is the default. The Archived filter shows `archived`, `merged` and `closed` jobs, newest first.
@@ -101,7 +101,9 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
     Order: Agent, Checks, `/code-review`, `/unslop`, `/verify-*`, `/blast-radius`, other skills in the order found, Checks, PR, Merge. A stage that is `skip` in a job adds no box.
     A box shows the stage icon, the name, the count and a mark per job; a click on a mark opens its job. A box with count 0 is grey.
     The count: an open job that started is in its focus stage, and a done job that waits for its merge is in PR. A queued or staged job is in no box.
-    The link into a box with a running job moves. Pointer or focus on a job row rings its mark and dashes each box of a stage the job does not have. Pointer on a mark greys its row.
+    The link into a box with a running job is an animated dashed line.
+    A pointer or the focus on a job row draws a ring around the job's mark and gives each box of a stage the job does not have a dashed border.
+    A pointer on a mark gives its job row a grey background.
   - Jobs running, last 24 h: a strip of 48 cells of 30 min. A cell is darker for more running jobs, from light grey at 0 to near ink at 8, `RUN_MAX` of `bin/vibe`.
     Under the strip: a grey mark per PR merged in the 24 h, then the times 00:00, 06:00, 12:00, 18:00 and "now".
 - Job area, top to bottom:

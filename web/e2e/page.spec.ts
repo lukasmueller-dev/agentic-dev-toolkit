@@ -102,7 +102,7 @@ test("Desk, no job open: the page opens on Home: the header, the pipeline of the
   await expect(boxes.first().getByText("3")).toHaveCSS("font-weight", "600");
   await expect(boxes.first().getByRole("button").first()).toHaveAttribute("title", "Sweep the learning rate · lab · Agent · ended 20 min ago");
   await expect(boxes.nth(3).getByRole("button")).toHaveCount(3);
-  await expect(home(page).locator('[data-link="strong"]')).toHaveCount(4); // no running job past Agent: no link moves
+  await expect(home(page).locator('[data-link="strong"]')).toHaveCount(4); // no job runs past Agent, so no link moves
   const strip = home(page).getByRole("img", { name: /^Average running jobs per 30 min, last 24 h/ });
   const cells = strip.locator("span");
   await expect(cells).toHaveCount(48);
@@ -134,7 +134,7 @@ test("Desk, no job open: a row click opens its job, a second click on the row cl
   await expect(h1).toHaveText("All jobs");
 });
 
-test("Desk, no job open: the Home tab and the brand close the open job", async ({ page }) => {
+test("Desk, no job open: the Home tab and the agentic-dev name close the open job", async ({ page }) => {
   await open(page, STATE, SWEEP);
   const h1 = page.getByRole("heading", { level: 1 });
   for (const name of ["Home", "agentic-dev", "Home"]) {
@@ -578,7 +578,7 @@ test("Desk: a clicked box that leaves the pipeline on a poll gives the selection
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("docs: trim the README");
 });
 
-test("Desk, no job open: a poll keeps the choice: Home stays Home, an open job stays open; a job that leaves the state closes for good", async ({ page }) => {
+test("Desk, no job open: a poll keeps the choice: Home stays Home, an open job stays open; the page closes a job that is no longer in the queue state, and it stays closed", async ({ page }) => {
   await open(page);
   const h1 = page.getByRole("heading", { level: 1 });
   await expect(h1).toHaveText("All jobs");

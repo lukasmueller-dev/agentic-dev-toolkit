@@ -79,7 +79,7 @@ export function App() {
   const paused = state.data?.paused && <span className="text-[12px] text-muted">Paused</span>;
 
   const current = state.data?.jobs.find((j) => j.id === picked);
-  // A job that leaves the state closes, and stays closed if it comes back.
+  // The page closes a job that is no longer in the queue state. The job stays closed if it comes back.
   useEffect(() => {
     if (state.data && picked && !current) setPicked(null);
   }, [state.data, picked, current]);

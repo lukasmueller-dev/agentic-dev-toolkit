@@ -87,7 +87,7 @@ describe("the desk", () => {
     const skills = (id: string, kinds: string[]) => ({ ...job("docs"), id, steps: [step("agent", "running", id), ...kinds.map((k) => step(k, "todo", null)), step("gate", "todo", null), step("pr", "todo", null)] });
     const two = [skills("20261209-140000-toolkit-a", ["zeta", "code", "alpha"]), skills("20261209-140100-toolkit-b", ["alpha", "unslop", "zeta"])];
     expect(homePipeline({ ...STATE, jobs: two }).map((b) => b.key)).toEqual(["agent", "code", "unslop", "zeta", "alpha", "checks", "pr", "merge"]);
-    const done = STATE.jobs.filter(finished); // no open job: the union over all jobs, and no job counts
+    const done = STATE.jobs.filter(finished); // no open job: the union over all jobs, and every box count is 0
     expect(homePipeline({ ...STATE, jobs: done }).map((b) => [b.key, b.marks.length])).toEqual([["agent", 0], ["pr", 0], ["merge", 0]]);
     expect(homePipeline({ ...STATE, jobs: [] })).toEqual([]);
   });
@@ -107,14 +107,14 @@ describe("the desk", () => {
     expect(pipe.find((b) => b.key === "checks")).toMatchObject({ flow: true, marks: [{ job: checking, badge: "run" }] });
   });
 
-  it("Home's heat strip: the average running jobs per 30 min cell; a running job ends now; one merge mark per PR; the ticks", () => {
+  it("Home's heat strip: the average running jobs per 30 min cell; the run of a running job stops now; one merge mark per PR; the ticks", () => {
     const h = heat(STATE, NOW);
     expect(h.cells).toHaveLength(48);
     expect(h.cells[47]).toMatchObject({ from: NOW - 1800, to: NOW });
     const half = (j: Partial<Job>) => heat({ ...STATE, jobs: [{ ...job("lint"), ...j }] }, NOW).cells.map((c) => c.jobs);
     // a job from 13:15 to 13:45 runs half of each of two cells
     expect(half({ started_at: NOW - 6300, ended_at: NOW - 4500 }).slice(43, 47)).toEqual([0, 0.5, 0.5, 0]);
-    // a running job ends now; a job with no end that does not run counts 0
+    // the run of a running job stops now; a job with no end and not running counts 0
     expect(half({ state: "running", started_at: NOW - 900, ended_at: NOW - 5000 }).slice(46)).toEqual([0, 0.5]);
     expect(half({ state: "failed", started_at: NOW - 900, ended_at: null }).every((n) => n === 0)).toBe(true);
     expect(h.cells.slice(44).map((c) => c.jobs)).toEqual([2, 2, 1, (600 + 900) / 1800]); // queue-ui and lint; lint; docs and lab-train run
