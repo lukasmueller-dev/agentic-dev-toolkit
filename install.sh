@@ -654,12 +654,8 @@ install_claude_plugins() {
 }
 
 # ---------------------------------------------------------------------------
-# Gemini: the W&B MCP server, as an entry of mcp_config.json
-#
-# agy writes mcp_config.json itself, so the entry is merged, not symlinked. agy does not expand
-# ${WANDB_API_KEY} in a header, so the install writes the key itself, in a mode-600 file.
-# The install sets only `headers` and `serverUrl`. `disabled` and any other field of an existing entry stay.
-# shortcut: one key for all repos, because mcp_config.json is global; add a key per repo (secrets/<repo>.env) when a repo needs its own.
+# Gemini: the W&B MCP server, merged into mcp_config.json as an entry (traps: gemini/README.md)
+# shortcut: one key for all repos, because mcp_config.json is global; add a key per repo (secrets/<repo>.env) when needed.
 # ---------------------------------------------------------------------------
 GEMINI_MCP="$HOME/.gemini/config/mcp_config.json"
 GEMINI_SECRETS="$HOME/.config/vibe/secrets.env"
@@ -677,11 +673,11 @@ install_gemini_wandb() {
     return
   fi
 
-  local key="" why=""
+  local key="" why="" mcp="$GEMINI_MCP"
   if [[ ! -r "$GEMINI_SECRETS" ]]; then
     why="$GEMINI_SECRETS is missing or not readable"
   else
-    # The install trims whitespace around the line and the value, as systemd does for claude-rc@. A CR counts as whitespace.
+    # trim blanks and CR around the line and the value, as systemd does
     key="$(sed -n -E 's/^[[:space:]]*WANDB_API_KEY=[[:space:]]*(.*[^[:space:]])?[[:space:]]*$/\1/p' "$GEMINI_SECRETS" 2>/dev/null | tail -n 1 || true)"
     case "$key" in
       \"*\" | \'*\') # quoted, as systemd and a shell read it
@@ -691,8 +687,16 @@ install_gemini_wandb() {
     esac
     case "$key" in
       "") why="no WANDB_API_KEY= line in $GEMINI_SECRETS" ;;
-      # a comment after the value, or an escape: systemd reads these another way, so write no key at all
+      # a comment or an escape in the value: write no key
       *[[:space:]]* | *\"* | *\'* | *\\* | *\#*) why="the WANDB_API_KEY value in $GEMINI_SECRETS has a blank, a quote, a backslash or a #; write KEY=value or KEY=\"value\"" ;;
+    esac
+  fi
+  if [[ -z "$why" && -L "$mcp" ]]; then
+    mcp="$(link_target "$mcp")" # shortcut: one hop; a chain of links ends at the second one
+    # a target outside ~/.gemini may sit in a dotfiles repo: write no key there
+    case "$(cd -P "$(dirname "$mcp")" 2>/dev/null && pwd)/" in
+      "$(cd -P "$HOME/.gemini" && pwd)"/*) ;;
+      *) why="$GEMINI_MCP links to $mcp, outside ~/.gemini; add the entry by hand or make the file a regular one" ;;
     esac
   fi
   if [[ -n "$why" ]]; then
@@ -701,16 +705,16 @@ install_gemini_wandb() {
     return
   fi
 
-  # A symlinked file stays a symlink: write its target. shortcut: one hop; a chain of links ends at the second one.
-  local mcp="$GEMINI_MCP"
-  if [[ -L "$mcp" ]]; then mcp="$(link_target "$mcp")"; fi
-
-  # Pass the key in the environment. An argument shows in `ps`.
+  # the key goes in the environment: an argument shows in `ps`
   local base='{}' merged
   if [[ -e "$mcp" ]] && ! base="$(cat "$mcp")"; then
     err "  cannot read $mcp — leaving it alone."
     return
   fi
+  case "$base" in
+    *[![:space:]]*) ;;
+    *) base='{}' ;; # an empty file
+  esac
   if ! merged="$(printf '%s' "$base" | GEMINI_KEY="$key" jq -e '
       .mcpServers.wandb |= ((. // {disabled: false}) + {headers: {Authorization: ("Bearer " + $ENV.GEMINI_KEY)},
         serverUrl: "https://mcp.withwandb.com/mcp"})' 2>/dev/null)"; then
@@ -719,7 +723,7 @@ install_gemini_wandb() {
   fi
 
   if [[ -f "$mcp" && "$(jq -S . "$mcp")" == "$(printf '%s' "$merged" | jq -S .)" ]]; then
-    if ((DRY == 0)); then chmod 600 "$mcp"; fi
+    if ((DRY == 0)) && ! chmod 600 "$mcp" 2>/dev/null; then warn "  cannot chmod 600 $mcp"; fi
     say "  ok       wandb entry"
     return
   fi
@@ -734,7 +738,7 @@ install_gemini_wandb() {
     err "  cannot write next to $mcp — left as it was."
     return
   fi
-  # A failed write must not leave the temp file: it holds the key, in a folder agy scans.
+  # a failed write leaves no temp file: it holds the key
   if ! { printf '%s\n' "$merged" >"$tmp" && mv -f "$tmp" "$mcp"; }; then
     rm -f "$tmp"
     err "  cannot write $mcp — left as it was."

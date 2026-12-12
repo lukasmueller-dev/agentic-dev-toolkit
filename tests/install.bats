@@ -892,19 +892,59 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   [ "$(cat "$f")" = '{"mcpServers":{"other":{}}}' ]
 }
 
-@test "gemini wandb: a symlinked mcp_config.json stays a symlink, and its target gets the entry" {
+@test "gemini wandb: a symlinked mcp_config.json stays a link when its target is in ~/.gemini; a target outside gets no key" {
   local r f="$HOME/.gemini/config/mcp_config.json"
   r="$(fake_repo)"
   mkdir -p "$HOME/.config/vibe" "$HOME/.gemini/config" "$HOME/dots"
   printf 'WANDB_API_KEY=k\n' >"$HOME/.config/vibe/secrets.env"
-  printf '{"mcpServers":{"other":{}}}\n' >"$HOME/dots/mcp.json"
-  ln -s ../../dots/mcp.json "$f"
+  printf '{"mcpServers":{"other":{}}}\n' >"$HOME/.gemini/real.json"
+  ln -s ../real.json "$f"
   run "$r/install.sh" gemini
   [ "$status" -eq 0 ]
   [ -L "$f" ]
-  jq -e '.mcpServers.wandb.headers.Authorization == "Bearer k" and (.mcpServers.other | length) == 0' "$HOME/dots/mcp.json"
-  [ "$(mode "$HOME/dots/mcp.json")" = 600 ]
-  [ -z "$(find "$HOME/dots" -name 'mcp.json.*')" ]
+  jq -e '.mcpServers.wandb.headers.Authorization == "Bearer k" and (.mcpServers.other | length) == 0' "$HOME/.gemini/real.json"
+  [ "$(mode "$HOME/.gemini/real.json")" = 600 ]
+  [ -z "$(find "$HOME/.gemini" -name 'real.json.*')" ]
+
+  rm "$f"
+  printf '{"mcpServers":{"other":{}}}\n' >"$HOME/dots/mcp.json" # a dotfiles repo
+  ln -s ../../dots/mcp.json "$f"
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [[ "$(printf '%s\n' "$output" | plain)" == *"outside ~/.gemini"* ]] || false
+  [ -L "$f" ]
+  [ "$(cat "$HOME/dots/mcp.json")" = '{"mcpServers":{"other":{}}}' ]
+}
+
+@test "gemini wandb: an empty or blank mcp_config.json gets the entry, as {} does" {
+  local r f="$HOME/.gemini/config/mcp_config.json"
+  r="$(fake_repo)"
+  mkdir -p "$HOME/.config/vibe" "$HOME/.gemini/config"
+  printf 'WANDB_API_KEY=k\n' >"$HOME/.config/vibe/secrets.env"
+  : >"$f"
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  jq -e '.mcpServers.wandb.headers.Authorization == "Bearer k"' "$f"
+  [ "$(mode "$f")" = 600 ]
+
+  printf ' \n\n' >"$f"
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  jq -e '.mcpServers | keys == ["wandb"]' "$f"
+}
+
+@test "gemini wandb: a chmod that fails does not stop the install" {
+  local r f="$HOME/.gemini/config/mcp_config.json"
+  r="$(fake_repo)"
+  mkdir -p "$HOME/.config/vibe" "$HOME/.gemini/config" "$BATS_TEST_TMPDIR/stub"
+  printf 'WANDB_API_KEY=k\n' >"$HOME/.config/vibe/secrets.env"
+  run "$r/install.sh" gemini # the file is right now
+  printf '#!/bin/sh\ncase "$*" in *mcp_config.json) exit 1 ;; esac\nexec /bin/chmod "$@"\n' >"$BATS_TEST_TMPDIR/stub/chmod"
+  chmod +x "$BATS_TEST_TMPDIR/stub/chmod"
+  PATH="$BATS_TEST_TMPDIR/stub:$PATH" run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [[ "$(printf '%s\n' "$output" | plain)" == *"cannot chmod 600"* ]] || false
+  [[ "$(printf '%s\n' "$output" | plain)" == *"ok       wandb entry"* ]] || false
 }
 
 @test "gemini wandb: --uninstall says the entry stays only when there is an entry" {
