@@ -47,7 +47,9 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 - Headless mode refuses a W&B call → no allow rule matches; `mcp(wandb)` does not match. `vibe-job.sh` lists each read tool as `mcp(wandb/<tool>)`; add the tool there.
 - A job writes to W&B, for example a report → `mcp(wandb/*)` is in the call; an MCP call leaves the sandbox, so allow read tools by name only.
 - A command of the job prints the real W&B key → `agy` started with it in its environment, and a sandboxed command sees that; keep `env -u WANDB_API_KEY` in the call.
-- A job cannot read `~/.gemini/config/mcp_config.json` → expected; the sandbox hides it and headless mode refuses `read_file` of it.
+- A job cannot read `~/.gemini/config/mcp_config.json` → expected; the file holds the key, and `vibe-job.sh` denies `read_file` of it.
+- `./install.sh gemini` warns `outside ~/.gemini` → `mcp_config.json` links to a file outside `~/.gemini` (a dotfiles repo); add the entry by hand, or make the file a regular one.
+- Every W&B call is refused, though the tool is listed → `agy` may not match `mcp(wandb/<tool>)` by name; use `mcp(wandb/*)` plus one deny per write tool, and check a write is refused.
 - No skill of `~/.claude/skills` loads in `agy` → it skips a symlinked skill directory; `./install.sh gemini` mirrors each skill into `~/.gemini/config/skills/<name>/`.
 
 ## What `vibe queue run --gemini` lacks
@@ -77,8 +79,13 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
   - `agy mcp add` writes `{"mcpServers": {"<name>": {"disabled": false, "headers": {"Authorization": "Bearer …"}, "serverUrl": "…"}}}`.
   - Under `--sandbox`, `agy` connects to the server and the call returns its result.
   - `agy` writes a tool cache at `~/.gemini/antigravity-cli/mcp/<server>/<tool>.json`.
-- Not checked: the real W&B server through `agy`. After the merge, let a Gemini member of a research session call a W&B tool.
-- Not checked: the tool names. They come from the README of `wandb/wandb-mcp-server` (2026-12-12), not from the live server. A wrong name is refused in headless mode; fix the list in `vibe-job.sh`.
+  - `agy` does not expand `${WANDB_API_KEY}` in an MCP header, and `--settings` refuses `mcpServers`.
+  - Headless mode refuses an MCP call with no allow rule. `mcp(<server>)` does not match; `mcp(<server>/*)` does.
+  - A sandboxed command does not see `mcp_config.json` (`No such file or directory`), and headless mode refuses a `read_file` of it.
+  - A sandboxed command sees `WANDB_API_KEY` of the `agy` environment.
+- Not checked: `agy` 1.5.30 (installed since), and an exact `mcp(<server>/<tool>)` rule: only `/*` was tried.
+- Not checked: the real W&B server through `agy`. After the merge, let a Gemini member of a research session call `query_wandb_tool`.
+- Checked the tool names on 2026-12-12 against `runtime-contract.json` in `wandb/wandb-mcp-server` (`main`): all 16 exist, each with access `read`. Not checked: the live server, which may run another version.
 - Not closed: `search_wandb_docs_tool` is not allowed (it sends the query text to a docs server). The Claude baseline still allows all W&B tools.
 - Not closed: one key for all repos, because `mcp_config.json` is global. Claude takes a key per repo (`secrets/<repo>.env`).
 
@@ -89,7 +96,8 @@ It mirrors each skill of `skills/` and `vendor/skills/` as a real directory of s
 It never reads or writes `~/.gemini/config/skills.json`.
 It merges a `wandb` entry into `~/.gemini/config/mcp_config.json`.
 The entry has the URL `https://mcp.withwandb.com/mcp` and the key of `secrets.env`.
-The file gets mode 600 and the other servers stay. A symlinked file stays a link, and its target gets the entry.
+The file gets mode 600 and the other servers stay. An empty file counts as `{}`.
+A symlinked file stays a link, and its target gets the entry. A target outside `~/.gemini` gets nothing.
 It sets only `headers` and `serverUrl` of an existing entry, so `disabled` and other fields stay.
 With no key it warns and writes nothing. `--uninstall` leaves the entry and says so, if there is one.
 It links each other file here to `~/.gemini/<name>`, except these:
