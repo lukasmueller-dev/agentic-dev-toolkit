@@ -83,6 +83,7 @@ q() { jq -r "$1" "$DOC"; }
   echo "R2: 0 findings" >"$b-review2/note"
   rjob "$Q" "${b##*/}-verify" "done" /x/proj a review=verify check=true
   echo pass >"$b-verify/verify"
+  echo pass >"$b-verify/verify-verdict"
   echo 0 >"$b-verify/gate"
   echo 0 >"$b-verify/check"
   echo https://github.com/o/proj/pull/7 >"$b-verify/pr"
@@ -91,14 +92,23 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.jobs | length')" = 1 ]
   [ "$(q '.jobs[0].steps[] | "\(.name) \(.state) \(.text)"' | tr '\n' ,)" = "agent done ,code 1 done 2 fixed,code 2 done 0 findings,app done pass,gate done ,check done ,pr done https://github.com/o/proj/pull/7," ]
   [ "$(q '.jobs[0].steps | map(.dir | ltrimstr("20261207-100000-")) | join(",")')" = "proj-a,proj-a-review1,proj-a-review2,proj-a-verify,proj-a-verify,proj-a-verify,proj-a-verify" ]
+  [ "$(q '.jobs[0].steps | map(.role) | join(",")')" = ",fix,fix,check,,," ]
   [ "$(q '.jobs[0] | "\(.title) · \(.pr)"')" = "feat: the a · https://github.com/o/proj/pull/7" ]
   [ "$(q '.needs_you | length')" = 0 ]
   echo 2 >"$b-verify/gate"
   state
   [ "$(q '.jobs[0].steps[4] | "\(.state) \(.text)"')" = "failed exit 2" ]
   echo dirty >"$b-verify/verify"
+  echo fail >"$b-verify/verify-verdict"
   state
   [ "$(q '.needs_you[] | "\(.kind) \(.id) \(.text)"')" = "failed ${b##*/}-verify V: dirty" ]
+  [ "$(q '.jobs[0].steps[3].state')" = failed ]
+  # A pass verdict in a job that ended failed gives a done check step. vibe-state reads the verdict word, not the text.
+  echo pass >"$b-verify/verify-verdict"
+  echo failed >"$b-verify/status"
+  state
+  [ "$(q '.jobs[0].steps[3].state')" = "done" ]
+  echo "done" >"$b-verify/status"
   echo pass >"$b-verify/verify"
   echo 0 >"$b-verify/gate"
   echo "push failed" >"$b-verify/pr"
@@ -263,6 +273,17 @@ q() { jq -r "$1" "$DOC"; }
   rjob "$Q" 20261207-110000-proj-b-review1 running /x/proj b after=unslop,code review=1 step=code
   state
   [ "$(q '.jobs[] | select(.branch == "b") | .steps | map("\(.name) \(.state)") | join(",")')" = "agent done,code 1 running,unslop todo,gate todo,pr todo" ]
+}
+
+@test "after=: the job file's, else the queue-wide one bin/vibe passes (queue.conf's, else the default); empty means no step" {
+  rjob "$Q" 20261207-100000-proj-a queued /x/proj a
+  rjob "$Q" 20261207-100001-proj-b queued /x/proj b after=code
+  echo "after=unslop # one step" >"$HOME/.config/vibe/queue.conf"
+  state
+  [ "$(q '.jobs | map(.steps | map(.name) | join(",")) | join(" ")')" = "agent,unslop,gate,pr agent,code,gate,pr" ]
+  echo "after=" >"$HOME/.config/vibe/queue.conf"
+  state
+  [ "$(q '.jobs[0].steps | map(.name) | join(",")')" = "agent,gate,pr" ]
 }
 
 @test "the first checks get their own step" {
@@ -495,12 +516,20 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.jobs[0] | has("link")')" = false ]
 }
 
-@test "wait: wait= of the job file, else null" {
+@test "wait: wait= of the job file, else null; waits_for: the runner's waits-for answer while queued" {
   rjob "$Q" 20261207-100000-proj-a queued /x/proj a wait=20261207-090000-proj-z
   rjob "$Q" 20261207-100001-proj-b queued /x/proj b
   state
   [ "$(q '.jobs[] | select(.branch == "a") | .wait')" = 20261207-090000-proj-z ]
   [ "$(q '.jobs[] | select(.branch == "b") | .wait')" = null ]
+  [ "$(q '[.jobs[].waits_for] | join(",")')" = "," ]
+  echo merge >"$Q/20261207-100000-proj-a/waits-for"
+  echo slot >"$Q/20261207-100001-proj-b/waits-for"
+  state
+  [ "$(q '[.jobs[].waits_for] | join(",")')" = "merge,slot" ]
+  echo running >"$Q/20261207-100001-proj-b/status"
+  state
+  [ "$(q '.jobs[] | select(.branch == "b") | .waits_for')" = null ]
 }
 
 @test "wait: an archived job over a day old stays in jobs[] while a queued job waits for it" {

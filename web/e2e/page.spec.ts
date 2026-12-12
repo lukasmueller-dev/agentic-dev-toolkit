@@ -28,7 +28,9 @@ const withSteps = (steps: Step[]): State => ({
   jobs: STATE.jobs.map((j) => (j.id.endsWith("-docs") ? { ...j, steps } : j)),
 });
 const DOCS = "20261209-140000-toolkit-docs";
-const at = (name: string, state: Step["state"], dir: string | null): Step => ({ name, state, text: "", dir, cmd: "make" });
+// Give each step the role vibe-state gives it.
+const role = (name: string): Step["role"] => (["app", "blast-radius"].includes(name) ? "check" : /^(code|unslop)/.test(name) ? "fix" : null);
+const at = (name: string, state: Step["state"], dir: string | null): Step => ({ name, state, text: "", dir, cmd: "make", role: role(name) });
 
 const side = (page: Page) => page.getByRole("navigation", { name: "Jobs by repo" });
 const bar = (page: Page) => page.getByRole("banner");
@@ -500,7 +502,7 @@ test("Desk: the status pill of a skipped job says Skipped; a red check on a done
 });
 
 test("Desk: a queued job says which job it waits for", async ({ page }) => {
-  await open(page, { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-hooks") ? { ...j, wait: DOCS } : j)) });
+  await open(page, { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-hooks") ? { ...j, wait: DOCS, waits_for: "merge" as const } : j)) });
   await side(page).getByRole("button", { name: /hooks: one more guard/ }).click();
   await expect(pill(page)).toHaveText("Queued");
   await expect(job(page)).toContainText("Queued. Waits for docs to merge.");
