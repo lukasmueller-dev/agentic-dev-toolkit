@@ -368,7 +368,7 @@ const homeRank = (k: StageKey) => (HEAD.includes(k) ? HEAD.indexOf(k) : TAIL.inc
 
 export type HomeBox = { key: StageKey; name: string; marks: { job: Job; badge: Badge }[]; flow: boolean };
 
-/** Returns a box per stage of the jobs in the Open filter for Home, or a box per stage of all jobs if the Open filter is empty. A skip stage adds no box. A box holds each job in the Open filter that started and counts in that stage. A job counts in its focus stage. A done job that waits for its merge counts in PR. `flow` is true if a running job is in the box. */
+/** Returns a box per stage of the jobs in the Open filter for Home, or a box per stage of all jobs if the Open filter is empty. A skip stage adds no box. A box holds each job in the Open filter that started and counts in that stage. A job counts in the stage that its job row names (`focus` of `stages()`). A done job that waits for its merge counts in PR. `flow` is true if a running job is in the box. */
 export function homePipeline(state: State): HomeBox[] {
   const open = state.jobs.filter((j) => !finished(j));
   const rows = (open.length ? open : state.jobs).map((job) => ({ job, ...stages(state, job) }));
@@ -421,7 +421,7 @@ export function heat(state: State, now: number) {
   return { cells, merges: [...merges.values()].map((at) => ({ at, x: (at - start) / DAY })), ticks };
 }
 
-/** A heat cell's share of ink in percent: 0 for no job, else 30 near 0 jobs up to 95 at HEAT_MAX jobs. */
+/** A heat cell's share of ink in percent: 0 for no job, else 30 plus a linear rise to 95 at HEAT_MAX jobs, and 95 above that. */
 export const heatShade = (jobs: number) => (jobs > 0 ? 30 + (65 * Math.min(jobs, HEAT_MAX)) / HEAT_MAX : 0);
 
 /** A heat cell's hover text: `14:00 to 14:30 · 4.5 jobs`, or `· no job`. */

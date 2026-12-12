@@ -96,14 +96,14 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Row order in a repo: needs you or failed; running; queued or staged; done; newest id first within each.
 - Next merge: the repo's ready PRs in the order of the last merge pass. A manual PR reads "by hand".
 - Home with no job open, top to bottom:
-  - The header: "<n> repos" in mono, the repos of the jobs in the Open filter, above the title "All jobs".
-  - The Pipeline: a band over the full width with a box per stage of the jobs in the Open filter. If the Open filter is empty, it has a box per stage of all jobs. No job: "No job yet."
+  - The header: the line "<n> repos" in mono, where n counts the repos of the jobs in the Open filter, above the title "All jobs".
+  - The Pipeline: a band over the full width with a box per stage of the jobs in the Open filter. If the Open filter is empty, it has a box per stage of all jobs. With no job in the queue, "No job yet." replaces the band.
     Order: Agent, Checks after Agent, `/code-review`, `/unslop`, `/verify-*`, `/blast-radius`, other skills in the order found, Checks before PR, PR, Merge. A stage that is `skip` in a job adds no box.
-    A box shows the stage icon, the name, the count and a mark per job; a click on a mark opens its job. A box with count 0 is grey.
+    A box shows the stage icon, the name, the count and a mark per job; a click on a mark opens its job. A box with a count of 0 has muted text.
     The count: a job in the Open filter that started counts in the stage that its job row names. A done job that waits for its merge counts in PR. A queued or staged job is in no box.
     The link into a box with a running job is an animated dashed line.
-    A pointer or the focus on a job row draws a ring around the job's mark. Each box of a stage that the job does not have gets a dashed border.
-    A pointer on a mark gives its job row a grey background.
+    A pointer or keyboard focus on a job row draws a ring around the job's mark. Each box of a stage that the job does not have gets a dashed border.
+    A pointer on a mark gives its job row a grey background. Focus on a mark does not.
   - Jobs running, last 24 h: a strip of 48 cells of 30 min. A cell with no running job is light grey. A cell gets darker with more running jobs.
     A cell reaches its darkest at 8 jobs, the `RUN_MAX` of `bin/vibe`.
     Under the strip: a grey mark per PR merged in the 24 h, then the times 00:00, 06:00, 12:00, 18:00 and "now".
