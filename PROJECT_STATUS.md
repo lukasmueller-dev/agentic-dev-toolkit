@@ -23,6 +23,8 @@ contract and the installer's auto-discovery rules.
 - 2026-12-12: **a Gemini member reads W&B through an `mcp_config.json` entry**: `./install.sh gemini` writes the key into
   the entry, because `agy` expands no variable. All repos share one key. The job starts `agy` without `WANDB_API_KEY`.
   Traps: `gemini/README.md`; decisions: PR for `gemini-wandb`.
+- 2026-12-12: **plain-words context before each question** ("Before you ask", global memory): a decision brief
+  for a design choice; the queue review shows an overview, not the table. Decisions: PR for `before-you-ask`.
 - 2026-12-11: **an environment fault requeues the job and stops new starts**: login, CLI option, sandbox, `gh`, disk.
   The runner deletes `fault` after its checks and a test call pass. Contract: `docs/vibe-queue.md`. Decisions: PR for `env-faults`.
 - 2026-12-11: **the queue page is named agentic-dev and is at `/dev/`**: `/queue/` redirects there; the `vibe` CLI

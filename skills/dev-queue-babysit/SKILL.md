@@ -51,6 +51,7 @@ Its boundaries, "How to ask", Phase 1 and Phase 2 apply to each row here. Its Ph
   The step is to repair the cause. Then run `vibe queue resume` on the user's word.
 - Else the step is one row and its action from the action table of `dev-queue-review` (Phase 2).
 - Ask it as "How to ask" says. The step is the question; a step with one action gets that action and "Not now".
+- The rule to write one short message does not apply to the row's context from "How to ask".
 - The user's word for one row is its approval. Carry out that row only, then archive as Phase 2 says.
 - The runner still merges a PR with no `merge.blocks` by itself.
 - A review the user asks for: Phases 1 to 3 of `dev-queue-review`.
