@@ -5,7 +5,8 @@
 # agy has no flag for NAME or for a turn limit. Nothing answers a permission prompt: a command runs in
 # the agy sandbox, with no network; writes reach WORKTREE (not its .git file), its git dirs (not their config,
 # hooks, worktrees/, commondir or gitdir file) and $VIBE_JOB_DIR only; each folder in $VIBE_JOB_READ (`:`-joined)
-# is read-only, but WORKTREE and $VIBE_JOB_DIR stay writable inside one.
+# is read-only, but WORKTREE and $VIBE_JOB_DIR stay writable inside one. agy may call the W&B MCP
+# tools (`./install.sh gemini` adds the server) and starts without WANDB_API_KEY.
 # Traps: gemini/README.md.
 set -euo pipefail
 
@@ -28,7 +29,7 @@ settings="$(jq -nc --arg w "${VIBE_JOB_DIR:?}" --arg r "${VIBE_JOB_READ:-}" --ar
   --arg c "$common" --arg g "$gitdir" '
   ($r | split(":") | map(select(. != ""))) as $ro
   | {toolPermission: "proceed-in-sandbox", permissions: {
-      allow: (["write_file(\($w))", "write_file(\($c))", "write_file(\($g))"] + ($ro | map("read_file(\(.))"))),
+      allow: (["write_file(\($w))", "write_file(\($c))", "write_file(\($g))"] + ($ro | map("read_file(\(.))")) + ["mcp(wandb/*)"]),
       deny: (["write_file(\($t)/.git)"]
         + (["config", "config.worktree", "hooks", "worktrees"] | map("write_file(\($c)/\(.))"))
         + (["commondir", "gitdir", "config.worktree"] | map("write_file(\($g)/\(.))"))
@@ -42,4 +43,5 @@ if [[ -n "$session" ]]; then args+=(--conversation "$session"); fi
 
 # user — stdin as one stream-json user message.
 user() { jq -Rsc '{event: "user", message: {content: .}}'; }
-exec agy "${args[@]}" < <(user <"$prompt")
+# env -u: a sandboxed command sees the environment of agy; the W&B key is in ~/.gemini/config/mcp_config.json.
+exec env -u WANDB_API_KEY agy "${args[@]}" < <(user <"$prompt")
