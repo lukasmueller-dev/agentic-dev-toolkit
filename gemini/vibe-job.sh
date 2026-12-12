@@ -24,7 +24,7 @@ gitdir="$(cd -P "$(git rev-parse --git-dir)" && pwd)"
 mkdir -p "$common/hooks" # agy drops a deny rule whose path is missing
 # Deny the physical path of mcp_config.json too. install.sh writes the key to the target of a link, and agy may match either path.
 # shortcut: 8 link hops; raise the count when a setup chains more links.
-# A missing parent dir keeps the logical path, because install.sh wrote no file there and so no key.
+# A missing parent folder keeps the logical path. install.sh wrote no file there, so it wrote no key.
 key_phys="$HOME/.gemini/config/mcp_config.json"
 for _ in 1 2 3 4 5 6 7 8; do
   [[ -L "$key_phys" ]] || break

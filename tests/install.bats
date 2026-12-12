@@ -758,7 +758,7 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   [ "$(mode "$f")" = 600 ]
   [ -z "$(find "$HOME/.gemini/config" -maxdepth 1 -name 'mcp_config.json.*')" ]
 
-  run "$r/install.sh" gemini # idempotent
+  run "$r/install.sh" gemini # The second run changes nothing.
   [[ "$(printf '%s\n' "$output" | plain)" == *"ok       wandb entry"* ]] || false
 
   printf 'WANDB_API_KEY=old\nWANDB_API_KEY=new-key\n' >"$HOME/.config/vibe/secrets.env" # the last line wins
@@ -806,13 +806,13 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
 @test "gemini wandb: no key, no entry: a warning, and the file stays as it is" {
   local r f="$HOME/.gemini/config/mcp_config.json"
   r="$(fake_repo)"
-  run "$r/install.sh" gemini # no secrets.env
+  run "$r/install.sh" gemini # secrets.env does not exist.
   [ "$status" -eq 0 ]
   [[ "$(printf '%s\n' "$output" | plain)" == *"secrets.env is missing or not readable"* ]] || false
   [ ! -e "$f" ]
 
   mkdir -p "$HOME/.config/vibe"
-  printf 'OTHER=1\nWANDB_API_KEY=\n' >"$HOME/.config/vibe/secrets.env" # no value
+  printf 'OTHER=1\nWANDB_API_KEY=\n' >"$HOME/.config/vibe/secrets.env" # The WANDB_API_KEY line has no value.
   printf '{"mcpServers":{"other":{}}}\n' >"$f"
   run "$r/install.sh" gemini
   [ "$status" -eq 0 ]
@@ -867,7 +867,7 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   local r f="$HOME/.gemini/config/mcp_config.json"
   r="$(fake_repo)"
   mkdir -p "$HOME/.config/vibe" "$HOME/.gemini/config"
-  ln -s missing.env "$HOME/.config/vibe/secrets.env" # a broken link: not readable, even by root
+  ln -s missing.env "$HOME/.config/vibe/secrets.env" # A broken link is not readable, even by root.
   printf '{"mcpServers":{"wandb":{"headers":{"Authorization":"Bearer old"}}}}\n' >"$f"
   run "$r/install.sh" gemini
   [ "$status" -eq 0 ]
@@ -907,7 +907,7 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   [ -z "$(find "$HOME/.gemini" -name 'real.json.*')" ]
 
   rm "$f"
-  printf '{"mcpServers":{"other":{}}}\n' >"$HOME/dots/mcp.json" # a dotfiles repo
+  printf '{"mcpServers":{"other":{}}}\n' >"$HOME/dots/mcp.json" # The target sits in a dotfiles repo.
   ln -s ../../dots/mcp.json "$f"
   run "$r/install.sh" gemini
   [ "$status" -eq 0 ]
@@ -951,13 +951,13 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
 @test "gemini wandb: --uninstall says the entry stays only when there is an entry" {
   local r f="$HOME/.gemini/config/mcp_config.json"
   r="$(fake_repo)"
-  run "$r/install.sh" --uninstall gemini # no file
+  run "$r/install.sh" --uninstall gemini # mcp_config.json does not exist.
   [ "$status" -eq 0 ]
   [[ "$output" != *"wandb"* ]] || false
 
   mkdir -p "$HOME/.gemini/config"
   printf '{"mcpServers":{"other":{}}}\n' >"$f"
-  run "$r/install.sh" --uninstall gemini # no wandb entry
+  run "$r/install.sh" --uninstall gemini # mcp_config.json has no wandb entry.
   [[ "$output" != *"wandb"* ]] || false
 
   printf '{"mcpServers":{"wandb":{}}}\n' >"$f"

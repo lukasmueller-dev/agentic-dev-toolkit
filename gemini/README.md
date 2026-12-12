@@ -91,7 +91,7 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 - Not checked: the real W&B server through `agy`. After this PR merges, let a Gemini member of a research session call `query_wandb_tool`.
 - The 16 tool names match `runtime-contract.json` in `wandb/wandb-mcp-server` (`main`), checked on 2026-12-12. Each tool has the value `read` in its `access` field.
 - Not checked: the tool names on the live server. It may run another version.
-- Not closed: `vibe-job.sh` does not allow `search_wandb_docs_tool`, because it sends the query text to a docs server. The Claude baseline still allows all W&B tools.
+- Not closed: `vibe-job.sh` does not allow `search_wandb_docs_tool`, because `search_wandb_docs_tool` sends the query text to a docs server. The Claude baseline still allows all W&B tools.
 - Not closed: one key for all repos, because `mcp_config.json` is global. Claude takes a key per repo (`secrets/<repo>.env`).
 
 ## Install
@@ -101,8 +101,8 @@ It mirrors each skill of `skills/` and `vendor/skills/` as a real directory of s
 It never reads or writes `~/.gemini/config/skills.json`.
 It merges a `wandb` entry into `~/.gemini/config/mcp_config.json`.
 The entry has the URL `https://mcp.withwandb.com/mcp` and the key of `secrets.env`.
-The file gets mode 600 and the other servers stay. An empty file counts as `{}`.
-A symlinked file stays a link, and its target gets the entry. A target outside `~/.gemini` gets no key and no entry. The install warns, and you add the entry by hand.
+The file gets mode 600. The other servers stay. An empty file counts as `{}`.
+A symlinked file stays a link. Its target gets the entry. A target outside `~/.gemini` gets no key and no entry. In that case `./install.sh gemini` warns. You add the entry by hand.
 It sets only `headers` and `serverUrl` of an existing entry, so `disabled` and other fields stay.
 With no key it warns and writes nothing. `--uninstall` leaves the entry and says so, if there is one.
 It links each other file here to `~/.gemini/<name>`, except these:
