@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { useSettings, type State } from "@/api";
-import { TitleRow } from "@/ui";
+import { cn, TitleRow } from "@/ui";
 
-/** A key/value line: the NAME at the left, the muted TEXT beside it. */
+/** A key/value line: the NAME at the left, the muted TEXT beside it. With no TEXT, the name takes the full row. */
 function Line({ name, text }: { name: ReactNode; text?: ReactNode }) {
   return (
     <div className="grid min-w-0 grid-cols-[140px_minmax(0,1fr)] gap-x-4 py-1.5 max-lg:min-h-11 max-lg:grid-cols-[104px_minmax(0,1fr)] max-lg:items-center">
-      <span className="font-semibold">{name}</span>
+      <span className={cn("font-semibold", !text && "col-span-2")}>{name}</span>
       {text && <span className="text-muted">{text}</span>}
     </div>
   );
