@@ -23,17 +23,17 @@ Route everything you write by lifetime. Write it once at the lowest layer
 whose lifetime fits; higher layers point down, never restate. Full
 architecture: `~/github/agentic-dev-toolkit/docs/artifact-architecture.md`.
 
-| Information                                            | Home                                     |
-| ------------------------------------------------------ | ---------------------------------------- |
-| Progress notes, end-of-task summary                    | chat (evaporates — nothing lives *only* here) |
-| Current task state, next action, blockers, gotchas     | `HANDOFF.md` — overwrite, never append   |
-| Spec of a big work item: goal, decisions, milestones   | `SPEC.md` at the worktree root — gone before the merge |
-| Why a change was made, alternatives rejected           | commit body — one line per reason        |
-| Task intent, what to verify, risks                     | PR description (detail in `<details>`)   |
-| Durable picture: goal, architecture, decisions         | `PROJECT_STATUS.md` (snapshot, not a log) |
-| Decision rationale referenced from PROJECT_STATUS      | commit/PR body — status holds one line + pointer |
-| Rules that should change agent behavior                | the repo's instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) |
-| One topic in depth (still scannable)                   | `docs/`                                  |
+| Information | Home |
+| --- | --- |
+| Progress notes, end-of-task summary | chat (evaporates — nothing lives *only* here) |
+| Current task state, next action, blockers, gotchas | `HANDOFF.md` — overwrite, never append |
+| Spec of a big work item: goal, decisions, milestones | `SPEC.md` at the worktree root — gone before the merge |
+| Why a change was made, alternatives rejected | commit body — one line per reason |
+| Task intent, what to verify, risks | PR description (detail in `<details>`) |
+| Durable picture: goal, architecture, decisions | `PROJECT_STATUS.md` (snapshot, not a log) |
+| Decision rationale referenced from PROJECT_STATUS | commit/PR body — status holds one line + pointer |
+| Rules that should change agent behavior | the repo's instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) |
+| One topic in depth (still scannable) | `docs/` |
 
 **End-of-task summaries are ≤6 lines**: what changed, what to verify, and a
 mandatory `Decisions/risks:` line ("none" if none) — surprises, judgment
@@ -41,8 +41,7 @@ calls made on my behalf, anything hard to reverse. Each line says where the
 detail lives instead of restating it. If a summary wants to be longer, the
 overflow belongs in an artifact, not in chat.
 
-**The handoff carries context from one session to the next.** A new session,
-a `/clear`, or the next day starts cold; anything not written down is lost.
+**The handoff carries context from one session to the next.**
 
 - Keep `HANDOFF.md` (worktree root) current: where the work stands and what
   the next session does first. Update it *before* I wrap up, not after I ask.
@@ -119,23 +118,21 @@ under a minute. Shape: `~/github/agentic-dev-toolkit/templates/job-pr.md`
   A job's runner adds Why and Trust; a session writes them itself. The rest folds.
 - PR title: `<type>(<scope>): <what>`, ≤60 characters. A job's PR carries the
   job as scope: `agent(<branch>): …`, `job(codebase-health): …`.
-- Language: ASD-STE100, the first section.
 
 # Before you ask
 
-The user opened no report, no PR and no file. Give the context in the reply that asks, in plain words.
+The user opened no report and no PR. Give the context in plain words, in the reply that asks.
 
-- A ref never stands alone: a row number, a job id, a PR number, a `file:line`. Name the thing in words; the ref follows in brackets.
-- State only what a file or the code shows. A reason that is not known: say so.
-- **An approval of actions:** one line per action before the question: the thing, the action, the reason.
+- A ref (row number, job id, PR number, `file:line`) never stands alone. Name the thing in words first.
+- State only what a file or the code shows.
+- **An approval of actions:** one line per action: the thing, the action, the reason.
 - **A design or scope choice:** a decision brief, at most 250 words:
-  1. What the user decides, in one sentence.
-  2. The problem: what goes wrong, with 2 or 3 examples.
-  3. Where it already happens: one case.
-  4. The choices, numbered, each with its effect and its cost. The recommended one comes first, with a mark.
-  5. Last line: what the user answers, and the next step.
-- Lines 1, 4 and 5 are fixed. Keep each other line, or add one for a part or a trade-off, only if the user cannot compare the choices without it.
-- Do not repeat what the user wrote in this session, or what an earlier brief gave in plain words. A table with `file:line` refs does not count. A new session starts from zero.
+  1. What the user decides.
+  2. The problem, with 2 or 3 examples.
+  3. One case where it already happens.
+  4. Numbered choices with effect and cost, the recommended one first.
+  5. What the user answers, and the next step.
+- The user raised the topic: give only lines 1, 4 and 5 and the new facts.
 - A diff, a table and `file:line` refs wait until the user asks.
 
 # Least new code, whole task
