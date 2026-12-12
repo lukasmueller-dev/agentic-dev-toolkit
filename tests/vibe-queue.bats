@@ -1720,8 +1720,8 @@ jobs_but() {
   [ "$(jget "$n/job" from)" = "retry 02-b" ]
 }
 
-@test "choose: skip only records the answer for a done job with a PR; it queues no fix job" {
-  local r
+@test "choose: skip only records the answer for a done job with a PR; a blocked job gets a retry with it" {
+  local r n
   r="$(make_repo proj)"
   endjob 01-a "$r" task-a https://github.com/o/proj/pull/9
   printf 'README says port 8080; config sets 9090 [skip]\n' >"$Q/01-a/needs-you"
@@ -1730,6 +1730,13 @@ jobs_but() {
   [ "$output" = "line 1 of 01-a: skip" ]
   [ -z "$(jobs_but 01-a)" ]
   [ "$(cat "$Q/01-a/answered")" = "$(printf '1\tskip')" ]
+  mkjob 02-b "$r" task-b ok
+  echo blocked >"$Q/02-b/status"
+  printf 'Dependency X is missing; install it? [install] [skip]\n' >"$Q/02-b/needs-you"
+  run "$VIBE" queue choose 02-b 1 skip
+  [ "$status" -eq 0 ]
+  n="$(jobs_but 01-a)"
+  [ "$(jget "$n/job" from)" = "retry 02-b" ]
 }
 
 @test "source: the conflict repair of a PR writes from=repair <PR URL> over the from= of its job" {

@@ -79,4 +79,4 @@ The prompt's rules win over this skill. Its "Before you exit" list names the fil
 
 - Step 3: commit on the job's branch, not a `health/` branch.
 - `pr.md`: the finding list of step 5 inside `<details>`.
-- Each `ask` finding: one `needs-you` line. A possible code bug ends with the one option `[fix doc]`. A config value gets the one option `[skip]` (`choose` only records it), so it still needs the user.
+- Each `ask` finding: one `needs-you` line. A possible code bug ends with the one option `[fix doc]`. A config value gets the one option `[skip]` (`choose` only records it for a done job), so it still needs the user.
