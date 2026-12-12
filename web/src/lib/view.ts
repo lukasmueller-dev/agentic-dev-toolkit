@@ -349,7 +349,7 @@ const homeRank = (k: StageKey) => (HEAD.includes(k) ? HEAD.indexOf(k) : TAIL.inc
 
 export type HomeBox = { key: StageKey; name: string; marks: { job: Job; badge: Badge }[]; flow: boolean };
 
-/** Returns a box per stage of the open jobs for Home, or a box per stage of all jobs if no job is open. A skip stage adds no box. A box holds each open job that started and counts in that stage. A job counts in its focus stage. A done job that waits for its merge counts in PR. `flow` is true if a running job is in the box. */
+/** Returns a box per stage of the jobs in the Open filter for Home, or a box per stage of all jobs if the Open filter is empty. A skip stage adds no box. A box holds each job in the Open filter that started and counts in that stage. A job counts in its focus stage. A done job that waits for its merge counts in PR. `flow` is true if a running job is in the box. */
 export function homePipeline(state: State): HomeBox[] {
   const open = state.jobs.filter((j) => !finished(j));
   const rows = (open.length ? open : state.jobs).map((job) => ({ job, ...stages(state, job) }));
@@ -376,7 +376,7 @@ const DAY = 48 * HALF_HOUR;
 // shortcut: 8 is RUN_MAX of bin/vibe, a fixed cap; read it from the state once it is a setting.
 export const HEAT_MAX = 8;
 
-/** Returns the heat strip of the 24 h before NOW. `cells`: 48 cells of 30 min, each with the average number of running jobs. `merges`: the time of each PR merged in the 24 h, one per PR as summary() counts them. `ticks`: 00:00, 06:00, 12:00 and 18:00 as a share of the width, none near an end. The run of a running job stops at NOW. A job with no start, or with no end and not running, counts 0. */
+/** Returns the heat strip of the 24 h before NOW. `cells`: 48 cells of 30 min, each with the average number of running jobs. `merges`: the time of each PR merged in the 24 h, one per PR as summary() counts them. `ticks`: 00:00, 06:00, 12:00 and 18:00 as a share of the width, none in the first 3 % or the last 7 % of the width. The run of a running job stops at NOW. A job with no start, or with no end and not running, counts 0. */
 export function heat(state: State, now: number) {
   const start = now - DAY;
   const runs = state.jobs.flatMap((j) => {

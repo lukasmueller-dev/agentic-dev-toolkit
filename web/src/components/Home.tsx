@@ -10,7 +10,7 @@ const LINK = 24;
 /** A heat cell's colour: soft for no job, else ink mixed into soft. */
 const fill = (jobs: number) => (heatShade(jobs) ? `color-mix(in srgb, var(--color-ink) ${heatShade(jobs)}%, var(--color-soft))` : "var(--color-soft)");
 
-/** Desk Home with no job open: the pipeline of the open jobs, a box per stage with a mark per job, then the heat strip of the last 24 h. HOVER: the job under the pointer or focus, in the list or on a mark. */
+/** Desk Home with no job open: the pipeline of the jobs in the Open filter, a box per stage with a mark per job, then the heat strip of the last 24 h. HOVER: the job under the pointer or focus, in the list or on a mark. */
 export function Home({ state, now, hover, onHover, onPick }: { state: State; now: number; hover: string | null; onHover: (id: string | null) => void; onPick: (id: string) => void }) {
   const boxes = homePipeline(state);
   const repos = deskRepos(state, "open").length;

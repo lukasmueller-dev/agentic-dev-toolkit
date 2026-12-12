@@ -110,7 +110,7 @@ export function App() {
     );
   }
 
-  // Desk: the bar, then Home (the job list, and one job or all jobs), Recurring or Settings.
+  // Desk: the bar, then the Home, Recurring or Settings tab. Home holds the job list and one job or all jobs.
   const s = state.data && summary(state.data, Date.now() / 1000);
   const counts: [number, string][] = s ? [[s.needs, "need you"], [s.run, "running"], [s.wait, "waiting"], [s.merged, "merged today"]] : [];
   return (

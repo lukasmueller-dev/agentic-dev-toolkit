@@ -96,15 +96,16 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 - Row order in a repo: needs you or failed; running; queued or staged; done; newest id first within each.
 - Next merge: the repo's ready PRs in the order of the last merge pass. A manual PR reads "by hand".
 - Home with no job open, top to bottom:
-  - The header: "<n> repos" in mono, the repos of the open jobs, above the title "All jobs".
-  - The Pipeline: a band over the full width with a box per stage of the open jobs, or of all jobs if none is open. No job: "No job yet."
-    Order: Agent, Checks, `/code-review`, `/unslop`, `/verify-*`, `/blast-radius`, other skills in the order found, Checks, PR, Merge. A stage that is `skip` in a job adds no box.
+  - The header: "<n> repos" in mono, the repos of the jobs in the Open filter, above the title "All jobs".
+  - The Pipeline: a band over the full width with a box per stage of the jobs in the Open filter. If the Open filter is empty, it has a box per stage of all jobs. No job: "No job yet."
+    Order: Agent, Checks after Agent, `/code-review`, `/unslop`, `/verify-*`, `/blast-radius`, other skills in the order found, Checks before PR, PR, Merge. A stage that is `skip` in a job adds no box.
     A box shows the stage icon, the name, the count and a mark per job; a click on a mark opens its job. A box with count 0 is grey.
-    The count: an open job that started is in its focus stage, and a done job that waits for its merge is in PR. A queued or staged job is in no box.
+    The count: a job in the Open filter that started counts in the stage that its job row names. A done job that waits for its merge counts in PR. A queued or staged job is in no box.
     The link into a box with a running job is an animated dashed line.
-    A pointer or the focus on a job row draws a ring around the job's mark and gives each box of a stage the job does not have a dashed border.
+    A pointer or the focus on a job row draws a ring around the job's mark. Each box of a stage that the job does not have gets a dashed border.
     A pointer on a mark gives its job row a grey background.
-  - Jobs running, last 24 h: a strip of 48 cells of 30 min. A cell is darker for more running jobs, from light grey at 0 to near ink at 8, `RUN_MAX` of `bin/vibe`.
+  - Jobs running, last 24 h: a strip of 48 cells of 30 min. A cell with no running job is light grey. A cell gets darker with more running jobs.
+    A cell reaches its darkest at 8 jobs, the `RUN_MAX` of `bin/vibe`.
     Under the strip: a grey mark per PR merged in the 24 h, then the times 00:00, 06:00, 12:00, 18:00 and "now".
 - Job area, top to bottom:
   - The header: the repo name in mono above the title. The buttons "Config and prompt" and "PR #n ↗" are at the right of the first title line. Under the title is a grey line with the `source` of a job that a session did not add (see `from=` in Layout). A job a session added has none. Below that are the job badge and a mono line with the branch, the stage and the time.
