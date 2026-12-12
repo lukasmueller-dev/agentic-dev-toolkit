@@ -88,7 +88,7 @@ One action per row:
     The start prompt holds the line and its finding from `report.md`, and one warning line if the finding touches a hardware limit or user data. It says:
     - write no code before the design is settled;
     - read the code for this finding first;
-    - the first reply is a decision brief ("Before you ask" in the global memory);
+    - the first reply is a decision brief with all 5 lines, because an agent raised the topic ("Before you ask" in the global memory);
     - a diff or `file:line` refs come only when the user asks;
     - the user queues the result;
     - a decision to keep the code as it is goes to `PROJECT_STATUS.md`.
