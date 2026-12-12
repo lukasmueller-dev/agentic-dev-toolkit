@@ -730,10 +730,11 @@ fake_repo() {
 # ---------------------------------------------------------------------------
 # Gemini W&B MCP entry (~/.gemini/config/mcp_config.json)
 #
-# agy does not expand ${WANDB_API_KEY} in a header, so the key is written literally. Fake HOME, fake secrets.env.
+# agy does not expand ${WANDB_API_KEY} in a header, so the install writes the key itself.
+# Each test uses a fake HOME and a fake secrets.env.
 # ---------------------------------------------------------------------------
 
-# mode FILE — the permission bits, GNU and BSD stat.
+# mode FILE prints the permission bits, with GNU or BSD stat.
 mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
 
 @test "gemini wandb: the key of secrets.env becomes the wandb entry, mode 600, another server stays" {

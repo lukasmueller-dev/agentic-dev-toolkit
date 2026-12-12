@@ -75,7 +75,7 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
   - `agy mcp add` writes `{"mcpServers": {"<name>": {"disabled": false, "headers": {"Authorization": "Bearer …"}, "serverUrl": "…"}}}`.
   - Under `--sandbox`, `agy` connects to the server and the call returns its result.
   - `agy` writes a tool cache at `~/.gemini/antigravity-cli/mcp/<server>/<tool>.json`.
-- Not checked: the real W&B server through `agy`. After the merge: a Gemini member of a research session calls a W&B tool.
+- Not checked: the real W&B server through `agy`. After the merge, let a Gemini member of a research session call a W&B tool.
 - Not closed: one key for all repos, because the `agy` config file is global. Claude takes a key per repo (`secrets/<repo>.env`).
 
 ## Install

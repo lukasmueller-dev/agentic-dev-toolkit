@@ -19,11 +19,11 @@
 #            claude/settings.json into your real settings.json
 #   codex    codex/* -> ~/.codex/, memory/GLOBAL.md -> ~/.codex/AGENTS.md
 #   gemini   gemini/* (not the job adapter vibe-job.sh) -> ~/.gemini/,
-#            memory/GLOBAL.md -> ~/.gemini/GEMINI.md, and each skill mirrored as
+#            memory/GLOBAL.md -> ~/.gemini/GEMINI.md, each skill mirrored as
 #            a real directory of symlinks in ~/.gemini/config/skills/<name>/,
-#            and the W&B MCP server (key from ~/.config/vibe/secrets.env) as an
-#            entry merged into ~/.gemini/config/mcp_config.json
-#   all     every target above (the default)
+#            and the W&B MCP server as an entry merged into
+#            ~/.gemini/config/mcp_config.json (key from ~/.config/vibe/secrets.env)
+#   all      every target above (the default)
 #
 # Auto-discovery: every target enumerates the repo at run time. Drop a file in
 # bin/, a directory in skills/, a script in claude/hooks/ — the next run picks
@@ -657,10 +657,9 @@ install_claude_plugins() {
 # Gemini: the W&B MCP server, as an entry of agy's own config file
 #
 # agy writes mcp_config.json itself, so the entry is merged, not symlinked. agy does not expand
-# ${WANDB_API_KEY} in a header, so the key from secrets.env is written literally, in a mode-600 file.
-# Only headers and serverUrl are set: `disabled` and any other field of an existing entry stay.
-# shortcut: one key for all repos, because the agy config file is global; Claude takes a key per repo
-# (secrets/<repo>.env). Add that when a repo needs its own key.
+# ${WANDB_API_KEY} in a header, so the install writes the key itself, in a mode-600 file.
+# The install sets only `headers` and `serverUrl`. `disabled` and any other field of an existing entry stay.
+# shortcut: one key for all repos (the agy config file is global), add a key per repo (secrets/<repo>.env) when one needs it.
 # ---------------------------------------------------------------------------
 GEMINI_MCP="$HOME/.gemini/config/mcp_config.json"
 GEMINI_SECRETS="$HOME/.config/vibe/secrets.env"
@@ -674,7 +673,7 @@ install_gemini_wandb() {
   fi
 
   local key=""
-  # Whitespace around the line and the value goes, as systemd does for claude-rc@ (a CR counts as whitespace).
+  # The install trims whitespace around the line and the value, as systemd does for claude-rc@. A CR counts as whitespace.
   key="$(sed -n -E 's/^[[:space:]]*WANDB_API_KEY=[[:space:]]*(.*[^[:space:]])?[[:space:]]*$/\1/p' "$GEMINI_SECRETS" 2>/dev/null | tail -n 1 || true)"
   case "$key" in
     \"*\" | \'*\') # quoted, as systemd and a shell read it
@@ -687,7 +686,7 @@ install_gemini_wandb() {
     return
   fi
 
-  # The key goes in through the environment: an argument shows in `ps`.
+  # Pass the key in the environment. An argument shows in `ps`.
   local base='{}' merged
   if [[ -e "$GEMINI_MCP" ]] && ! base="$(cat "$GEMINI_MCP")"; then
     err "  cannot read $GEMINI_MCP — leaving it alone."

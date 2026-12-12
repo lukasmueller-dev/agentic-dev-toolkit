@@ -124,7 +124,7 @@ value() { grep -x -A1 -- "$1" "$S/args" | tail -n 1; }
   value --settings | jq -e '.permissions.allow | index("mcp(wandb/*)")'
   run grep -c '^WANDB_API_KEY=' "$S/env"
   [ "$output" = 0 ]
-  grep -qx 'WANDB_ENTITY=lab' "$S/env" # only that variable goes
+  grep -qx 'WANDB_ENTITY=lab' "$S/env" # only WANDB_API_KEY is removed; WANDB_ENTITY stays
 }
 
 @test "gemini job: agy takes the adapter's process, so a stop reaches it" {

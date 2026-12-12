@@ -43,5 +43,5 @@ if [[ -n "$session" ]]; then args+=(--conversation "$session"); fi
 
 # user — stdin as one stream-json user message.
 user() { jq -Rsc '{event: "user", message: {content: .}}'; }
-# env -u: a sandboxed command sees the environment of agy; the W&B key is in ~/.gemini/config/mcp_config.json.
+# A sandboxed command sees the environment of agy. The W&B key is in mcp_config.json, so agy starts without it.
 exec env -u WANDB_API_KEY agy "${args[@]}" < <(user <"$prompt")
