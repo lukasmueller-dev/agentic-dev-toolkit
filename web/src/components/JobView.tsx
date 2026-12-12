@@ -141,6 +141,7 @@ export function JobView({ job, state, now, onOpen, phone = false }: { job: Job; 
   const [picked, setPicked] = useState<Stage["key"] | null>(null); // the clicked stage; null follows the job's focus stage, "" is no open box
   const sel = picked === "" ? null : (list.find((s) => s.key === picked) ?? list.find((s) => s.key === focus)!); // if a poll removes the clicked box, open the focus box
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
+  const notes = state.notes.filter((n) => jobOf(state, n.id)?.id === job.id);
   const pr = job.pr?.startsWith("http") ? job.pr : null;
   const merge = mergeWords(state, job, now);
   const source = sourceParts(state, job);
@@ -230,6 +231,11 @@ export function JobView({ job, state, now, onOpen, phone = false }: { job: Job; 
                 <span className="font-semibold">{n.text}</span>
                 {n.options.length > 0 && <span className="text-[14px] text-muted max-lg:text-[13px]">Options: {n.options.join(" · ")}</span>}
               </span>
+            </aside>
+          ))}
+          {notes.map((n) => (
+            <aside key={n.id} aria-label="Note" className="rounded-sm bg-soft px-4 py-3.5 max-lg:px-3.5 max-lg:py-3">
+              {n.text}
             </aside>
           ))}
         </div>

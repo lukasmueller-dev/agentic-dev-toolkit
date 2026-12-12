@@ -33,6 +33,7 @@ export const STATE: State = {
     { kind: "failed", id: "20261209-110000-toolkit-lint", text: "Checks failed (exit 1)", options: [] },
     { kind: "merge", id: "20261208-090000-thesis-intro", text: "PR #31 waits: manual", options: [] },
   ],
+  notes: [{ id: "20261209-100000-toolkit-queue-ui:1", text: "The old page stays at /old." }],
   groups: [],
   jobs: [
     job({

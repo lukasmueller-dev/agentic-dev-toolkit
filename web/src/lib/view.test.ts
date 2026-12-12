@@ -394,6 +394,11 @@ describe("stages", () => {
     expect(stages({ ...STATE, needs_you: [{ ...line, id: job("hooks").id }] }, job("hooks")).badge).toBe("ask");
   });
 
+  it("waits for a queued job with only a note: a note needs no answer", () => {
+    const note = { id: `${job("hooks").id}:1`, text: "The docs moved to docs/x.md." };
+    expect(stages({ ...STATE, notes: [note] }, job("hooks")).badge).toBe("wait");
+  });
+
   it("asks for a manual merge before the merge pass writes its blocks", () => {
     const manual = { merge: { mode: "manual" as const, blocks: [], order: null, conflicts: [] } };
     expect(at("intro", "merge", manual)).toMatchObject({ state: "ask", label: "manual", note: "your merge" });
