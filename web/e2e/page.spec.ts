@@ -520,6 +520,19 @@ test("Desk: source: a job a session did not add shows one grey line under its ti
   await expect(job(page).getByTestId("source")).toHaveCount(0);
 });
 
+test("Desk: the source line of a fix links to the job it fixes first, then to the PR; the job link opens that job", async ({ page }) => {
+  const PR = "https://github.com/me/toolkit/pull/250";
+  const state = { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-hooks") ? { ...j, source: { kind: "fix" as const, ref: PR } } : j)) };
+  await open(page, state);
+  await side(page).getByRole("button", { name: /hooks: one more guard/ }).click();
+  const source = job(page).getByTestId("source");
+  await expect(source).toHaveText("Fix of queue-ui on PR #250");
+  await expect(source.getByRole("link", { name: "#250" })).toHaveAttribute("href", PR);
+  await source.getByRole("link", { name: "queue-ui" }).click();
+  await expect(job(page)).toHaveAccessibleName("agent(queue-ui): React queue page");
+  await expect(job(page).getByTestId("source")).toHaveCount(0);
+});
+
 test("Desk: a long title with no break wraps and stays left of the actions", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 800 });
   const title = "fix_the_very_long_unbreakable_identifier_name_in_the_queue_runner_state_module_x";

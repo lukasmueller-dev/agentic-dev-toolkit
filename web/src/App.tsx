@@ -159,7 +159,7 @@ export function App() {
         {state.data && tab === "" && <JobList state={state.data} current={current?.id} onPick={setPicked} filter={filter} onFilter={setFilter} updated={state.dataUpdatedAt} />}
         <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           {error && <div className="px-12 py-10">{error}</div>}
-          {state.data && tab === "" && current && <JobView key={current.id} job={current} state={state.data} now={Date.now() / 1000} />}
+          {state.data && tab === "" && current && <JobView key={current.id} job={current} state={state.data} now={Date.now() / 1000} onOpen={setPicked} />}
           {state.data && tab === "" && !current && <p className="m-0 p-12 text-muted">No job yet.</p>}
           {other && <div className="px-12 py-10">{other}</div>}
         </main>

@@ -46,7 +46,7 @@ export function Phone({ state, top, updated, filter, onFilter }: { state: State;
       </div>
       {job && (
         <main>
-          <JobView key={job.id} job={job} state={state} now={Date.now() / 1000} phone />
+          <JobView key={job.id} job={job} state={state} now={Date.now() / 1000} onOpen={setOpen} phone />
         </main>
       )}
     </>
