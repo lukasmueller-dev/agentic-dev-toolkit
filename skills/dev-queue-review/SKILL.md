@@ -20,6 +20,17 @@ Queue layout: `docs/vibe-queue.md` in the toolkit; the document's fields: `docs/
 
 ## How to ask
 
+Before each question, write its context as a message to the user. A progress note or the text of a box is not enough.
+The reader opened no report and no PR ("Before you ask" in the global memory).
+
+- Per job, 2 or 3 lines: what the job did. For a PR: what keeps it open.
+- Per row with one sensible action: one or two sentences in plain words, then `→` and the action. A `skip` or a `drop` gives its reason. The row number comes last, in brackets.
+  Example: "A comment says that the check logs one time per second, but the code logs on each call. → A fix job corrects the comment. (row 7)"
+- Per row where the user chooses or gives a fact: a block of at most 6 lines. What, why the user must decide, the effect of each answer, what waits for the answer.
+- One box holds one question. Its context is directly above it.
+- A question names its things in words: never only a row number, a job id or a PR number.
+- A reason comes from the job's files or from the code. If neither gives it, say so.
+
 Ask each decision as a multiple-choice question (a box) when the agent has a tool for it; else as a typed reply.
 A box answers one row or one step, and approves that row or step only.
 
@@ -29,8 +40,8 @@ A box answers one row or one step, and approves that row or step only.
 - One option: add "Not now". More than 4 options, or a label too long for a box: use the typed reply.
 - After a box, only a chosen option is the user's word. Any other result is not: free text, an empty answer, a cancel, an error.
   Do nothing for that row; ask again.
-- A typed reply is the user's word where no box was asked: no box tool, Phase 3 step 3 (approval of a repo's rows), step 6 ("Next: `<repo>`?").
-  A typed approval at step 3 covers the table's actions, not a merge. A merge needs its own word: the "Merge" option, or a typed reply that names the PR.
+- A typed reply is the user's word where no box was asked: no box tool, Phase 3 step 2 (approval of a repo's rows with a plan), step 6 ("Next: `<repo>`?").
+  A typed approval at step 2 covers the actions of those rows, not a merge. A merge needs its own word: the "Merge" option, or a typed reply that names the PR.
 - An answer holds for the state it asked about. After it, run `vibe queue state` again.
   If the row changed, or the PR has a new head, drop the answer and ask again.
 
@@ -74,8 +85,15 @@ One action per row:
   - `fix`: `choose` queues one fix job from `fix-draft.md`. Show its title and its done-when before you ask.
   - `skip`: `choose` records the answer only.
   - `discuss`: start a session in the job's repo and give its link. If you have no tool for that, show the start prompt as text.
-    The start prompt holds the line and its finding from `report.md`. It says: discuss the design with the user; the user queues the result;
-    a decision to keep the code as it is goes to `PROJECT_STATUS.md`.
+    The start prompt holds the line and its finding from `report.md`, and one warning line if the finding touches a hardware limit or user data. It says:
+    - write no code before the design is settled;
+    - read the code for this finding first;
+    - the first reply is a decision brief ("Before you ask" in the global memory);
+    - a diff or `file:line` refs come only when the user asks;
+    - the user queues the result;
+    - a decision to keep the code as it is goes to `PROJECT_STATUS.md`.
+
+    It orders no report: no step such as "show the lines that differ".
     After you start the session or show the prompt, run `vibe queue choose <dir> <n> discuss`.
   - `choose` archives a `done` report job when you answer its last open line.
 - A chain (`groups[]`) is one decision. A job of it queued or running: no action; show its `progress`.
@@ -83,17 +101,23 @@ One action per row:
   For a group: each done job of it. `retry` archives the dir it names; archive the other dirs of its job after it.
   `start`, `skip`, `keep` and `merge` archive nothing.
 
-Show the whole action table grouped by repo: one `### <repo>` heading per repo,
+Number the rows in repo order. A row has a plan when it has one sensible action.
+Show an overview, not a table: one line with the number of rows and repos, then one line per repo.
+A repo line gives its rows, how many have a plan, and how many need a choice or a fact from the user.
+Example: "`repo-a`: 6 rows. 5 have a plan, 1 needs a fact from you."
+Show the table of all rows only when the user asks: one `### <repo>` heading per repo,
 then `# · id · kind · title · context · Changed · action · why`. Do not ask for approval yet.
 
 ## Phase 3 — Walk each repo
 
-For each repo in table order:
+For each repo in overview order:
 
-1. Show its rows again with the full context: the job's `context`, the Changed and Trust lines of a PR, the blocker of a blocked job.
-2. For a `blocked` row, ask the question the job is blocked on. For a `merge` action, ask the merge (How to ask).
-3. **Stop and wait for approval of these rows.** Apply every change the user asks for, then show the rows again.
-4. Carry out the approved rows top to bottom. Report each as one line. A failed command stops that row only: report the error and go on.
+1. Write its rows with a plan as text (How to ask).
+2. **Stop and wait for one approval of these rows.** Apply every change the user asks for, then write the rows again.
+3. Each row where the user chooses or gives a fact gets its block and its own question (How to ask), for example the question a `blocked` job waits on.
+   Each `merge` gets its own question too: the approval of step 2 does not cover it.
+4. Carry out the approved and answered rows top to bottom. An answer holds only for the state it asked about (How to ask).
+   Report each row as one line. A failed command stops that row only: report the error and go on.
 5. Archive as Phase 2 says.
 6. **Stop and wait before the next repo.** Ask only: "Next: `<repo>` (`<n>` rows)?"
    On yes, start at step 1 for it. On no, skip it; its rows stay for the next review.
