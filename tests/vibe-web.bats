@@ -47,6 +47,28 @@ ID=20261104-080000-proj-task
   [ "${lines[1]}" = 403 ]
 }
 
+@test "a foreign Host header gets 403" {
+  local h
+  for h in 'Host: evil.example' "Host: evil.example:$PORT" 'Host: 127.0.0.1@evil.example' 'Host: evil.ts.net.example' 'Host: [::1]x' 'Host:'; do
+    run get /dev/api/settings -H "$h"
+    [ "${lines[1]}" = 403 ]
+  done
+  # curl sends one Host header only. A duplicate needs a raw request.
+  run python3 -c '
+import socket, sys
+s = socket.create_connection(("127.0.0.1", int(sys.argv[1])))
+s.sendall(b"GET /dev/api/settings HTTP/1.1\r\nHost: 127.0.0.1\r\nHost: 127.0.0.1\r\nTailscale-User-Login: me@example.com\r\nConnection: close\r\n\r\n")
+print(s.recv(64).split(b" ")[1].decode())' "$PORT"
+  [ "$output" = 403 ]
+  # the Host check comes before the login check
+  run req GET /dev/api/settings -H 'Host: evil.example'
+  [ "${lines[0]}" = '{"error": "host"}' ]
+  for h in "127.0.0.1:$PORT" localhost "[::1]:$PORT" machine.tail-1a2b.ts.net machine.tail-1a2b.ts.net:8443; do
+    run get /dev/api/settings -H "Host: $h"
+    [ "${lines[1]}" = 200 ]
+  done
+}
+
 @test "vibe-web: an unknown or dropped route is 404; a route works under /dev/api, the old /queue/api and no prefix" {
   local r
   for r in /dev/api/nope /queue/api/nope /nope /dev/api/whoami /dev/api/seen /api/settings /other/api/settings /dev/api/queue/api/settings; do
