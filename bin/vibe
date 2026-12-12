@@ -850,7 +850,7 @@ job_requeue() {
       if [[ -f "$p/$x" ]]; then cp "$p/$x" "$d/$x"; else rm -f "${d:?}/$x"; fi
     done
   fi
-  rm -f "$d/pid" "$d/findings" "$d/verdicts" "$d/agent/verdicts" "$d/verify"
+  rm -f "$d/pid" "$d/findings" "$d/verdicts" "$d/agent/verdicts" "$d/verify" "$d/verify-verdict"
   checks_clear "$d"
 }
 
@@ -901,16 +901,18 @@ job_agent() {
     "$2" "$(jget "$1/job" effort)" "${3:-}" >>"$1/log" 2>&1
 }
 
-# job_after JOB — the steps after the job's commits (steps_bad): `after=` in the job file,
-# else in queue.conf, else `code,unslop,blast-radius`. Present but empty means no step.
-job_after() {
-  if grep -q '^after=' "$1/job" 2>/dev/null; then
-    jget "$1/job" after
-  elif grep -q '^after=' "$QCONF/queue.conf" 2>/dev/null; then
+# queue_after — the queue-wide after=, from queue.conf, else `code,unslop,blast-radius`. Present but empty means no step.
+queue_after() {
+  if grep -q '^after=' "$QCONF/queue.conf" 2>/dev/null; then
     qconf after "" # qconf drops a trailing # comment
   else
     echo code,unslop,blast-radius
   fi
+}
+
+# job_after JOB — the steps after the job's commits (steps_bad): `after=` in the job file, else queue_after.
+job_after() {
+  if grep -q '^after=' "$1/job" 2>/dev/null; then jget "$1/job" after; else queue_after; fi
 }
 
 # job_steps JOB — the job's steps in after= order, one per line, each once; `review` reads as `code`.
@@ -924,11 +926,13 @@ job_steps() {
   done | awk '!seen[$0]++'
 }
 
-# fix_steps JOB — the steps whose findings the job's session fixes (code, unslop), one per line.
-fix_steps() { job_steps "$1" | grep -Evx 'app|blast-radius' || true; }
+CHECK_STEPS=app,blast-radius # the after= steps with a verdict and no fix; the others are fix steps
 
-# check_steps JOB — the check steps (a verdict, no fix), comma-separated: KINDS of vibe-verify.sh.
-check_steps() { job_steps "$1" | grep -Ex 'app|blast-radius' | paste -sd, - || true; }
+# fix_steps JOB — the steps whose findings the job's session fixes (code, unslop), one per line.
+fix_steps() { job_steps "$1" | grep -Evx "${CHECK_STEPS//,/|}" || true; }
+
+# check_steps JOB — the check steps (CHECK_STEPS) as a comma-separated list, the KINDS of vibe-verify.sh.
+check_steps() { job_steps "$1" | grep -Ex "${CHECK_STEPS//,/|}" | paste -sd, - || true; }
 
 # review_next JOB N STEP AGAIN — the step after round N of STEP (N=0, STEP empty: after the agent):
 # `<N+1> <step>`, `verify` or nothing (the PR). AGAIN=1: STEP earned another round; it runs if after= still lists STEP.
@@ -1214,6 +1218,8 @@ job_verify() {
   # A verify dir with no check step left in after= gets a failed verdict, not an empty `V: `.
   if [[ -z "$v" ]]; then v="verify failed: no check step in after="; fi
   echo "$v" >"$d/verify"
+  # verify-verdict is the one word vibe-state reads. It is pass when the verdict starts with pass or is only the skip text, else fail.
+  case "$v" in pass* | "$skip") echo pass ;; *) echo fail ;; esac >"$d/verify-verdict"
   prev="$(cat "$d/rounds" 2>/dev/null || true)"
   echo "${prev:+$prev · }V: $v" >"$d/rounds"
   {
@@ -1536,7 +1542,17 @@ cmd_queue_run() {
           fi
           ;;
         "" | queued)
-          if follow_ready "$d" && wait_ok "$d"; then queued+=("$d"); else waiting=$((waiting + 1)); fi
+          # waits-for: slot if the job can start in a free slot, merge if it waits for the merge of its wait= job.
+          # The runner writes no waits-for file while the parent job runs.
+          if ! follow_ready "$d"; then
+            waiting=$((waiting + 1))
+          elif wait_ok "$d"; then
+            queued+=("$d")
+            echo slot >"$d/waits-for"
+          else
+            waiting=$((waiting + 1))
+            echo merge >"$d/waits-for"
+          fi
           ;;
       esac
     done
@@ -2192,10 +2208,17 @@ cmd_server_remove() {
   echo "removed claude-rc@$1"
 }
 
+# vibe_state — bin/vibe-state with the runner's values: the queue-wide after= (queue_after), the check steps, and
+# review_level and review_model of queue.conf. vibe-state reads no queue.conf.
+vibe_state() {
+  VIBE_AFTER="$(queue_after)" VIBE_CHECK_STEPS="$CHECK_STEPS" VIBE_REVIEW_LEVEL="$(qconf review_level high)" \
+  VIBE_REVIEW_MODEL="$(qconf review_model sonnet)" "$SELF_ROOT/bin/vibe-state"
+}
+
 # vibe queue state — the queue as one JSON document (docs/queue-state.schema.json); the recurring jobs from recurring_rows.
 cmd_queue_state() {
   [[ $# -eq 0 ]] || die "usage: vibe queue state"
-  VIBE_RECURRING="$(recurring_rows)" exec "$SELF_ROOT/bin/vibe-state"
+  VIBE_RECURRING="$(recurring_rows)" vibe_state
 }
 
 # vibe queue settings — one JSON object: commit (the toolkit's HEAD commit, "" if git finds no commit),
@@ -2213,7 +2236,7 @@ cmd_queue_settings() {
 # wait_news — one line per news item in the queue state (no recurring rows): `fault <text>`, `warn <text>`,
 # `<state> <id> <pr|->`, `needs-you <id> <text>`.
 wait_news() {
-  "$SELF_ROOT/bin/vibe-state" | jq -r '
+  vibe_state | jq -r '
     (.fault // empty | "fault \(gsub("\n"; " "))"),
     (.warn[] | "warn \(.)"),
     (.jobs[] | select(.state | test("^(done|failed|blocked|skipped|merged|closed)$")) | "\(.state) \(.id) \(.pr // "-")"),

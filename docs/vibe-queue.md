@@ -260,9 +260,10 @@ Not on the page: every write. A session runs it: `vibe queue start|retry|choose|
 | `queue/<id>/check-repair` | the command that was red when the runner resumed the session to repair it |
 | `queue/<id>/session` | the agent's `session_id`; a usage-limit retry, a review fix and a repair resume it |
 | `queue/<id>/agent-pid`, `stop` | the running agent's pid; `vibe queue stop` asked to stop it |
+| `queue/<id>/waits-for` | a queued job: the runner's answer at its last start pass, `slot` (a free slot) or `merge` (the merge of the `wait=` job); state `waits_for` |
 | `queue/<id>/requeued` | time the runner queued the job again after its process died; a second death ends it `failed` |
 | `queue/<id>-review<n>/` | review round `n`: `review.json` (reviewer stream-json, then its result event), `findings`, `verdicts` (`<n>=fixed <sha>` / `rejected <reason>` / `open`), `rounds`, `round-details.md` |
-| `queue/<id>-verify/` | the verify step: `verify.json` (checker stream-json, then its result event), `verify` (the `V:` verdict), `verify-skip` (`no verify skill` or empty, written before the checker starts), `agent/evidence/` (screenshots, logs) |
+| `queue/<id>-verify/` | the verify step: `verify.json` (checker stream-json, then its result event), `verify` (the `V:` verdict text), `verify-verdict` (`pass` or `fail`, the one word `vibe queue state` reads), `verify-skip` (`no verify skill` or empty, written before the checker starts), `agent/evidence/` (screenshots, logs) |
 | `archive/<YYYY-MM>/<id>/` | reviewed jobs (`vibe queue archive`); the runner deletes each after 30 days |
 | `web/` | the queue page: the React build of the repo's `web/` (`install.sh`) |
 | `paused`, `fails` | `vibe queue pause`, or the breaker's `<id>: <note>`; the count of quick failures in a row |
