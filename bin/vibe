@@ -409,7 +409,7 @@ pr_title_fallback() {
   echo "agent(${b#jobs/}): ${r:-${1##*/}}" | cut -c 1-60
 }
 
-# The check output files: the gate and check= exit codes after the agent (-agent) and at the end, each with its log.
+# CHECK_FILES lists the exit-code file and the log of the gate and of check=, once after the agent (suffix -agent) and once at the end.
 CHECK_FILES=(gate gate.log check check.log gate-agent gate-agent.log check-agent check-agent.log)
 
 # checks_clear JOB — deletes JOB's check output files.
