@@ -39,7 +39,7 @@ export function Home({ state, now, hover, onHover, onPick }: { state: State; now
                     <Icon name={stageIcon(b.key)} size={16} />
                     <span className="truncate font-semibold">{b.name}</span>
                     <span className={cn("text-[44px] leading-[44px] tabular-nums", b.marks.length ? "font-semibold" : "font-normal")}>{b.marks.length}</span>
-                    <ul className="m-0 flex min-h-0 list-none flex-wrap content-start gap-1 overflow-y-auto p-0">
+                    <ul className="-m-1 flex min-h-0 list-none flex-wrap content-start gap-1 overflow-y-auto p-1">
                       {b.marks.map((m) => {
                         const text = `${m.job.title} · ${repoName(m.job.repo)} · ${rowLine(state, m.job, now)}`;
                         return (

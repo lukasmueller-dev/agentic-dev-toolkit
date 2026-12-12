@@ -154,6 +154,12 @@ test("Desk, no job open: a row hover rings its mark and dashes the boxes of the 
   await expect(box("PR")).toHaveClass(/graph-box-dashed/); // the failed job has an Agent stage only
   await expect(box("Agent")).not.toHaveClass(/graph-box-dashed/);
   await expect(mark(/^Sweep the learning rate/)).toHaveCSS("box-shadow", /rgb\(251, 250, 246\) 0px 0px 0px 1px, rgb\(31, 29, 26\) 0px 0px 0px 3px$/); // a 1 px gap, then a 2 px ink ring
+  const room = await mark(/^Sweep the learning rate/).evaluate((m) => {
+    const a = m.getBoundingClientRect();
+    const b = m.closest("ul")!.getBoundingClientRect(); // the list clips what leaves its padding box
+    return [a.top - b.top, a.left - b.left, b.right - a.right, b.bottom - a.bottom];
+  });
+  expect(Math.min(...room)).toBeGreaterThanOrEqual(3); // the 3 px ring is inside the list on all four sides
   await page.screenshot({ path: "test-results/desk-home-hover-1440.png", animations: "disabled" });
   await page.mouse.move(700, 990); // the empty main area
   await expect(box("PR")).not.toHaveClass(/graph-box-dashed/);
