@@ -163,7 +163,7 @@ describe("the merge pass reads the newest job of a PR", () => {
   it("a PR that conflicts with an earlier PR waits for its merge; a conflict with main waits for a repair", () => {
     const b = { ...job("queue-ui"), merge: { mode: "auto" as const, blocks: [], order: null, conflicts: [job("lint").id + "-review1"] } };
     const s = { ...STATE, jobs: STATE.jobs.map((j) => (j.id === b.id ? b : j)), needs_you: [] };
-    const lint = { ...job("lint"), steps: [...job("lint").steps, { name: "code 1", state: "done" as const, text: "", dir: job("lint").id + "-review1", cmd: "" }] };
+    const lint = { ...job("lint"), steps: [...job("lint").steps, { name: "code 1", state: "done" as const, text: "", dir: job("lint").id + "-review1", cmd: "", role: "fix" as const }] };
     const s2 = { ...s, jobs: s.jobs.map((j) => (j.id === lint.id ? lint : j)) };
     expect(mergeWords(s2, b, NOW)).toBe("Waits for the merge of lint, which it conflicts with.");
     expect(stages(s2, b).stages.find((s) => s.key === "merge")).toMatchObject({ state: "wait", label: "", note: "the merge of lint, which it conflicts with" });
@@ -201,33 +201,14 @@ describe("the job rows", () => {
 });
 
 describe("the panel", () => {
-  it("says what a queued job waits for: a free slot, a job's merge, or a job that ended without a merge", () => {
-    const waits = (wait: string | null, waited?: Job["state"], pr: string | null = null, archived = false) => {
-      const queued = { ...job("hooks"), wait };
-      const jobs = waited ? STATE.jobs.map((j) => (j.id === wait ? { ...j, state: waited, pr, archived } : j)) : STATE.jobs;
-      return queuedWords({ ...STATE, jobs }, queued);
-    };
+  it("says what a queued job waits for, from the runner's answer: a free slot or a job's merge", () => {
     const docs = job("docs").id;
-    const ended = "Queued. Waits for docs, which ended without a merge.";
-    expect(waits(null)).toBe("Queued. Waits for a free slot.");
-    expect(waits(docs)).toBe("Queued. Waits for docs to merge.");
-    expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1")).toBe("Queued. Waits for docs to merge.");
-    expect(waits(docs, "done")).toBe("Queued. Waits for a free slot.");
-    expect(waits(docs, "done", "https://github.com/me/toolkit/pull/1", true)).toBe("Queued. Waits for a free slot."); // merged by hand, then archived
-    const old = { ...job("docs"), state: "done" as const, pr: "https://github.com/me/toolkit/pull/1", archived: true };
-    const fixed = (state: Job["state"], agent: "todo" | "done" | "failed", wait: string | null = null) => {
-      const fix = { ...job("docs"), id: "20261209-235959-toolkit-docs", state, wait, steps: [{ ...job("docs").steps[0], state: agent }] };
-      return queuedWords({ ...STATE, jobs: [old, fix] }, { ...job("hooks"), wait: docs });
-    };
-    expect(fixed("queued", "todo")).toBe("Queued. Waits for docs to merge."); // archived, but a fix job keeps it waiting
-    expect(fixed("failed", "done")).toBe("Queued. Waits for docs to merge."); // its review round failed
-    expect(fixed("failed", "failed")).toBe("Queued. Waits for a free slot.");
-    expect(fixed("queued", "todo", job("hooks").id)).toBe("Queued. Waits for a free slot."); // it waits too, so it does not count
-    expect(waits(docs, "done", "push failed")).toBe(ended);
-    expect(waits(docs, "done", "push failed", true)).toBe(ended);
-    for (const s of ["failed", "skipped", "blocked", "closed"] as const) expect(waits(docs, s)).toBe(ended);
-    expect(waits(docs, "merged")).toBe("Queued. Waits for a free slot.");
-    expect(waits("20261101-000000-toolkit-archived")).toBe("Queued. Waits for a free slot.");
+    const waits = (waits_for: Job["waits_for"], wait: string | null = docs) => queuedWords(STATE, { ...job("hooks"), wait, waits_for });
+    expect(waits("slot")).toBe("Queued. Waits for a free slot.");
+    expect(waits("slot", null)).toBe("Queued. Waits for a free slot.");
+    expect(waits("merge")).toBe("Queued. Waits for docs to merge.");
+    expect(waits("merge", "20261101-000000-toolkit-gone")).toBe("Queued. Waits for 20261101-000000-toolkit-gone to merge."); // no job has the id
+    expect(waits(null)).toBe("Queued."); // no answer from the runner yet
   });
 
   it("splits the PR text into Changed, Why, Trust and the details", () => {
@@ -256,7 +237,9 @@ describe("the panel", () => {
 describe("stages", () => {
   const of = (id: string, patch: Partial<Job> = {}) => stages(STATE, { ...job(id), ...patch });
   const at = (id: string, key: string, patch: Partial<Job> = {}) => of(id, patch).stages.find((s) => s.key === key)!;
-  const step = (name: string, state: Job["steps"][0]["state"], dir: string | null, text = "") => ({ name, state, text, dir, cmd: "" });
+  // role: as vibe-state marks the after= steps.
+  const role = (name: string) => (["app", "blast-radius"].includes(name) ? ("check" as const) : /^(code|unslop)/.test(name) ? ("fix" as const) : null);
+  const step = (name: string, state: Job["steps"][0]["state"], dir: string | null, text = "") => ({ name, state, text, dir, cmd: "", role: role(name) });
 
   it("gives Agent, a box per skill in step order, Checks, PR and Merge", () => {
     expect(of("queue-ui").stages.map((s) => s.name)).toEqual(["Agent", "/code-review", "Checks", "PR", "Merge"]);
@@ -352,7 +335,7 @@ describe("stages", () => {
       const x = { ...job("lint"), id: "x", state, steps };
       return stages({ ...st, jobs: [x] }, x);
     };
-    const verify = [step("agent", "done", "x"), step("blast-radius", "failed", "x-verify", "pass"), step("gate", "failed", "x-verify", "exit 1"), step("pr", "done", "x-verify")];
+    const verify = [step("agent", "done", "x"), step("blast-radius", "done", "x-verify", "pass"), step("gate", "failed", "x-verify", "exit 1"), step("pr", "done", "x-verify")];
     expect(run(red, verify).focus).toBe("checks");
     expect(run(red, verify).stages.map((s) => s.state)).toEqual(["done", "done", "fail", "done", "skip"]);
     const agentRed = run({ ...red, needs_you: [{ ...red.needs_you[0], id: "x" }] }, [step("agent", "failed", "x"), step("gate", "failed", "x", "exit 1")]);
@@ -403,7 +386,7 @@ describe("stages", () => {
     const st = { ...STATE, needs_you: [], jobs: [...STATE.jobs, fix] };
     expect(mergeWords(st, job("intro"), NOW)).toBe("No merge: the job of 9 Dec 16:00 failed.");
     expect(stages(st, job("intro")).stages.find((s) => s.key === "merge")!.note).toBe("no merge: the job of 9 Dec 16:00 failed");
-    const queued = { ...fix, state: "queued" as const, wait: job("intro").id, pr: null };
+    const queued = { ...fix, state: "queued" as const, wait: job("intro").id, waits_for: "merge" as const, pr: null };
     expect(queuedWords({ ...st, jobs: [...STATE.jobs, queued] }, queued)).toBe("Queued. Waits for the job of 8 Dec 09:00 to merge.");
   });
 

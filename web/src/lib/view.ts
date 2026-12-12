@@ -107,17 +107,12 @@ export function waitsFor(state: State, job: Job) {
   return job.merge.mode === "manual" ? "Waits for your merge." : "Waits for nothing: it merges in its turn.";
 }
 
-/** Says whether a queued job waits for a free slot or for the merge of the job in `wait=`, or that the `wait=` job ended without a merge. */
+/** What a queued job waits for, from the runner's answer: a free slot or the merge of the job in `wait=`. */
 export function queuedWords(state: State, job: Job): string {
-  const waited = job.wait ? state.jobs.find((j) => j.id === job.wait) : undefined; // undefined: no job has the id
-  // wait_ok from the chain's state and pr: merged or done with no PR starts it; closed or a no-PR reason blocks it.
-  // An archived job can lack the `merged` state although its PR is merged. If no job keeps the queued job waiting, the page shows it as ready. The runner blocks it if GitHub says the PR is not merged.
-  // wait_ok reads each dir of a job, so after a failed review round the `done` agent dir still keeps the job waiting.
-  const holds = (j: Job) => !j.archived && j.repo === waited?.repo && j.branch === waited.branch && (j.state === "running" || j.state === "done" || (j.state === "queued" && !j.wait) || j.steps.some((s) => s.name === "agent" && s.state === "done"));
-  if (!waited || waited.state === "merged" || (waited.state === "done" && (!waited.pr || (waited.archived && waited.pr.startsWith("http") && !state.jobs.some(holds))))) return "Queued. Waits for a free slot.";
-  const blocks = waited.state === "closed" || (waited.state === "done" && !waited.pr?.startsWith("http"));
-  if (FAILED.includes(waited.state) || waited.state === "blocked" || blocks) return `Queued. Waits for ${otherName(job, waited)}, which ended without a merge.`;
-  return `Queued. Waits for ${otherName(job, waited)} to merge.`;
+  if (job.waits_for === "slot") return "Queued. Waits for a free slot.";
+  if (job.waits_for !== "merge" || !job.wait) return "Queued.";
+  const waited = state.jobs.find((j) => j.id === job.wait);
+  return `Queued. Waits for ${waited ? otherName(job, waited) : job.wait} to merge.`;
 }
 
 /** The PR text: Changed, Why and Trust as label and text; the <details> body as Markdown. */
@@ -185,7 +180,6 @@ const ICONS: Record<StageKey, IconName> = { agent: "bot", [FIRST_CHECKS]: "list-
 /** A stage's icon; a skill with no icon of its own gets the code icon. */
 export const stageIcon = (key: StageKey): IconName => ICONS[key] ?? "message-square-code";
 
-const VERIFY = ["app", "blast-radius"];
 const CHECKS = ["gate", "check"];
 const kind = (s: Step) => s.name.split(" ")[0]; // a review round: `code 2`
 /** A skill box's name. Shortcut: app reads /verify-*, because the state does not name the repo's verify skill. */
@@ -236,13 +230,13 @@ function mergeCase(state: State, job: Job): { state: Badge; label: string; note:
 
 /** Returns the stages of a job (Agent, Checks, a box per skill in step order, Checks, PR, Merge), the job badge and the stage a page opens on. NOTE is the end reason of an archived job. */
 export function stages(state: State, job: Job, note?: string | null): { stages: Stage[]; badge: Badge; focus: StageKey } {
-  // If the job's end reason is "check failed after repair", show failed steps in the red check's dir as done, except checks, pr, report and a failed verify verdict.
+  // If the job's end reason is "check failed after repair", show failed steps in the red check's dir as done, except checks, pr, report and a check step (failed: its verdict is fail).
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
   const RED = "check failed after repair";
   const redEnd = needs.some((n) => n.kind === "failed" && n.text.startsWith(RED)) || !!note?.startsWith(RED);
   const isCheck = (s: Step) => s.name === FIRST_CHECKS || CHECKS.includes(s.name);
   const red = new Set(job.steps.filter((s) => redEnd && isCheck(s) && s.state === "failed").map((s) => s.dir));
-  const own = (s: Step) => isCheck(s) || ["pr", "report"].includes(s.name) || (VERIFY.includes(s.name) && /^(fail|dirty|verify failed)/.test(s.text));
+  const own = (s: Step) => isCheck(s) || ["pr", "report"].includes(s.name) || s.role === "check";
   const steps = job.steps.map((s) => (s.state === "failed" && red.has(s.dir) && !own(s) ? { ...s, state: "done" as const } : s));
   const by = (test: (s: Step) => boolean) => steps.filter(test);
   const agentSteps = by((s) => s.name === "agent");
@@ -260,7 +254,7 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
   const stage = (key: StageKey, name: string, badge: Badge, label: string, note: string, steps: Step[]): Stage => ({ key, name, state: badge, label, note, steps });
   // job_verify in bin/vibe skips app in a repo with no verify-* skill, and runs app and blast-radius as one verify step with one verdict.
   const noSkill = (s: Step) => s.name === "app" && s.text.includes("no verify skill");
-  const shared = skillSteps.filter((s) => VERIFY.includes(s.name) && s.dir && s.state !== "todo" && !noSkill(s)).length > 1;
+  const shared = skillSteps.filter((s) => s.role === "check" && s.dir && s.state !== "todo" && !noSkill(s)).length > 1;
   const skills = [...new Set(skillSteps.map(kind))].map((k) => {
     const mine = skillSteps.filter((s) => kind(s) === k);
     if (mine.some(noSkill)) return stage(k, skillName(k), "skip", "", "no verify skill", mine);
@@ -269,7 +263,7 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
       .filter((s) => s.text)
       .map((s) => (round(s) ? `R${round(s)}: ${s.text}` : s.text))
       .join(" · ");
-    const label = shared && VERIFY.includes(k) ? "shared verdict" : ran ? plural(ran, "round", "rounds") : "";
+    const label = shared && mine[0].role === "check" ? "shared verdict" : ran ? plural(ran, "round", "rounds") : "";
     return stage(k, skillName(k), stepsBadge(mine, job), label, note, mine);
   });
 
