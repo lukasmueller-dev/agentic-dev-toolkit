@@ -407,16 +407,33 @@ q() { jq -r "$1" "$DOC"; }
   [ "$(q '.needs_you | length')" = 0 ]
 }
 
-@test "needs-you: a line with options is one line entry with its options; a blank or answered line is none" {
+@test "needs-you: a line with options is one line entry with its options; a line without is a note; a blank or answered line is none" {
   local d="$Q/20261207-100000-proj-a"
   rjob "$Q" "${d##*/}" blocked /x/proj a
   printf 'Pick a plan for the parser [plan a] [b]\n\nThe docs moved to docs/x.md.\n' >"$d/needs-you"
   state
-  [ "$(q '.needs_you[] | select(.kind == "line") | "\(.id)|\(.text)|\(.options | join(","))"' | tr '\n' ,)" = "${d##*/}:1|Pick a plan for the parser|plan a,b,${d##*/}:3|The docs moved to docs/x.md.|," ]
+  [ "$(q '.needs_you[] | select(.kind == "line") | "\(.id)|\(.text)|\(.options | join(","))"')" = "${d##*/}:1|Pick a plan for the parser|plan a,b" ]
+  [ "$(q '.notes[] | "\(.id)|\(.text)"')" = "${d##*/}:3|The docs moved to docs/x.md." ]
   [ "$(q '.needs_you[] | select(.kind == "failed") | .id')" = "${d##*/}" ]
   printf '1\tb\n' >"$d/answered"
   state
-  [ "$(q '[.needs_you[] | select(.kind == "line") | .id] | join(",")')" = "${d##*/}:3" ]
+  [ "$(q '[.needs_you[] | select(.kind == "line")] | length')" = 0 ]
+  [ "$(q '.notes | length')" = 1 ]
+  printf '3\t\n' >>"$d/answered"
+  state
+  [ "$(q '.notes | length')" = 0 ]
+}
+
+@test "needs-you: a chain whose only open line is a note does not need you" {
+  local d="$Q/20261207-100000-proj-a"
+  rjob "$Q" "${d##*/}" "done" /x/proj a
+  echo 2 >"$d/milestones"
+  echo "The docs moved to docs/x.md." >"$d/needs-you"
+  state
+  [ "$(q '.groups[0].state')" = "done" ]
+  echo "Keep the old page? [yes] [no]" >>"$d/needs-you"
+  state
+  [ "$(q '.groups[0].state')" = "needs_you" ]
 }
 
 @test "needs-you: a failed job is one failed entry; a merge file's blocks but line are one merge entry; a used repair is conflict" {

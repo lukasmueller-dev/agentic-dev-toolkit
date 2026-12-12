@@ -3,7 +3,7 @@
   "title": "vibe queue state",
   "description": "The output of `vibe queue state` (bin/vibe-state). Every object lists all its keys; tests/vibe-state.bats fails when the document and this file differ.",
   "type": "object",
-  "required": ["paused", "limit", "fault", "warn", "machines", "needs_you", "groups", "jobs", "recurring", "babysit"],
+  "required": ["paused", "limit", "fault", "warn", "machines", "needs_you", "notes", "groups", "jobs", "recurring", "babysit"],
   "additionalProperties": false,
   "properties": {
     "paused": { "type": "boolean", "description": "vibe queue pause: no new start" },
@@ -31,11 +31,24 @@
         "properties": {
           "kind": {
             "enum": ["line", "failed", "merge", "conflict"],
-            "description": "line: an open line of a job's needs-you file; failed: a job ended failed, blocked or skipped, its verify verdict is fail (the verify step's `verify-verdict` file), or its push or PR failed; merge: a PR the merge pass blocks for you (its blocks but line in text); conflict: a PR whose conflict repair failed"
+            "description": "line: an open line of a job's needs-you file with options (a line without is in notes[]); failed: a job ended failed, blocked or skipped, its verify verdict is fail (the verify step's `verify-verdict` file), or its push or PR failed; merge: a PR the merge pass blocks for you (its blocks but line in text); conflict: a PR whose conflict repair failed"
           },
           "id": { "type": "string", "description": "the queue dir to act on; line: <dir>:<line number>, the args of vibe queue choose" },
           "text": { "type": "string", "description": "line: the line without its options" },
           "options": { "type": "array", "items": { "type": "string" }, "description": "line: the [a] [b] at its end, without brackets; else empty" }
+        }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "description": "the open lines of a job's needs-you file without options: no answer, no merge block",
+      "items": {
+        "type": "object",
+        "required": ["id", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "description": "<dir>:<line number>; vibe queue choose with no option clears it" },
+          "text": { "type": "string" }
         }
       }
     },
