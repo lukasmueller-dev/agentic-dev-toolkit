@@ -16,22 +16,43 @@ describe("finished", () => {
 
 describe("source", () => {
   const PR = "https://github.com/me/toolkit/pull/62";
+  const PR250 = "https://github.com/me/toolkit/pull/250"; // the PR of queue-ui
+  const withSource = (source: Job["source"], id?: string): Job => ({ ...job("hooks"), ...(id ? { id } : {}), source });
+  const parts = (source: Job["source"], id?: string) => sourceParts(STATE, withSource(source, id));
 
-  it("a fix and a conflict repair name the PR, and its number links to it", () => {
-    expect(sourceParts({ kind: "fix", ref: PR })).toEqual(["Fix of PR ", { href: PR, text: "#62" }]);
-    expect(sourceParts({ kind: "repair", ref: PR })).toEqual(["Conflict repair of PR ", { href: PR, text: "#62" }]);
+  it("a fix and a conflict repair name the job they are for first, then the PR, and its number links to it", () => {
+    expect(parts({ kind: "fix", ref: PR250 })).toEqual(["Fix of ", { job: job("queue-ui").id, text: "queue-ui" }, " on PR ", { href: PR250, text: "#250" }]);
+    expect(parts({ kind: "repair", ref: PR250 })).toEqual(["Conflict repair of ", { job: job("queue-ui").id, text: "queue-ui" }, " on PR ", { href: PR250, text: "#250" }]);
+  });
+
+  it("a fix of a PR that no job in the state has names only the PR", () => {
+    expect(parts({ kind: "fix", ref: PR })).toEqual(["Fix of PR ", { href: PR, text: "#62" }]);
+    expect(parts({ kind: "repair", ref: PR })).toEqual(["Conflict repair of PR ", { href: PR, text: "#62" }]);
+  });
+
+  it("the newest older job on the PR is the fixed job", () => {
+    const other = { ...job("queue-ui"), id: "20261209-120000-toolkit-queue-ui-2" };
+    const state = { ...STATE, jobs: [...STATE.jobs, other] };
+    expect(sourceParts(state, withSource({ kind: "fix", ref: PR250 }))?.[1]).toEqual({ job: other.id, text: "queue-ui-2" });
+  });
+
+  it("a job later than the fix is not its source", () => {
+    const later = { ...job("queue-ui"), id: "20261209-150000-toolkit-queue-ui-3" };
+    const state = { ...STATE, jobs: [...STATE.jobs, later] };
+    expect(sourceParts(state, withSource({ kind: "fix", ref: PR250 }))?.[1]).toEqual({ job: job("queue-ui").id, text: "queue-ui" });
+    expect(sourceParts(state, withSource({ kind: "fix", ref: PR250 }, "20261209-090000-toolkit-hooks"))).toEqual(["Fix of PR ", { href: PR250, text: "#250" }]);
   });
 
   it("a retry, a report fix and a recurring job name their ref as plain text, with no link", () => {
     const id = "20261209-100000-toolkit-queue-ui";
-    expect(sourceParts({ kind: "retry", ref: id })).toEqual([`Retry of `, id]);
-    expect(sourceParts({ kind: "report", ref: id })).toEqual([`Fix from report `, id]);
-    expect(sourceParts({ kind: "recurring", ref: "quality-review" })).toEqual(["Recurring job ", "quality-review"]);
+    expect(parts({ kind: "retry", ref: id })).toEqual([`Retry of `, id]);
+    expect(parts({ kind: "report", ref: id })).toEqual([`Fix from report `, id]);
+    expect(parts({ kind: "recurring", ref: "quality-review" })).toEqual(["Recurring job ", "quality-review"]);
   });
 
   it("a fix whose ref is no PR URL shows the ref as text; no source: no line", () => {
-    expect(sourceParts({ kind: "fix", ref: "push failed" })).toEqual(["Fix of PR ", "push failed"]);
-    expect(sourceParts(null)).toBeNull();
+    expect(parts({ kind: "fix", ref: "push failed" })).toEqual(["Fix of PR ", "push failed"]);
+    expect(parts(null)).toBeNull();
     expect(STATE.jobs.every((j) => j.source === null)).toBe(true);
   });
 });
