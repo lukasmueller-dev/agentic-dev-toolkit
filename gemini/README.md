@@ -91,7 +91,7 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 - Not checked: the real W&B server through `agy`. After this PR merges, let a Gemini member of a research session call `query_wandb_tool`.
 - The 16 tool names match `runtime-contract.json` in `wandb/wandb-mcp-server` (`main`), checked on 2026-12-12. Each has access `read`.
 - Not checked: the tool names on the live server. It may run another version.
-- Not closed: `search_wandb_docs_tool` is not allowed (it sends the query text to a docs server). The Claude baseline still allows all W&B tools.
+- Not closed: `vibe-job.sh` does not allow `search_wandb_docs_tool`, because it sends the query text to a docs server. The Claude baseline still allows all W&B tools.
 - Not closed: one key for all repos, because `mcp_config.json` is global. Claude takes a key per repo (`secrets/<repo>.env`).
 
 ## Install
