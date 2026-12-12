@@ -2,7 +2,7 @@
 """vibe-web — the read-only queue page's API: GET state, settings, a job file or its live log; no write route.
 
 Listens on 127.0.0.1:<web_port> (queue.conf, default 7341); tailscale serve
-mounts it at /dev/api. Every GET needs the web_login header. Setup: docs/vibe-queue.md step 3.
+mounts it at /dev/api. Every GET needs a local or *.ts.net Host and the web_login header. Setup: docs/vibe-queue.md step 3.
 """
 import datetime
 import glob
@@ -22,6 +22,7 @@ QCONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/
 # shortcut: /queue/api is the old path, remove it when `tailscale serve status` shows no /queue/api.
 PREFIX = re.compile(r"^/(dev|queue)/api(?=/)")
 JOB_ID = re.compile(r"[0-9]{8}-[0-9]{6}-[A-Za-z0-9._-]{1,200}")
+HOST = re.compile(r"(?:\[([0-9a-f:]+)\]|([a-z0-9-]+(?:\.[a-z0-9-]+)*)\.?)(?::[0-9]{1,5})?", re.I)  # a Host: name or [IPv6], optional port
 
 
 def log_line(line):
@@ -102,6 +103,12 @@ class Handler(BaseHTTPRequestHandler):
         v = self.headers.get_all(name) or []
         return v[0] if len(v) == 1 else ""
 
+    def host_ok(self):
+        """True when Host occurs once and names 127.0.0.1, localhost, ::1 or *.ts.net (not a rebound domain)."""
+        m = HOST.fullmatch(self.one("Host"))
+        name = (m.group(1) or m.group(2)).lower() if m else ""
+        return name in ("127.0.0.1", "localhost", "::1") or name.endswith(".ts.net")
+
     def login(self):
         """The caller's tailnet login when it is web_login; else None."""
         want = qconf("web_login")
@@ -109,6 +116,8 @@ class Handler(BaseHTTPRequestHandler):
         return got if want and got == want else None
 
     def do_GET(self):
+        if not self.host_ok():
+            return self.reply(403, {"error": "host"})
         if self.login() is None:
             return self.reply(403, {"error": "login"})
         if self.route() in ("state", "settings"):
