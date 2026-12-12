@@ -99,7 +99,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   - The header: the line "<n> repos" in mono, where n counts the repos of the jobs in the Open filter, above the title "All jobs".
   - The Pipeline: a band over the full width with a box per stage of the jobs in the Open filter. If the Open filter is empty, it has a box per stage of all jobs. With no job in the queue, "No job yet." replaces the band.
     Order: Agent, Checks after Agent, `/code-review`, `/unslop`, `/verify-*`, `/blast-radius`, other skills in the order found, Checks before PR, PR, Merge. A stage that is `skip` in a job adds no box.
-    A box shows the stage icon, the name, the count and a mark per job; a click on a mark opens its job. A box with a count of 0 has muted text.
+    A box shows the stage icon, the name, the count and a mark per job. A click on a mark opens its job. A box with a count of 0 has muted text.
     The count: a job in the Open filter that started counts in the stage that its job row names. A done job that waits for its merge counts in PR. A queued or staged job is in no box.
     The link into a box with a running job is an animated dashed line.
     A pointer or keyboard focus on a job row draws a ring around the job's mark. Each box of a stage that the job does not have gets a dashed border.

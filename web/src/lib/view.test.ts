@@ -108,7 +108,7 @@ describe("the desk", () => {
     const skills = (id: string, kinds: string[]) => ({ ...job("docs"), id, steps: [step("agent", "running", id), ...kinds.map((k) => step(k, "todo", null)), step("gate", "todo", null), step("pr", "todo", null)] });
     const two = [skills("20261209-140000-toolkit-a", ["zeta", "code", "alpha"]), skills("20261209-140100-toolkit-b", ["alpha", "unslop", "zeta"])];
     expect(homePipeline({ ...STATE, jobs: two }).map((b) => b.key)).toEqual(["agent", "code", "unslop", "zeta", "alpha", "checks", "pr", "merge"]);
-    const done = STATE.jobs.filter(finished); // no open job: the union over all jobs, and every box count is 0
+    const done = STATE.jobs.filter(finished); // With no open job, the pipeline holds the union over all jobs and every box count is 0
     expect(homePipeline({ ...STATE, jobs: done }).map((b) => [b.key, b.marks.length])).toEqual([["agent", 0], ["pr", 0], ["merge", 0]]);
     expect(homePipeline({ ...STATE, jobs: [] })).toEqual([]);
   });
@@ -118,7 +118,7 @@ describe("the desk", () => {
       ["Agent", ["lab-sweep", "toolkit-docs", "lab-train"]],
       ["/code-review", []],
       ["Checks", []],
-      ["PR", ["toolkit-lint", "toolkit-queue-ui", "thesis-intro"]], // done, its merge waits: in PR, not in Merge or Checks
+      ["PR", ["toolkit-lint", "toolkit-queue-ui", "thesis-intro"]], // A done job that waits for its merge counts in PR, not in Merge or Checks
       ["Merge", []],
     ]);
     expect(homePipeline(STATE).flatMap((b) => b.marks.map((m) => m.job.id))).not.toContain(job("hooks").id);
@@ -138,7 +138,7 @@ describe("the desk", () => {
     // the run of a running job stops now; a job with no end and not running counts 0
     expect(half({ state: "running", started_at: NOW - 900, ended_at: NOW - 5000 }).slice(46)).toEqual([0, 0.5]);
     expect(half({ state: "failed", started_at: NOW - 900, ended_at: null }).every((n) => n === 0)).toBe(true);
-    expect(h.cells.slice(44).map((c) => c.jobs)).toEqual([2, 2, 1, (600 + 900) / 1800]); // cells 44 to 47: queue-ui and lint run in 44 and 45, lint in 46, docs and lab-train in 47
+    expect(h.cells.slice(44).map((c) => c.jobs)).toEqual([2, 2, 1, (600 + 900) / 1800]); // Queue-ui and lint run in cells 44 and 45, lint runs in cell 46, and docs and lab-train run in cell 47
     expect(cellTitle(h.cells[44])).toBe("13:00 to 13:30 · 2 jobs");
     expect(cellTitle(h.cells[47])).toBe("14:30 to 15:00 · 0.8 jobs");
     expect(cellTitle(h.cells[0])).toBe("15:00 to 15:30 · no job");

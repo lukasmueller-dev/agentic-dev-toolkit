@@ -421,7 +421,7 @@ export function heat(state: State, now: number) {
   return { cells, merges: [...merges.values()].map((at) => ({ at, x: (at - start) / DAY })), ticks };
 }
 
-/** A heat cell's share of ink in percent: 0 for no job, else 30 plus a linear rise to 95 at HEAT_MAX jobs, and 95 above that. */
+/** Returns the share of ink in percent for a heat cell. It is 0 for no job, rises linearly from 30 to 95 at HEAT_MAX jobs, and stays at 95 above that. */
 export const heatShade = (jobs: number) => (jobs > 0 ? 30 + (65 * Math.min(jobs, HEAT_MAX)) / HEAT_MAX : 0);
 
 /** A heat cell's hover text: `14:00 to 14:30 · 4.5 jobs`, or `· no job`. */

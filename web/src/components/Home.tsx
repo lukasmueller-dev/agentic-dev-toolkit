@@ -2,12 +2,12 @@ import type { State } from "@/api";
 import { cellTitle, deskRepos, heat, HEAT_MAX, heatShade, hhmm, homePipeline, MARK, repoName, rowLine, stageIcon, stageKeys } from "@/lib/view";
 import { cn, EntityHeader, Icon, Mark } from "@/ui";
 
-// A section head: a mono upper-case label, as in JobView.
+// Section heads are mono upper-case labels, as in JobView.
 const LABEL = "m-0 font-mono text-label font-semibold text-muted uppercase";
 const BOX_MIN = 104;
 const LINK = 24;
 
-/** A heat cell's colour: soft for no job, else ink mixed into soft. */
+/** Returns the color of a heat cell. It is soft for no job, and ink mixed into soft by `heatShade` otherwise. */
 const fill = (jobs: number) => (heatShade(jobs) ? `color-mix(in srgb, var(--color-ink) ${heatShade(jobs)}%, var(--color-soft))` : "var(--color-soft)");
 
 /** Desk Home with no job open: the pipeline of the jobs in the Open filter, a box per stage with a mark per job, then the heat strip of the last 24 h. HOVER: the job under the pointer or focus, in the list or on a mark. */
