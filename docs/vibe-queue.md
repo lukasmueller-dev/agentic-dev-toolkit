@@ -83,16 +83,30 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   The first tab's text starts at the job area's text edge. Below about 1120 px, or 1180 px with "Paused", the tabs move left, so the bar fits.
   The Recurring tab shows the date of the next recurring run, `Dec 12`. Its hover text names the job and the repo. If all recurring jobs are invalid, the tab shows their number, for example `3 invalid`.
   The counts: need you, running, waiting and merged today. Need you is a filled ink chip while it is above 0.
-- Home: the job list at the left, 280 px wide, and the job area, which shows one job. The page opens on the first job that needs you, else the first running job, else the newest. A poll or a filter does not change which job the page shows.
+- Home: the job list at the left, 280 px wide, and the job area. The page opens on Home with no job open.
+  A click on a job row opens the job. A click on the open job's row, on the Home tab or on "agentic-dev" closes it.
+  A filter does not open or close a job. A poll does not open a job. A poll that drops the open job from the queue state closes it.
 - Recurring: one table of the recurring jobs, with a group row per repo. A phone shows a list per repo.
 - Job list, top to bottom: the label "Jobs", the filters, one group per repo, then "Read-only · updated HH:MM".
   - Filters: Running, Open and Archived, with counts. One filter is always on; Open is the default. The Archived filter shows `archived`, `merged` and `closed` jobs, newest first.
   - Repo group: the name in mono capitals with its row count, then "Next merge: …" if a ready PR has no block other than `manual`. A click on the name folds the rows. The Archived filter hides "Next merge".
-  - Job row, two lines: the mark, the title and the state word, then the stage name and the time. The shown job's row is grey.
+  - Job row, two lines: the mark, the title and the state word, then the stage name and the time. The open job's row is grey.
 - Babysit link: "Babysit session" links the babysit session. Its dot blinks while the session is `busy`, is ink when `idle` and grey when `unknown`. Desk: `claude://claude.ai/code/<id>`; phone: `https://claude.ai/code/<id>`.
   No babysit or a `gone` one: "New babysit session" opens `claude://code/new?q=<start prompt>`; a phone copies the start prompt and opens `https://claude.ai/code`.
 - Row order in a repo: needs you or failed; running; queued or staged; done; newest id first within each.
 - Next merge: the repo's ready PRs in the order of the last merge pass. A manual PR reads "by hand".
+- Home with no job open, top to bottom:
+  - The header: the line "<n> repos" in mono, where n counts the repos of the jobs in the Open filter, above the title "All jobs".
+  - The Pipeline: a band over the full width with a box per stage of the jobs in the Open filter. If the Open filter is empty, it has a box per stage of all jobs. With no job in the queue, "No job yet." replaces the band.
+    Order: Agent, Checks after Agent, `/code-review`, `/unslop`, `/verify-*`, `/blast-radius`, other skills in the order found, Checks before PR, PR, Merge. A stage that is `skip` in a job adds no box.
+    A box shows the stage icon, the name, the count and a mark per job. A click on a mark opens its job. A box with a count of 0 has muted text.
+    The count: a job in the Open filter that started counts in the stage that its job row names. A done job that waits for its merge counts in PR. A queued or staged job is in no box.
+    The link into a box with a running job is an animated dashed line.
+    A pointer or keyboard focus on a job row draws a ring around the job's mark. Each box of a stage that the job does not have gets a dashed border.
+    A pointer on a mark gives its job row a grey background. Focus on a mark does not.
+  - Jobs running, last 24 h: a strip of 48 cells of 30 min. A cell with no running job is light grey. A cell gets darker with more running jobs.
+    A cell reaches its darkest at 8 jobs, the `RUN_MAX` of `bin/vibe`.
+    Under the strip: a grey mark per PR merged in the 24 h, then the times 00:00, 06:00, 12:00, 18:00 and "now". The strip leaves out a time label in its first 3 % or its last 7 %.
 - Job area, top to bottom:
   - The header: the repo name in mono above the title. The buttons "Config and prompt" and "PR #n ↗" are at the right of the first title line. Under the title is a grey line with the `source` of a job that a session did not add (see `from=` in Layout). A job a session added has none. Below that are the job badge and a mono line with the branch, the stage and the time.
   - "Config and prompt" opens a window with each `key=value` line of the `job` file, then `spec.md` if the job has one, and `prompt.md`. Esc, the `Esc ×` button and a click outside close the window.
