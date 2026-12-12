@@ -116,7 +116,8 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   - The live log, closed by default. A click on its header opens or closes it.
   - The PR text in a panel: Changed, Why and Trust, with the details folded.
 
-- Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file (one item per line, options at its end as `[a] [b]`); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
+- Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file with options at its end as `[a] [b]` (one item per line); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
+- Notes (`notes[]`): an open `needs-you` line without options. The page shows it in a grey box. It needs no answer and blocks no merge.
 - Pipeline: Agent, Checks, one box per skill of the job in step order, then Checks, PR and Merge. `stages()` in `web/src/lib/view.ts` builds them from `steps[]`, `pr` and `merge`.
   A skill box is named `/<skill>`: `code` reads `/code-review`, `app` reads `/verify-*`. It shows its round count and each round's result. A skill the job lacks gets no box.
   `app` and `blast-radius` run as one verify step with one verdict, so both boxes read "shared verdict". With no `verify-*` skill in the repo, `/verify-*` reads "no verify skill".
@@ -159,7 +160,7 @@ curl -s -H 'Tailscale-User-Login: <web_login>' http://127.0.0.1:7341/settings   
 ```bash
 vibe queue state                                    # the queue as one JSON document: docs/queue-state.schema.json (bin/vibe-state)
 vibe queue settings                                 # the Settings page's facts as JSON: commit, toolkit, servers, conf
-vibe queue wait                                     # blocks until news, then one line each: `fault <text>`, `warn <text>`, `<state> <id> <pr|->`, `needs-you <id> <text>`
+vibe queue wait                                     # blocks until news, then one line each: `fault <text>`, `warn <text>`, `<state> <id> <pr|->`, `needs-you <id> <text>`, `note <id> <text>`
 vibe queue babysit https://claude.ai/code/<id>      # records the babysit session for the page; a new call writes over it
 journalctl --user -u vibe-queue -f                 # the runner's log
 vibe queue run --claude --drain                     # by hand, without the service: until nothing can start
@@ -177,8 +178,8 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - `vibe queue stage [--start] <dir>...` queues the dirs as `add` does, with status `staged`. The runner starts a staged job only after `vibe queue start <id>...` makes it `queued`. `--start` queues the dirs at once. A session adds a job and starts it on approval; "hold" only stages it.
 - `vibe queue set <id> now=1|after=`, `cancel <id>`: queued or staged jobs only. `cancel`: `skipped`, note `cancelled`.
 - `vibe queue retry <id> [<note>]`: a `blocked`, `failed` or `skipped` job, or a `done` job with no PR, again as a new job (job file, `prompt.md`, its own worktree); the old one is archived. A note ends the task as `Note: <note>`. A `blocked` job needs one; with a `HANDOFF.md` the note replaces its Next action and Blockers (`Answer: <note>`, commit, push).
-- `vibe queue choose <id> <n> [<option>]`: answers line `n` of the job's `needs-you` and records it in `answered`. A `done` job with a PR on the branch: `vibe queue fix <pr-url> "<line> → <option>"`; else `vibe queue retry <id> <option>`. No option clears the line.
-  - An `output=report` job: `fix` queues one fix job from its `fix-draft.md`. `skip` and `discuss` only record the answer. `choose` archives a `done` report job when you answer its last open line.
+- `vibe queue choose <id> <n> [<option>]`: answers line `n` of the job's `needs-you` and records it in `answered`. A `done` job with a PR on the branch: `vibe queue fix <pr-url> "<line> → <option>"`; else `vibe queue retry <id> <option>`. No option clears the line or a note.
+  - An `output=report` job: `fix` queues one fix job from its `fix-draft.md`. `skip` and `discuss` only record the answer. `choose` archives a `done` report job when no line with options is open. A note does not hold it.
   - `fix` runs `vibe queue new` with the report job's repo and model and the default steps. The branch is `<report branch without jobs/>-fix-<YYYY-MM-DD>`. From `fix-draft.md` it takes only text: title, done-when, task. No `fix-draft.md`: `fix` fails and the line stays open.
 - `vibe queue stop <id>`: a running job gets a `stop` file; the runner's next pass sends TERM to the agent, and the job ends `failed`, note `stopped`. No requeue, no gate, no push, no WIP commit. A recurring job does not count it as a fail.
 - `vibe queue unlimit` removes `limit`: jobs start again.
@@ -196,7 +197,7 @@ vibe queue run --claude --drain                     # by hand, without the servi
 - Archive: every minute one `gh pr list --state all --label agent` per repo; a settled job whose PR merged or closed (its review rounds and verify step too) gets `merged` or `closed` (epoch s), then moves to `archive/<YYYY-MM>/`. `vibe queue state` keeps it in `jobs[]` for 1 day after its end or its PR's merge or close, the later one. It also keeps the job while a queued job names it in `wait=`. The runner deletes each job dir 30 days after its archive. It also deletes each empty month dir except the current one. After the runner deletes a job dir, `vibe queue fix` on that job's PR says `no job has PR`, and a job with `wait=<that id>` ends `blocked`.
 - Merge-in: before the final gate and check (no review round follows, or after the last one), the runner merges `origin/<base>` into the branch. On a conflict the runner aborts the merge, pushes the branch as it is and queues the conflict repair. The job ends `done`, note `origin/<base> conflicts → repair <id>`.
 - Ready: a `done` job with a green gate and check gets `gh pr ready`. An open `SPEC.md` milestone keeps the draft until the last one.
-- Blocks keep a ready PR open: `line` (an open `needs-you` line in a job dir of the branch), `findings` (the last review round of a fix step left one open, or failed), `protect`, `manual` (`merge=manual` in the job file, by `dev-queue-add`), `checks` (a red GitHub check, or `SPEC.md` or `HANDOFF.md` in the diff), `conflict` (its one repair did not hold), `merge` (GitHub refused the merge; the next PR in order gets its turn). A pending check waits. A PR also waits until 60 s after its job ends, because GitHub lists new checks late.
+- Blocks keep a ready PR open: `line` (an open `needs-you` line with options in a job dir of the branch; a note does not block), `findings` (the last review round of a fix step left one open, or failed), `protect`, `manual` (`merge=manual` in the job file, by `dev-queue-add`), `checks` (a red GitHub check, or `SPEC.md` or `HANDOFF.md` in the diff), `conflict` (its one repair did not hold), `merge` (GitHub refused the merge; the next PR in order gets its turn). A pending check waits. A PR also waits until 60 s after its job ends, because GitHub lists new checks late.
 - Merge pass: every minute per repo, over the ready `agent` PRs whose newest job ended `done` and whose branch has no live job. Order 1 merges clean onto `origin/<default>` (`git merge-tree`), order 2 onto that plus order 1, and so on. Each job gets a `merge` file (`mode`, `blocks`, `order`, `conflicts`), then `gh pr merge --merge --delete-branch` takes the first unblocked PR in order, one per pass. A PR that conflicts with `main` gets one repair job, `vibe queue fix <pr-url> merge origin/main, keep the intent of both sides` on `model=sonnet`.
 - Protect file: `.vibe-jobs/protect` on `origin/<default>`, one git pathspec per line, `#` a comment. A PR whose diff touches one gets block `protect`.
 - A failed push writes `push failed` (git-lfs: `push failed (git-lfs: push by hand)`) to `pr`; a failed `gh pr create` writes `PR not created`. The `done` job is in `needs_you[]` with that note.
@@ -290,7 +291,7 @@ One chat session watches the whole queue and takes the reviews. Sessions that ad
 
 - Start prompt: `Babysit the vibe queue: use the dev-queue-babysit skill.` (the page's "New babysit session" link).
 - It runs `vibe queue babysit <its URL>`, then keeps `vibe queue wait` running in the background.
-- News: a job ends `done`, `failed`, `blocked` or `skipped`; its PR is `merged` or `closed`; a new `needs_you[]` entry; a new `fault`, once until the runner deletes it; a new `warn` line. `wait` reads the state every 30 s (`VIBE_WAIT_EVERY`) and prints the lines not in `wait-seen`, the lines of its last read. A failed read exits 1.
+- News: a job ends `done`, `failed`, `blocked` or `skipped`; its PR is `merged` or `closed`; a new `needs_you[]` or `notes[]` entry; a new `fault`, once until the runner deletes it; a new `warn` line. `wait` reads the state every 30 s (`VIBE_WAIT_EVERY`) and prints the lines not in `wait-seen`, the lines of its last read. A failed read exits 1.
 - One `wait` at a time: two share `wait-seen` and split the news.
 - Per batch of news: one short message and one push notification. A batch of only `warn` lines gets no push. No news: it says nothing.
 - Alone it only reads. It merges, retries, answers, starts or cancels on your word only.

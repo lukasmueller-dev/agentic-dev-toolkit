@@ -53,6 +53,7 @@ A box answers one row or one step, and approves that row or step only.
    - each entry of `needs_you[]` (`kind`, `id`, `text`, `options`);
    - each job of `jobs[]` with state `staged`;
    - each job with state `done`, `pr` null, no dir in `needs_you[]` and no running or queued group: a report to read.
+   - Not a row: each entry of `notes[]` (`id`, `text`). Show it with the row of its job. A note needs no answer and blocks no merge.
 4. Commands take job dirs only. A `line` `id` is `<dir>:<line number>`.
    The dirs of a job are the distinct `dir` values of its `steps[]`, in order: steps share a dir, and `vibe queue archive` stops at a repeated one.
 5. For each row, read the last dir of the job (the last of step 4) under `~/.local/state/vibe/queue/` (under `$XDG_STATE_HOME` when set):
@@ -95,7 +96,7 @@ One action per row:
 
     The prompt does not tell the session to show a diff.
     After you start the session or show the prompt, run `vibe queue choose <dir> <n> discuss`.
-  - `choose` archives a `done` report job when you answer its last open line.
+  - `choose` archives a `done` report job when no line with options is open. A note does not hold it.
 - A chain (`groups[]`) is one decision. A job of it queued or running: no action; show its `progress`.
 - After a row is carried out: `vibe queue archive` with every dir of its job (Phase 1 step 4) for `drop`, `ack`, `fix` and `cancel`.
   For a group: each done job of it. `retry` archives the dir it names; archive the other dirs of its job after it.
