@@ -24,13 +24,28 @@ export function otherName(job: Pick<Job, "id" | "repo" | "title">, other: Pick<J
 
 export const prNumber = (pr: string | null) => (pr?.startsWith("http") ? pr.replace(/\/+$/, "").split("/").pop() ?? null : null);
 
-const SOURCE_WORDS: Record<Source["kind"], string> = { fix: "Fix of PR", repair: "Conflict repair of PR", retry: "Retry of", report: "Fix from report", recurring: "Recurring job" };
+const SOURCE_WORDS: Record<Source["kind"], string> = { fix: "Fix of", repair: "Conflict repair of", retry: "Retry of", report: "Fix from report", recurring: "Recurring job" };
 
-/** Return the parts of the source line under a job title: text, and a link for the PR number of a fix or repair. Return null when `source` is null. */
-export function sourceParts(source: Source | null): (string | { href: string; text: string })[] | null {
+export type SourcePart = string | { href: string; text: string } | { job: string; text: string };
+
+/** Return the newest job on JOB's source PR that is older than JOB. Return undefined if there is none, or if JOB is no fix or repair. See cmd_queue_fix in bin/vibe. */
+export function fixedJob(state: State, job: Job): Job | undefined {
+  const src = job.source;
+  if (!src || (src.kind !== "fix" && src.kind !== "repair")) return undefined;
+  return state.jobs.filter((j) => j.pr === src.ref && j.id < job.id).sort(byNewest)[0];
+}
+
+/** Return the parts of the source line under JOB's title: text, a job link and a PR link for a fix or repair (`Fix of <job> on PR #N`). Return null when JOB has no source. */
+export function sourceParts(state: State, job: Job): SourcePart[] | null {
+  const source = job.source;
   if (!source) return null;
-  const pr = source.kind === "fix" || source.kind === "repair" ? prNumber(source.ref) : null;
-  return [`${SOURCE_WORDS[source.kind]} `, pr ? { href: source.ref, text: `#${pr}` } : source.ref];
+  const word = SOURCE_WORDS[source.kind];
+  if (source.kind !== "fix" && source.kind !== "repair") return [`${word} `, source.ref];
+  const num = prNumber(source.ref);
+  if (!num) return [`${word} PR `, source.ref];
+  const fixed = fixedJob(state, job);
+  const pr = { href: source.ref, text: `#${num}` };
+  return fixed ? [`${word} `, { job: fixed.id, text: otherName(job, fixed) }, " on PR ", pr] : [`${word} PR `, pr];
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -58,10 +73,6 @@ export function mergedWith(state: State, job: Job): Job | undefined {
 
 /** True if the later job on the PR ended failed, skipped or blocked. The merge pass then reads only that job, and skips it. */
 const laterStuck = (later: Job) => FAILED.includes(later.state) || later.state === "blocked";
-
-/** Says that JOB's PR merged, closed, merges with the later job LATER, or does not merge after LATER ended without a merge. */
-const withWords = (job: Job, later: Job) =>
-  laterStuck(later) ? `No merge: ${otherName(job, later)} ${stateWord(later.state).toLowerCase()}.` : `${later.state === "merged" ? "Merged" : later.state === "closed" ? "Closed" : "Merges"} with ${otherName(job, later)}.`;
 
 /** True if the merge pass ordered the job's PR and reads this job for it. An older job on the PR keeps a stale merge file. */
 const inLine = (state: State, j: Job) => j.state === "done" && !j.archived && j.merge.order !== null && !!j.pr?.startsWith("http") && !mergedWith(state, j);
@@ -208,26 +219,34 @@ function stepsBadge(steps: Step[], job: Job): Badge {
 
 const ASK_BLOCKS = ["line", "findings", "protect", "manual"]; // blocks that wait for you; any other block means a failure
 
-/** The merge stage from the job's state, PR and merge pass. */
-function mergeStage(state: State, job: Job, report: boolean): { state: Badge; label: string; note: string } {
-  if (job.state === "merged") return { state: "done", label: "merged", note: "" };
-  if (job.state === "closed") return { state: "fail", label: "closed", note: "closed without a merge" };
-  if (report) return { state: "skip", label: "", note: "" };
-  if (job.archived) return { state: "skip", label: "", note: "archived: no runner merge" }; // the merge pass reads only queue/
-  if (FAILED.includes(job.state) || job.state === "blocked") return { state: "skip", label: "", note: `no merge: ${stateWord(job.state).toLowerCase()}` }; // the merge pass skips it
-  if (!job.pr?.startsWith("http")) return job.state === "done" ? { state: "skip", label: "", note: "no PR" } : { state: "todo", label: "", note: "" };
+/** The merge stage (badge, label, note) and the Merge line in words, from the job's state, PR and merge pass. The merge pass skips a failed or blocked job and reads only the newest job of a PR. */
+function mergeCase(state: State, job: Job): { state: Badge; label: string; note: string; words: string } {
+  const res = (badge: Badge, label: string, note: string, words: string) => ({ state: badge, label, note, words });
+  if (job.state === "merged") return res("done", "merged", "", "Merged.");
+  if (job.state === "closed") return res("fail", "closed", "closed without a merge", "Closed without a merge.");
+  if (job.steps.some((s) => s.name === "report")) return res("skip", "", "", "No PR: the job writes a report.");
+  if (job.archived) return res("skip", "", "archived: no runner merge", "Archived: the runner does not merge it."); // the merge pass reads only queue/
+  const word = stateWord(job.state).toLowerCase();
+  if (FAILED.includes(job.state) || job.state === "blocked") return res("skip", "", `no merge: ${word}`, `No merge: ${word}.`);
+  if (!job.pr?.startsWith("http")) return job.state === "done" ? res("skip", "", "no PR", job.pr ? `No PR: ${job.pr}.` : "No PR.") : res("todo", "", "", "After the PR.");
   // An earlier job on the PR, such as a SPEC.md milestone or a fix, merges with the job the merge pass reads.
   const later = mergedWith(state, job);
-  if (later?.state === "merged") return { state: "done", label: "merged", note: `with ${otherName(job, later)}` };
-  if (later?.state === "closed") return { state: "fail", label: "closed", note: `with ${otherName(job, later)}` };
-  if (later && laterStuck(later)) return { state: "skip", label: "", note: `no merge: ${otherName(job, later)} ${stateWord(later.state).toLowerCase()}` };
-  if (later) return { state: "todo", label: "", note: `with ${otherName(job, later)}` };
+  if (later) {
+    const name = otherName(job, later);
+    const laterWord = stateWord(later.state).toLowerCase();
+    if (later.state === "merged") return res("done", "merged", `with ${name}`, `Merged with ${name}.`);
+    if (later.state === "closed") return res("fail", "closed", `with ${name}`, `Closed with ${name}.`);
+    if (laterStuck(later)) return res("skip", "", `no merge: ${name} ${laterWord}`, `No merge: ${name} ${laterWord}.`);
+    return res("todo", "", `with ${name}`, `Merges with ${name}.`);
+  }
   const m = job.merge;
-  const label = m.mode === "manual" ? "manual" : (mergePlace(state, job)?.replace(/^merge /, "") ?? "");
+  const place = mergePlace(state, job);
+  const label = m.mode === "manual" ? "manual" : (place?.replace(/^merge /, "") ?? "");
   const note = waitWords(state, job).join(", ");
-  if (!m.blocks.length && note) return { state: "wait", label, note }; // a conflict: no place in the line
-  if (!m.blocks.length) return m.mode === "manual" ? { state: "ask", label, note: BLOCK_WORDS.manual } : { state: "todo", label, note: "in its turn" }; // no blocks before the first merge pass
-  return { state: m.blocks.every((b) => ASK_BLOCKS.includes(b)) ? "ask" : "fail", label, note };
+  const words = `${place ? `M${place.slice(1)}. ` : ""}${waitsFor(state, job)}`;
+  if (!m.blocks.length && note) return res("wait", label, note, words); // a conflict: no place in the line
+  if (!m.blocks.length) return m.mode === "manual" ? res("ask", label, BLOCK_WORDS.manual, words) : res("todo", label, "in its turn", words); // no blocks before the first merge pass
+  return res(m.blocks.every((b) => ASK_BLOCKS.includes(b)) ? "ask" : "fail", label, note, words);
 }
 
 /** Returns the stages of a job (Agent, Checks, a box per skill in step order, Checks, PR, Merge), the job badge and the stage a page opens on. NOTE is the end reason of an archived job. */
@@ -275,7 +294,7 @@ export function stages(state: State, job: Job, note?: string | null): { stages: 
   const prState = prLater ? "skip" : prSteps.length ? stepsBadge(prSteps, job) : prNumberText ? "done" : "skip";
   const prNote = prLater ? `in ${otherName(job, prLater)}` : (prSteps.find((s) => s.state === "failed")?.text ?? "");
 
-  const m = mergeStage(state, job, report);
+  const m = mergeCase(state, job);
   const list = [
     stage("agent", "Agent", agentState, agentSteps[0]?.cmd ?? "", agentSteps[0]?.text ?? "", agentSteps),
     ...(firstSteps.length ? [stage(FIRST_CHECKS, "Checks", stepsBadge(firstSteps, job), "", firstSteps[0].text, firstSteps)] : []),
@@ -471,17 +490,7 @@ export function timeWords(job: Job, now: number) {
 
 /** The Merge line in words. */
 export function mergeWords(state: State, job: Job, now: number) {
-  if (job.state === "merged") return job.merged_at ? `Merged ${span(now - job.merged_at)} ago.` : "Merged.";
-  if (job.state === "closed") return "Closed without a merge.";
-  // These cases match mergeStage. The merge pass skips a failed or blocked job and reads only the newest job of a PR.
-  if (job.steps.some((s) => s.name === "report")) return "No PR: the job writes a report.";
-  if (job.archived) return "Archived: the runner does not merge it.";
-  if (FAILED.includes(job.state) || job.state === "blocked") return `No merge: ${stateWord(job.state).toLowerCase()}.`;
-  if (!job.pr?.startsWith("http")) return job.state === "done" ? (job.pr ? `No PR: ${job.pr}.` : "No PR.") : "After the PR.";
-  const later = mergedWith(state, job);
-  if (later) return withWords(job, later);
-  const place = mergePlace(state, job);
-  return `${place ? `M${place.slice(1)}. ` : ""}${waitsFor(state, job)}`;
+  return job.state === "merged" && job.merged_at ? `Merged ${span(now - job.merged_at)} ago.` : mergeCase(state, job).words;
 }
 
 /** The second line of a job row: the stage name and the time; a queued, staged, merged, closed or archived job gives the time only. */

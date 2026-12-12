@@ -173,7 +173,7 @@ export function App() {
         )}
         <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           {error && <div className="px-12 py-10">{error}</div>}
-          {state.data && tab === "" && current && <JobView key={current.id} job={current} state={state.data} now={Date.now() / 1000} />}
+          {state.data && tab === "" && current && <JobView key={current.id} job={current} state={state.data} now={Date.now() / 1000} onOpen={setPicked} />}
           {state.data && tab === "" && !current && (
             <Home
               state={state.data}
