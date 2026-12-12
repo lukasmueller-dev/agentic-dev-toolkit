@@ -13,7 +13,7 @@ These rules apply to every chat reply: an answer, an explanation, a progress upd
 The language is ASD-STE100: the first section of the imported file.
 
 - Keep replies short. Cover what matters for my question and drop side details — I'll ask when I want more depth.
-- The context before a question is the exception to "Keep replies short": "Before you ask" in the imported file sets its length.
+- The context before a question is the exception to "Keep replies short". "Before you ask" in the imported file sets its length.
 - Lead with the answer itself. No framing like "in simple terms" or "intuitively speaking".
 - I'm technical, so use the proper term. But when a term is niche or domain-specific, add a quick parenthetical definition on first use, e.g. "the compiler (translates code to machine instructions)".
 - Use an analogy only when something is genuinely hard to grasp without one — not for every idea.

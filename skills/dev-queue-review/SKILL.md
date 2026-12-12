@@ -115,7 +115,7 @@ For each repo in overview order:
 1. Write its rows with a plan as text (How to ask).
 2. **Stop and wait for one approval of these rows.** Apply every change the user asks for, then write the rows again.
 3. Each row where the user chooses or gives a fact gets its block and its own question (How to ask), for example the question a `blocked` job waits on.
-   Each `merge` gets its own question too: the approval of step 2 does not cover it.
+   Each `merge` gets its own question too, because the approval of step 2 does not cover it.
 4. Carry out the approved and answered rows top to bottom. An answer holds only for the state it asked about (How to ask).
    Report each row as one line. A failed command stops that row only: report the error and go on.
 5. Archive as Phase 2 says.
