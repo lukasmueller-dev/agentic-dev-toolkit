@@ -93,7 +93,7 @@ One action per row:
     - the user queues the result;
     - a decision to keep the code as it is goes to `PROJECT_STATUS.md`.
 
-    It orders no report: no step such as "show the lines that differ".
+    The prompt does not tell the session to show a diff or the lines that differ.
     After you start the session or show the prompt, run `vibe queue choose <dir> <n> discuss`.
   - `choose` archives a `done` report job when you answer its last open line.
 - A chain (`groups[]`) is one decision. A job of it queued or running: no action; show its `progress`.
@@ -103,7 +103,7 @@ One action per row:
 
 Number the rows in repo order. A row has a plan when it has one sensible action.
 Show an overview, not a table: one line with the number of rows and repos, then one line per repo.
-A repo line gives its rows, how many have a plan, and how many need a choice or a fact from the user.
+A repo line gives its number of rows, how many have a plan, and how many need a choice or a fact from the user.
 Example: "`repo-a`: 6 rows. 5 have a plan, 1 needs a fact from you."
 Show the table of all rows only when the user asks: one `### <repo>` heading per repo,
 then `# · id · kind · title · context · Changed · action · why`. Do not ask for approval yet.
