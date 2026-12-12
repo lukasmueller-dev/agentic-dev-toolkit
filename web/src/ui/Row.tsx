@@ -1,10 +1,10 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "./cn";
 
-type RowProps = { mark: ReactNode; title: ReactNode; word?: ReactNode; sub?: ReactNode; current?: boolean; onClick?: () => void; children?: ReactNode } & Omit<ComponentProps<"button">, "title" | "onClick" | "children">;
+type RowProps = { mark: ReactNode; title: ReactNode; word?: ReactNode; sub?: ReactNode; current?: boolean; hover?: boolean; onClick?: () => void; children?: ReactNode } & Omit<ComponentProps<"button">, "title" | "onClick" | "children">;
 
-/** A two-line list row: mark, title and state word, then a small second line. The current row is grey. A click on the current row folds and unfolds its children; on another row it calls ONCLICK. */
-export function Row({ mark, title, word, sub, current = false, onClick, children, ...props }: RowProps) {
+/** A two-line list row: mark, title and state word, then a small second line. The current row is grey; HOVER greys it as a pointer on it does. A click on the current row folds and unfolds its children; on another row it calls ONCLICK. */
+export function Row({ mark, title, word, sub, current = false, hover = false, onClick, children, ...props }: RowProps) {
   const [open, setOpen] = useState(true);
   const fold = current && children != null && children !== false;
   return (
@@ -17,7 +17,7 @@ export function Row({ mark, title, word, sub, current = false, onClick, children
         onClick={() => (fold ? setOpen(!open) : onClick?.())}
         className={cn(
           "box-border grid w-full cursor-pointer grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-sm border-0 px-2 py-[7px] text-left text-ink max-lg:min-h-11",
-          current ? "bg-hover" : "bg-transparent hover:bg-hover",
+          current || hover ? "bg-hover" : "bg-transparent hover:bg-hover",
         )}
       >
         <span className="grid place-items-center">{mark}</span>

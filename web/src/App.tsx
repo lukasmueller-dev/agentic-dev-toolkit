@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useQueueState } from "@/api";
+import { Home } from "@/components/Home";
 import { JobList } from "@/components/JobList";
 import { JobView } from "@/components/JobView";
 import { Phone } from "@/components/Phone";
 import { Recurring } from "@/components/Recurring";
 import { Settings } from "@/components/Settings";
-import { babysitLink, openJob, summary, type Filter } from "@/lib/view";
+import { babysitLink, summary, type Filter } from "@/lib/view";
 import { Bar, Chip, cn, Icon, TabBar, Tabs } from "@/ui";
 
 const PHONE = "(max-width: 1023px)";
@@ -38,7 +39,8 @@ export function App() {
   const phone = usePhone();
   const babysit = state.data && babysitLink(state.data.babysit, phone);
   const [tab, setTab] = useState(tabOf);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null); // the open job on the desk; null is Home with no job open
+  const [hover, setHover] = useState<string | null>(null); // the job under the pointer or focus, in the list or on a Home mark
   const [filter, setFilter] = useState<Filter>("open"); // here, so a tab change keeps it
   useEffect(() => {
     const on = () => {
@@ -76,12 +78,12 @@ export function App() {
   );
   const paused = state.data?.paused && <span className="text-[12px] text-muted">Paused</span>;
 
-  const current = state.data && (state.data.jobs.find((j) => j.id === picked) ?? openJob(state.data));
-  // Pin the shown job across polls.
-  const shown = current?.id;
+  const current = state.data?.jobs.find((j) => j.id === picked);
+  // A job that leaves the state closes, and stays closed if it comes back.
   useEffect(() => {
-    if (shown && shown !== picked) setPicked(shown);
-  }, [shown, picked]);
+    if (state.data && picked && !current) setPicked(null);
+  }, [state.data, picked, current]);
+  const close = () => setPicked(null);
 
   // Phone: the list, one job, Recurring or Settings, above the tab bar.
   if (phone) {
@@ -108,7 +110,7 @@ export function App() {
     );
   }
 
-  // Desk: the bar, then Home (the job list and one job), Recurring or Settings.
+  // Desk: the bar, then Home (the job list, and one job or all jobs), Recurring or Settings.
   const s = state.data && summary(state.data, Date.now() / 1000);
   const counts: [number, string][] = s ? [[s.needs, "need you"], [s.run, "running"], [s.wait, "waiting"], [s.merged, "merged today"]] : [];
   return (
@@ -116,7 +118,7 @@ export function App() {
       <Bar
         inset={INSET}
         brand={
-          <a href="#/" className="text-[14px] font-semibold tracking-[-0.01em] text-ink no-underline">
+          <a href="#/" onClick={close} className="text-[14px] font-semibold tracking-[-0.01em] text-ink no-underline">
             agentic-dev
           </a>
         }
@@ -126,6 +128,7 @@ export function App() {
               key,
               href: `#/${key}`,
               current: tab === key,
+              onClick: key === "" ? close : undefined,
               label: (
                 <>
                   {name}
@@ -156,11 +159,33 @@ export function App() {
         actions={babysitChip}
       />
       <div className="flex min-h-0 flex-1">
-        {state.data && tab === "" && <JobList state={state.data} current={current?.id} onPick={setPicked} filter={filter} onFilter={setFilter} updated={state.dataUpdatedAt} />}
+        {state.data && tab === "" && (
+          <JobList
+            state={state.data}
+            current={current?.id}
+            onPick={(id) => setPicked(id === picked ? null : id)}
+            filter={filter}
+            onFilter={setFilter}
+            updated={state.dataUpdatedAt}
+            hover={hover}
+            onHover={setHover}
+          />
+        )}
         <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           {error && <div className="px-12 py-10">{error}</div>}
           {state.data && tab === "" && current && <JobView key={current.id} job={current} state={state.data} now={Date.now() / 1000} />}
-          {state.data && tab === "" && !current && <p className="m-0 p-12 text-muted">No job yet.</p>}
+          {state.data && tab === "" && !current && (
+            <Home
+              state={state.data}
+              now={Date.now() / 1000}
+              hover={hover}
+              onHover={setHover}
+              onPick={(id) => {
+                setHover(null); // the mark unmounts under the pointer, so its leave event never fires
+                setPicked(id);
+              }}
+            />
+          )}
           {other && <div className="px-12 py-10">{other}</div>}
         </main>
       </div>

@@ -10,8 +10,19 @@ const FILTERS: [Filter, string, string][] = [
   ["archived", "Archived", "No archived job."],
 ];
 
-/** The job list: the filters Running, Open and Archived, a group per repo with its job rows, the update time. On a phone it is the list screen, with the TOP row and the summary band. */
-export function JobList(props: { state: State; current: string | undefined; onPick: (id: string) => void; filter: Filter; onFilter: (f: Filter) => void; top?: ReactNode; updated: number; phone?: boolean }) {
+/** The job list: the filters Running, Open and Archived, a group per repo with its job rows, the update time. On a phone it is the list screen, with the TOP row and the summary band. HOVER: the job under the pointer or focus; its row is grey. */
+export function JobList(props: {
+  state: State;
+  current: string | undefined;
+  onPick: (id: string) => void;
+  filter: Filter;
+  onFilter: (f: Filter) => void;
+  top?: ReactNode;
+  updated: number;
+  phone?: boolean;
+  hover?: string | null;
+  onHover?: (id: string | null) => void;
+}) {
   const { state, current, onPick, filter, phone = false } = props;
   const at = new Date(props.updated);
   const now = Date.now() / 1000;
@@ -41,7 +52,12 @@ export function JobList(props: { state: State; current: string | undefined; onPi
               key={r.job.id}
               data-job={r.job.id}
               current={r.job.id === current}
+              hover={r.job.id === props.hover}
               onClick={() => onPick(r.job.id)}
+              onPointerEnter={() => props.onHover?.(r.job.id)}
+              onPointerLeave={() => props.onHover?.(null)}
+              onFocus={() => props.onHover?.(r.job.id)}
+              onBlur={() => props.onHover?.(null)}
               mark={<Mark kind={MARK[r.badge]} label={badgeWord(r.badge)} />}
               title={r.job.title}
               word={r.word}

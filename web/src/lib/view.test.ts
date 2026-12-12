@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Job, State } from "@/api";
 import { JOB_FILE, NOW, PR_BODY, STATE } from "@/lib/fixture";
-import { BABYSIT_PROMPT, babysitLink, configLines, deskRepos, evidenceFiles, evidenceText, filterCount, finished, mergeWords, nextMerge, openJob, prParts, rowLine, queuedWords, sourceParts, stages, summary, timeWords } from "@/lib/view";
+import { BABYSIT_PROMPT, babysitLink, cellTitle, configLines, deskRepos, evidenceFiles, evidenceText, filterCount, finished, heat, heatShade, homePipeline, mergeWords, nextMerge, prParts, rowLine, queuedWords, sourceParts, stageKeys, stages, summary, timeWords } from "@/lib/view";
 
 const job = (id: string) => STATE.jobs.find((j) => j.id.endsWith(id))!;
 
@@ -76,12 +76,63 @@ describe("the desk", () => {
     expect(deskRepos({ ...STATE, jobs: [...STATE.jobs, retried] }, "archived")[0].rows.find((r) => r.job === retried)).toMatchObject({ badge: "fail", word: "Blocked" });
   });
 
-  it("opens on the first job that needs you, else the first that runs, else the newest", () => {
-    expect(openJob(STATE)?.id).toMatch(/lab-sweep$/);
-    const calm = STATE.jobs.filter((j) => j.state !== "failed" && j.state !== "done");
-    expect(openJob({ ...STATE, jobs: calm })?.id).toMatch(/lab-train$/);
-    expect(openJob({ ...STATE, jobs: calm.filter((j) => j.state !== "running") })?.id).toMatch(/toolkit-ideas$/);
-    expect(openJob({ ...STATE, jobs: [] })).toBeUndefined();
+  const step = (name: string, state: Job["steps"][0]["state"], dir: string | null) => ({ name, state, text: "", dir, cmd: "" });
+  const boxes = (s: State) => homePipeline(s).map((b) => [b.name, b.marks.map((m) => m.job.id.replace(/^\d{8}-\d{6}-/, ""))]);
+
+  it("Home's pipeline: the union of the open jobs' stages in a fixed order; a job without a skill adds no skill box; skill keys keep the order found", () => {
+    expect(homePipeline(STATE).map((b) => b.key)).toEqual(["agent", "code", "checks", "pr", "merge"]);
+    const sweep = job("sweep"); // failed, no step: only Agent
+    expect(stageKeys(STATE, sweep)).toEqual(["agent"]);
+    expect(homePipeline({ ...STATE, jobs: [sweep] }).map((b) => b.key)).toEqual(["agent"]);
+    const skills = (id: string, kinds: string[]) => ({ ...job("docs"), id, steps: [step("agent", "running", id), ...kinds.map((k) => step(k, "todo", null)), step("gate", "todo", null), step("pr", "todo", null)] });
+    const two = [skills("20261209-140000-toolkit-a", ["zeta", "code", "alpha"]), skills("20261209-140100-toolkit-b", ["alpha", "unslop", "zeta"])];
+    expect(homePipeline({ ...STATE, jobs: two }).map((b) => b.key)).toEqual(["agent", "code", "unslop", "zeta", "alpha", "checks", "pr", "merge"]);
+    const done = STATE.jobs.filter(finished); // no open job: the union over all jobs, and no job counts
+    expect(homePipeline({ ...STATE, jobs: done }).map((b) => [b.key, b.marks.length])).toEqual([["agent", 0], ["pr", 0], ["merge", 0]]);
+    expect(homePipeline({ ...STATE, jobs: [] })).toEqual([]);
+  });
+
+  it("Home's counts: a started job in its focus stage, a done job that waits for its merge in PR, a queued or staged job in no box; a running job makes the box flow", () => {
+    expect(boxes(STATE)).toEqual([
+      ["Agent", ["lab-sweep", "toolkit-docs", "lab-train"]],
+      ["/code-review", []],
+      ["Checks", []],
+      ["PR", ["toolkit-lint", "toolkit-queue-ui", "thesis-intro"]], // done, its merge waits: in PR, not in Merge or Checks
+      ["Merge", []],
+    ]);
+    expect(homePipeline(STATE).flatMap((b) => b.marks.map((m) => m.job.id))).not.toContain(job("hooks").id);
+    expect(homePipeline(STATE).map((b) => b.flow)).toEqual([true, false, false, false, false]);
+    const checking = { ...job("docs"), steps: [step("agent", "done", job("docs").id), step("gate", "running", job("docs").id), step("pr", "todo", null)] };
+    const pipe = homePipeline({ ...STATE, jobs: STATE.jobs.map((j) => (j.id === checking.id ? checking : j)) });
+    expect(pipe.find((b) => b.key === "checks")).toMatchObject({ flow: true, marks: [{ job: checking, badge: "run" }] });
+  });
+
+  it("Home's heat strip: the average running jobs per 30 min cell; a running job ends now; one merge mark per PR; the ticks", () => {
+    const h = heat(STATE, NOW);
+    expect(h.cells).toHaveLength(48);
+    expect(h.cells[47]).toMatchObject({ from: NOW - 1800, to: NOW });
+    const half = (j: Partial<Job>) => heat({ ...STATE, jobs: [{ ...job("lint"), ...j }] }, NOW).cells.map((c) => c.jobs);
+    // a job from 13:15 to 13:45 runs half of each of two cells
+    expect(half({ started_at: NOW - 6300, ended_at: NOW - 4500 }).slice(43, 47)).toEqual([0, 0.5, 0.5, 0]);
+    // a running job ends now; a job with no end that does not run counts 0
+    expect(half({ state: "running", started_at: NOW - 900, ended_at: NOW - 5000 }).slice(46)).toEqual([0, 0.5]);
+    expect(half({ state: "failed", started_at: NOW - 900, ended_at: null }).every((n) => n === 0)).toBe(true);
+    expect(h.cells.slice(44).map((c) => c.jobs)).toEqual([2, 2, 1, (600 + 900) / 1800]); // queue-ui and lint; lint; docs and lab-train run
+    expect(cellTitle(h.cells[44])).toBe("13:00 to 13:30 · 2 jobs");
+    expect(cellTitle(h.cells[47])).toBe("14:30 to 15:00 · 0.8 jobs");
+    expect(cellTitle(h.cells[0])).toBe("15:00 to 15:30 · no job");
+    expect([0, 0.01, 4, 8, 12].map(heatShade)).toEqual([0, 30.08125, 62.5, 95, 95]);
+    // two jobs on one merged PR give one mark; a merge before the window gives none
+    const fix = { ...job("old"), id: "20261209-090000-toolkit-old-fix" };
+    const early = { ...job("old"), id: "20261207-090000-toolkit-early", pr: "https://github.com/me/toolkit/pull/9", merged_at: NOW - 2 * 86400 };
+    expect(heat({ ...STATE, jobs: [...STATE.jobs, fix, early] }, NOW).merges).toEqual([{ at: NOW - 7200, x: 22 / 24 }]);
+    expect(h.ticks).toEqual([
+      { text: "18:00", x: 3 / 24 },
+      { text: "00:00", x: 9 / 24 },
+      { text: "06:00", x: 15 / 24 },
+      { text: "12:00", x: 21 / 24 },
+    ]);
+    expect(heat(STATE, NOW - 9000).ticks.map((t) => t.text)).toEqual(["18:00", "00:00", "06:00"]); // at 12:30, 12:00 is too near "now"
   });
 
   it("says the time and the merge in words", () => {
