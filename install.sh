@@ -654,12 +654,12 @@ install_claude_plugins() {
 }
 
 # ---------------------------------------------------------------------------
-# Gemini: the W&B MCP server, as an entry of agy's own config file
+# Gemini: the W&B MCP server, as an entry of mcp_config.json
 #
 # agy writes mcp_config.json itself, so the entry is merged, not symlinked. agy does not expand
 # ${WANDB_API_KEY} in a header, so the install writes the key itself, in a mode-600 file.
 # The install sets only `headers` and `serverUrl`. `disabled` and any other field of an existing entry stay.
-# shortcut: one key for all repos (the agy config file is global), add a key per repo (secrets/<repo>.env) when one needs it.
+# shortcut: one key for all repos, because mcp_config.json is global; add a key per repo (secrets/<repo>.env) when a repo needs its own.
 # ---------------------------------------------------------------------------
 GEMINI_MCP="$HOME/.gemini/config/mcp_config.json"
 GEMINI_SECRETS="$HOME/.config/vibe/secrets.env"

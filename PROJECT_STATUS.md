@@ -20,8 +20,8 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
-- 2026-12-12: **a Gemini member reads W&B through an `mcp_config.json` entry**: `./install.sh gemini` writes the key
-  itself (`agy` expands no variable), one key for all repos; the job starts `agy` without `WANDB_API_KEY`.
+- 2026-12-12: **a Gemini member reads W&B through an `mcp_config.json` entry**: `./install.sh gemini` writes the key into
+  the entry, because `agy` expands no variable. All repos share one key. The job starts `agy` without `WANDB_API_KEY`.
   Traps: `gemini/README.md`; decisions: PR for `gemini-wandb`.
 - 2026-12-11: **an environment fault requeues the job and stops new starts**: login, CLI option, sandbox, `gh`, disk.
   The runner deletes `fault` after its checks and a test call pass. Contract: `docs/vibe-queue.md`. Decisions: PR for `env-faults`.

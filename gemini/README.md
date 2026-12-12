@@ -9,7 +9,7 @@ Tool-agnostic files stay at the top level ([layout](../CLAUDE.md#layout-contract
 - `agy` on the `PATH`, logged in.
 - `jq`.
 - An AppArmor profile that lets `agy` make user namespaces.
-- For the W&B tools: a `WANDB_API_KEY=` line in `~/.config/vibe/secrets.env`, then `./install.sh gemini`. One key for all repos.
+- For the W&B tools, add a `WANDB_API_KEY=` line to `~/.config/vibe/secrets.env`, then run `./install.sh gemini`. One key serves all repos.
 
 ## Call
 
@@ -76,14 +76,16 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
   - Under `--sandbox`, `agy` connects to the server and the call returns its result.
   - `agy` writes a tool cache at `~/.gemini/antigravity-cli/mcp/<server>/<tool>.json`.
 - Not checked: the real W&B server through `agy`. After the merge, let a Gemini member of a research session call a W&B tool.
-- Not closed: one key for all repos, because the `agy` config file is global. Claude takes a key per repo (`secrets/<repo>.env`).
+- Not closed: one key for all repos, because `mcp_config.json` is global. Claude takes a key per repo (`secrets/<repo>.env`).
 
 ## Install
 
 `./install.sh gemini` links the shared global memory to `~/.gemini/GEMINI.md`.
 It mirrors each skill of `skills/` and `vendor/skills/` as a real directory of symlinks in `~/.gemini/config/skills/<name>/`.
 It never reads or writes `~/.gemini/config/skills.json`.
-It merges a `wandb` entry (`https://mcp.withwandb.com/mcp`, the key of `secrets.env`) into `~/.gemini/config/mcp_config.json`, mode 600, and keeps the other servers.
+It merges a `wandb` entry into `~/.gemini/config/mcp_config.json`.
+The entry has the URL `https://mcp.withwandb.com/mcp` and the key of `secrets.env`.
+The file gets mode 600 and the other servers stay.
 It sets only `headers` and `serverUrl` of an existing entry, so `disabled` and other fields stay.
 With no key it warns and writes nothing. `--uninstall` leaves the entry.
 It links each other file here to `~/.gemini/<name>`, except these:

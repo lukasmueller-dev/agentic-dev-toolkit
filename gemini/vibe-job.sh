@@ -5,8 +5,8 @@
 # agy has no flag for NAME or for a turn limit. Nothing answers a permission prompt: a command runs in
 # the agy sandbox, with no network; writes reach WORKTREE (not its .git file), its git dirs (not their config,
 # hooks, worktrees/, commondir or gitdir file) and $VIBE_JOB_DIR only; each folder in $VIBE_JOB_READ (`:`-joined)
-# is read-only, but WORKTREE and $VIBE_JOB_DIR stay writable inside one. agy may call the W&B MCP
-# tools (`./install.sh gemini` adds the server) and starts without WANDB_API_KEY.
+# is read-only, but WORKTREE and $VIBE_JOB_DIR stay writable inside one. agy may call the W&B MCP tools.
+# `./install.sh gemini` adds the server. The script starts agy without WANDB_API_KEY.
 # Traps: gemini/README.md.
 set -euo pipefail
 

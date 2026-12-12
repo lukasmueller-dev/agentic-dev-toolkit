@@ -785,17 +785,17 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   local r f="$HOME/.gemini/config/mcp_config.json"
   r="$(fake_repo)"
   mkdir -p "$HOME/.config/vibe"
-  printf '  WANDB_API_KEY=abc \t\r\n' >"$HOME/.config/vibe/secrets.env" # indented, trailing blank, CRLF
+  printf '  WANDB_API_KEY=abc \t\r\n' >"$HOME/.config/vibe/secrets.env" # the line is indented, has a trailing blank and ends in CRLF
   run "$r/install.sh" gemini
   [ "$status" -eq 0 ]
   jq -e '.mcpServers.wandb.headers.Authorization == "Bearer abc"' "$f"
 
-  printf 'WANDB_API_KEY= "q-key" \n' >"$HOME/.config/vibe/secrets.env" # quoted, blanks outside the quotes
+  printf 'WANDB_API_KEY= "q-key" \n' >"$HOME/.config/vibe/secrets.env" # the value is quoted, with blanks outside the quotes
   run "$r/install.sh" gemini
   [ "$status" -eq 0 ]
   jq -e '.mcpServers.wandb.headers.Authorization == "Bearer q-key"' "$f"
 
-  printf 'WANDB_API_KEY=   \n' >"$HOME/.config/vibe/secrets.env" # blanks only: no key, the entry stays
+  printf 'WANDB_API_KEY=   \n' >"$HOME/.config/vibe/secrets.env" # the value has blanks only, so there is no key and the old entry stays
   run "$r/install.sh" gemini
   [ "$status" -eq 0 ]
   [[ "$(printf '%s\n' "$output" | plain)" == *"no WANDB_API_KEY= line"* ]] || false
