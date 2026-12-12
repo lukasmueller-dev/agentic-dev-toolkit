@@ -4,7 +4,7 @@ import { Icon } from "./Icon";
 // Ink with alpha: a ring, then the drop shadow. Only this window and the open graph box have a shadow.
 const SHADOW = "lg:shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-ink)_8%,transparent),0_24px_64px_-12px_color-mix(in_srgb,var(--color-ink)_35%,transparent)]";
 
-/** A modal window: the TITLE, a muted SUB line, the Esc × button, then the sections, which scroll. It renders CHILDREN only while open. Esc, the button and a click on the backdrop close it. The focus goes back to OPENER, else to where it was before the window opened. */
+/** A modal window: the TITLE, a muted SUB line, the Esc × button (only × on a phone), then the sections, which scroll. On a phone it fills the screen. It renders CHILDREN only while open. Esc, the button and a click on the backdrop close it. The focus goes back to OPENER, else to where it was before the window opened. */
 export function Overlay(props: { open: boolean; onClose: () => void; title: string; sub?: ReactNode; opener?: RefObject<HTMLElement | null>; children: ReactNode }) {
   const { open, onClose, title, sub, opener, children } = props;
   const dialog = useRef<HTMLDialogElement>(null);
@@ -39,10 +39,10 @@ export function Overlay(props: { open: boolean; onClose: () => void; title: stri
           type="button"
           aria-label="Close"
           onClick={() => dialog.current!.close()}
-          className="ml-auto flex h-7 flex-none cursor-pointer items-center gap-1.5 rounded-sm border border-line-strong bg-ground px-2 font-mono text-[11px] font-semibold text-muted hover:border-edge max-lg:min-h-11"
+          className="ml-auto flex h-7 flex-none cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-line-strong bg-ground px-2 font-mono text-[11px] font-semibold text-muted hover:border-edge max-lg:min-h-11 max-lg:min-w-11"
         >
-          Esc
-          <Icon name="x" size={12} />
+          <span className="max-lg:hidden">Esc</span>
+          <Icon name="x" size={12} className="max-lg:size-4" />
         </button>
       </header>
       {open && <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 pt-5 pb-6 max-lg:px-[18px]">{children}</div>}
