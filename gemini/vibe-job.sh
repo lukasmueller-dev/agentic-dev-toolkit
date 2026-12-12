@@ -5,8 +5,9 @@
 # agy has no flag for NAME or for a turn limit. Nothing answers a permission prompt: a command runs in
 # the agy sandbox, with no network; writes reach WORKTREE (not its .git file), its git dirs (not their config,
 # hooks, worktrees/, commondir or gitdir file) and $VIBE_JOB_DIR only; each folder in $VIBE_JOB_READ (`:`-joined)
-# is read-only, but WORKTREE and $VIBE_JOB_DIR stay writable inside one. agy may call the W&B MCP tools.
-# `./install.sh gemini` adds the server. The script starts agy without WANDB_API_KEY.
+# is read-only, but WORKTREE and $VIBE_JOB_DIR stay writable inside one. agy may call the W&B read tools,
+# by name: an MCP call leaves the sandbox, so a write tool (a report) stays refused. The script starts agy
+# without WANDB_API_KEY; `./install.sh gemini` adds the server.
 # Traps: gemini/README.md.
 set -euo pipefail
 
@@ -28,8 +29,13 @@ mkdir -p "$common/hooks" # agy drops a deny rule whose path is missing
 settings="$(jq -nc --arg w "${VIBE_JOB_DIR:?}" --arg r "${VIBE_JOB_READ:-}" --arg t "$(pwd -P)" \
   --arg c "$common" --arg g "$gitdir" '
   ($r | split(":") | map(select(. != ""))) as $ro
+  | ["query_wandb_tool", "probe_project_tool", "get_run_history_tool", "compare_runs_tool", "diagnose_run_tool",
+      "summarize_evaluation_tool", "list_entities_tool", "infer_trace_schema_tool", "query_weave_traces_tool",
+      "count_weave_traces_tool", "resolve_trace_roots_tool", "list_artifact_versions_tool", "get_artifact_details_tool",
+      "compare_artifact_versions_tool", "list_registries_tool", "list_registry_collections_tool"]
+    | map("mcp(wandb/\(.))") as $wb
   | {toolPermission: "proceed-in-sandbox", permissions: {
-      allow: (["write_file(\($w))", "write_file(\($c))", "write_file(\($g))"] + ($ro | map("read_file(\(.))")) + ["mcp(wandb/*)"]),
+      allow: (["write_file(\($w))", "write_file(\($c))", "write_file(\($g))"] + ($ro | map("read_file(\(.))")) + $wb),
       deny: (["write_file(\($t)/.git)"]
         + (["config", "config.worktree", "hooks", "worktrees"] | map("write_file(\($c)/\(.))"))
         + (["commondir", "gitdir", "config.worktree"] | map("write_file(\($g)/\(.))"))
