@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useSettings, type State } from "@/api";
 import { cn, TitleRow } from "@/ui";
 
-/** A key/value line: the NAME at the left, the muted TEXT beside it. With no TEXT, the name takes the full row. */
+/** A key/value line: the NAME at the left, the muted TEXT beside it. With no TEXT, the NAME takes the full row. */
 function Line({ name, text }: { name: ReactNode; text?: ReactNode }) {
   return (
     <div className="grid min-w-0 grid-cols-[140px_minmax(0,1fr)] gap-x-4 py-1.5 max-lg:min-h-11 max-lg:grid-cols-[104px_minmax(0,1fr)] max-lg:items-center">
@@ -22,7 +22,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Read-only view of Queue, Toolkit and Session servers, with no box. A session changes them with `vibe queue conf` or `agentic-dev update`. PHONE: the title row. */
+/** Read-only view of Queue, Toolkit and Session servers, with no box. A session changes them with `vibe queue conf` or `agentic-dev update`. With PHONE, the title is a TitleRow; on the desk it is a plain h1. */
 export function Settings({ state, phone }: { state: State; phone: boolean }) {
   const settings = useSettings().data;
   const toolkit = settings?.commit

@@ -17,7 +17,7 @@ const TABS = [
 
 const tabOf = () => (location.hash.replace(/^#\/?/, "") === "recurring" ? "recurring" : location.hash.replace(/^#\/?/, "") === "settings" ? "settings" : "");
 
-/** The four counts in one line: need you, running, waiting and merged today. Need you is a filled ink pill while it is above 0. A count above 0 is semibold. */
+/** The four counts in one line: need you, running, waiting and merged today. Need you is a filled ink chip while it is above 0. A count above 0 is semibold. */
 function Counts({ s, className }: { s: ReturnType<typeof summary>; className: string }) {
   const counts: [number, string][] = [[s.needs, "need you"], [s.run, "running"], [s.wait, "waiting"], [s.merged, "merged today"]];
   return (

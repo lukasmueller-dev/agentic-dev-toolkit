@@ -813,17 +813,17 @@ test.describe("a phone, 390x844", () => {
     expect((await titleRow.boundingBox())!.height).toBe(44);
     const babysit = page.getByRole("link", { name: /Babysit session/ });
     await expect(babysit).toHaveAttribute("href", "https://claude.ai/code/session_01abc");
-    expect((await babysit.boundingBox())!.y).toBeGreaterThanOrEqual((await titleRow.boundingBox())!.y); // the chip is in the title row
+    expect((await babysit.boundingBox())!.y).toBeGreaterThanOrEqual((await titleRow.boundingBox())!.y); // the babysit link is in the title row
     expect((await babysit.boundingBox())!.x).toBeGreaterThan(200);
     await expect(page.getByRole("region", { name: "Summary" })).toHaveCount(0); // no Summary box
     const counts = page.getByRole("list", { name: "Summary" }).getByRole("listitem");
     await expect(counts).toHaveText(["4 need you", "2 running", "2 waiting", "1 merged today"]);
     await expect(counts.first()).toHaveClass(/bg-ink/);
-    expect((await page.getByRole("list", { name: "Summary" }).boundingBox())!.height).toBe(24); // one line: the pill's height
+    expect((await page.getByRole("list", { name: "Summary" }).boundingBox())!.height).toBe(24); // one line: the need-you chip's height
     expect((await counts.first().boundingBox())!.y).toBeGreaterThan((await title.boundingBox())!.y); // under the title
     await expect(page.getByText("Next recurring run")).toHaveCount(0); // the next run is on Recurring
-    expect((await title.boundingBox())!.x).toBe(20); // the page's 20 px side
-    expect(await list(page).getByRole("group", { name: "Filter" }).boundingBox()).toMatchObject({ x: 20, width: 350 }); // the filter track keeps the 20 px side
+    expect((await title.boundingBox())!.x).toBe(20); // the page's 20 px edge
+    expect(await list(page).getByRole("group", { name: "Filter" }).boundingBox()).toMatchObject({ x: 20, width: 350 }); // the filter track starts at the 20 px edge
     expect((await list(page).getByText(/^Read-only/).boundingBox())!.x).toBe(20); // so does the footer's hairline
     await expect(repos(page)).toHaveText([/^lab2Sweep/, /^thesis1Next merge: PR #31, by hand/, /^toolkit5fix\(lint\)/]);
     await expect(row(page, /Sweep the learning rate/)).toHaveText("Sweep the learning rateFailedAgent · ended 20 min ago");

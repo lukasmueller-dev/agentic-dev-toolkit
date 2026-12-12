@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 
-// The kit's max-lg: sizes apply at the same width.
+// The `max-lg:` classes use the same breakpoint, below 1024 px. Change both together.
 const PHONE = "(max-width: 1023px)";
 
-/** True while the page is one column (a phone): up to 1023 px. */
+/** True when the viewport is 1023 px wide or less, which is the phone layout. */
 export function usePhone() {
   const [phone, setPhone] = useState(() => matchMedia(PHONE).matches);
   useEffect(() => {
