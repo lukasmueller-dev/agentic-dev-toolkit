@@ -350,7 +350,7 @@ export function deskRepos(state: State, f: Filter): DeskRepo[] {
 /** The number of jobs filter F shows. */
 export const filterCount = (state: State, f: Filter) => deskRepos(state, f).reduce((n, g) => n + g.rows.length, 0);
 
-/** The keys of JOB's stages, without the skip stages. */
+/** Returns the keys of JOB's stages, without the skip stages. */
 export const stageKeys = (state: State, job: Job) =>
   stages(state, job)
     .stages.filter((s) => s.state !== "skip")
@@ -363,7 +363,7 @@ const homeRank = (k: StageKey) => (HEAD.includes(k) ? HEAD.indexOf(k) : TAIL.inc
 
 export type HomeBox = { key: StageKey; name: string; marks: { job: Job; badge: Badge }[]; flow: boolean };
 
-/** Returns a box per stage of the jobs in the Open filter for Home, or a box per stage of all jobs if the Open filter is empty. A skip stage adds no box. A box holds each job in the Open filter that started and counts in that stage. A job counts in the stage that its job row names (`focus` of `stages()`). A done job that waits for its merge counts in PR. `flow` is true if a running job is in the box. */
+/** Returns a box per stage of the jobs in the Open filter for Home, or a box per stage of all jobs if the Open filter is empty. A skip stage adds no box. A box holds each job in the Open filter that started and counts in that stage. A job counts in the stage that its job row names, the `focus` field of `stages()`. A done job that waits for its merge counts in PR. `flow` is true if a running job is in the box. */
 export function homePipeline(state: State): HomeBox[] {
   const open = state.jobs.filter((j) => !finished(j));
   const rows = (open.length ? open : state.jobs).map((job) => ({ job, ...stages(state, job) }));
@@ -390,7 +390,7 @@ const DAY = 48 * HALF_HOUR;
 // shortcut: 8 is RUN_MAX of bin/vibe, a fixed cap; read it from the state once it is a setting.
 export const HEAT_MAX = 8;
 
-/** Returns the heat strip of the 24 h before NOW. `cells`: 48 cells of 30 min, each with the average number of running jobs. `merges`: the time of each PR merged in the 24 h, one per PR as summary() counts them. `ticks`: 00:00, 06:00, 12:00 and 18:00 as a share of the width, none in the first 3 % or the last 7 % of the width. The run of a running job stops at NOW. A job with no start, or with no end and not running, counts 0. */
+/** Returns the heat strip of the 24 h before NOW. `cells` holds 48 cells of 30 min, each with the average number of running jobs. `merges` holds the time of each PR merged in the 24 h, one per PR as summary() counts them. `ticks` holds 00:00, 06:00, 12:00 and 18:00 as a share of the width, and skips one in the first 3 % or the last 7 % of the width. The run of a running job stops at NOW. A job with no start, or with no end and not running, counts 0. */
 export function heat(state: State, now: number) {
   const start = now - DAY;
   const runs = state.jobs.flatMap((j) => {
@@ -419,13 +419,13 @@ export function heat(state: State, now: number) {
 /** Returns the share of ink in percent for a heat cell. It is 0 for no job, rises linearly from 30 to 95 at HEAT_MAX jobs, and stays at 95 above that. */
 export const heatShade = (jobs: number) => (jobs > 0 ? 30 + (65 * Math.min(jobs, HEAT_MAX)) / HEAT_MAX : 0);
 
-/** A heat cell's hover text: `14:00 to 14:30 · 4.5 jobs`, or `· no job`. */
+/** Returns the hover text of a heat cell, `14:00 to 14:30 · 4.5 jobs`, or `· no job` for a cell with no job. */
 export function cellTitle(c: { from: number; to: number; jobs: number }) {
   const n = Math.max(0.1, Math.round(c.jobs * 10) / 10);
   return `${hhmm(c.from)} to ${hhmm(c.to)} · ${c.jobs > 0 ? plural(n, "job", "jobs") : "no job"}`;
 }
 
-/** Epoch seconds as local HH:MM. */
+/** Returns epoch seconds as local HH:MM. */
 export function hhmm(t: number) {
   const d = new Date(t * 1000);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;

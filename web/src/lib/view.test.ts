@@ -110,7 +110,7 @@ describe("the desk", () => {
     const skills = (id: string, kinds: string[]) => ({ ...job("docs"), id, steps: [step("agent", "running", id), ...kinds.map((k) => step(k, "todo", null)), step("gate", "todo", null), step("pr", "todo", null)] });
     const two = [skills("20261209-140000-toolkit-a", ["zeta", "code", "alpha"]), skills("20261209-140100-toolkit-b", ["alpha", "unslop", "zeta"])];
     expect(homePipeline({ ...STATE, jobs: two }).map((b) => b.key)).toEqual(["agent", "code", "unslop", "zeta", "alpha", "checks", "pr", "merge"]);
-    const done = STATE.jobs.filter(finished); // With no open job, the pipeline holds the union over all jobs and every box count is 0
+    const done = STATE.jobs.filter(finished); // With an empty Open filter, the pipeline holds the union over all jobs and every box count is 0
     expect(homePipeline({ ...STATE, jobs: done }).map((b) => [b.key, b.marks.length])).toEqual([["agent", 0], ["pr", 0], ["merge", 0]]);
     expect(homePipeline({ ...STATE, jobs: [] })).toEqual([]);
   });

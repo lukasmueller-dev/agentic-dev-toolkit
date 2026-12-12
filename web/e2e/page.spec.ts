@@ -29,7 +29,7 @@ const withSteps = (steps: Step[]): State => ({
   jobs: STATE.jobs.map((j) => (j.id.endsWith("-docs") ? { ...j, steps } : j)),
 });
 const DOCS = "20261209-140000-toolkit-docs";
-const SWEEP = /Sweep the learning rate/; // the job the page opened on before Home
+const SWEEP = /Sweep the learning rate/; // SWEEP is the failed lab job in the fixture.
 // Give each step the role vibe-state gives it.
 const role = (name: string): Step["role"] => (["app", "blast-radius"].includes(name) ? "check" : /^(code|unslop)/.test(name) ? "fix" : null);
 const at = (name: string, state: Step["state"], dir: string | null): Step => ({ name, state, text: "", dir, cmd: "make", role: role(name) });

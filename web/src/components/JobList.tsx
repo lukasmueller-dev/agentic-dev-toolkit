@@ -10,7 +10,7 @@ const FILTERS: [Filter, string, string][] = [
   ["archived", "Archived", "No archived job."],
 ];
 
-/** The job list: the filters Running, Open and Archived, a group per repo with its job rows, the update time. On a phone it is the list screen, with the TOP row and the summary band. HOVER: the job under the pointer or focus; its row is grey. */
+/** The job list: the filters Running, Open and Archived, a group per repo with its job rows, the update time. On a phone it is the list screen, with the TOP row and the summary band. HOVER is the job under the pointer or focus. The list greys its row. */
 export function JobList(props: {
   state: State;
   current: string | undefined;
