@@ -5,7 +5,7 @@
 > snapshot, not a log — git history is the log, so finished work is removed
 > rather than archived here.
 
-_Last updated: 2026-12-11 · agentic-dev-name_
+_Last updated: 2026-12-12 · gemini-wandb_
 
 ## Goal
 
@@ -20,6 +20,9 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-12: **a Gemini member reads W&B through an `mcp_config.json` entry**: `./install.sh gemini` writes the key
+  literally (`agy` expands no variable), one key for all repos; the job starts `agy` without `WANDB_API_KEY`.
+  Traps: `gemini/README.md`; decisions: PR for `gemini-wandb`.
 - 2026-12-11: **an environment fault requeues the job and stops new starts**: login, CLI option, sandbox, `gh`, disk.
   The runner deletes `fault` after its checks and a test call pass. Contract: `docs/vibe-queue.md`. Decisions: PR for `env-faults`.
 - 2026-12-11: **the queue page is named agentic-dev and is at `/dev/`**: `/queue/` redirects there; the `vibe` CLI

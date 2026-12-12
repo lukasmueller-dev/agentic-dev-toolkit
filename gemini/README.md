@@ -9,6 +9,7 @@ Tool-agnostic files stay at the top level ([layout](../CLAUDE.md#layout-contract
 - `agy` on the `PATH`, logged in.
 - `jq`.
 - An AppArmor profile that lets `agy` make user namespaces.
+- For the W&B tools: a `WANDB_API_KEY=` line in `~/.config/vibe/secrets.env`, then `./install.sh gemini`. One key for all repos.
 
 ## Call
 
@@ -39,6 +40,12 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 - A command leaves the sandbox → the call has `--dangerously-skip-permissions` or `--mode auto`; add neither.
 - `agy` takes the next word as its prompt → the call has `--print`; leave it out.
 - The agent's shell starts outside `WORKTREE` → the call has `--add-dir`; use a `write_file(<dir>)` rule.
+- `./install.sh gemini` warns `no WANDB_API_KEY= line` and writes no `wandb` entry → add the line to `secrets.env`, run it again.
+- The W&B server gets the text `${WANDB_API_KEY}` as the key → `agy` does not expand variables in an MCP header; `./install.sh gemini` writes the key itself.
+- `--settings` fails with `unknown setting "mcpServers"` → it refuses `mcpServers`; the server is in `~/.gemini/config/mcp_config.json`.
+- Headless mode refuses a W&B call → no allow rule matches; `mcp(wandb)` does not match, `mcp(wandb/*)` does. Keep it in `vibe-job.sh`.
+- A command of the job prints the real W&B key → `agy` started with it in its environment, and a sandboxed command sees that; keep `env -u WANDB_API_KEY` in the call.
+- A job cannot read `~/.gemini/config/mcp_config.json` → expected; the sandbox hides it and headless mode refuses `read_file` of it.
 - No skill of `~/.claude/skills` loads in `agy` → it skips a symlinked skill directory; `./install.sh gemini` mirrors each skill into `~/.gemini/config/skills/<name>/`.
 
 ## What `vibe queue run --gemini` lacks
@@ -64,12 +71,20 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 - Not closed: a job can `git init` a folder in `WORKTREE`, commit in it and `git add` it (a gitlink). The runner's
   `git status` then runs its `core.fsmonitor`.
 - Not checked: what `agy` does with `--model sonnet`.
+- Checked with `agy` 1.5.29 on 2026-12-12, with a dummy key and a local MCP server:
+  - `agy mcp add` writes `{"mcpServers": {"<name>": {"disabled": false, "headers": {"Authorization": "Bearer …"}, "serverUrl": "…"}}}`.
+  - Under `--sandbox`, `agy` connects to the server and the call returns its result.
+  - `agy` writes a tool cache at `~/.gemini/antigravity-cli/mcp/<server>/<tool>.json`.
+- Not checked: the real W&B server through `agy`. After the merge: a Gemini member of a research session calls a W&B tool.
+- Not closed: one key for all repos, because the `agy` config file is global. Claude takes a key per repo (`secrets/<repo>.env`).
 
 ## Install
 
 `./install.sh gemini` links the shared global memory to `~/.gemini/GEMINI.md`.
 It mirrors each skill of `skills/` and `vendor/skills/` as a real directory of symlinks in `~/.gemini/config/skills/<name>/`.
 It never reads or writes `~/.gemini/config/skills.json`.
+It merges a `wandb` entry (`https://mcp.withwandb.com/mcp`, the key of `secrets.env`) into `~/.gemini/config/mcp_config.json`, mode 600, and keeps the other servers.
+With no key it warns and writes nothing. `--uninstall` leaves the entry.
 It links each other file here to `~/.gemini/<name>`, except these:
 
 | Skipped | Why |
