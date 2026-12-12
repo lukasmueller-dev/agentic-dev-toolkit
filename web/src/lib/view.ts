@@ -350,10 +350,85 @@ export function deskRepos(state: State, f: Filter): DeskRepo[] {
 /** The number of jobs filter F shows. */
 export const filterCount = (state: State, f: Filter) => deskRepos(state, f).reduce((n, g) => n + g.rows.length, 0);
 
-/** The job the page opens on: the first open job that needs you, else the first that runs, else the newest. */
-export function openJob(state: State): Job | undefined {
-  const rows = deskRepos(state, "open").flatMap((g) => g.rows);
-  return (rows.find((r) => NEEDS.includes(r.badge)) ?? rows.find((r) => r.badge === "run"))?.job ?? [...state.jobs].sort(byNewest)[0];
+/** Returns the keys of JOB's stages, without the skip stages. */
+export const stageKeys = (state: State, job: Job) =>
+  stages(state, job)
+    .stages.filter((s) => s.state !== "skip")
+    .map((s) => s.key);
+
+// Home's box order; other skill keys go between HEAD and TAIL, in the order found.
+const HEAD: StageKey[] = ["agent", FIRST_CHECKS, "code", "unslop", "app", "blast-radius"];
+const TAIL: StageKey[] = ["checks", "pr", "merge"];
+const homeRank = (k: StageKey) => (HEAD.includes(k) ? HEAD.indexOf(k) : TAIL.includes(k) ? 100 + TAIL.indexOf(k) : 50);
+
+export type HomeBox = { key: StageKey; name: string; marks: { job: Job; badge: Badge }[]; flow: boolean };
+
+/** Returns a box per stage of the jobs in the Open filter for Home, or a box per stage of all jobs if the Open filter is empty. A skip stage adds no box. A box holds each job in the Open filter that started and counts in that stage. A job counts in the stage that its job row names, the `focus` field of `stages()`. A done job that waits for its merge counts in PR. `flow` is true if a running job is in the box. */
+export function homePipeline(state: State): HomeBox[] {
+  const open = state.jobs.filter((j) => !finished(j));
+  const rows = (open.length ? open : state.jobs).map((job) => ({ job, ...stages(state, job) }));
+  const names = new Map<StageKey, string>();
+  for (const r of rows) for (const s of r.stages) if (s.state !== "skip" && !names.has(s.key)) names.set(s.key, s.name);
+  const at = (r: (typeof rows)[0]) => {
+    if (finished(r.job) || r.badge === "wait" || r.badge === "todo") return null;
+    const merge = r.stages.find((s) => s.key === "merge")!.state;
+    return r.job.state === "done" && merge !== "done" && merge !== "skip" ? "pr" : r.focus;
+  };
+  return [...names.keys()]
+    .sort((a, b) => homeRank(a) - homeRank(b))
+    .map((key) => {
+      const marks = rows
+        .filter((r) => at(r) === key)
+        .sort((a, b) => DESK_RANK[a.badge] - DESK_RANK[b.badge] || byNewest(a.job, b.job))
+        .map((r) => ({ job: r.job, badge: r.badge }));
+      return { key, name: names.get(key)!, marks, flow: marks.some((m) => m.job.state === "running") };
+    });
+}
+
+const HALF_HOUR = 1800;
+const DAY = 48 * HALF_HOUR;
+// shortcut: 8 is RUN_MAX of bin/vibe, a fixed cap; read it from the state once it is a setting.
+export const HEAT_MAX = 8;
+
+/** Returns the heat strip of the 24 h before NOW. `cells` holds 48 cells of 30 min, each with the average number of running jobs. `merges` holds the time of each PR merged in the 24 h, one per PR as `summary()` counts them. `ticks` holds 00:00, 06:00, 12:00 and 18:00 as a share of the width, and leaves out a tick that falls in the first 3 % or the last 7 % of the width. The run of a running job stops at NOW. A job with no start, or with no end and not running, counts 0. */
+export function heat(state: State, now: number) {
+  const start = now - DAY;
+  const runs = state.jobs.flatMap((j) => {
+    const end = j.state === "running" ? now : j.ended_at;
+    return j.started_at !== null && end !== null ? [[j.started_at, end]] : [];
+  });
+  const cells = Array.from({ length: 48 }, (_, i) => {
+    const from = start + i * HALF_HOUR;
+    const to = from + HALF_HOUR;
+    return { from, to, jobs: runs.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, to) - Math.max(a, from)), 0) / HALF_HOUR };
+  });
+  const merges = new Map<string, number>();
+  for (const j of state.jobs) if (j.merged_at !== null && j.merged_at > start && j.merged_at <= now && !merges.has(j.pr ?? j.id)) merges.set(j.pr ?? j.id, j.merged_at);
+  const ticks = [0, 6, 12, 18]
+    .map((h) => {
+      const d = new Date(now * 1000);
+      d.setHours(h, 0, 0, 0);
+      if (d.getTime() > now * 1000) d.setDate(d.getDate() - 1);
+      return { text: hhmm(d.getTime() / 1000), x: (d.getTime() / 1000 - start) / DAY };
+    })
+    .filter((t) => t.x >= 0.03 && t.x <= 0.93) // a label at an end would leave the strip or cover "now"
+    .sort((a, b) => a.x - b.x);
+  return { cells, merges: [...merges.values()].map((at) => ({ at, x: (at - start) / DAY })), ticks };
+}
+
+/** Returns the share of ink in percent for a heat cell. It is 0 for no job, rises linearly from 30 to 95 at HEAT_MAX jobs, and stays at 95 above that. */
+export const heatShade = (jobs: number) => (jobs > 0 ? 30 + (65 * Math.min(jobs, HEAT_MAX)) / HEAT_MAX : 0);
+
+/** Returns the hover text of a heat cell, `14:00 to 14:30 · 4.5 jobs`, or `15:00 to 15:30 · no job` for a cell with no job. */
+export function cellTitle(c: { from: number; to: number; jobs: number }) {
+  const n = Math.max(0.1, Math.round(c.jobs * 10) / 10);
+  return `${hhmm(c.from)} to ${hhmm(c.to)} · ${c.jobs > 0 ? plural(n, "job", "jobs") : "no job"}`;
+}
+
+/** Returns epoch seconds as local HH:MM. */
+export function hhmm(t: number) {
+  const d = new Date(t * 1000);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 const startOfDay = (now: number) => {

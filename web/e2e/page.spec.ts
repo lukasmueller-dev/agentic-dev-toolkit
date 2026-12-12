@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import type { State, Step } from "../src/api";
 import { JOB_FILE, NOW, PR_BODY, PROMPT_MD, SPEC_MD, STATE } from "../src/lib/fixture";
 
-/** Opens the page with the fixture state and the clock fixed at NOW. Records each non-GET request in `writes`. */
-async function open(page: Page, state = STATE) {
+/** Opens the page with the fixture state and the clock fixed at NOW, then clicks the job row ROW if given. Records each non-GET request in `writes`. */
+async function open(page: Page, state = STATE, row?: RegExp) {
   await page.clock.setFixedTime(NOW * 1000);
   const writes: string[] = [];
   page.on("request", (r) => r.method() !== "GET" && writes.push(`${r.method()} ${r.url()}`));
@@ -19,6 +19,7 @@ async function open(page: Page, state = STATE) {
   );
   await page.goto("./");
   await expect(page.getByText("Sweep the learning rate").first()).toBeVisible();
+  if (row) await side(page).getByRole("button", { name: row }).click();
   return writes;
 }
 
@@ -28,6 +29,7 @@ const withSteps = (steps: Step[]): State => ({
   jobs: STATE.jobs.map((j) => (j.id.endsWith("-docs") ? { ...j, steps } : j)),
 });
 const DOCS = "20261209-140000-toolkit-docs";
+const SWEEP = /Sweep the learning rate/; // SWEEP is the failed lab job in the fixture.
 // Give each step the role vibe-state gives it.
 const role = (name: string): Step["role"] => (["app", "blast-radius"].includes(name) ? "check" : /^(code|unslop)/.test(name) ? "fix" : null);
 const at = (name: string, state: Step["state"], dir: string | null): Step => ({ name, state, text: "", dir, cmd: "make", role: role(name) });
@@ -43,6 +45,7 @@ const job = (page: Page) => page.getByRole("main").getByRole("article");
 const card = (page: Page, name: string) => job(page).getByRole("list").getByRole("button").filter({ hasText: new RegExp(`^${name}`) });
 const tabBar = (page: Page) => page.getByRole("navigation", { name: "Views" });
 const graph = (page: Page) => job(page).getByRole("region", { name: "Graph of the pipeline" });
+const home = (page: Page) => page.getByRole("main").getByRole("region", { name: "All jobs" });
 const boxOf = (page: Page, name: string) => graph(page).locator("li[data-box]").filter({ has: page.getByRole("button").filter({ hasText: new RegExp(`^${name}`) }) });
 
 test("The same build works under the old /queue/: its assets and API URLs are relative", async ({ page }) => {
@@ -55,8 +58,8 @@ test("The same build works under the old /queue/: its assets and API URLs are re
   await page.unrouteAll({ behavior: "ignoreErrors" }); // ignores "Fetch response has been disposed" from a font request that is still open
 });
 
-test("Desk: the top bar, then the job list and the job; the page opens on the first job that needs you", async ({ page }) => {
-  const writes = await open(page);
+test("Desk: the top bar, then the job list and the job", async ({ page }) => {
+  const writes = await open(page, STATE, SWEEP);
   await expect(bar(page).getByRole("link", { name: "agentic-dev" })).toHaveAttribute("href", "#/");
   await expect(bar(page).getByRole("navigation", { name: "Tabs" }).getByRole("link")).toHaveText(["Home", /^Recurring/, "Settings"]);
   await expect(bar(page).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
@@ -84,6 +87,122 @@ test("Desk: the top bar, then the job list and the job; the page opens on the fi
   expect(writes).toEqual([]);
 });
 
+test("Desk, no job open: the page opens on Home: the header, the pipeline of the open jobs and the heat strip; no row is current; a mark opens its job", async ({ page }) => {
+  const writes = await open(page);
+  await expect(side(page).locator("[aria-current]")).toHaveCount(0);
+  await expect(job(page)).toHaveCount(0);
+  await expect(home(page).getByRole("heading", { level: 1 })).toHaveText("All jobs");
+  await expect(home(page).getByText("3 repos")).toBeVisible(); // lab, thesis, toolkit
+  const boxes = home(page).locator("li[data-box]");
+  await expect(boxes).toHaveText(["Agent3", "/code-review0", "Checks0", "PR3", "Merge0"]); // a done job that waits for its merge is in PR; a queued job is in no box
+  const widths = await boxes.evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().width)));
+  expect(new Set(widths).size).toBe(1);
+  expect(widths[0]).toBeGreaterThanOrEqual(104);
+  expect((await boxes.first().boundingBox())!.height).toBe(150);
+  await expect(boxes.nth(1).locator(":scope > div")).toHaveClass(/graph-box-quiet/); // count 0: muted, regular weight
+  await expect(boxes.nth(1).getByText("0")).toHaveCSS("font-weight", "400");
+  await expect(boxes.first().getByText("3")).toHaveCSS("font-weight", "600");
+  await expect(boxes.first().getByRole("button").first()).toHaveAttribute("title", "Sweep the learning rate · lab · Agent · ended 20 min ago");
+  await expect(boxes.nth(3).getByRole("button")).toHaveCount(3);
+  await expect(home(page).locator('[data-link="strong"]')).toHaveCount(4); // no job runs past Agent, so no link moves
+  const strip = home(page).getByRole("img", { name: /^Average running jobs per 30 min, last 24 h/ });
+  const cells = strip.locator("span");
+  await expect(cells).toHaveCount(48);
+  await expect(cells.first()).toHaveAttribute("title", "15:00 to 15:30 · no job");
+  await expect(cells.first()).toHaveCSS("background-color", "rgb(241, 238, 230)"); // soft
+  await expect(cells.nth(44)).toHaveAttribute("title", "13:00 to 13:30 · 2 jobs");
+  await expect(cells.last()).toHaveAttribute("title", "14:30 to 15:00 · 0.8 jobs");
+  expect((await strip.boundingBox())!.height).toBe(36);
+  await expect(home(page).getByRole("img", { name: "PR merged at 13:00" })).toHaveCount(1);
+  await expect(home(page).getByTestId("legend")).toHaveText("08 jobsPR merged");
+  await expect(home(page).getByText("now", { exact: true })).toBeVisible();
+  for (const t of ["18:00", "00:00", "06:00", "12:00"]) await expect(home(page).getByText(t, { exact: true })).toBeVisible();
+  await page.screenshot({ path: "test-results/desk-home-1440.png", animations: "disabled" });
+  await home(page).getByRole("button", { name: /^Train the small model/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Train the small model");
+  await expect(side(page).getByRole("button", { name: /Train the small model/ })).toHaveAttribute("aria-current", "page");
+  expect(writes).toEqual([]);
+});
+
+test("Desk, no job open: a row click opens its job, a second click on the row closes it", async ({ page }) => {
+  await open(page);
+  const sweep = side(page).getByRole("button", { name: SWEEP });
+  const h1 = page.getByRole("heading", { level: 1 });
+  await sweep.click();
+  await expect(sweep).toHaveAttribute("aria-current", "page");
+  await expect(h1).toHaveText("Sweep the learning rate");
+  await sweep.click();
+  await expect(sweep).not.toHaveAttribute("aria-current");
+  await expect(h1).toHaveText("All jobs");
+});
+
+test("Desk, no job open: the Home tab and the agentic-dev name close the open job", async ({ page }) => {
+  await open(page, STATE, SWEEP);
+  const h1 = page.getByRole("heading", { level: 1 });
+  for (const name of ["Home", "agentic-dev", "Home"]) {
+    await side(page).getByRole("button", { name: /Train the small model/ }).click();
+    await expect(h1).toHaveText("Train the small model");
+    await bar(page).getByRole("link", { name }).click();
+    await expect(h1).toHaveText("All jobs");
+    await expect(side(page).locator("[aria-current]")).toHaveCount(0);
+  }
+});
+
+test("Desk, no job open: a row hover rings its mark and dashes the boxes of the stages the job lacks; focus does the same; a mark hover greys its row", async ({ page }) => {
+  await open(page);
+  const box = (name: string) => home(page).locator("li[data-box]").filter({ hasText: new RegExp(`^${name}`) }).locator(":scope > div");
+  const mark = (title: RegExp) => home(page).getByRole("button", { name: title });
+  await side(page).getByRole("button", { name: SWEEP }).hover();
+  await expect(box("PR")).toHaveClass(/graph-box-dashed/); // the failed job has an Agent stage only
+  await expect(box("Agent")).not.toHaveClass(/graph-box-dashed/);
+  await expect(mark(/^Sweep the learning rate/)).toHaveCSS("box-shadow", /rgb\(251, 250, 246\) 0px 0px 0px 1px, rgb\(31, 29, 26\) 0px 0px 0px 3px$/); // a 1 px gap, then a 2 px ink ring
+  const room = await mark(/^Sweep the learning rate/).evaluate((m) => {
+    const a = m.getBoundingClientRect();
+    const b = m.closest("ul")!.getBoundingClientRect(); // the list clips what leaves its padding box
+    return [a.top - b.top, a.left - b.left, b.right - a.right, b.bottom - a.bottom];
+  });
+  expect(Math.min(...room)).toBeGreaterThanOrEqual(3); // the 3 px ring is inside the list on all four sides
+  await page.screenshot({ path: "test-results/desk-home-hover-1440.png", animations: "disabled" });
+  await page.mouse.move(700, 990); // the empty main area
+  await expect(box("PR")).not.toHaveClass(/graph-box-dashed/);
+  await expect(mark(/^Sweep the learning rate/)).toHaveCSS("box-shadow", "none");
+  await side(page).getByRole("button", { name: /React queue page/ }).focus();
+  await expect(box("Agent")).not.toHaveClass(/graph-box-dashed/);
+  await expect(box("Merge")).not.toHaveClass(/graph-box-dashed/);
+  await side(page).getByRole("button", { name: /hooks: one more guard/ }).focus(); // queued: Agent and Merge only
+  await expect(box("Checks")).toHaveClass(/graph-box-dashed/);
+  await expect(box("Merge")).not.toHaveClass(/graph-box-dashed/);
+  await mark(/^Train the small model/).hover();
+  await expect(side(page).getByRole("button", { name: /Train the small model/ })).toHaveCSS("background-color", "rgb(232, 228, 217)"); // bg-hover
+});
+
+test("Desk, no job open: a poll that moves the hovered job to another box clears the ring, the grey row and the dashed boxes", async ({ page }) => {
+  await open(page);
+  const TRAIN = /^Train the small model/; // the last mark of the Agent box, so no other mark moves under the pointer
+  const marks = (box: string) => home(page).locator("li[data-box]").filter({ hasText: new RegExp(`^${box}`) }).getByRole("button", { name: TRAIN });
+  const row = side(page).getByRole("button", { name: /Train the small model/ });
+  await marks("Agent").hover();
+  await expect(marks("Agent")).toHaveCSS("box-shadow", /rgb\(31, 29, 26\) 0px 0px 0px 3px$/);
+  await expect(row).toHaveCSS("background-color", "rgb(232, 228, 217)");
+  await expect(home(page).locator(".graph-box-dashed").first()).toBeVisible();
+  const steps = [at("agent", "done", "20261209-130000-lab-train"), at("gate", "running", "20261209-130000-lab-train"), at("pr", "todo", null)];
+  await page.route("**/dev/api/state", (r) => r.fulfill({ json: { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-lab-train") ? { ...j, steps } : j)) } }));
+  await expect(marks("Checks")).toBeVisible({ timeout: 8000 }); // the pointer stays where the old mark was
+  await expect(marks("Checks")).toHaveCSS("box-shadow", "none");
+  await expect(row).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(home(page).locator(".graph-box-dashed")).toHaveCount(0);
+});
+
+test("Desk, no job open: the link into a box with a running job flows, and stands still with reduced motion", async ({ page }) => {
+  await open(page, withSteps([at("agent", "done", DOCS), at("gate", "running", DOCS), at("pr", "todo", null)]));
+  const flow = home(page).locator('[data-link="flow"]');
+  await expect(flow).toHaveCount(1);
+  await expect(home(page).locator("li[data-box]").filter({ has: page.locator('[data-link="flow"]') })).toHaveText(/^Checks1/);
+  await expect(flow).toHaveCSS("animation-name", "flow");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(flow).toHaveCSS("animation-name", "none");
+});
+
 test("Desk: at 2560 px the list column stays 280 px and the job article stops at 1680 px; the graph band spans the article", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1440 });
   await open(page);
@@ -95,7 +214,7 @@ test("Desk: at 2560 px the list column stays 280 px and the job article stops at
 });
 
 test("Desk: one bar: the brand, the tabs at the job area's text edge, the counts and babysit; no Summary band, no path row", async ({ page }) => {
-  const writes = await open(page);
+  const writes = await open(page, STATE, SWEEP);
   const header = bar(page);
   expect((await header.boundingBox())!.height).toBe(56);
   await expect(page.getByRole("region", { name: "Summary" })).toHaveCount(0);
@@ -163,6 +282,7 @@ test("Desk: the filters Running, Open and Archived; one is always pressed; Archi
   await bar(page).getByRole("link", { name: "Settings" }).click();
   await bar(page).getByRole("link", { name: "Home" }).click();
   await expect(filter(page, "Archived")).toHaveAttribute("aria-pressed", "true"); // a tab change keeps the filter
+  await side(page).getByRole("button", { name: /chore: archived by hand/ }).click(); // the Home tab closed it
   await filter(page, "Open").click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("chore: archived by hand"); // a filter does not change the shown job
   expect(writes).toEqual([]);
@@ -483,19 +603,36 @@ test("Desk: a clicked box that leaves the pipeline on a poll gives the selection
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("docs: trim the README");
 });
 
-test("Desk: a poll does not move the page to a job that needs you sooner", async ({ page }) => {
+test("Desk, no job open: a poll keeps the choice: Home stays Home, an open job stays open; the page closes a job that is no longer in the queue state, and it stays closed", async ({ page }) => {
   await open(page);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sweep the learning rate");
-  const sooner = { ...STATE.jobs.find((j) => j.id.endsWith("-lab-sweep"))!, id: "20261209-150000-lab-sooner", title: "A sooner failure" };
+  const h1 = page.getByRole("heading", { level: 1 });
+  await expect(h1).toHaveText("All jobs");
+  const sweep = STATE.jobs.find((j) => j.id.endsWith("-lab-sweep"))!;
+  const sooner = { ...sweep, id: "20261209-150000-lab-sooner", title: "A sooner failure" };
   let polls = 0;
-  await page.route("**/dev/api/state", (r) => (polls++, r.fulfill({ json: { ...STATE, jobs: [...STATE.jobs, sooner] } })));
+  const serve = (jobs: State["jobs"]) => page.route("**/dev/api/state", (r) => (polls++, r.fulfill({ json: { ...STATE, jobs } })));
+  const twoPolls = async () => {
+    const seen = polls;
+    await expect.poll(() => polls, { timeout: 8000 }).toBeGreaterThan(seen + 1);
+  };
+  await serve([...STATE.jobs, sooner]);
   await expect(side(page).getByRole("button", { name: /A sooner failure/ })).toBeVisible({ timeout: 8000 });
-  await expect.poll(() => polls, { timeout: 8000 }).toBeGreaterThan(1);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sweep the learning rate");
+  await expect(home(page).locator("li[data-box]").first()).toHaveText("Agent4"); // the poll counts the new job
+  await twoPolls();
+  await expect(h1).toHaveText("All jobs");
+  await side(page).getByRole("button", { name: SWEEP }).click();
+  await twoPolls();
+  await expect(h1).toHaveText("Sweep the learning rate");
+  await serve(STATE.jobs.filter((j) => j !== sweep));
+  await expect(h1).toHaveText("All jobs", { timeout: 8000 });
+  await serve(STATE.jobs);
+  await expect(side(page).getByRole("button", { name: SWEEP })).toBeVisible({ timeout: 8000 });
+  await twoPolls();
+  await expect(h1).toHaveText("All jobs"); // the job came back, and stays closed
 });
 
 test("Desk: the status pill of a skipped job says Skipped; a red check on a done job says Failed", async ({ page }) => {
-  await open(page, { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-lab-sweep") ? { ...j, state: "skipped" as const } : j)) });
+  await open(page, { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-lab-sweep") ? { ...j, state: "skipped" as const } : j)) }, SWEEP);
   await expect(pill(page)).toHaveText("Skipped");
   await side(page).getByRole("button", { name: /shellcheck the hooks/ }).click();
   await expect(pill(page)).toHaveText("Failed");
@@ -608,7 +745,7 @@ test("Desk: Config and prompt opens a modal window: the config lines, the spec a
 });
 
 test("Desk: no button but the filters, repo labels, job rows, stage boxes, the graph's zoom buttons, Config and prompt and the log header; Recurring and Settings fill the area below the top bar; the title leads back", async ({ page }) => {
-  const writes = await open(page, { ...STATE, paused: true });
+  const writes = await open(page, { ...STATE, paused: true }, SWEEP);
   await expect(bar(page).getByText("Paused")).toBeVisible();
   await expect(rows(page)).toHaveCount(8); // the open jobs
   await expect(job(page).getByRole("list").getByRole("button")).toHaveCount(4); // only Agent, Checks, PR and Merge, because the job has no skill step
@@ -625,7 +762,7 @@ test("Desk: no button but the filters, repo labels, job rows, stage boxes, the g
   await expect(side(page)).toHaveCount(0);
   await bar(page).getByRole("link", { name: "agentic-dev" }).click();
   await expect(page).toHaveURL(/#\/$/);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("All jobs");
   await bar(page).getByRole("link", { name: "Settings" }).click();
   await bar(page).getByRole("link", { name: "Home" }).click();
   await side(page).getByRole("button", { name: /Train the small model/ }).click();
