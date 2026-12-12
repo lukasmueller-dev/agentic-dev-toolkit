@@ -135,7 +135,7 @@ function PrText({ job }: { job: Job }) {
 }
 
 /** One job, read-only, with its pipeline in the center. It fills the desk's main area. On a phone it is the job screen, with a back link and a vertical pipeline. */
-export function JobView({ job, state, now, phone = false }: { job: Job; state: State; now: number; phone?: boolean }) {
+export function JobView({ job, state, now, onOpen, phone = false }: { job: Job; state: State; now: number; onOpen: (id: string) => void; phone?: boolean }) {
   const note = useJobFile(job.archived ? lastDirOf(job) : null, "note").data; // an archived job's end reason
   const { stages: list, badge, focus } = stages(state, job, note);
   const [picked, setPicked] = useState<Stage["key"] | null>(null); // the clicked stage; null follows the job's focus stage, "" is no open box
@@ -143,7 +143,7 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
   const needs = state.needs_you.filter((n) => jobOf(state, n.id)?.id === job.id);
   const pr = job.pr?.startsWith("http") ? job.pr : null;
   const merge = mergeWords(state, job, now);
-  const source = sourceParts(job.source);
+  const source = sourceParts(state, job);
   const log = useJobLog(job);
   const [logOpen, setLogOpen] = useState(false);
   const [config, setConfig] = useState(false);
@@ -192,6 +192,17 @@ export function JobView({ job, state, now, phone = false }: { job: Job; state: S
                   {source.map((p) =>
                     typeof p === "string" ? (
                       p
+                    ) : "job" in p ? (
+                      <a
+                        key={p.job}
+                        href="#/"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onOpen(p.job);
+                        }}
+                      >
+                        {p.text}
+                      </a>
                     ) : (
                       <a key={p.href} href={p.href} target="_blank" rel="noreferrer">
                         {p.text}
