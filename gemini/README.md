@@ -101,7 +101,7 @@ It never reads or writes `~/.gemini/config/skills.json`.
 It merges a `wandb` entry into `~/.gemini/config/mcp_config.json`.
 The entry has the URL `https://mcp.withwandb.com/mcp` and the key of `secrets.env`.
 The file gets mode 600 and the other servers stay. An empty file counts as `{}`.
-A symlinked file stays a link, and its target gets the entry. A target outside `~/.gemini` gets nothing.
+A symlinked file stays a link, and its target gets the entry. A target outside `~/.gemini` gets no key and no entry. The install warns, and you add the entry by hand.
 It sets only `headers` and `serverUrl` of an existing entry, so `disabled` and other fields stay.
 With no key it warns and writes nothing. `--uninstall` leaves the entry and says so, if there is one.
 It links each other file here to `~/.gemini/<name>`, except these:

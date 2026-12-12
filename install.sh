@@ -677,10 +677,11 @@ install_gemini_wandb() {
   if [[ ! -r "$GEMINI_SECRETS" ]]; then
     why="$GEMINI_SECRETS is missing or not readable"
   else
-    # trim blanks and CR around the line and the value, as systemd does
+    # Trim blanks and a carriage return around the line and the value, as systemd does.
     key="$(sed -n -E 's/^[[:space:]]*WANDB_API_KEY=[[:space:]]*(.*[^[:space:]])?[[:space:]]*$/\1/p' "$GEMINI_SECRETS" 2>/dev/null | tail -n 1 || true)"
+    # A quoted value loses its quotes, as in systemd and a shell.
     case "$key" in
-      \"*\" | \'*\') # quoted, as systemd and a shell read it
+      \"*\" | \'*\')
         key="${key#?}"
         key="${key%?}"
         ;;
@@ -692,7 +693,8 @@ install_gemini_wandb() {
     esac
   fi
   if [[ -z "$why" && -L "$mcp" ]]; then
-    mcp="$(link_target "$mcp")" # shortcut: one hop; a chain of links ends at the second one
+    # shortcut: one hop, so a second link becomes a regular file; follow the whole chain when a setup chains links.
+    mcp="$(link_target "$mcp")"
     # A target outside ~/.gemini may sit in a dotfiles repo, so write no key there.
     case "$(cd -P "$(dirname "$mcp")" 2>/dev/null && pwd)/" in
       "$(cd -P "$HOME/.gemini" && pwd)"/*) ;;
@@ -711,9 +713,10 @@ install_gemini_wandb() {
     err "  cannot read $mcp — leaving it alone."
     return
   fi
+  # An empty or blank file counts as {}.
   case "$base" in
     *[![:space:]]*) ;;
-    *) base='{}' ;; # an empty file
+    *) base='{}' ;;
   esac
   if ! merged="$(printf '%s' "$base" | GEMINI_KEY="$key" jq -e '
       .mcpServers.wandb |= ((. // {disabled: false}) + {headers: {Authorization: ("Bearer " + $ENV.GEMINI_KEY)},
@@ -734,7 +737,8 @@ install_gemini_wandb() {
 
   mkdir -p "$(dirname "$mcp")"
   local tmp
-  if ! tmp="$(mktemp "$mcp.XXXXXX")"; then # mode 600
+  # mktemp creates the file with mode 600.
+  if ! tmp="$(mktemp "$mcp.XXXXXX")"; then
     err "  cannot write next to $mcp — left as it was."
     return
   fi

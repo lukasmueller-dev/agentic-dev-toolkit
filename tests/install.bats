@@ -938,7 +938,8 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   r="$(fake_repo)"
   mkdir -p "$HOME/.config/vibe" "$HOME/.gemini/config" "$BATS_TEST_TMPDIR/stub"
   printf 'WANDB_API_KEY=k\n' >"$HOME/.config/vibe/secrets.env"
-  run "$r/install.sh" gemini # the file is right now
+  # The first install writes the entry, so the second one takes the branch that runs chmod.
+  run "$r/install.sh" gemini
   printf '#!/bin/sh\ncase "$*" in *mcp_config.json) exit 1 ;; esac\nexec /bin/chmod "$@"\n' >"$BATS_TEST_TMPDIR/stub/chmod"
   chmod +x "$BATS_TEST_TMPDIR/stub/chmod"
   PATH="$BATS_TEST_TMPDIR/stub:$PATH" run "$r/install.sh" gemini

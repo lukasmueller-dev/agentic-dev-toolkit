@@ -5,7 +5,8 @@
 # agy has no flag for NAME or for a turn limit. Nothing answers a permission prompt: a command runs in
 # the agy sandbox, with no network; writes reach WORKTREE (not its .git file), its git dirs (not their config,
 # hooks, worktrees/, commondir or gitdir file) and $VIBE_JOB_DIR only; each folder in $VIBE_JOB_READ (`:`-joined)
-# is read-only, but WORKTREE and $VIBE_JOB_DIR stay writable inside one. W&B: named read tools only, no key in the environment.
+# is read-only, but WORKTREE and $VIBE_JOB_DIR stay writable inside one.
+# The job allows named W&B read tools only and starts agy without the W&B key.
 # Traps: gemini/README.md.
 set -euo pipefail
 
@@ -48,5 +49,5 @@ if [[ -n "$session" ]]; then args+=(--conversation "$session"); fi
 
 # user — stdin as one stream-json user message.
 user() { jq -Rsc '{event: "user", message: {content: .}}'; }
-# A sandboxed command sees the environment of agy: start it without the W&B key.
+# A sandboxed command sees the environment of agy. Start agy without the W&B key.
 exec env -u WANDB_API_KEY agy "${args[@]}" < <(user <"$prompt")
