@@ -1720,6 +1720,18 @@ jobs_but() {
   [ "$(jget "$n/job" from)" = "retry 02-b" ]
 }
 
+@test "choose: skip only records the answer for a done job with a PR; it queues no fix job" {
+  local r
+  r="$(make_repo proj)"
+  endjob 01-a "$r" task-a https://github.com/o/proj/pull/9
+  printf 'README says port 8080; config sets 9090 [skip]\n' >"$Q/01-a/needs-you"
+  run "$VIBE" queue choose 01-a 1 skip
+  [ "$status" -eq 0 ]
+  [ "$output" = "line 1 of 01-a: skip" ]
+  [ -z "$(jobs_but 01-a)" ]
+  [ "$(cat "$Q/01-a/answered")" = "$(printf '1\tskip')" ]
+}
+
 @test "source: the conflict repair of a PR writes from=repair <PR URL> over the from= of its job" {
   local r n
   r="$(make_repo proj)"

@@ -66,7 +66,7 @@ One action per row:
 | Row | Actions | Command |
 | --- | --- | --- |
 | staged job | `start`, `cancel` | `vibe queue start <id>...`, `vibe queue cancel <id>` |
-| `line` | `choose` an option, `clear` | `vibe queue choose <dir> <n> [<option>]`: a done job with a PR gets a fix job, else a retry; no option clears it; a report job below |
+| `line` | `choose` an option, `clear` | `vibe queue choose <dir> <n> [<option>]`: `skip` only records it; another option on a done job with a PR gets a fix job, else a retry; no option clears it; a report job below |
 | `failed`, job state `blocked` | `retry` with the answer, `drop` | `vibe queue retry <id> <answer>`: it sends the answer to a `HANDOFF.md` |
 | `failed`, job state `failed` or `skipped` | `retry` with the cause, `drop` | `vibe queue retry <id> [<note>]` |
 | `failed`, job `pr` `push failed` or `PR not created` | `retry`, `drop` | `vibe queue retry <id>`: the new job keeps the worktree; its runner pushes and opens the PR |

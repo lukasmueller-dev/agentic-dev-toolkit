@@ -23,8 +23,8 @@
 #   vibe queue stop <id>            the runner stops a running job: failed, note stopped, no requeue
 #   vibe queue fix <pr-url> <text>  a follow-up job on the PR's branch: fix <text>
 #   vibe queue choose <id> <n> [<option>]
-#                                   answer needs-you line n: fix on the branch's PR, else retry; no option clears it;
-#                                   a report job: fix queues one fix job from its fix-draft.md; skip and discuss only record the answer
+#                                   answer needs-you line n: fix on the branch's PR, else retry; no option clears it; skip only records it;
+#                                   a report job: fix queues one fix job from its fix-draft.md; discuss only records the answer
 #   vibe queue wait                 block until news: one line per job end, PR merge or close, new needs-you entry or note, fault, warning
 #   vibe queue babysit <url>        record the babysit session's https:// URL for the page
 #   vibe queue run --<agent> [--drain]
@@ -1984,8 +1984,8 @@ cmd_queue_fix() {
 }
 
 # vibe queue choose ID N [OPTION] — answer the open needs-you line N of ID (open_lines). OPTION, one of the line's
-# [options]: a done ID with a PR on its branch gets `vibe queue fix` of `<line> → <option>`; else `vibe queue retry ID <option>`.
-# An output=report ID: fix queues one fix job (fix_draft); skip and discuss only record the answer;
+# [options]: skip only records the answer; a done ID with a PR on its branch gets `vibe queue fix` of `<line> → <option>`;
+# else `vibe queue retry ID <option>`. An output=report ID: fix queues one fix job (fix_draft); discuss only records the answer;
 # choose archives a done ID when no open line with options is left; a note does not hold it.
 # No option clears the line. ID/answered records it first; a failed fix or retry takes the record back.
 cmd_queue_choose() {
@@ -2007,7 +2007,7 @@ cmd_queue_choose() {
   printf '%s\t%s\n' "$n" "$opt" >>"$d/answered"
   if [[ -z "$opt" ]]; then
     echo "cleared line $n of ${d##*/}"
-  elif ((rep)) && [[ "$opt" == skip || "$opt" == discuss ]]; then
+  elif [[ "$opt" == skip ]] || { ((rep)) && [[ "$opt" == discuss ]]; }; then
     echo "line $n of ${d##*/}: $opt"
   elif ((rep)) && [[ "$opt" == fix ]]; then
     fix_draft "$d" || rc=$?
