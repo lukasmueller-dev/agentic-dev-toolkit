@@ -44,12 +44,11 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 - `./install.sh gemini` warns `has a blank, a quote, a backslash or a #` → only `KEY=value` and `KEY="value"` work; remove the comment or the escape.
 - The W&B server gets the text `${WANDB_API_KEY}` as the key → `agy` does not expand variables in an MCP header; `./install.sh gemini` writes the key itself.
 - `--settings` fails with `unknown setting "mcpServers"` → it refuses `mcpServers`; the server is in `~/.gemini/config/mcp_config.json`.
-- Headless mode refuses a W&B call → no allow rule matches; `mcp(wandb)` does not match. `vibe-job.sh` lists each read tool as `mcp(wandb/<tool>)`; add the tool there.
-- A job writes to W&B, for example a report → `mcp(wandb/*)` is in the call; an MCP call leaves the sandbox, so allow read tools by name only.
+- Headless mode refuses a W&B call → no allow rule matches; `mcp(wandb)` does not match, `mcp(wandb/*)` does. Keep it in `vibe-job.sh`.
+- A job writes to W&B, for example a report → `mcp(wandb/*)` allows every tool, and an MCP call leaves the sandbox; `vibe-job.sh` denies each write tool by name, so add a new write tool there.
 - A command of the job prints the real W&B key → `agy` started with it in its environment, and a sandboxed command sees that; keep `env -u WANDB_API_KEY` in the call.
 - A job cannot read `~/.gemini/config/mcp_config.json` → expected; the file holds the key, and `vibe-job.sh` denies `read_file` of it.
 - `./install.sh gemini` warns `outside ~/.gemini` → `mcp_config.json` links to a file outside `~/.gemini` (a dotfiles repo); add the entry by hand, or make the file a regular one.
-- Every W&B call is refused, though the tool is listed → `agy` may not match `mcp(wandb/<tool>)` by name; use `mcp(wandb/*)` plus one deny per write tool, and check a write is refused.
 - No skill of `~/.claude/skills` loads in `agy` → it skips a symlinked skill directory; `./install.sh gemini` mirrors each skill into `~/.gemini/config/skills/<name>/`.
 
 ## What `vibe queue run --gemini` lacks
@@ -86,11 +85,11 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
   - Headless mode refuses a `read_file` of `mcp_config.json`.
   - A sandboxed command sees `WANDB_API_KEY` of the `agy` environment.
 - Not checked: `agy` 1.5.30. The facts above are from 1.5.29.
-- Not checked: an exact `mcp(<server>/<tool>)` rule. Only `mcp(<server>/*)` was tried.
-- Not checked: the real W&B server through `agy`. After this PR merges, let a Gemini member of a research session call `query_wandb_tool`.
-- The 16 tool names match `runtime-contract.json` in `wandb/wandb-mcp-server` (`main`), checked on 2026-12-12. Each has access `read`.
+- Not checked: a deny `mcp(<server>/<tool>)` over the allow `mcp(<server>/*)`. Only the allow `mcp(<server>/*)` was tried.
+- Not checked: the real W&B server through `agy`. After this PR merges, let a Gemini member of a research session call `query_wandb_tool`. The call must return data. A call of `create_wandb_report_tool` must be refused.
+- The 6 denied tool names match `runtime-contract.json` in `wandb/wandb-mcp-server` (`main`), checked on 2026-12-12. Each has access `write`.
 - Not checked: the tool names on the live server. It may run another version.
-- Not closed: `search_wandb_docs_tool` is not allowed (it sends the query text to a docs server). The Claude baseline still allows all W&B tools.
+- Not closed: a W&B tool added later is allowed, even a write tool. Add it to the deny list of `vibe-job.sh`.
 - Not closed: one key for all repos, because `mcp_config.json` is global. Claude takes a key per repo (`secrets/<repo>.env`).
 
 ## Install
