@@ -1,6 +1,4 @@
-import type { ReactNode } from "react";
 import type { State } from "@/api";
-import { Summary } from "@/components/Summary";
 import { badgeWord, deskRepos, filterCount, MARK, rowLine, type Filter } from "@/lib/view";
 import { Mark, Row, RowGroup, Segments, Sidebar } from "@/ui";
 
@@ -10,14 +8,13 @@ const FILTERS: [Filter, string, string][] = [
   ["archived", "Archived", "No archived job."],
 ];
 
-/** The job list shows the filters Running, Open and Archived, a group per repo with its job rows, and the update time. On a phone it is the list screen, with the TOP row and the summary band. HOVER is the job under the pointer or focus. The list greys the row of the job that HOVER names. */
+/** The job list shows the filters Running, Open and Archived, a group per repo with its job rows, and the update time. On a phone it fills the screen's width. HOVER is the job under the pointer or focus. The list greys the row of the job that HOVER names. */
 export function JobList(props: {
   state: State;
   current: string | undefined;
   onPick: (id: string) => void;
   filter: Filter;
   onFilter: (f: Filter) => void;
-  top?: ReactNode;
   updated: number;
   phone?: boolean;
   hover?: string | null;
@@ -33,14 +30,6 @@ export function JobList(props: {
       ariaLabel="Jobs by repo"
       label="Jobs"
       full={phone}
-      head={
-        phone && (
-          <>
-            {props.top}
-            <Summary state={state} now={now} />
-          </>
-        )
-      }
       filter={<Segments label="Filter" items={FILTERS.map(([key, label]) => ({ key, label, count: filterCount(state, key) }))} value={filter} onChange={props.onFilter} />}
       footer={`Read-only · updated ${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`}
     >

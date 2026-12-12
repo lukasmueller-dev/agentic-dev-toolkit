@@ -1,44 +1,49 @@
 import type { ReactNode } from "react";
 import { useSettings, type State } from "@/api";
+import { TitleRow } from "@/ui";
 
+/** A key/value line: the NAME at the left, the muted TEXT beside it. */
 function Line({ name, text }: { name: ReactNode; text?: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col border-t border-line px-4 py-3 first:border-t-0 max-lg:min-h-11 max-lg:px-3.5">
-      <span className="font-semibold max-lg:text-[17px] max-lg:leading-6">{name}</span>
-      {text && <span className="text-muted max-lg:text-[15px] max-lg:leading-[21px]">{text}</span>}
+    <div className="grid min-w-0 grid-cols-[140px_minmax(0,1fr)] gap-x-4 py-1.5 max-lg:min-h-11 max-lg:grid-cols-[104px_minmax(0,1fr)] max-lg:items-center">
+      <span className="font-semibold">{name}</span>
+      {text && <span className="text-muted">{text}</span>}
     </div>
   );
 }
 
+/** A mono upper-case label over its lines. Settings draws a hairline between the groups. */
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className="flex flex-col gap-2">
-      <h2 className="m-0 font-mono text-label font-semibold text-muted uppercase">{title}</h2>
-      <div className="flex flex-col rounded-sm border border-line bg-white">{children}</div>
+    <section aria-label={title} className="flex flex-col gap-1 py-5 first:pt-0">
+      <h2 className="m-0 py-1 font-mono text-label font-semibold text-muted uppercase">{title}</h2>
+      {children}
     </section>
   );
 }
 
-/** Read-only view of Queue, Toolkit and Session servers. A session changes them with `vibe queue conf` or `agentic-dev update`. */
-export function Settings({ state }: { state: State }) {
+/** Read-only view of Queue, Toolkit and Session servers, flat on the ground. A session changes them with `vibe queue conf` or `agentic-dev update`. PHONE: the title row. */
+export function Settings({ state, phone }: { state: State; phone: boolean }) {
   const settings = useSettings().data;
   const toolkit = settings?.commit
     ? `At ${settings.commit}${settings.toolkit.length ? `: ${settings.toolkit.join("; ")}` : ", up to date with origin"}.`
     : undefined;
   return (
-    <div className="flex max-w-3xl flex-col gap-10 max-lg:gap-5">
-      <h1 className="m-0 text-[26px] leading-8 font-semibold tracking-[-0.02em] max-lg:text-[22px] max-lg:leading-7">Settings</h1>
-      <Group title="Queue">
-        <Line name="Claude limit" text={state.limit ? `Usage limit or API error: no start before ${new Date(state.limit * 1000).toLocaleString()}.` : "None now."} />
-        <Line name="Config" text={`Key=value lines in ${settings?.conf ?? "~/.config/vibe"}/queue.conf.`} />
-      </Group>
-      <Group title="Toolkit">
-        <Line name="Version" text={toolkit} />
-      </Group>
-      <Group title="Session servers">
-        {settings?.servers.map((s) => <Line key={s} name={<code className="font-mono">{s}</code>} />)}
-        {settings && settings.servers.length === 0 && <p className="m-0 px-4 py-3 text-muted max-lg:px-3.5">No claude-rc@ unit file.</p>}
-      </Group>
+    <div className="flex max-w-3xl flex-col gap-8 max-lg:gap-5">
+      {phone ? <TitleRow title="Settings" /> : <h1 className="m-0 text-[26px] leading-8 font-semibold tracking-[-0.02em]">Settings</h1>}
+      <div className="flex flex-col divide-y divide-line">
+        <Group title="Queue">
+          <Line name="Claude limit" text={state.limit ? `Usage limit or API error: no start before ${new Date(state.limit * 1000).toLocaleString()}.` : "None now."} />
+          <Line name="Config" text={`Key=value lines in ${settings?.conf ?? "~/.config/vibe"}/queue.conf.`} />
+        </Group>
+        <Group title="Toolkit">
+          <Line name="Version" text={toolkit} />
+        </Group>
+        <Group title="Session servers">
+          {settings?.servers.map((s) => <Line key={s} name={<code className="font-mono">{s}</code>} />)}
+          {settings && settings.servers.length === 0 && <p className="m-0 py-1.5 text-muted">No claude-rc@ unit file.</p>}
+        </Group>
+      </div>
     </div>
   );
 }

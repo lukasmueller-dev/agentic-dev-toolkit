@@ -7,21 +7,7 @@ import { Phone } from "@/components/Phone";
 import { Recurring } from "@/components/Recurring";
 import { Settings } from "@/components/Settings";
 import { babysitLink, summary, type Filter } from "@/lib/view";
-import { Bar, Chip, cn, Icon, TabBar, Tabs } from "@/ui";
-
-const PHONE = "(max-width: 1023px)";
-
-/** True while the page is one column (a phone). */
-function usePhone() {
-  const [phone, setPhone] = useState(() => matchMedia(PHONE).matches);
-  useEffect(() => {
-    const m = matchMedia(PHONE);
-    const on = () => setPhone(m.matches);
-    m.addEventListener("change", on);
-    return () => m.removeEventListener("change", on);
-  }, []);
-  return phone;
-}
+import { Bar, Chip, cn, Icon, PhonePage, TabBar, Tabs, TitleRow, usePhone } from "@/ui";
 
 const TABS = [
   ["", "Home", "house"],
@@ -30,6 +16,20 @@ const TABS = [
 ] as const;
 
 const tabOf = () => (location.hash.replace(/^#\/?/, "") === "recurring" ? "recurring" : location.hash.replace(/^#\/?/, "") === "settings" ? "settings" : "");
+
+/** The counts in one line: need you, a filled ink pill while above 0, then running, waiting and merged today. A count above 0 is semibold. */
+function Counts({ s, className }: { s: ReturnType<typeof summary>; className: string }) {
+  const counts: [number, string][] = [[s.needs, "need you"], [s.run, "running"], [s.wait, "waiting"], [s.merged, "merged today"]];
+  return (
+    <ul aria-label="Summary" className={cn("m-0 flex list-none items-center text-[13px] text-muted", className)}>
+      {counts.map(([n, label], i) => (
+        <li key={label} className={cn(i === 0 && n > 0 && "rounded-sm bg-ink px-2 leading-6 text-ground")}>
+          <span className={cn("tabular-nums", n > 0 && "font-semibold", n > 0 && i > 0 && "text-ink")}>{n}</span> {label}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 // From the Sidebar's edge to the job text: the article's 48 px padding, and half the space beside the article once it centers (1960 px = 280 + 1680).
 const INSET = "calc(48px + max(0px, (100vw - 1960px) / 2))";
@@ -60,7 +60,13 @@ export function App() {
       The queue state did not load: {state.error.message}
     </p>
   );
-  const other = state.data && tab === "recurring" ? <Recurring rows={state.data.recurring} phone={phone} /> : state.data && tab === "settings" ? <Settings state={state.data} /> : null;
+  const s = state.data && summary(state.data, Date.now() / 1000);
+  const other =
+    state.data && tab === "recurring" ? (
+      <Recurring rows={state.data.recurring} phone={phone} next={s && `${s.nextLabel}: ${s.next}`} />
+    ) : state.data && tab === "settings" ? (
+      <Settings state={state.data} phone={phone} />
+    ) : null;
 
   const babysitChip = babysit && (
     <Chip
@@ -92,38 +98,45 @@ export function App() {
 
   // Phone: the list, one job, Recurring or Settings, above the tab bar.
   if (phone) {
-    // Home on a job screen goes back, as "‹ repo" does, because a link would keep the job's history entry.
+    // Home on a job screen goes back, as "‹ Home" does, because a link would keep the job's history entry.
     const home = (e: React.MouseEvent) => {
       if (!history.state?.job) return;
       e.preventDefault();
       history.back();
     };
-    const top = (
-      <div className="flex items-center gap-2 px-1">
-        <span className="text-[15px] font-bold">agentic-dev</span>
-        {paused}
-        <span className="ml-auto">{babysitChip}</span>
+    const top = s && (
+      <div className="flex flex-col gap-1">
+        <TitleRow
+          title={<span className="font-mono">agentic-dev</span>}
+          chips={
+            <>
+              {paused}
+              {babysitChip}
+            </>
+          }
+        />
+        {/* flex-wrap: a screen under 360 px wraps the line rather than scroll sideways */}
+        <Counts s={s} className="flex-wrap gap-x-4 gap-y-1" />
       </div>
     );
     return (
-      <div className="box-border flex min-h-dvh flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
-        {error && <div className="px-5 pt-4">{error}</div>}
+      <PhonePage
+        tabBar={<TabBar items={TABS.map(([key, label, icon]) => ({ key, label, href: `#/${key}`, icon: <Icon name={icon} size={22} />, current: tab === key, onClick: key === "" ? home : undefined }))} />}
+      >
+        {error && <div className="pt-4">{error}</div>}
         {state.data && tab === "" && <Phone state={state.data} top={top} updated={state.dataUpdatedAt} filter={filter} onFilter={setFilter} />}
-        {other && <main className="flex flex-1 flex-col gap-4 px-5 pt-6 pb-10">{other}</main>}
-        <TabBar items={TABS.map(([key, label, icon]) => ({ key, label, href: `#/${key}`, icon: <Icon name={icon} size={22} />, current: tab === key, onClick: key === "" ? home : undefined }))} />
-      </div>
+        {other && <main className="flex flex-1 flex-col pb-10">{other}</main>}
+      </PhonePage>
     );
   }
 
   // The desk shows the bar, then the Home, Recurring or Settings tab. The Home tab holds the job list and one job or all jobs.
-  const s = state.data && summary(state.data, Date.now() / 1000);
-  const counts: [number, string][] = s ? [[s.needs, "need you"], [s.run, "running"], [s.wait, "waiting"], [s.merged, "merged today"]] : [];
   return (
     <div className="box-border flex h-dvh flex-col">
       <Bar
         inset={INSET}
         brand={
-          <a href="#/" onClick={close} className="text-[14px] font-semibold tracking-[-0.01em] text-ink no-underline">
+          <a href="#/" onClick={close} className="font-mono text-[14px] font-semibold text-ink no-underline">
             agentic-dev
           </a>
         }
@@ -150,15 +163,7 @@ export function App() {
         middle={
           <>
             {paused && <span className="ml-4">{paused}</span>}
-            {s && (
-              <ul aria-label="Summary" className="m-0 ml-auto flex list-none items-center gap-5 py-0 pr-0 pl-6 text-[13px] text-muted">
-                {counts.map(([n, label], i) => (
-                  <li key={label} className={cn(i === 0 && n > 0 && "rounded-sm bg-ink px-2 leading-6 text-ground")}>
-                    <span className={cn("tabular-nums", n > 0 && "font-semibold", n > 0 && i > 0 && "text-ink")}>{n}</span> {label}
-                  </li>
-                ))}
-              </ul>
-            )}
+            {s && <Counts s={s} className="ml-auto gap-5 pl-6" />}
           </>
         }
         actions={babysitChip}
