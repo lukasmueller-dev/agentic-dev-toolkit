@@ -674,7 +674,8 @@ install_gemini_wandb() {
   fi
 
   local key=""
-  key="$(sed -n 's/^WANDB_API_KEY=//p' "$GEMINI_SECRETS" 2>/dev/null | tail -n 1 | tr -d '\r' || true)"
+  # Whitespace around the line and the value goes, as systemd does for claude-rc@ (a CR counts as whitespace).
+  key="$(sed -n -E 's/^[[:space:]]*WANDB_API_KEY=[[:space:]]*(.*[^[:space:]])?[[:space:]]*$/\1/p' "$GEMINI_SECRETS" 2>/dev/null | tail -n 1 || true)"
   case "$key" in
     \"*\" | \'*\') # quoted, as systemd and a shell read it
       key="${key#?}"

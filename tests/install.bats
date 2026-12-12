@@ -780,6 +780,27 @@ mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   [ "$(mode "$f")" = 600 ]
 }
 
+@test "gemini wandb: whitespace around the line and the value is not part of the key, as in systemd" {
+  local r f="$HOME/.gemini/config/mcp_config.json"
+  r="$(fake_repo)"
+  mkdir -p "$HOME/.config/vibe"
+  printf '  WANDB_API_KEY=abc \t\r\n' >"$HOME/.config/vibe/secrets.env" # indented, trailing blank, CRLF
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  jq -e '.mcpServers.wandb.headers.Authorization == "Bearer abc"' "$f"
+
+  printf 'WANDB_API_KEY= "q-key" \n' >"$HOME/.config/vibe/secrets.env" # quoted, blanks outside the quotes
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  jq -e '.mcpServers.wandb.headers.Authorization == "Bearer q-key"' "$f"
+
+  printf 'WANDB_API_KEY=   \n' >"$HOME/.config/vibe/secrets.env" # blanks only: no key, the entry stays
+  run "$r/install.sh" gemini
+  [ "$status" -eq 0 ]
+  [[ "$(printf '%s\n' "$output" | plain)" == *"no WANDB_API_KEY= line"* ]] || false
+  jq -e '.mcpServers.wandb.headers.Authorization == "Bearer q-key"' "$f"
+}
+
 @test "gemini wandb: no key, no entry: a warning, and the file stays as it is" {
   local r f="$HOME/.gemini/config/mcp_config.json"
   r="$(fake_repo)"
