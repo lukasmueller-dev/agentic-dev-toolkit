@@ -46,6 +46,7 @@ export function Home({ state, now, hover, onHover, onPick }: { state: State; now
                           <li key={m.job.id} className="flex">
                             <button
                               type="button"
+                              data-job={m.job.id}
                               title={text}
                               aria-label={text}
                               onClick={() => onPick(m.job.id)}

@@ -168,6 +168,23 @@ test("Desk, no job open: a row hover rings its mark and dashes the boxes of the 
   await expect(side(page).getByRole("button", { name: /Train the small model/ })).toHaveCSS("background-color", "rgb(232, 228, 217)"); // bg-hover
 });
 
+test("Desk, no job open: a poll that moves the hovered job to another box clears the ring, the grey row and the dashed boxes", async ({ page }) => {
+  await open(page);
+  const TRAIN = /^Train the small model/; // the last mark of the Agent box, so no other mark moves under the pointer
+  const marks = (box: string) => home(page).locator("li[data-box]").filter({ hasText: new RegExp(`^${box}`) }).getByRole("button", { name: TRAIN });
+  const row = side(page).getByRole("button", { name: /Train the small model/ });
+  await marks("Agent").hover();
+  await expect(marks("Agent")).toHaveCSS("box-shadow", /rgb\(31, 29, 26\) 0px 0px 0px 3px$/);
+  await expect(row).toHaveCSS("background-color", "rgb(232, 228, 217)");
+  await expect(home(page).locator(".graph-box-dashed").first()).toBeVisible();
+  const steps = [at("agent", "done", "20261209-130000-lab-train"), at("gate", "running", "20261209-130000-lab-train"), at("pr", "todo", null)];
+  await page.route("**/dev/api/state", (r) => r.fulfill({ json: { ...STATE, jobs: STATE.jobs.map((j) => (j.id.endsWith("-lab-train") ? { ...j, steps } : j)) } }));
+  await expect(marks("Checks")).toBeVisible({ timeout: 8000 }); // the pointer stays where the old mark was
+  await expect(marks("Checks")).toHaveCSS("box-shadow", "none");
+  await expect(row).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(home(page).locator(".graph-box-dashed")).toHaveCount(0);
+});
+
 test("Desk, no job open: the link into a box with a running job flows, and stands still with reduced motion", async ({ page }) => {
   await open(page, withSteps([at("agent", "done", DOCS), at("gate", "running", DOCS), at("pr", "todo", null)]));
   const flow = home(page).locator('[data-link="flow"]');

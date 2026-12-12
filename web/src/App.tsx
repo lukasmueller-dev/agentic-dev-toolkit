@@ -84,6 +84,11 @@ export function App() {
     if (state.data && picked && !current) setPicked(null);
   }, [state.data, picked, current]);
   const close = () => setPicked(null);
+  // React fires no leave event for a mark or row that a poll unmounts under the pointer: after the data changes, keep the hover only while an element of that job has the pointer or the focus.
+  useEffect(() => {
+    const held = new Set([...document.querySelectorAll<HTMLElement>("[data-job]:is(:hover, :focus)")].map((e) => e.dataset.job));
+    setHover((h) => (h && held.has(h) ? h : null));
+  }, [state.data]);
 
   // Phone: the list, one job, Recurring or Settings, above the tab bar.
   if (phone) {
