@@ -924,6 +924,10 @@ test.describe("a phone, 390x844", () => {
     expect((await next.boundingBox())!.y).toBeGreaterThan((await title.boundingBox())!.y);
     expect((await page.getByRole("region", { name: "thesis" }).boundingBox())!.y).toBeGreaterThan((await next.boundingBox())!.y);
     await expect(page.getByRole("main").locator(".bg-white")).toHaveCount(0); // flat: no white box
+    const bad = { ...STATE.recurring[0], next_run: null, state: "invalid" as const };
+    await page.route("**/dev/api/state", (r) => r.fulfill({ json: { ...STATE, recurring: [bad, { ...bad, job: "proofread" }] } }));
+    await page.reload();
+    await expect(page.getByRole("main").getByText("2 recurring jobs are invalid", { exact: true })).toBeVisible(); // no label before it
     await page.route("**/dev/api/state", (r) => r.fulfill({ json: { ...STATE, recurring: [{ ...STATE.recurring[1], repo: "/home/me/github/agentic-development-toolkit-with-a-long-name" }] } }));
     await page.reload();
     await expect(next).toContainText("proofread (agentic-development-toolkit-with-a-long-name)");

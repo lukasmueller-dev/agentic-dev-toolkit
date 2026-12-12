@@ -63,7 +63,7 @@ export function App() {
   const s = state.data && summary(state.data, Date.now() / 1000);
   const other =
     state.data && tab === "recurring" ? (
-      <Recurring rows={state.data.recurring} phone={phone} next={s && `${s.nextLabel}: ${s.next}`} />
+      <Recurring rows={state.data.recurring} phone={phone} next={s && (s.nextLabel ? `${s.nextLabel}: ${s.next}` : s.next)} />
     ) : state.data && tab === "settings" ? (
       <Settings state={state.data} phone={phone} />
     ) : null;
