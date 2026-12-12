@@ -409,6 +409,15 @@ pr_title_fallback() {
   echo "agent(${b#jobs/}): ${r:-${1##*/}}" | cut -c 1-60
 }
 
+# The check output files: the gate and check= exit codes after the agent (-agent) and at the end, each with its log.
+CHECK_FILES=(gate gate.log check check.log gate-agent gate-agent.log check-agent check-agent.log)
+
+# checks_clear JOB — deletes JOB's check output files.
+checks_clear() {
+  local f
+  for f in "${CHECK_FILES[@]}"; do rm -f "$1/$f"; done
+}
+
 # job_gate JOB [SUF] — run origin's `.vibe-jobs/gate` (default branch, a fresh
 # fetch: never the worktree or a ref the job could move) in the job's worktree,
 # unsandboxed, under the hang guard. Exit code: JOB/gate<SUF>; output: JOB/gate<SUF>.log (`$ <command>`, or `$ .vibe-jobs/gate` and the script, then the output).
@@ -841,8 +850,8 @@ job_requeue() {
       if [[ -f "$p/$x" ]]; then cp "$p/$x" "$d/$x"; else rm -f "${d:?}/$x"; fi
     done
   fi
-  rm -f "$d/pid" "$d/findings" "$d/verdicts" "$d/agent/verdicts" "$d/gate" "$d/gate.log" "$d/check" "$d/check.log" \
-    "$d/gate-agent" "$d/gate-agent.log" "$d/check-agent" "$d/check-agent.log" "$d/verify"
+  rm -f "$d/pid" "$d/findings" "$d/verdicts" "$d/agent/verdicts" "$d/verify"
+  checks_clear "$d"
 }
 
 # at_time EPOCH [FORMAT] — EPOCH in FORMAT (default YYYY-MM-DD HH:MM), GNU or BSD date, C locale.
@@ -1251,7 +1260,8 @@ hung() {
 # job_quiet JOB — seconds since the newest write to one of JOB's logs.
 job_quiet() {
   local f t m=0
-  for f in log review.json verify.json gate.log check.log gate-agent.log check-agent.log; do
+  for f in log review.json verify.json "${CHECK_FILES[@]}"; do
+    [[ "$f" == log || "$f" == *.json || "$f" == *.log ]] || continue # an exit-code file is no output
     [[ -e "$1/$f" ]] || continue
     t="$(mtime "$1/$f")"
     if ((t > m)); then m="$t"; fi
@@ -1515,8 +1525,8 @@ cmd_queue_run() {
             # Died once (oomd, reboot): run again in its own worktree, one time.
             date '+%F %T' >"$d/requeued"
             # Else the queue page shows the dead run's checks while the job waits and runs again.
-            rm -f "$d/gate" "$d/gate.log" "$d/check" "$d/check.log" "$d/repairing" \
-              "$d/gate-agent" "$d/gate-agent.log" "$d/check-agent" "$d/check-agent.log" "$d/check-repair"
+            rm -f "$d/repairing" "$d/check-repair"
+            checks_clear "$d"
             echo queued >"$d/status"
             echo "job process died — re-queued once" >"$d/note"
             rm -f "$d/pid"
