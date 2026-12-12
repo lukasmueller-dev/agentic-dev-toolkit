@@ -83,16 +83,27 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   The first tab's text starts at the job area's text edge. Below about 1120 px, or 1180 px with "Paused", the tabs move left, so the bar fits.
   The Recurring tab shows the date of the next recurring run, `Dec 12`. Its hover text names the job and the repo. If all recurring jobs are invalid, the tab shows their number, for example `3 invalid`.
   The counts: need you, running, waiting and merged today. Need you is a filled ink chip while it is above 0.
-- Home: the job list at the left, 280 px wide, and the job area, which shows one job. The page opens on the first job that needs you, else the first running job, else the newest. A poll or a filter does not change which job the page shows.
+- Home: the job list at the left, 280 px wide, and the job area. The page opens on Home with no job open.
+  A click on a job row opens the job. A click on the open job's row, on the Home tab or on "agentic-dev" closes it.
+  A poll or a filter does not open or close a job. A job that leaves the state closes.
 - Recurring: one table of the recurring jobs, with a group row per repo. A phone shows a list per repo.
 - Job list, top to bottom: the label "Jobs", the filters, one group per repo, then "Read-only · updated HH:MM".
   - Filters: Running, Open and Archived, with counts. One filter is always on; Open is the default. The Archived filter shows `archived`, `merged` and `closed` jobs, newest first.
   - Repo group: the name in mono capitals with its row count, then "Next merge: …" if a ready PR has no block other than `manual`. A click on the name folds the rows. The Archived filter hides "Next merge".
-  - Job row, two lines: the mark, the title and the state word, then the stage name and the time. The shown job's row is grey.
+  - Job row, two lines: the mark, the title and the state word, then the stage name and the time. The open job's row is grey.
 - Babysit link: "Babysit session" links the babysit session. Its dot blinks while the session is `busy`, is ink when `idle` and grey when `unknown`. Desk: `claude://claude.ai/code/<id>`; phone: `https://claude.ai/code/<id>`.
   No babysit or a `gone` one: "New babysit session" opens `claude://code/new?q=<start prompt>`; a phone copies the start prompt and opens `https://claude.ai/code`.
 - Row order in a repo: needs you or failed; running; queued or staged; done; newest id first within each.
 - Next merge: the repo's ready PRs in the order of the last merge pass. A manual PR reads "by hand".
+- Home with no job open, top to bottom:
+  - The header: "<n> repos" in mono, the repos of the open jobs, above the title "All jobs".
+  - The Pipeline: a band over the full width with a box per stage of the open jobs, or of all jobs if none is open. No job: "No job yet."
+    Order: Agent, Checks, `/code-review`, `/unslop`, `/verify-*`, `/blast-radius`, other skills in the order found, Checks, PR, Merge. A stage that is `skip` in a job adds no box.
+    A box shows the stage icon, the name, the count and a mark per job; a click on a mark opens its job. A box with count 0 is grey.
+    The count: an open job that started is in its focus stage, and a done job that waits for its merge is in PR. A queued or staged job is in no box.
+    The link into a box with a running job moves. Pointer or focus on a job row rings its mark and dashes each box of a stage the job does not have. Pointer on a mark greys its row.
+  - Jobs running, last 24 h: a strip of 48 cells of 30 min. A cell is darker for more running jobs, from light grey at 0 to near ink at 8, `RUN_MAX` of `bin/vibe`.
+    Under the strip: a grey mark per PR merged in the 24 h, then the times 00:00, 06:00, 12:00, 18:00 and "now".
 - Job area, top to bottom:
   - The header: the repo name in mono above the title. The buttons "Config and prompt" and "PR #n ↗" are at the right of the first title line. Under the title is a grey line with the `source` of a job that a session did not add (see `from=` in Layout). A job a session added has none. Below that are the job badge and a mono line with the branch, the stage and the time.
   - "Config and prompt" opens a window with each `key=value` line of the `job` file, then `spec.md` if the job has one, and `prompt.md`. Esc, the `Esc ×` button and a click outside close the window.
