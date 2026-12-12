@@ -131,7 +131,7 @@
             "additionalProperties": false,
             "properties": {
               "mode": { "enum": ["auto", "manual"], "description": "merge= of the job file; manual: the runner never merges the PR" },
-              "blocks": { "type": "array", "items": { "enum": ["line", "findings", "protect", "manual", "checks", "conflict", "merge"] }, "description": "each keeps the PR open: a needs-you file on the branch, open findings or a failed last review round, a .vibe-jobs/protect path, merge=manual, a red check, a conflict its one repair did not solve, a gh pr merge GitHub refused" },
+              "blocks": { "type": "array", "items": { "enum": ["line", "findings", "protect", "manual", "checks", "conflict", "merge"] }, "description": "each keeps the PR open: an open needs-you line with options on the branch (a note does not block), open findings or a failed last review round, a .vibe-jobs/protect path, merge=manual, a red check, a conflict its one repair did not solve, a gh pr merge GitHub refused" },
               "order": { "type": ["integer", "null"], "description": "its place in the trial-merge order onto the default branch; null: it conflicts" },
               "conflicts": { "type": "array", "items": { "type": "string" }, "description": "job ids of PRs earlier in the order it conflicts with, or main" }
             }
