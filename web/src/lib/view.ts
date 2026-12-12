@@ -456,7 +456,7 @@ export function summary(state: State, now: number) {
     wait,
     merged,
     next: first ? `${first.job} (${repoName(first.repo)}) on ${first.next_run}` : none,
-    nextLabel: first ? "Next recurring run" : null, // with no run, NEXT says why on its own
+    nextLabel: first ? "Next recurring run" : null, // with no valid run, `next` holds the reason, so there is no label
     nextTab: ymd ? `${MONTHS[+ymd[1] - 1]} ${+ymd[2]}` : state.recurring.length ? `${state.recurring.length} invalid` : null,
   };
 }

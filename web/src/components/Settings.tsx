@@ -22,7 +22,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Read-only view of Queue, Toolkit and Session servers, flat on the ground. A session changes them with `vibe queue conf` or `agentic-dev update`. PHONE: the title row. */
+/** Read-only view of Queue, Toolkit and Session servers, with no box. A session changes them with `vibe queue conf` or `agentic-dev update`. PHONE: the title row. */
 export function Settings({ state, phone }: { state: State; phone: boolean }) {
   const settings = useSettings().data;
   const toolkit = settings?.commit

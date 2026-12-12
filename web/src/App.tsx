@@ -17,7 +17,7 @@ const TABS = [
 
 const tabOf = () => (location.hash.replace(/^#\/?/, "") === "recurring" ? "recurring" : location.hash.replace(/^#\/?/, "") === "settings" ? "settings" : "");
 
-/** The counts in one line: need you, a filled ink pill while above 0, then running, waiting and merged today. A count above 0 is semibold. */
+/** The four counts in one line: need you, running, waiting and merged today. Need you is a filled ink pill while it is above 0. A count above 0 is semibold. */
 function Counts({ s, className }: { s: ReturnType<typeof summary>; className: string }) {
   const counts: [number, string][] = [[s.needs, "need you"], [s.run, "running"], [s.wait, "waiting"], [s.merged, "merged today"]];
   return (
@@ -115,7 +115,7 @@ export function App() {
             </>
           }
         />
-        {/* flex-wrap: a screen under 360 px wraps the line rather than scroll sideways */}
+        {/* flex-wrap keeps a screen under 360 px from scrolling sideways. */}
         <Counts s={s} className="flex-wrap gap-x-4 gap-y-1" />
       </div>
     );
