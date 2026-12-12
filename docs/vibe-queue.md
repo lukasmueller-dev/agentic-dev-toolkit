@@ -79,14 +79,15 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
 
 - Parts: the UI kit in `web/src/ui/`. Its README tells how another app imports it.
 - Desk, 1024 px and wider: a top bar over the full width, then Home, Recurring or Settings. The page fills the screen width.
-- Top bar, one 56 px row: "agentic-dev", the tabs Home, Recurring and Settings as grey pills, a grey "Paused" while the queue is paused, the counts, then the babysit link. "agentic-dev" links to Home.
+- Top bar, one 56 px row: "agentic-dev" in mono, the tabs Home, Recurring and Settings as grey pills, a grey "Paused" while the queue is paused, the counts, then the babysit link. "agentic-dev" links to Home.
   The first tab's text starts at the job area's text edge. Below about 1120 px, or 1180 px with "Paused", the tabs move left, so the bar fits.
   The Recurring tab shows the date of the next recurring run, `Dec 12`. Its hover text names the job and the repo. If all recurring jobs are invalid, the tab shows their number, for example `3 invalid`.
   The counts: need you, running, waiting and merged today. Need you is a filled ink chip while it is above 0.
 - Home: the job list at the left, 280 px wide, and the job area. The page opens on Home with no job open.
   A click on a job row opens the job. A click on the open job's row, on the Home tab or on "agentic-dev" closes it.
   A filter does not open or close a job. A poll does not open a job. A poll that drops the open job from the queue state closes it.
-- Recurring: one table of the recurring jobs, with a group row per repo. A phone shows a list per repo.
+- Recurring: one table of the recurring jobs, with a group row per repo. A phone shows a flat list per repo.
+- Settings: Queue, Toolkit and Session servers. Each group is a mono label over key/value lines, with no box.
 - Job list, top to bottom: the label "Jobs", the filters, one group per repo, then "Read-only · updated HH:MM".
   - Filters: Running, Open and Archived, with counts. One filter is always on; Open is the default. The Archived filter shows `archived`, `merged` and `closed` jobs, newest first.
   - Repo group: the name in mono capitals with its row count, then "Next merge: …" if a ready PR has no block other than `manual`. A click on the name folds the rows. The Archived filter hides "Next merge".
@@ -113,7 +114,7 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   - A queued job also shows whether it waits for a free slot or for the merge of the job in `wait=`.
   - One Needs-you box per item.
   - The Pipeline: a graph band over the full width of the job area. The open box shows the stage's evidence.
-  - The live log, closed by default. A click on its header opens or closes it.
+  - The live log, closed by default. A click on its mono label opens or closes it.
   - The PR text in a panel: Changed, Why and Trust, with the details folded.
 
 - Needs you (`needs_you[]` of `vibe queue state`): `line`, an open line of a job's `needs-you` file with options at its end as `[a] [b]` (one item per line); `failed`, a job that ended failed, blocked or skipped, whose verify step failed, or whose push or PR failed; `merge`, a PR the merge pass blocks; `conflict`, a PR whose conflict repair failed.
@@ -136,9 +137,11 @@ The page is a read-only monitor. A session acts on the queue: `dev-queue-add` ad
   No state colors: labels, marks, badges, graph links and the phone's pipeline line are ink or grey. Blue marks only hyperlinks, focus, the open box and the current phone tab.
   The page is flat, with 4 px corners. Only the open box and the window have a shadow.
 - Stage evidence: the open box shows it. The page fetches it when the box opens, and every 3 s while the step runs. Without evidence, the page reads "No evidence yet." Agent: the `result` line. A review skill: each round's section of `round-details.md`. `app`, `blast-radius`: the `**V**` section. Checks after Agent: the last 20 lines of `gate-agent.log` and `check-agent.log`. Checks before PR: the same of `gate.log` and `check.log`. PR: a pointer to the PR text; a report job: `report.md`. Merge: the merge line in words.
-- Phone, below 1024 px: a list screen and a job screen, and a tab bar at the bottom for Home, Recurring and Settings. The list screen starts with a top row that holds the babysit link. Below it are the summary band, the filters and the repo groups with the two-line job rows.
-  The summary band holds Need you, Running, Waiting, PRs merged today and the next recurring run. Its cells wrap.
-  The job screen has a "‹ repo" back link, the title, the buttons "Config and prompt" and "PR #n ↗" below it, the badge and a vertical pipeline. The "Config and prompt" window fills the screen. A tap on a stage row shows its evidence below it. Back, "‹ repo" and Home in the tab bar close the job screen. A tab opens at its top.
+- Phone, below 1024 px (`usePhone()` of the kit): a list screen, a job screen and a tab bar at the bottom for Home, Recurring and Settings. Each tab screen starts with a 22 px title row. A tab opens at its top.
+  Home: the title row "agentic-dev" in mono with the babysit link, one line of counts as in the top bar, then the job list at the full width.
+  Recurring: the title row, a muted line with the next recurring run, then the flat groups. Settings: the title row, then the groups.
+  The job screen: "‹ Home", the repo line over the title, the buttons "Config and prompt" and "PR #n ↗" under the title, the badge and a vertical pipeline.
+  The "Config and prompt" window fills the screen, and its close button shows only ×. A tap on a stage row shows its evidence below it. Back, "‹ Home" and Home in the tab bar close the job screen.
 
 The API, server only: `bin/vibe-web` answers GET only; set `web_login` in `queue.conf` first.
 
