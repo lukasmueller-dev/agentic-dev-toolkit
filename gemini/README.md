@@ -77,11 +77,11 @@ Arguments and fence: the head comment and the `deny` list of [`vibe-job.sh`](vib
 - Not checked: what `agy` does with `--model sonnet`.
 - Checked with `agy` 1.5.29 on 2026-12-12, with a dummy key and a local MCP server:
   - `agy mcp add` writes `{"mcpServers": {"<name>": {"disabled": false, "headers": {"Authorization": "Bearer …"}, "serverUrl": "…"}}}`.
-  - Under `--sandbox`, `agy` connects to the server and the call returns its result.
+  - Under `--sandbox`, `agy` connects to the server and the tool call returns its result.
   - `agy` writes a tool cache at `~/.gemini/antigravity-cli/mcp/<server>/<tool>.json`.
   - `agy` does not expand `${WANDB_API_KEY}` in an MCP header.
   - `--settings` refuses `mcpServers`.
-  - Headless mode refuses an MCP call with no allow rule. `mcp(<server>)` does not match; `mcp(<server>/*)` does.
+  - Headless mode refuses a tool call with no allow rule. `mcp(<server>)` does not match; `mcp(<server>/*)` does.
   - A sandboxed command does not see `mcp_config.json` (`No such file or directory`).
   - Headless mode refuses a `read_file` of `mcp_config.json`.
   - A sandboxed command sees `WANDB_API_KEY` of the `agy` environment.

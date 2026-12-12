@@ -21,8 +21,8 @@ contract and the installer's auto-discovery rules.
 ## Key decisions
 
 - 2026-12-12: **a Gemini member reads W&B through an `mcp_config.json` entry**: `./install.sh gemini` writes the key into
-  the entry, because `agy` expands no variable. All repos share one key. The job allows 16 W&B read tools by name, denies
-  `read_file` of `mcp_config.json` and starts `agy` without `WANDB_API_KEY`.
+  the entry, because `agy` expands no variable in an MCP header. All repos share one key. The job allows 16 W&B read
+  tools by name, denies `read_file` of `mcp_config.json` and starts `agy` without `WANDB_API_KEY`.
   Traps: `gemini/README.md`; decisions: PR for `gemini-wandb`.
 - 2026-12-12: **the runner is the one source of the job model**: `bin/vibe-state` reads only the files and the environment
   the runner gives it, and the page only shows the JSON. `bin/vibe-web` keeps its own `qconf` for `web_port` and
