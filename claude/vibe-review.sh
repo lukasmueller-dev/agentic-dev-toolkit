@@ -20,6 +20,8 @@ script_dir() {
 dir="$1" name="$2" model="${3:-sonnet}" level="${4:-high}" base="$5" step="${6:-code}"
 job="${VIBE_JOB_DIR:?}"
 here="$(script_dir)"
+# shellcheck disable=SC1091  # path only exists at runtime, resolved above
+. "$here/vibe-claude.sh"
 schema='{"type":"object","required":["findings"],"properties":{"findings":{"type":"array","items":{"type":"object","required":["file","summary","failure_scenario"],"properties":{"file":{"type":"string"},"line":{"type":"integer"},"summary":{"type":"string"},"failure_scenario":{"type":"string"}}}}}}'
 system="Return the verified findings only through the structured output: one entry per finding, most severe first, with file, line, a one-sentence summary and a concrete failure_scenario. Return an empty findings list when there are none."
 if [[ "$step" == unslop ]]; then
@@ -36,17 +38,6 @@ else
   prompt="Run /code-review $level origin/$base...HEAD. Then return its findings through the structured output."
 fi
 
-# Export the long-lived `claude setup-token` token if its file exists.
-token="$HOME/.config/vibe/claude-token"
-if [[ -f "$token" ]]; then
-  CLAUDE_CODE_OAUTH_TOKEN="$(cat "$token")"
-  export CLAUDE_CODE_OAUTH_TOKEN
-fi
 cd "$dir"
-exec claude -p --model "$model" --name "$name" \
-  --disallowedTools Edit,Write,NotebookEdit \
-  --permission-mode auto --permission-prompts none \
-  --settings "$here/vibe-job-settings.json" \
-  --add-dir "$job" \
-  --append-system-prompt "$system" \
-  --output-format stream-json --verbose --json-schema "$schema" <<<"$prompt"
+exec claude -p --model "$model" --name "$name" --disallowedTools Edit,Write,NotebookEdit "${CLAUDE_FLAGS[@]}" \
+  --json-schema "$schema" --append-system-prompt "$system" <<<"$prompt"

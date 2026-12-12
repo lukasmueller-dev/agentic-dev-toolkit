@@ -18,6 +18,8 @@ script_dir() {
 
 dir="$1" name="$2" model="${3:-sonnet}" base="$4" kinds="$5"
 here="$(script_dir)"
+# shellcheck disable=SC1091  # path only exists at runtime, resolved above
+. "$here/vibe-claude.sh"
 schema='{"type":"object","required":["verdict","checks"],"properties":{"verdict":{"type":"string","enum":["pass","fail"]},"checks":{"type":"array","items":{"type":"object","required":["command","output"],"properties":{"command":{"type":"string"},"output":{"type":"string"}}}}}}'
 rules="You check a change; you do not change it. Change no tracked file, make no commit, and remove what you create in the worktree.
 Save evidence (screenshots, logs, transcripts) under ${VIBE_JOB_DIR:?}/evidence/.
@@ -36,17 +38,6 @@ if [[ ",$kinds," == *,blast-radius,* ]]; then
   rules+=$'\n\n'"$adapter"$'\n\n'"$skill"
 fi
 
-# Export the long-lived `claude setup-token` token if its file exists.
-token="$HOME/.config/vibe/claude-token"
-if [[ -f "$token" ]]; then
-  CLAUDE_CODE_OAUTH_TOKEN="$(cat "$token")"
-  export CLAUDE_CODE_OAUTH_TOKEN
-fi
 cd "$dir"
-exec claude -p --model "$model" --name "$name" \
-  --disallowedTools Edit,Write,NotebookEdit \
-  --permission-mode auto --permission-prompts none \
-  --settings "$here/vibe-job-settings.json" \
-  --add-dir "$VIBE_JOB_DIR" \
-  --output-format stream-json --verbose --json-schema "$schema" \
-  --append-system-prompt "$rules" <<<"$task Then return the verdict and the checks through the structured output."
+exec claude -p --model "$model" --name "$name" --disallowedTools Edit,Write,NotebookEdit "${CLAUDE_FLAGS[@]}" \
+  --json-schema "$schema" --append-system-prompt "$rules" <<<"$task Then return the verdict and the checks through the structured output."
