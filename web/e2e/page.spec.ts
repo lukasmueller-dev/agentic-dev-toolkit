@@ -823,6 +823,8 @@ test.describe("a phone, 390x844", () => {
     expect((await counts.first().boundingBox())!.y).toBeGreaterThan((await title.boundingBox())!.y); // under the title
     await expect(page.getByText("Next recurring run")).toHaveCount(0); // the next run is on Recurring
     expect((await title.boundingBox())!.x).toBe(20); // the page's 20 px side
+    expect(await list(page).getByRole("group", { name: "Filter" }).boundingBox()).toMatchObject({ x: 20, width: 350 }); // the filter track keeps the 20 px side
+    expect((await list(page).getByText(/^Read-only/).boundingBox())!.x).toBe(20); // so does the footer's hairline
     await expect(repos(page)).toHaveText([/^lab2Sweep/, /^thesis1Next merge: PR #31, by hand/, /^toolkit5fix\(lint\)/]);
     await expect(row(page, /Sweep the learning rate/)).toHaveText("Sweep the learning rateFailedAgent · ended 20 min ago");
     await expect(row(page, /hooks: one more guard/)).toContainText("Queued 50 min");
@@ -1016,8 +1018,11 @@ test.describe("a phone, 390x844", () => {
     await expect(page.getByRole("region", { name: "thesis" })).toContainText("proofread");
     await expect(page.getByRole("table")).toHaveCount(0);
     await page.screenshot({ path: "test-results/phone-recurring.png", fullPage: true });
+    // A server name with hyphens, as rc_servers in bin/vibe gives it, stays on one line.
+    await page.route("**/dev/api/settings", (r) => r.fulfill({ json: { commit: "1234abc", toolkit: [], servers: ["agentic-dev-toolkit"], conf: "~/.config/vibe" } }));
     await tabBar(page).getByRole("link", { name: "Settings" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
+    expect((await page.getByRole("region", { name: "Session servers" }).getByText("agentic-dev-toolkit").boundingBox())!.height).toBeLessThanOrEqual(24);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "22px");
     await expect(page.getByRole("region", { name: "Toolkit" })).toContainText("At 1234abc");
     await expect(page.getByRole("main").locator(".bg-white")).toHaveCount(0); // flat: no white box

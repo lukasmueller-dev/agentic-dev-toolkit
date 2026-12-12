@@ -6,14 +6,14 @@ export function Sidebar(props: { ariaLabel: string; label?: string; head?: React
   return (
     <nav
       aria-label={props.ariaLabel}
-      // full: -mx-2 puts a row's 8 px padding outside the page's 20 px edge.
+      // full: -mx-2 puts a row's 8 px padding outside the page's 20 px edge; the filter and the footer line stay inside it.
       className={cn("box-border flex flex-col gap-3", props.full ? "-mx-2 flex-1 bg-ground pb-5" : "w-[280px] flex-none overflow-y-auto border-r border-line bg-soft px-3 pt-4")}
     >
       {props.head}
       {props.label && <span className="px-2 font-mono text-label font-semibold text-muted uppercase">{props.label}</span>}
-      {props.filter}
+      {props.filter && <div className={cn(props.full && "px-2")}>{props.filter}</div>}
       <div className="flex flex-col gap-3">{props.children}</div>
-      {props.footer && <span className="mt-auto border-t border-line px-2 pt-2.5 pb-3 text-[12px] leading-[18px] text-muted tabular-nums">{props.footer}</span>}
+      {props.footer && <span className={cn("mt-auto border-t border-line pt-2.5 pb-3 text-[12px] leading-[18px] text-muted tabular-nums", props.full ? "mx-2" : "px-2")}>{props.footer}</span>}
     </nav>
   );
 }
