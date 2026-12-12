@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """vibe-state — the queue state as one JSON document on stdout; `vibe queue state` runs it.
 
-Reads $XDG_STATE_HOME/vibe (queue/, archive/ of the last day, paused, limit, fault, warn, babysit), ~/.config/vibe/queue.conf,
-the agent's sessions/*.json and the recurring-job rows `vibe queue state` passes in $VIBE_RECURRING (recurring_rows in bin/vibe); writes nothing.
+Reads $XDG_STATE_HOME/vibe (queue/, archive/ of the last day, paused, limit, fault, warn, babysit) and the agent's sessions/*.json; writes nothing.
+bin/vibe (vibe_state) passes its rules: $VIBE_AFTER, $VIBE_CHECK_STEPS, $VIBE_REVIEW_LEVEL, $VIBE_REVIEW_MODEL, and $VIBE_RECURRING (recurring_rows).
 Contract: docs/queue-state.schema.json. Standard library only: the symlink install has no venv.
 """
 import glob
@@ -15,7 +15,6 @@ import time
 
 ROOT = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "vibe")
 QDIR = os.path.join(ROOT, "queue")
-CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "vibe", "queue.conf")
 FINAL = {"done", "blocked", "failed", "skipped"}
 KEEP = 86400  # an archived job stays in jobs[] this long after the latest end, PR merge or PR close of its dirs, and while a queued job waits for it
 YOU = FINAL - {"done"}
@@ -52,20 +51,8 @@ def md_line(path, key):
     return m.group(1) if m else ""
 
 
-CONF_KEYS = keys(CONF)
-
-
-def conf(key, default):
-    v = re.sub(r"\s#.*", "", CONF_KEYS.get(key, "")).rstrip()
-    return v or default
-
-
 def status(d):
     return first(d, "status") or "queued"
-
-
-def verify_failed(d):
-    return first(d, "verify").startswith(("fail", "dirty", "verify failed"))
 
 
 def epoch(d, name):
@@ -116,11 +103,11 @@ def mark(d):
     return "done" if s == "done" else "failed" if s in YOU else "todo"
 
 
-def step(name, state, text="", d=None):
-    return {"name": name, "state": state, "text": text, "dir": os.path.basename(d) if d else None}
+def step(name, state, text="", d=None, role=None):
+    return {"name": name, "state": state, "text": text, "dir": os.path.basename(d) if d else None, "role": role}
 
 
-CHECKS = ("app", "blast-radius")
+CHECKS = os.environ.get("VIBE_CHECK_STEPS", "").split(",")
 CMD = {"app": "verify-* skill", "report": "report.md", "pr": "gh pr create --draft"}
 
 
@@ -139,7 +126,7 @@ def command(name, job, d):
     if name == "agent":
         return job.get("model", "") + (" · " + job["effort"] if job.get("effort") else "")
     if name == "code":  # shortcut: the job file has no review_level, so a past round shows the current one; record it at round start once a level changes
-        return "/code-review %s (%s)" % (conf("review_level", "high"), job.get("review_model") or conf("review_model", "sonnet"))
+        return "/code-review %s (%s)" % (os.environ.get("VIBE_REVIEW_LEVEL", ""), job.get("review_model") or os.environ.get("VIBE_REVIEW_MODEL", ""))
     if name == "gate":
         return gate_cmd(d) if d else ".vibe-jobs/gate"
     if name == "check":
@@ -191,7 +178,7 @@ def steps(b, chain, kv):
         if job.get("output") == "report":
             st = "done" if read(os.path.join(b, "report.md")) else "failed" if status(b) in FINAL else "todo"
             return with_cmd(out + [step("report", st, "", b)], chain, kv), last
-    after = job["after"] if "after" in job else conf("after", "") if "after" in CONF_KEYS else "code,unslop,blast-radius"
+    after = job["after"] if "after" in job else os.environ.get("VIBE_AFTER", "")
     entries = list(dict.fromkeys("code" if e == "review" else e for e in after.split(",") if e))
     fixes, checks = [e for e in entries if e not in CHECKS], [e for e in entries if e in CHECKS]
     if b in kv:
@@ -203,18 +190,19 @@ def steps(b, chain, kv):
             v = re.sub(r"^R%s[^:]*: " % n, "", first(d, "note")).rsplit("→ ", 1)[-1]
             if v in ("timeout", "review failed"):
                 m = "failed"
-        out.append(step("%s %s" % (kv[d].get("step") or "code", n), m, v, d))
+        out.append(step("%s %s" % (kv[d].get("step") or "code", n), m, v, d, "fix"))
     vdir = [d for d in chain if kv[d].get("review") == "verify"]
     if status(last) not in FINAL and not vdir:
         ran = {kv[d].get("step") or "code" for d in rounds}
-        out += [step(e, "todo") for e in fixes if e not in ran]
+        out += [step(e, "todo", role="fix") for e in fixes if e not in ran]
     if vdir:
         last = vdir[0]
         v = first(last, "verify") or (first(last, "note") if status(last) in FINAL else "")
         skip = first(last, "verify-skip")  # set: the repo has no verify skill, so `app` does not run
-        out += [step(k, "done", skip, last) if k == "app" and skip else step(k, "failed" if verify_failed(last) else mark(last), v, last) for k in checks]
+        m = {"pass": "done", "fail": "failed"}.get(first(last, "verify-verdict")) or mark(last)  # the runner's verdict word
+        out += [step(k, "done", skip, last, "check") if k == "app" and skip else step(k, m, v, last, "check") for k in checks]
     elif checks and status(last) not in FINAL:
-        out += [step(k, "todo") for k in checks]
+        out += [step(k, "todo", role="check") for k in checks]
     g, open_ = first(last, "gate"), status(last) not in FINAL
     gate_log, check_log = (os.path.exists(os.path.join(last, f)) for f in ("gate.log", "check.log"))
     if g:
@@ -335,12 +323,12 @@ def main():
                          "context": context(b, job), "source": source(job), "pr": pr or None, "steps": st, "group": key, "kind": kind,
                          "started_at": epoch(b, "started"), "ended_at": epoch(last, "ended"), "merged_at": merged, "archived": last in archived,
                          "merge": merge(last if os.path.exists(os.path.join(last, "merge")) else b, job),
-                         "wait": job.get("wait") or None})
+                         "wait": job.get("wait") or None, "waits_for": (first(last, "waits-for") or None) if state == "queued" else None})
             if last in archived:
                 continue
             if state in YOU:
                 need("failed", last, first(last, "note"))
-            elif state == "done" and verify_failed(last):  # V: dirty pushed nothing; V: fail blocks the merge
+            elif state == "done" and first(last, "verify-verdict") == "fail":  # V: dirty pushed nothing; V: fail blocks the merge
                 need("failed", last, "V: " + first(last, "verify"))
             elif state == "done" and pr_missed(pr) and with_pr[-1] in (last, b):
                 need("failed", last, pr)

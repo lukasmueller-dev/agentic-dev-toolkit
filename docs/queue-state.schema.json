@@ -31,7 +31,7 @@
         "properties": {
           "kind": {
             "enum": ["line", "failed", "merge", "conflict"],
-            "description": "line: an open line of a job's needs-you file; failed: a job ended failed, blocked or skipped, its verify step failed (V: fail, dirty, verify failed), or its push or PR failed; merge: a PR the merge pass blocks for you (its blocks but line in text); conflict: a PR whose conflict repair failed"
+            "description": "line: an open line of a job's needs-you file; failed: a job ended failed, blocked or skipped, its verify verdict is fail (the verify step's `verify-verdict` file), or its push or PR failed; merge: a PR the merge pass blocks for you (its blocks but line in text); conflict: a PR whose conflict repair failed"
           },
           "id": { "type": "string", "description": "the queue dir to act on; line: <dir>:<line number>, the args of vibe queue choose" },
           "text": { "type": "string", "description": "line: the line without its options" },
@@ -64,7 +64,7 @@
       "description": "one per job in the queue, or archived with an end, merge or close in the last day, or archived while a queued job names it in wait=; review rounds and the verify step are its steps",
       "items": {
         "type": "object",
-        "required": ["id", "repo", "branch", "state", "title", "context", "source", "pr", "steps", "group", "kind", "started_at", "ended_at", "merged_at", "archived", "merge", "wait"],
+        "required": ["id", "repo", "branch", "state", "title", "context", "source", "pr", "steps", "group", "kind", "started_at", "ended_at", "merged_at", "archived", "merge", "wait", "waits_for"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string" },
@@ -91,14 +91,15 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["name", "state", "text", "dir", "cmd"],
+              "required": ["name", "state", "text", "dir", "cmd", "role"],
               "additionalProperties": false,
               "properties": {
                 "name": { "type": "string", "description": "agent, report, first-checks (the gate and check= after the agent, before the first review or verify step; text: repaired, or `<gate|check> exit <n>`), gate, check (check= of the job file), pr, or an after= entry: app, blast-radius, and a fix step (code, unslop) once per review round as `<step> <n>` (code 1, unslop 2); a fix step not yet run has no number" },
-                "state": { "enum": ["todo", "running", "done", "failed"] },
+                "state": { "enum": ["todo", "running", "done", "failed"], "description": "a check step with a verdict: done on pass, failed on fail (the runner's `verify-verdict` file)" },
                 "text": { "type": "string" },
                 "dir": { "type": ["string", "null"], "description": "the queue dir of the step: <id>, <id>-review<N>, <id>-verify; null while todo" },
-                "cmd": { "type": "string", "description": "what ran or will run: agent <model>[ · <effort>]; code /code-review <review_level> (<review_model>), the level from the current queue.conf (the job file has none), the model from the job file, else queue.conf; unslop unslop skill; app verify-* skill; blast-radius blast-radius skill; gate .vibe-jobs/gate until it ran, then line 1 of gate.log (`$ <command>`, or `$ .vibe-jobs/gate` for a multi-line script); check the check= line; first-checks the gate command && the check= line; report report.md; pr gh pr create --draft" }
+                "cmd": { "type": "string", "description": "what ran or will run: agent <model>[ · <effort>]; code /code-review <review_level> (<review_model>), the level from the current queue.conf (the job file has none), the model from the job file, else queue.conf; unslop unslop skill; app verify-* skill; blast-radius blast-radius skill; gate .vibe-jobs/gate until it ran, then line 1 of gate.log (`$ <command>`, or `$ .vibe-jobs/gate` for a multi-line script); check the check= line; first-checks the gate command && the check= line; report report.md; pr gh pr create --draft" },
+                "role": { "enum": ["fix", "check", null], "description": "fix: a fix step of after=, a round of it fixes findings; check: a check step of after= ($VIBE_CHECK_STEPS from bin/vibe), a verdict and no fix; null: any other step" }
               }
             }
           },
@@ -108,7 +109,8 @@
           "ended_at": { "type": ["integer", "null"], "description": "epoch s its last step ended" },
           "merged_at": { "type": ["integer", "null"], "description": "epoch s its PR merged" },
           "archived": { "type": "boolean", "description": "its last dir is in archive/: the job is finished" },
-          "wait": { "type": ["string", "null"], "description": "wait= of the job file: the id of the job whose PR merge this job waits for; null: it waits for a free slot" },
+          "wait": { "type": ["string", "null"], "description": "wait= of the job file: the id of the job whose PR merge this job waits for; null: none" },
+          "waits_for": { "enum": ["slot", "merge", null], "description": "a queued job: the runner's answer at its last start pass (the `waits-for` file); slot: a free slot; merge: the merge of the wait= job; null: not queued, or no answer yet" },
           "merge": {
             "type": "object",
             "description": "the runner's last merge pass over its ready PR (the job dir's `merge` file); before one: no block, order null",
