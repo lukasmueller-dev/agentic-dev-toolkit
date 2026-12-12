@@ -4,7 +4,7 @@ import type { Job, State } from "@/api";
 export const NOW = new Date(2026, 11, 9, 15, 0, 0).getTime() / 1000;
 
 const CMD: Record<string, string> = { agent: "opus · high", code: "/code-review high (sonnet)", gate: "bats tests/ && shfmt -d -i 2 -ci . && cd web && npm ci && npm test && npm run build", pr: "gh pr create --draft" };
-const step = (name: string, state: Job["steps"][0]["state"], dir: string | null, text = "") => ({ name, state, text, dir, cmd: CMD[name] ?? "" });
+const step = (name: string, state: Job["steps"][0]["state"], dir: string | null, text = "") => ({ name, state, text, dir, cmd: CMD[name] ?? "", role: name === "code" ? ("fix" as const) : null });
 const job = (j: Partial<Job> & Pick<Job, "id" | "state" | "title">): Job => ({
   repo: "/home/me/github/toolkit",
   branch: j.id.replace(/^\d{8}-\d{6}-toolkit-/, ""),
@@ -20,6 +20,7 @@ const job = (j: Partial<Job> & Pick<Job, "id" | "state" | "title">): Job => ({
   archived: false,
   merge: { mode: "auto", blocks: [], order: null, conflicts: [] },
   wait: null,
+  waits_for: null,
   ...j,
 });
 
@@ -55,7 +56,7 @@ export const STATE: State = {
       merge: { mode: "auto", blocks: ["checks"], order: 2, conflicts: [] },
     }),
     job({ id: "20261209-140000-toolkit-docs", state: "running", title: "docs: trim the README", started_at: NOW - 600, steps: [step("agent", "running", "20261209-140000-toolkit-docs"), step("gate", "todo", null), step("pr", "todo", null)] }),
-    job({ id: "20261209-141000-toolkit-hooks", state: "queued", title: "hooks: one more guard" }),
+    job({ id: "20261209-141000-toolkit-hooks", state: "queued", title: "hooks: one more guard", waits_for: "slot" }),
     job({ id: "20261209-142000-toolkit-ideas", state: "staged", title: "staged: ideas pass" }),
     job({
       id: "20261209-080000-toolkit-old",

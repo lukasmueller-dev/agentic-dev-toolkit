@@ -1285,10 +1285,12 @@ EOF
   done
   grep -q '^pr view https://example.com/pull/1 --json state' "$STUBS/gh.log"
   [ ! -e "$Q/02-b/status" ]
+  [ "$(cat "$Q/02-b/waits-for")" = merge ]
   [ "$(grep -c proj-task-b "$STUBS/claude.log")" = 0 ]
   echo MERGED >"$STUBS/pr-state"
   wait "$pid"
   [ "$(cat "$Q/02-b/status")" = "done" ]
+  [ "$(cat "$Q/01-a/waits-for") $(cat "$Q/02-b/waits-for")" = "slot slot" ]
   [ "$(grep -n -m1 proj-task-a "$STUBS/claude.log" | cut -d: -f1)" -lt "$(grep -n -m1 proj-task-b "$STUBS/claude.log" | cut -d: -f1)" ]
 }
 
@@ -2348,6 +2350,7 @@ verify_skill() {
   [ "$(cat "$Q/02-b-verify/note")" = "V: pass, no verify skill" ]
   [ "$(cat "$Q/03-c-verify/note")" = "V: pass, no verify skill" ]
   [ "$(cat "$Q/02-b-verify/verify-skip")" = "no verify skill" ]
+  [ "$(cat "$Q/02-b-verify/verify-verdict")" = pass ]
   run grep -c 'Drive the app' "$STUBS/claude.log"
   [ "$output" = 0 ]
   [ "$(cat "$Q/01-a-verify/pr")" = "https://example.com/pull/1" ]
@@ -2373,6 +2376,7 @@ verify_skill() {
   drain
   [ "$(cat "$Q/02-b-verify/note")" = "V: verify failed" ]
   [ "$(cat "$Q/03-c-verify/note")" = "V: no verify skill" ]
+  [ "$(cat "$Q/01-a-verify/verify-verdict") $(cat "$Q/02-b-verify/verify-verdict") $(cat "$Q/03-c-verify/verify-verdict")" = "fail fail pass" ]
   [ "$("$VIBE" queue state | jq -r '[.needs_you[].id] | sort | join(" ")')" = "01-a-verify 02-b-verify" ]
 }
 
