@@ -5,7 +5,7 @@
 > snapshot, not a log — git history is the log, so finished work is removed
 > rather than archived here.
 
-_Last updated: 2026-12-12 · gemini-wandb_
+_Last updated: 2026-12-21 · install-size_
 
 ## Goal
 
@@ -20,6 +20,9 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-21: **the Gemini code stays in `install.sh`** (W&B writer, skill-mirror checks): no size rule, and the mirror
+  checks sit in shared link and prune code. Move it to a sourced file when a second agent gets its own config writer.
+  Decisions: quality review 2026-12-19.
 - 2026-12-12: **a Gemini member reads W&B through an `mcp_config.json` entry**: `./install.sh gemini` writes the key into
   the entry, because `agy` expands no variable in an MCP header. All repos share one key. The job allows 16 W&B read
   tools by name, denies `read_file` of `mcp_config.json` and starts `agy` without `WANDB_API_KEY`.
