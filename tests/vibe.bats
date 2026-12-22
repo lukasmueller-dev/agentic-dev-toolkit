@@ -112,6 +112,11 @@ make_kit() {
   grep -q '^ExecCondition=.*grep -qx server %h/.config/vibe/role' "$unit"
 }
 
+@test "unit: the server pre-creates no session" {
+  local unit="$REPO_ROOT/claude/systemd/claude-rc@.service"
+  grep -q '^ExecStart=.* --no-create-session-in-dir ' "$unit"
+}
+
 @test "bin/vibe, bin/vibe-web, bin/vibe-state and web/ name no research, workspace, tool job or tool run term" {
   run grep -rliE --exclude-dir=node_modules 'research|workspace|tool[- ](job|run)' "$REPO_ROOT/bin/vibe" "$REPO_ROOT/bin/vibe-web" "$REPO_ROOT/bin/vibe-state" "$REPO_ROOT/web"
   [ "$status" -eq 1 ]

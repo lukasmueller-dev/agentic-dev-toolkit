@@ -16,7 +16,7 @@ Environment=PATH=%h/.local/bin:%h/bin:/usr/local/bin:/usr/bin:/bin
 EnvironmentFile=-%h/.config/vibe/secrets.env
 EnvironmentFile=-%h/.config/vibe/secrets/%i.env
 ExecCondition=/bin/sh -c 'grep -qx server %h/.config/vibe/role || { echo "role is not server: echo server > ~/.config/vibe/role" >&2; exit 1; }'
-ExecStart=/usr/bin/env tmux -L claude-rc-%i new-session -d -s %i 'claude remote-control --spawn worktree --name "%i · main" --remote-control-session-name-prefix %i'
+ExecStart=/usr/bin/env tmux -L claude-rc-%i new-session -d -s %i 'claude remote-control --spawn worktree --no-create-session-in-dir --remote-control-session-name-prefix %i'
 ExecStop=/usr/bin/env tmux -L claude-rc-%i kill-server
 # The server exits when claude does; restart brings its sessions back.
 Restart=always
