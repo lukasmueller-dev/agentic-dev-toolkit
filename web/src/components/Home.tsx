@@ -2,8 +2,6 @@ import type { State } from "@/api";
 import { cellTitle, deskRepos, heat, HEAT_MAX, heatShade, hhmm, homePipeline, MARK, repoName, rowLine, stageIcon, stageKeys } from "@/lib/view";
 import { cn, EntityHeader, Icon, Mark } from "@/ui";
 
-// Section heads are mono upper-case labels, as in JobView.
-const LABEL = "m-0 font-mono text-label font-semibold text-muted uppercase";
 const BOX_MIN = 104;
 const LINK = 24;
 
@@ -22,7 +20,7 @@ export function Home({ state, now, hover, onHover, onPick }: { state: State; now
     <section aria-label="All jobs" className="mx-auto box-border flex w-full max-w-[1680px] flex-col gap-7 px-12 pt-7 pb-14 text-[15px] leading-6">
       <EntityHeader over={`${repos} ${repos === 1 ? "repo" : "repos"}`} title="All jobs" />
       <section aria-label="Pipeline" className="flex flex-col gap-3">
-        <h2 className={LABEL}>Pipeline</h2>
+        <h2 className="m-0 section-label">Pipeline</h2>
         {!boxes.length ? (
           <p className="m-0 text-muted">No job yet.</p>
         ) : (
@@ -69,7 +67,7 @@ export function Home({ state, now, hover, onHover, onPick }: { state: State; now
       </section>
       <section aria-label="Jobs running, last 24 h" className="flex flex-col gap-3">
         <div className="flex items-center gap-4">
-          <h2 className={LABEL}>Jobs running, last 24 h</h2>
+          <h2 className="m-0 section-label">Jobs running, last 24 h</h2>
           <div data-testid="legend" className="ml-auto flex items-center gap-1.5 text-[12px] leading-4 text-muted">
             0
             <span className="flex h-3 gap-0.5 overflow-hidden rounded-sm">
