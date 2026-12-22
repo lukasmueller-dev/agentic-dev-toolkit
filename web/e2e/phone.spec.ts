@@ -235,6 +235,7 @@ test.describe("a phone, 390x844", () => {
     expect((await page.getByRole("region", { name: "Session servers" }).getByText("agentic-dev-toolkit").boundingBox())!.height).toBeLessThanOrEqual(24);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "22px");
     await expect(page.getByRole("region", { name: "Toolkit" })).toContainText("At 1234abc");
+    await expect(page.getByRole("region", { name: "Queue" })).toContainText("Claude loginUnknown."); // no login in the settings
     await expect(page.getByRole("main").locator(".bg-white")).toHaveCount(0); // flat: no white box
     await page.screenshot({ path: "test-results/phone-settings.png", fullPage: true });
     await tabBar(page).getByRole("link", { name: "Home" }).click();
