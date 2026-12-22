@@ -62,7 +62,7 @@
   }
 }
 
-/* Graph classes for a dot grid on the soft background, the links, the boxes and the zoom buttons, then the section label. The camera sets the grid's size and position inline. */
+/* Graph classes for a dot grid on the soft background, the links, the boxes and the zoom buttons. The camera sets the grid's size and position inline. */
 @layer components {
   .graph-ground {
     @apply bg-soft;
