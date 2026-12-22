@@ -410,7 +410,8 @@ pr_title_fallback() {
   echo "agent(${b#jobs/}): ${r:-${1##*/}}" | cut -c 1-60
 }
 
-# The exit-code files and the logs of the gate and of check=, once after the agent (suffix -agent) and once at the end.
+# CHECK_CODES lists the exit-code files of the gate and of check=. CHECK_LOGS lists their logs.
+# A file with the -agent suffix is from the run after the agent. A file without it is from the run at the end.
 CHECK_CODES=(gate check gate-agent check-agent)
 CHECK_LOGS=(gate.log check.log gate-agent.log check-agent.log)
 
