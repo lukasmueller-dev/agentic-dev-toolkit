@@ -77,9 +77,11 @@ A `claude-rc@<repo>.service.d/` drop-in dir stays: a re-add keeps its settings.
 - Sessions gone after `systemctl --user stop` or `restart` → the server
   archives them (`--no-create-session-in-dir`); finish them first.
 - Every session of a repo stopped → the server stopped; the unit restarts it
-  after 10 s.
+  after 10 s. The old sessions may not come back (not tried).
 - Servers stop at logout → `loginctl enable-linger "$USER"`.
-- No network for about 10 min → the server exits; the unit restarts it.
+- No network for about 10 min → the server exits; the unit restarts it. The old
+  sessions may not come back (not tried).
+- Machine reboot → expect the old sessions not to come back (not tried).
 - `systemctl --user` cannot find `claude` → it is not under `~/.local/bin`;
   set `Environment=PATH=…` in `systemctl --user edit claude-rc@<repo>`.
 - `git switch`, `git worktree add` or `git push` refused in a session → the

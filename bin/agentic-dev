@@ -57,7 +57,7 @@ cmd_update() {
   "$t/install.sh" doctor || failed="${failed:-doctor reports problems}"
   if [[ "$before" != "$after" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then
     systemctl --user daemon-reload
-    echo "units reloaded; a changed claude-rc@ unit takes effect after: systemctl --user restart 'claude-rc@*' (stops running sessions)"
+    echo "units reloaded; a changed claude-rc@ unit takes effect after: systemctl --user restart 'claude-rc@*' (archives the sessions of every repo)"
   fi
   # The runner holds bin/vibe and the lib in memory; running jobs survive (KillMode=process).
   if [[ "$rbefore" != "$rafter" ]] && grep -qx server "$HOME/.config/vibe/role" 2>/dev/null; then

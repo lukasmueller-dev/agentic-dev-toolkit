@@ -41,7 +41,7 @@ In a session: `/mcp` → `runpod` → Sign in with Runpod.
 
 ## 4. Restart the servers
 
-Warning: a restart ends the sessions of that server.
+Warning: a restart archives the sessions of that server, and they do not come back.
 
 ```bash
 systemctl --user daemon-reload && systemctl --user restart 'claude-rc@*'
