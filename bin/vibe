@@ -2225,15 +2225,19 @@ cmd_queue_state() {
 }
 
 # vibe queue settings — one JSON object: commit (the toolkit's HEAD commit, "" if git finds no commit),
-# toolkit (the toolkit_state lines), servers (the rc_servers names), conf ($QCONF, $HOME as ~).
+# toolkit (the toolkit_state lines), servers (the rc_servers names), conf ($QCONF, $HOME as ~),
+# login (claude/vibe-login.sh: the jobs' Claude login; null when the script prints no JSON object).
+# shortcut: the claude adapter only, since settings has no --<agent>; take the runner's agent once a second agent has a login script.
 cmd_queue_settings() {
-  local conf="$QCONF"
+  local conf="$QCONF" login
   [[ $# -eq 0 ]] || die "usage: vibe queue settings"
   # shellcheck disable=SC2088  # a literal ~ for display
   case "$conf" in "$HOME"/*) conf="~/${conf#"$HOME"/}" ;; esac
+  login="$(bounded 30 bash "$SELF_ROOT/claude/vibe-login.sh" 2>/dev/null || true)"
   jq -nc --arg commit "$(git -C "$TOOLKIT" rev-parse -q --short HEAD 2>/dev/null || true)" \
-    --arg toolkit "$(toolkit_state)" --arg servers "$(rc_servers)" --arg conf "$conf" \
-    '$ARGS.named | .toolkit |= split("\n") | .servers |= split("\n")'
+    --arg toolkit "$(toolkit_state)" --arg servers "$(rc_servers)" --arg conf "$conf" --arg login "$login" \
+    '$ARGS.named | .toolkit |= split("\n") | .servers |= split("\n")
+      | .login |= (try fromjson catch null | if type == "object" then . else null end)'
 }
 
 # wait_news — one line per news item in the queue state (no recurring rows): `fault <text>`, `warn <text>`,

@@ -11,6 +11,18 @@ setup() {
   # Never the real toolkit checkout; tests that want one set their own.
   export VIBE_TOOLKIT="$BATS_TEST_TMPDIR/no-toolkit"
   export VIBE_ROOT="$BATS_TEST_TMPDIR"
+  # A stub `claude`: `auth status` prints $S/auth.json if it exists and logs the token variable to $S/token.log.
+  S="$BATS_TEST_TMPDIR"
+  mkdir -p "$S/bin"
+  cat >"$S/bin/claude" <<EOF
+#!/usr/bin/env bash
+echo "\${CLAUDE_CODE_OAUTH_TOKEN-unset}" >>"$S/token.log"
+[ "\$*" = "auth status --json" ] && cat "$S/auth.json" 2>/dev/null
+exit 0
+EOF
+  chmod +x "$S/bin/claude"
+  PATH="$S/bin:$PATH"
+  unset CLAUDE_CODE_OAUTH_TOKEN
 }
 
 # make_kit — a fake toolkit checkout with one tracked file, install.sh.
@@ -56,7 +68,43 @@ make_kit() {
   VIBE_TOOLKIT="$t" run "$VIBE" queue settings
   [ "$status" -eq 0 ]
   jq -e --arg c "$(git -C "$t" rev-parse --short HEAD)" --arg l "toolkit checkout $t has uncommitted changes" \
-    '. == {commit: $c, toolkit: [$l], servers: ["box", "kit"], conf: "~/.config/vibe"}' <<<"$output"
+    '. == {commit: $c, toolkit: [$l], servers: ["box", "kit"], conf: "~/.config/vibe", login: null}' <<<"$output"
+}
+
+@test "queue settings: login from the stored login with method, email, org, plan and expiry; an unreported field is null" {
+  echo '{"loggedIn":true,"authMethod":"claude.ai","email":"a@b.c","orgName":"Org","subscriptionType":"max","loginExpiresAt":"2027-01-02T03:04:05.000Z"}' >"$S/auth.json"
+  run "$VIBE" queue settings
+  [ "$status" -eq 0 ]
+  jq -e '.login == {loggedIn: true, method: "login", email: "a@b.c", org: "Org", plan: "max", expires: "2027-01-02T03:04:05.000Z"}' <<<"$output"
+  [ "$(cat "$S/token.log")" = unset ]
+  echo '{"loggedIn":false,"authMethod":"none","loginExpiresAt":null}' >"$S/auth.json"
+  run "$VIBE" queue settings
+  jq -e '.login == {loggedIn: false, method: "login", email: null, org: null, plan: null, expires: null}' <<<"$output"
+}
+
+@test "queue settings: login with the token file passes the token to claude, never prints it, and expires a year after the file date" {
+  local f="$HOME/.config/vibe/claude-token" t
+  mkdir -p "${f%/*}" && echo sk-ant-oat01-secret >"$f"
+  t=$(($(date +%s) - 10 * 86400))
+  touch -t "$(date -d "@$t" +%Y%m%d%H%M 2>/dev/null || date -r "$t" +%Y%m%d%H%M)" "$f"
+  echo '{"loggedIn":true,"authMethod":"oauth_token","email":"a@b.c","loginExpiresAt":null}' >"$S/auth.json"
+  CLAUDE_CODE_OAUTH_TOKEN=other run "$VIBE" queue settings
+  [ "$status" -eq 0 ]
+  [ "$(cat "$S/token.log")" = sk-ant-oat01-secret ]
+  [[ "$output" != *secret* ]] || false
+  jq -e '.login | .method == "token" and .email == "a@b.c" and .org == null and .plan == null' <<<"$output"
+  t=$(($(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f") + 365 * 86400))
+  [ "$(jq -r .login.expires <<<"$output")" = "$(date -u -d "@$t" +%FT%TZ 2>/dev/null || date -u -r "$t" +%FT%TZ)" ]
+}
+
+@test "queue settings: login is null with no claude on PATH or with output that is no JSON object" {
+  PATH="$(path_without claude)" run "$VIBE" queue settings
+  [ "$status" -eq 0 ]
+  jq -e '.login == null' <<<"$output"
+  echo 'not json' >"$S/auth.json"
+  run "$VIBE" queue settings
+  [ "$status" -eq 0 ]
+  jq -e '.login == null' <<<"$output"
 }
 
 @test "unit: the server starts only with role 'server'" {

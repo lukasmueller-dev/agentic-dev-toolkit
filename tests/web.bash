@@ -21,7 +21,9 @@ case "\$1 \$2 \$*" in
   "pr view "*state*) f state ;;
 esac
 EOF
-  chmod +x "$STUBS/systemctl" "$STUBS/gh"
+  # claude: no output, so GET settings gives login null and runs no real CLI.
+  printf '#!/bin/sh\n' >"$STUBS/claude"
+  chmod +x "$STUBS/systemctl" "$STUBS/gh" "$STUBS/claude"
   PATH="$STUBS:$PATH"
   git_env
   export VIBE_WEB_TIMEOUT=15 VIBE_ROOT="$BATS_TEST_TMPDIR" VIBE_TOOLKIT="$BATS_TEST_TMPDIR/no-toolkit"
