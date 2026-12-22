@@ -410,13 +410,14 @@ pr_title_fallback() {
   echo "agent(${b#jobs/}): ${r:-${1##*/}}" | cut -c 1-60
 }
 
-# CHECK_FILES lists the exit-code file and the log of the gate and of check=, once after the agent (suffix -agent) and once at the end.
-CHECK_FILES=(gate gate.log check check.log gate-agent gate-agent.log check-agent check-agent.log)
+# The exit-code files and the logs of the gate and of check=, once after the agent (suffix -agent) and once at the end.
+CHECK_CODES=(gate check gate-agent check-agent)
+CHECK_LOGS=(gate.log check.log gate-agent.log check-agent.log)
 
 # checks_clear JOB — deletes JOB's check output files.
 checks_clear() {
   local f
-  for f in "${CHECK_FILES[@]}"; do rm -f "$1/$f"; done
+  for f in "${CHECK_CODES[@]}" "${CHECK_LOGS[@]}"; do rm -f "$1/$f"; done
 }
 
 # job_gate JOB [SUF] — run origin's `.vibe-jobs/gate` (default branch, a fresh
@@ -1267,8 +1268,7 @@ hung() {
 # job_quiet JOB — seconds since the newest write to one of JOB's logs.
 job_quiet() {
   local f t m=0
-  for f in log review.json verify.json "${CHECK_FILES[@]}"; do
-    [[ "$f" == log || "$f" == *.json || "$f" == *.log ]] || continue # an exit-code file is no output
+  for f in log review.json verify.json "${CHECK_LOGS[@]}"; do
     [[ -e "$1/$f" ]] || continue
     t="$(mtime "$1/$f")"
     if ((t > m)); then m="$t"; fi
