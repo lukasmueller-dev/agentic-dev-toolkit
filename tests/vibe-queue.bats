@@ -782,7 +782,7 @@ EOF
   [ "$status" -eq 0 ]
   [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
   [ "$(cat "$Q/01-a/status")" = "done" ]
-  # the test call, then the job
+  # token.log has two lines: one from the test call and one from the job.
   [ "$(sort -u "$STUBS/token.log")" = sk-ant-oat01-test ]
   [ "$(grep -c '' "$STUBS/token.log")" = 2 ]
 }

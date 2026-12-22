@@ -25,7 +25,7 @@ first() { grep -iE -m 1 "$2" <<<"$1" | cut -c 1-160 || true; }
 # On 401 or 403, the API refused the login or token, for example a revoked token or a refused account.
 if [[ "$err" == 401" "* || "$err" == 403" "* ]]; then
   echo "fault Claude login refused: $text"
-# Failed to authenticate with no status means a login that cannot refresh.
+# Else a result of type `authentication_error`, or with `/login` or `Failed to authenticate: ` in its text, is a failed login.
 elif [[ "$err" == *" authentication_error" ]] ||
   [[ -n "$err" && ("$text" == *"/login"* || "$text" == "Failed to authenticate: "*) ]]; then
   echo "fault Claude login: $text"

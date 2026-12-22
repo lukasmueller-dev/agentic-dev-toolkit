@@ -22,7 +22,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** The jobs' login: method, then each field the CLI reports; with none: "Unknown." */
+/** Returns the jobs' login as the method followed by each field the CLI reports, or "Unknown." when there is no login. */
 function loginText(l: Login | null) {
   if (!l) return "Unknown.";
   const parts = [l.method === "token" ? "Token file" : "Stored login", !l.loggedIn && "not logged in", l.email, l.org, l.plan && `plan ${l.plan}`, l.expires && `expires ${l.expires.slice(0, 10)}`];

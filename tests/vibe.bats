@@ -11,7 +11,7 @@ setup() {
   # Never the real toolkit checkout; tests that want one set their own.
   export VIBE_TOOLKIT="$BATS_TEST_TMPDIR/no-toolkit"
   export VIBE_ROOT="$BATS_TEST_TMPDIR"
-  # A stub `claude`: `auth status` prints $S/auth.json if it exists and logs the token variable to $S/token.log.
+  # The stub `claude` prints $S/auth.json for `auth status` if the file exists, and it logs the token variable to $S/token.log.
   S="$BATS_TEST_TMPDIR"
   mkdir -p "$S/bin"
   cat >"$S/bin/claude" <<EOF

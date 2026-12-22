@@ -2226,7 +2226,7 @@ cmd_queue_state() {
 
 # vibe queue settings — one JSON object: commit (the toolkit's HEAD commit, "" if git finds no commit),
 # toolkit (the toolkit_state lines), servers (the rc_servers names), conf ($QCONF, $HOME as ~),
-# login (claude/vibe-login.sh: the jobs' Claude login; null when the script prints no JSON object).
+# login (the jobs' Claude login from claude/vibe-login.sh, null when the script prints no JSON object).
 # shortcut: the claude adapter only, since settings has no --<agent>; take the runner's agent once a second agent has a login script.
 cmd_queue_settings() {
   local conf="$QCONF" login
