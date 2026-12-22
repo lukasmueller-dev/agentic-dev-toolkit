@@ -104,6 +104,10 @@
   .graph-zoom {
     @apply h-7 min-w-7 cursor-pointer rounded-sm border border-line-strong bg-ground px-2 font-mono text-[12px] font-semibold text-ink hover:border-edge;
   }
+  /* The mono upper-case label over a section, a column or a list. */
+  .section-label {
+    @apply font-mono text-label font-semibold text-muted uppercase;
+  }
 }
 
 @layer base {

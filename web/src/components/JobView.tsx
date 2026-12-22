@@ -6,8 +6,6 @@ import { Markdown } from "@/components/Markdown";
 import { badgeWord, evidenceFiles, evidenceText, FIRST_CHECKS, jobOf, MARK, mergeWords, PILL, pillWord, prDir, prNumber, prParts, queuedWords, repoName, rowLine, sourceParts, stageIcon, stages, type Stage } from "@/lib/view";
 import { BackLink, Badge, Button, cn, EntityHeader, Icon, Mark } from "@/ui";
 
-// A section head: a mono upper-case label.
-const LABEL = "m-0 font-mono text-label font-semibold text-muted uppercase";
 // The open graph box's log: smaller, and the box scrolls, not the log.
 const PRE_BOX = "m-0 rounded-sm bg-soft px-2.5 py-2 font-mono text-[11px] leading-4 whitespace-pre-wrap text-ink";
 const PRE = "m-0 max-h-72 overflow-y-auto rounded-sm bg-soft px-4 py-3.5 font-mono text-xs leading-[18px] whitespace-pre-wrap max-lg:px-3 max-lg:py-2.5 max-lg:text-[11px] max-lg:leading-4";
@@ -113,7 +111,7 @@ function PrText({ job }: { job: Job }) {
   if (!fields.length && !details) return null;
   return (
     <section aria-label="PR text" className="flex flex-col gap-3">
-      <h2 className={LABEL}>PR text</h2>
+      <h2 className="m-0 section-label">PR text</h2>
       <div className="rounded-sm border border-line bg-white">
         {fields.map((f, i) => (
           <p key={f.label} className={cn("m-0 grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 px-4 py-[11px] max-lg:grid-cols-[72px_minmax(0,1fr)] max-lg:px-3.5", i > 0 && "border-t border-line")}>
@@ -237,7 +235,7 @@ export function JobView({ job, state, now, onOpen, phone = false }: { job: Job; 
           ))}
         </div>
         <section aria-label="Pipeline" className="flex flex-col gap-3">
-          <h2 className={LABEL}>Pipeline</h2>
+          <h2 className="m-0 section-label">Pipeline</h2>
           {phone ? (
             <PhonePipeline list={list} sel={sel?.key ?? ""} onPick={(key) => setPicked(key === sel?.key ? "" : key)} merge={merge} />
           ) : (

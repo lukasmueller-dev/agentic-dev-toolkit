@@ -54,7 +54,7 @@ export function Overlay(props: { open: boolean; onClose: () => void; title: stri
 export function OverlaySection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-2.5">
-      <h3 className="m-0 font-mono text-label font-semibold text-muted uppercase">{title}</h3>
+      <h3 className="m-0 section-label">{title}</h3>
       {children}
     </section>
   );

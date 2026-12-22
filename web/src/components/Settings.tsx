@@ -16,7 +16,7 @@ function Line({ name, text }: { name: ReactNode; text?: ReactNode }) {
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-1 py-5 first:pt-0">
-      <h2 className="m-0 py-1 font-mono text-label font-semibold text-muted uppercase">{title}</h2>
+      <h2 className="m-0 py-1 section-label">{title}</h2>
       {children}
     </section>
   );

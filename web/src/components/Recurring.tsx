@@ -3,7 +3,6 @@ import { repoName } from "@/lib/view";
 import { cn, TitleRow } from "@/ui";
 
 const when = (r: Row) => (r.schedule ? `${r.schedule}${r.day ? ` · ${r.day}` : ""}` : "–");
-const LABEL = "font-mono text-label font-semibold text-muted uppercase";
 const H1 = "m-0 text-[26px] leading-8 font-semibold tracking-[-0.02em]";
 const td = "border-t border-line px-4 py-2 align-top";
 // An invalid row is ink and semibold. It has no state colour.
@@ -27,7 +26,7 @@ export function Recurring({ rows, phone, next }: { rows: Row[]; phone: boolean; 
           {empty}
           {repos.map((repo) => (
             <section key={repo} aria-label={repoName(repo)} className="flex flex-col py-3 first:pt-0">
-              <h2 className={cn("m-0 py-1", LABEL)} title={repo}>
+              <h2 className="m-0 py-1 section-label" title={repo}>
                 {repoName(repo)}
               </h2>
               {rows
@@ -60,7 +59,7 @@ export function Recurring({ rows, phone, next }: { rows: Row[]; phone: boolean; 
             <thead>
               <tr>
                 {["Job", "Schedule", "Last run", "Next run", "State"].map((h) => (
-                  <th key={h} className={cn("px-4 py-2 text-left", LABEL)}>
+                  <th key={h} className="px-4 py-2 text-left section-label">
                     {h}
                   </th>
                 ))}
@@ -69,7 +68,7 @@ export function Recurring({ rows, phone, next }: { rows: Row[]; phone: boolean; 
             {repos.map((repo) => (
               <tbody key={repo} aria-label={repoName(repo)}>
                 <tr>
-                  <th colSpan={5} scope="colgroup" title={repo} className={cn("border-t border-line bg-soft px-4 py-1.5 text-left", LABEL)}>
+                  <th colSpan={5} scope="colgroup" title={repo} className="border-t border-line bg-soft px-4 py-1.5 text-left section-label">
                     {repoName(repo)}
                   </th>
                 </tr>
