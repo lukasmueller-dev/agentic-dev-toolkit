@@ -66,7 +66,7 @@ adapters() {
   classify "$INIT" \
     '{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"error_status":401,"error":"authentication_failed"}' \
     '{"duration_api_ms":0,"terminal_reason":"api_error","is_error":true,"num_turns":1,"subtype":"success","api_error_status":401,"api_error_type":"authentication_error","result":"Failed to authenticate. API Error: 401 Invalid bearer token","type":"result"}'
-  [ "$output" = "fault Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$output" = "fault Claude login refused: Failed to authenticate. API Error: 401 Invalid bearer token" ]
   classify '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}'
   [ "$output" = "fault Claude login: Not logged in · Please run /login" ]
 }
@@ -82,7 +82,13 @@ adapters() {
   classify "$INIT" \
     '{"type":"assistant","message":{"model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator."}]},"error":"authentication_failed","is_api_error_message":true,"api_error_status":403,"api_error":"token_revoked","api_error_type":"permission_error"}' \
     '{"duration_api_ms":0,"terminal_reason":"api_error","is_error":true,"num_turns":1,"subtype":"success","api_error_status":403,"api_error_type":"permission_error","api_error":"token_revoked","result":"Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator.","type":"result"}'
-  [ "$output" = "fault Claude login: Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator." ]
+  [ "$output" = "fault Claude login refused: Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator." ]
+}
+
+@test "fault: a 403 for a refused account is a login refused fault" {
+  classify "$INIT" \
+    '{"type":"result","subtype":"success","is_error":true,"api_error_status":403,"api_error_type":"permission_error","result":"API Error: 403 This organization has been disabled."}'
+  [ "$output" = "fault Claude login refused: API Error: 403 This organization has been disabled." ]
 }
 
 @test "fault: an unknown CLI option is a CLI fault" {
@@ -139,11 +145,13 @@ adapters() {
     "$REPO_ROOT/claude/vibe-job-settings.json"
 }
 
-@test "preflight: a login that expires within 3 days warns; an expired one with no token file is a fault only" {
+@test "preflight: a login that expires within 7 days warns; an expired one with no token file is a fault only" {
   local d=86400
   preflight "{\"loggedIn\":true,\"loginExpiresAt\":\"$(iso_in $((2 * d)))\"}"
   [ "$output" = "warn Claude login: expires $(day_in $((2 * d))); run claude /login" ]
-  preflight "{\"loggedIn\":true,\"loginExpiresAt\":\"$(iso_in $((4 * d)))\"}"
+  preflight "{\"loggedIn\":true,\"loginExpiresAt\":\"$(iso_in $((6 * d)))\"}"
+  [ "$output" = "warn Claude login: expires $(day_in $((6 * d))); run claude /login" ]
+  preflight "{\"loggedIn\":true,\"loginExpiresAt\":\"$(iso_in $((8 * d)))\"}"
   [ -z "$output" ]
   preflight '{"loggedIn":true,"loginExpiresAt":null}'
   [ -z "$output" ]

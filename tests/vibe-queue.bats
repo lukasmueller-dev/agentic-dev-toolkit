@@ -736,8 +736,8 @@ EOF
   drain
   [ "$status" -eq 0 ]
   [ "$(cat "$Q/01-a/status")" = queued ]
-  [ "$(cat "$Q/01-a/note")" = "environment fault — Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
-  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$(cat "$Q/01-a/note")" = "environment fault — Claude login refused: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login refused: Failed to authenticate. API Error: 401 Invalid bearer token" ]
   [ "$(cat "$Q/01-a/session")" = sess-01-a ]
   [ "$(cat "$r/.claude/worktrees/task-a/wip.txt")" = half ]
   [ ! -e "$Q/02-b/status" ]
@@ -745,9 +745,46 @@ EOF
   drain
   [ "$status" -eq 0 ]
   [ "$(grep -c '^-p --model haiku --max-turns 2 --name vibe-check ' "$STUBS/claude.log")" = 1 ]
-  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "test call: Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "test call: Claude login refused: Failed to authenticate. API Error: 401 Invalid bearer token" ]
   [ "$(cat "$Q/01-a/status")" = queued ]
   [ ! -e "$Q/02-b/status" ]
+}
+
+AUTH403='{"type":"result","subtype":"success","is_error":true,"api_error_status":403,"api_error_type":"permission_error","result":"API Error: 403 This organization has been disabled."}'
+
+@test "fault: a job result with a 403 writes a login refused fault, and no more jobs start" {
+  local r
+  r="$(make_repo proj)"
+  cat >"$STUBS/claude.more" <<EOF
+if [ "\$mode" = refused ]; then echo '$AUTH403' && exit 1; fi
+EOF
+  fail_call
+  mkjob 01-a "$r" task-a refused
+  mkjob 02-b "$r" task-b ok
+  run_max 1
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(cat "$Q/01-a/status")" = queued ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login refused: API Error: 403 This organization has been disabled." ]
+  [ ! -e "$Q/02-b/status" ]
+}
+
+@test "fault: the login test call that clears a fault gets the token of the token file, as a job does" {
+  local r
+  r="$(make_repo proj)"
+  mkdir -p "$HOME/.config/vibe" && echo sk-ant-oat01-test >"$HOME/.config/vibe/claude-token"
+  cat >"$STUBS/claude.more" <<EOF
+echo "\${CLAUDE_CODE_OAUTH_TOKEN-unset}" >>"$STUBS/token.log"
+EOF
+  mkjob 01-a "$r" task-a ok
+  echo "Claude login refused: API Error: 403" >"$XDG_STATE_HOME/vibe/fault"
+  CLAUDE_CODE_OAUTH_TOKEN=other drain
+  [ "$status" -eq 0 ]
+  [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
+  [ "$(cat "$Q/01-a/status")" = "done" ]
+  # the test call, then the job
+  [ "$(sort -u "$STUBS/token.log")" = sk-ant-oat01-test ]
+  [ "$(grep -c '' "$STUBS/token.log")" = 2 ]
 }
 
 @test "fault: all checks and the test call pass → fault is gone, the job resumes its session" {
@@ -820,7 +857,7 @@ EOF
   fail_call
   drain
   [ "$(cat "$Q/01-a-review1/status")" = queued ]
-  [ "$(cat "$Q/01-a-review1/note")" = "environment fault — Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$(cat "$Q/01-a-review1/note")" = "environment fault — Claude login refused: Failed to authenticate. API Error: 401 Invalid bearer token" ]
   [ ! -e "$Q/01-a-review1/rounds" ]
   rm "$STUBS/claude.more"
   drain
@@ -865,7 +902,7 @@ EOF
   mkjob 01-a "$r" task-a ok 'check=test -f fixed.txt'
   drain
   [ "$(cat "$Q/01-a/status")" = queued ]
-  [ "$(cat "$Q/01-a/note")" = "environment fault — Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$(cat "$Q/01-a/note")" = "environment fault — Claude login refused: Failed to authenticate. API Error: 401 Invalid bearer token" ]
   [ ! -e "$Q/01-a/check" ]
   [ -s "$XDG_STATE_HOME/vibe/fault" ]
   rm "$STUBS/claude.more"
@@ -909,7 +946,7 @@ EOF
   [ ! -e "$Q/01-a/recheck" ]
   [ ! -e "$Q/01-a/pr" ]
   [ -z "$(grep -E '^pr (create|ready)' "$STUBS/gh.log" || true)" ]
-  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login refused: Failed to authenticate. API Error: 401 Invalid bearer token" ]
 }
 
 @test "fault: a check that rewrites a tracked file still requeues the job, and the Trust line names no repair" {
@@ -1010,7 +1047,7 @@ EOF
   mkjob 01-a "$r" task-a ok after=blast-radius
   drain
   [ "$(cat "$Q/01-a-verify/verify")" = dirty ]
-  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login refused: Failed to authenticate. API Error: 401 Invalid bearer token" ]
 }
 
 @test "fault: a verify run with a 401 and no edit requeues, though the first check had rewritten a tracked file" {
@@ -1084,7 +1121,7 @@ EOF
   done
   drain
   [ "$(cat "$Q/01-a/status")" = failed ]
-  [ "$(cat "$Q/01-a/note")" = "environment fault 3 times, the test call passed: Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$(cat "$Q/01-a/note")" = "environment fault 3 times, the test call passed: Claude login refused: Failed to authenticate. API Error: 401 Invalid bearer token" ]
   [ ! -e "$XDG_STATE_HOME/vibe/fault" ]
 }
 
@@ -1145,7 +1182,7 @@ EOF
   w="$(cat "$Q/01-a/worktree")"
   [ "$(cat "$Q/01-a-review1/status")" = failed ]
   [ "$(cat "$Q/01-a-review1/note")" = "R1: 2 findings → fix failed: API error 401; $w has uncommitted changes" ]
-  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login: Failed to authenticate. API Error: 401 Invalid bearer token" ]
+  [ "$(cat "$XDG_STATE_HOME/vibe/fault")" = "Claude login refused: Failed to authenticate. API Error: 401 Invalid bearer token" ]
 }
 
 @test "fault: a warning line is no fault in a test call that passed or in a blocked run" {

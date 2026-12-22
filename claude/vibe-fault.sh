@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # vibe-fault.sh LOG — `vibe queue run` hook: the cause of a stopped Claude run from its stream-json LOG.
-# `fault <text>`: failed login, unknown CLI option or unavailable sandbox.
+# `fault <text>`: refused (401, 403) or failed login, unknown CLI option or unavailable sandbox.
 # `limit <epoch>`: the usage-limit reset, or now + 15 min for an API 5xx or a connection error after Claude's retries.
 # For any other log, the script prints nothing.
 set -euo pipefail
@@ -22,8 +22,11 @@ fi
 # first LINES ERE — the first line of LINES that matches ERE (any case), cut to 160 characters.
 first() { grep -iE -m 1 "$2" <<<"$1" | cut -c 1-160 || true; }
 
-# "Failed to authenticate: ": a login that cannot refresh (no status) or a revoked token (403).
-if [[ "$err" == "401 "* || "$err" == *" authentication_error" ]] ||
+# 401 or 403: the API refused the login or token (a revoked token, a refused account).
+if [[ "$err" == 401" "* || "$err" == 403" "* ]]; then
+  echo "fault Claude login refused: $text"
+# "Failed to authenticate: " with no status: a login that cannot refresh.
+elif [[ "$err" == *" authentication_error" ]] ||
   [[ -n "$err" && ("$text" == *"/login"* || "$text" == "Failed to authenticate: "*) ]]; then
   echo "fault Claude login: $text"
 elif line="$(first "$cli" '^error: unknown option')" && [[ -n "$line" ]]; then
