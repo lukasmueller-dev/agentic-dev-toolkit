@@ -720,6 +720,7 @@ test("Desk: no button but the filters, repo labels, job rows, stage boxes, the g
   await expect(page.getByRole("button")).toHaveCount(0);
   await bar(page).getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("main").getByLabel("Toolkit")).toContainText("At 1234abc, up to date with origin.");
+  await expect(page.getByRole("main").getByLabel("Queue")).toContainText("Claude loginToken file · jobs@example.com · Example Org · plan max · expires 2027-12-01.");
   await expect(page.getByRole("main").locator(".bg-white")).toHaveCount(0); // flat: no white box
   await expect(side(page)).toHaveCount(0);
   await bar(page).getByRole("link", { name: "agentic-dev" }).click();

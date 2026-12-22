@@ -52,7 +52,9 @@ export type State = {
   recurring: Recurring[];
   babysit: Babysit | null;
 };
-export type Settings = { commit: string; toolkit: string[]; servers: string[]; conf: string };
+/** The jobs' Claude login (claude/vibe-login.sh); a field the CLI does not report is null. */
+export type Login = { loggedIn: boolean; method: "token" | "login"; email: string | null; org: string | null; plan: string | null; expires: string | null };
+export type Settings = { commit: string; toolkit: string[]; servers: string[]; conf: string; login?: Login | null };
 
 async function get<T>(url: string): Promise<T> {
   const answer = await fetch(url, { cache: "no-store" });

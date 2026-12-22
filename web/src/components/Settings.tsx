@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useSettings, type State } from "@/api";
+import { useSettings, type Login, type State } from "@/api";
 import { cn, TitleRow } from "@/ui";
 
 /** A key/value line: the NAME at the left, the muted TEXT beside it. With no TEXT, the NAME takes the full row. */
@@ -22,6 +22,13 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** Returns the jobs' login as the method followed by each field the CLI reports, or "Unknown." when there is no login. */
+function loginText(l: Login | null) {
+  if (!l) return "Unknown.";
+  const parts = [l.method === "token" ? "Token file" : "Stored login", !l.loggedIn && "not logged in", l.email, l.org, l.plan && `plan ${l.plan}`, l.expires && `expires ${l.expires.slice(0, 10)}`];
+  return `${parts.filter(Boolean).join(" · ")}.`;
+}
+
 /** Read-only view of Queue, Toolkit and Session servers, with no box. A session changes them with `vibe queue conf` or `agentic-dev update`. With PHONE, the title is a TitleRow; on the desk it is a plain h1. */
 export function Settings({ state, phone }: { state: State; phone: boolean }) {
   const settings = useSettings().data;
@@ -34,6 +41,7 @@ export function Settings({ state, phone }: { state: State; phone: boolean }) {
       <div className="flex flex-col divide-y divide-line">
         <Group title="Queue">
           <Line name="Claude limit" text={state.limit ? `Usage limit or API error: no start before ${new Date(state.limit * 1000).toLocaleString()}.` : "None now."} />
+          <Line name="Claude login" text={settings && loginText(settings.login ?? null)} />
           <Line name="Config" text={`Key=value lines in ${settings?.conf ?? "~/.config/vibe"}/queue.conf.`} />
         </Group>
         <Group title="Toolkit">

@@ -2,13 +2,16 @@ import { expect, type Page } from "@playwright/test";
 import type { State, Step } from "../src/api";
 import { JOB_FILE, NOW, PR_BODY, PROMPT_MD, SPEC_MD, STATE } from "../src/lib/fixture";
 
+/** The jobs' Claude login in the settings fixture. The method is the token file. */
+export const LOGIN = { loggedIn: true, method: "token", email: "jobs@example.com", org: "Example Org", plan: "max", expires: "2027-12-01T10:00:00Z" };
+
 /** Opens the page with the fixture state and the clock fixed at NOW, then clicks the job row ROW if given. Records each non-GET request in `writes`. */
 export async function open(page: Page, state = STATE, row?: RegExp) {
   await page.clock.setFixedTime(NOW * 1000);
   const writes: string[] = [];
   page.on("request", (r) => r.method() !== "GET" && writes.push(`${r.method()} ${r.url()}`));
   await page.route("**/dev/api/state", (r) => r.fulfill({ json: state }));
-  await page.route("**/dev/api/settings", (r) => r.fulfill({ json: { commit: "1234abc", toolkit: [], servers: ["toolkit", "thesis"], conf: "~/.config/vibe" } }));
+  await page.route("**/dev/api/settings", (r) => r.fulfill({ json: { commit: "1234abc", toolkit: [], servers: ["toolkit", "thesis"], conf: "~/.config/vibe", login: LOGIN } }));
   await page.route("**/dev/api/job/*/pr-body.md", (r) => r.fulfill({ body: PR_BODY, contentType: "text/plain" }));
   await page.route("**/dev/api/job/*/job", (r) => r.fulfill({ body: JOB_FILE, contentType: "text/plain" }));
   await page.route("**/dev/api/job/*/prompt.md", (r) => r.fulfill({ body: PROMPT_MD, contentType: "text/plain" }));
