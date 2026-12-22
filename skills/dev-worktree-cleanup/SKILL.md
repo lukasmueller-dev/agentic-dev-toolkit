@@ -1,6 +1,6 @@
 ---
 name: dev-worktree-cleanup
-description: "Finds and removes the git worktrees and local branches of a repo whose work has already landed — branch merged into the default branch, or its upstream deleted after a merged PR. A worktree goes with its local branch; a local branch without a worktree goes alone. Use when the user says 'clean up worktrees', 'remove merged worktrees', 'prune old worktrees', or 'git worktree list' shows leftovers from finished sessions. Scans first, shows every worktree and branch with its state, and removes only the merged ones the user approves; dirty, unpushed, in-use and git-ignored-file worktrees are reported and left alone."
+description: "Finds and removes the git worktrees and local branches of a repo whose work has already landed — branch merged into the default branch, or its upstream deleted after a merged PR. A worktree is removed with its local branch; a local branch without a worktree is deleted alone. Use when the user says 'clean up worktrees', 'remove merged worktrees', 'prune old worktrees', or 'git worktree list' shows leftovers from finished sessions. Scans first, shows every worktree and branch with its state, and removes only the merged ones the user approves; dirty, unpushed, in-use and git-ignored-file worktrees are reported and left alone."
 disable-model-invocation: true
 argument-hint: "[<repo path>...]"
 ---
@@ -18,7 +18,7 @@ worktree of each job it archives as merged, without a question.
   `cleanup.sh remove` refuses the other states; do not work around it with
   `git worktree remove`, `--force` or `rm -rf`.
 - **Never unlock a `locked` worktree.** A running session holds it.
-- **Never delete a remote branch.** Only a local branch goes: the branch of a
+- **Never delete a remote branch.** Only a local branch is deleted: the branch of a
   removed worktree, or a `branch:<name>` the scan rates `merged`.
 - **Never delete the default branch or a checked-out branch.** The scan
   lists neither, and `remove` refuses both.
@@ -37,8 +37,8 @@ In the sandbox the fetch and `gh` fail, and a merged worktree shows as `unpushed
 
 It fetches with `--prune` and prints three header lines (`FETCH=`, `REPO=`,
 `DEFAULT=`), then one tab-separated line per linked worktree:
-`state  path  branch  reason`. Then one line per local branch without a
-worktree, with `branch:<name>` in the path column. The default branch and
+`state  path  branch  reason`. Then it prints one line per local branch
+without a worktree, with `branch:<name>` in the path column. The default branch and
 each checked-out branch get no line. `FETCH=failed` means the states use the last
 fetched refs — say so.
 
@@ -58,8 +58,8 @@ PR that holds its tip. Without `gh` or a login it is `unpushed`.
 A `branch:<name>` line is `merged` or `unpushed` only.
 
 Build output that counts as regenerable: `target/`, `dist/`, `build/`,
-`web/dist/`, `web/test-results/` and `web/e2e/shots/` at exactly that path
-from the worktree root. A nested `dist/` can hold weights: it keeps the worktree `ignored`.
+`web/dist/`, `web/test-results/` and `web/e2e/shots/`, only at those paths
+from the worktree root. A nested `dist/` can hold weights, so it keeps the worktree `ignored`.
 `*.tsbuildinfo` and `.hypothesis/` count at any depth.
 
 ## Phase 2 — Confirm
