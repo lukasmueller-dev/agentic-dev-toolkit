@@ -22,10 +22,10 @@ fi
 # first LINES ERE — the first line of LINES that matches ERE (any case), cut to 160 characters.
 first() { grep -iE -m 1 "$2" <<<"$1" | cut -c 1-160 || true; }
 
-# 401 or 403: the API refused the login or token (a revoked token, a refused account).
+# On 401 or 403, the API refused the login or token, for example a revoked token or a refused account.
 if [[ "$err" == 401" "* || "$err" == 403" "* ]]; then
   echo "fault Claude login refused: $text"
-# "Failed to authenticate: " with no status: a login that cannot refresh.
+# Failed to authenticate with no status means a login that cannot refresh.
 elif [[ "$err" == *" authentication_error" ]] ||
   [[ -n "$err" && ("$text" == *"/login"* || "$text" == "Failed to authenticate: "*) ]]; then
   echo "fault Claude login: $text"

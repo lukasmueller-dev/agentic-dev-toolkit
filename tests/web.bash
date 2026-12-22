@@ -21,7 +21,7 @@ case "\$1 \$2 \$*" in
   "pr view "*state*) f state ;;
 esac
 EOF
-  # claude: no output, so GET settings gives login null and runs no real CLI.
+  # The claude stub prints nothing, so GET settings returns login null and runs no real CLI.
   printf '#!/bin/sh\n' >"$STUBS/claude"
   chmod +x "$STUBS/systemctl" "$STUBS/gh" "$STUBS/claude"
   PATH="$STUBS:$PATH"

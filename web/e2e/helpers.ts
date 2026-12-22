@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import type { State, Step } from "../src/api";
 import { JOB_FILE, NOW, PR_BODY, PROMPT_MD, SPEC_MD, STATE } from "../src/lib/fixture";
 
-/** The jobs' Claude login in the settings fixture: a token file. */
+/** The jobs' Claude login in the settings fixture. The method is the token file. */
 export const LOGIN = { loggedIn: true, method: "token", email: "jobs@example.com", org: "Example Org", plan: "max", expires: "2027-12-01T10:00:00Z" };
 
 /** Opens the page with the fixture state and the clock fixed at NOW, then clicks the job row ROW if given. Records each non-GET request in `writes`. */
