@@ -74,8 +74,10 @@ A `claude-rc@<repo>.service.d/` drop-in dir stays: a re-add keeps its settings.
   `server` in `~/.config/vibe/role`; step 2.
 - `Workspace not trusted` on the server screen → step 1, then
   `systemctl --user restart claude-rc@<repo>`.
+- Sessions gone after `systemctl --user stop` or `restart` → the server
+  archives them (`--no-create-session-in-dir`); finish them first.
 - Every session of a repo stopped → the server stopped; the unit restarts it
-  after 10 s and it brings the sessions back (within about 4 h).
+  after 10 s.
 - Servers stop at logout → `loginctl enable-linger "$USER"`.
 - No network for about 10 min → the server exits; the unit restarts it.
 - `systemctl --user` cannot find `claude` → it is not under `~/.local/bin`;
