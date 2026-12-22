@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # vibe-preflight.sh — `vibe queue run` hook before a start: prints `fault <text>` when Claude has no usable login,
-# and `warn <text>` for a login that expires in under 3 days or a token that expires in under 30 days.
+# and `warn <text>` for a login that expires in under 7 days or a token that expires in under 30 days.
 # Prints nothing when there is no fault and no warning.
 # A token file must not be empty. With no token file, `claude auth status` must show an unexpired login.
 set -euo pipefail
@@ -29,6 +29,6 @@ elif [[ -z "$exp" ]] || ((exp != 0 && exp <= now)); then
   exit 0
 fi
 # Remote Control needs the login, also with a token file.
-if [[ -n "$exp" ]] && ((exp != 0 && exp - now < 3 * day)); then
+if [[ -n "$exp" ]] && ((exp != 0 && exp - now < 7 * day)); then
   echo "warn Claude login: expires $(day_of "$exp"); run claude /login"
 fi
