@@ -198,6 +198,81 @@ ignore_dirs() {
   [[ "$output" == *"exp/dist/w.pt"* ]] || false
 }
 
+@test "scan: web build output at its own path rates merged; web/dist below the top level is kept" {
+  local r w f
+  r="$(make_repo proj)"
+  printf '%s\n' 'dist/' 'test-results/' 'shots/' '*.tsbuildinfo' '.hypothesis/' >"$r/.gitignore"
+  git -C "$r" add .gitignore && git -C "$r" commit -q -m "ignore" && git -C "$r" push -q origin main
+  w="$(add_wt "$r" webbuild)"
+  cd "$r"
+  for f in web/dist/a.js web/test-results/r.json web/e2e/shots/s.png src/app/tsconfig.tsbuildinfo pkg/.hypothesis/db; do
+    mkdir -p "$(dirname "$w/$f")" && echo x >"$w/$f"
+    [ "$(state_of "$w")" = merged ] || { echo "$f" && false; }
+    rm -rf "${w:?}/${f%%/*}"
+  done
+  mkdir -p "$w/exp/web/dist" && echo weights >"$w/exp/web/dist/w.pt"
+  [ "$(state_of "$w")" = ignored ]
+}
+
+# branch_repo — a repo whose main checkout has branch side checked out, with a worktree on
+# held and local branches landed (on main) and ahead (a commit not on main). Echoes its path.
+branch_repo() {
+  local r
+  r="$(make_repo proj)"
+  git -C "$r" branch landed
+  git -C "$r" branch ahead
+  git -C "$r" checkout -q ahead
+  echo w >"$r/w.txt" && git -C "$r" add w.txt && git -C "$r" commit -q -m "work"
+  git -C "$r" checkout -q -b side main
+  add_wt "$r" held >/dev/null
+  printf '%s' "$r"
+}
+
+@test "scan: branch without a worktree: merged and unpushed are listed; the default and checked-out branches are not" {
+  local r
+  r="$(branch_repo)"
+  cd "$r"
+  run bash "$CLEANUP" scan
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qx "merged	branch:landed	landed	the tip is on origin/main"
+  printf '%s\n' "$output" | grep -q "^unpushed	branch:ahead	ahead	"
+  [ "$(printf '%s\n' "$output" | grep -c "	branch:")" -eq 2 ]
+}
+
+@test "remove: branch without a worktree: a merged branch is deleted, a squash-merged one with a merged PR too" {
+  local r
+  r="$(branch_repo)"
+  git -C "$r" push -q -u origin ahead
+  git -C "$r" merge -q --squash ahead && git -C "$r" commit -q -m "squash ahead"
+  git -C "$r" push -q origin side:main
+  git -C "$r" push -q origin --delete ahead
+  GH_OIDS="$(git -C "$r" rev-parse ahead)"
+  export GH_OIDS
+  cd "$r"
+  run bash "$CLEANUP" remove branch:landed branch:ahead
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"deleted branch landed"* ]] || false
+  run git -C "$r" for-each-ref refs/heads/landed refs/heads/ahead
+  [ -z "$output" ]
+  grep -qF -- 'pr list --head ahead --state merged' "$GH_LOG"
+}
+
+@test "remove: branch without a worktree: unpushed, default, checked-out and remote branches are refused" {
+  local r b
+  r="$(branch_repo)"
+  cd "$r"
+  run bash "$CLEANUP" remove branch:ahead
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"skip branch:ahead: unpushed"* ]] || false
+  for b in main side held origin/main; do
+    run bash "$CLEANUP" remove "branch:$b"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"not a linked worktree or a local branch"* ]] || false
+  done
+  for b in ahead main side held; do git -C "$r" show-ref --verify --quiet "refs/heads/$b"; done
+  git -C "$r" show-ref --verify --quiet refs/remotes/origin/main
+}
+
 @test "scan: locked and current worktrees are never removable" {
   local r l c
   r="$(make_repo proj)"

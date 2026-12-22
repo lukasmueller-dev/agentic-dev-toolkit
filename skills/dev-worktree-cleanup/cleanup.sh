@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 #
-# cleanup.sh — find and remove the git worktrees of a repo whose work has
-# landed on the default branch.
+# cleanup.sh — find and remove the git worktrees and local branches of a
+# repo whose work has landed on the default branch.
 #
 #   cleanup.sh scan [<repo>]
 #       Fetch (best effort), then print one tab-separated line per linked
-#       worktree of <repo> (default: the current repo):
+#       worktree of <repo> (default: the current repo), then one per local
+#       branch without a worktree (<path> is branch:<name>):
 #         <state>  <path>  <branch>  <reason>
+#       The default branch and checked-out branches get no branch line.
 #       merged    work is on the default branch, or a merged PR has it
 #                 and its upstream was deleted
 #       prunable  directory is gone; only git's record is left
@@ -16,9 +18,10 @@
 #       locked    held by a running session
 #       current   the worktree this command runs in
 #
-#   cleanup.sh remove <path>...
+#   cleanup.sh remove <path|branch:NAME>...
 #       Remove each worktree that scan rates merged or prunable, and delete
-#       its local branch. Refuses every other state. Never forces.
+#       its local branch; delete each branch:NAME that scan rates merged.
+#       Rates each again first; refuses every other state. Does not fetch.
 set -euo pipefail
 
 # The skill directory is symlinked into ~/.claude/skills, so $PWD and $0 both
@@ -43,13 +46,13 @@ LIB_PROG=cleanup
 # default_ref — origin's default branch as a ref, e.g. origin/main.
 default_ref() {
   local ref b
-  ref="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)"
+  ref="$(agent_git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)"
   if [[ -n "$ref" ]]; then
     printf '%s\n' "$ref"
     return 0
   fi
   for b in main master; do
-    if git show-ref --verify --quiet "refs/remotes/origin/$b"; then
+    if agent_git show-ref --verify --quiet "refs/remotes/origin/$b"; then
       printf 'origin/%s\n' "$b"
       return 0
     fi
@@ -65,22 +68,22 @@ physical() {
 }
 
 # The worktree the caller runs in, resolved before any cd: never removable.
-CUR_WT="$(physical "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")"
+CUR_WT="$(physical "$(agent_git rev-parse --show-toplevel 2>/dev/null || pwd)")"
 
 # ignored_keep PATH — the git-ignored files of worktree PATH that removal
 # would lose, as "a, b, c (+N more)"; empty when nothing but caches is left.
 ignored_keep() {
   local all
-  all="$(git -C "$1" -c core.quotePath=false ls-files --others --ignored --exclude-standard 2>/dev/null)" || {
+  all="$(agent_git -C "$1" -c core.quotePath=false ls-files --others --ignored --exclude-standard 2>/dev/null)" || {
     printf 'cannot list the git-ignored files\n'
     return 0
   }
   awk '
     function regen(p) {
-      return p ~ /(^|\/)(\.venv|node_modules|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.tox|\.vscode)(\/|$)/ ||
+      return p ~ /(^|\/)(\.venv|node_modules|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.hypothesis|\.tox|\.vscode)(\/|$)/ ||
         p ~ /(^|\/)[^\/]+\.egg-info(\/|$)/ ||
-        p ~ /(^|\/)(\.DS_Store|[^\/]+\.sw[po])$/ ||
-        p ~ /^(target|dist|build)(\/|$)/ ||
+        p ~ /(^|\/)(\.DS_Store|[^\/]+\.sw[po]|[^\/]+\.tsbuildinfo)$/ ||
+        p ~ /^(target|dist|build|web\/dist|web\/test-results|web\/e2e\/shots)(\/|$)/ ||
         p == ".claude/settings.local.json"
     }
     length($0) && !regen($0) {
@@ -103,19 +106,19 @@ landed_or_ignored() {
   fi
 }
 
-# pr_landed PATH BRANCH — succeed when a merged PR of BRANCH holds the HEAD of PATH:
+# pr_landed DIR REV BRANCH — succeed when a merged PR of BRANCH holds REV (resolved in DIR):
 # as one of its commits, or in the history of its head. Fails when gh is missing or errors.
 # shortcut: --limit above 20 makes GitHub refuse the query (node cap), so the 10 newest merged PRs count and an older PR's worktree stays `unpushed`;
 # upgrade: query `headRefOid` alone with a high limit, and `commits` only on a miss.
 pr_landed() {
   local oids oid head
   command -v gh >/dev/null 2>&1 || return 1
-  head="$(git -C "$1" rev-parse HEAD 2>/dev/null)" || return 1
-  oids="$(gh pr list --head "$2" --state merged --json headRefOid,commits --limit 10 \
+  head="$(agent_git -C "$1" rev-parse --verify -q "$2^{commit}" 2>/dev/null)" || return 1
+  oids="$(gh pr list --head "$3" --state merged --json headRefOid,commits --limit 10 \
     --jq '.[] | .headRefOid, (.commits[].oid)' 2>/dev/null)" || return 1
   while IFS= read -r oid; do
     [[ -n "$oid" ]] || continue
-    if [[ "$oid" == "$head" ]] || git -C "$1" merge-base --is-ancestor HEAD "$oid" 2>/dev/null; then return 0; fi
+    if [[ "$oid" == "$head" ]] || agent_git -C "$1" merge-base --is-ancestor "$head" "$oid" 2>/dev/null; then return 0; fi
   done <<<"$oids"
   return 1
 }
@@ -129,16 +132,16 @@ classify() {
     printf 'current\tthis command runs here\n'
   elif [[ "$locked" == 1 ]]; then
     printf 'locked\theld by a running session\n'
-  elif [[ -n "$(git -C "$path" status --porcelain 2>/dev/null)" ]]; then
+  elif [[ -n "$(agent_git -C "$path" status --porcelain 2>/dev/null)" ]]; then
     printf 'dirty\tuncommitted or untracked changes\n'
-  elif git -C "$path" merge-base --is-ancestor HEAD "$ref" 2>/dev/null; then
+  elif agent_git -C "$path" merge-base --is-ancestor HEAD "$ref" 2>/dev/null; then
     landed_or_ignored "$path" "all commits are on $ref"
   else
     track=""
     if [[ -n "$branch" ]]; then
-      track="$(git for-each-ref --format='%(upstream:track)' "refs/heads/$branch" 2>/dev/null || true)"
+      track="$(agent_git for-each-ref --format='%(upstream:track)' "refs/heads/$branch" 2>/dev/null || true)"
     fi
-    if [[ "$track" == "[gone]" ]] && pr_landed "$path" "$branch"; then
+    if [[ "$track" == "[gone]" ]] && pr_landed "$path" HEAD "$branch"; then
       landed_or_ignored "$path" "upstream branch was deleted after a merged PR"
     else
       printf 'unpushed\tcommits that are not on %s\n' "$ref"
@@ -146,15 +149,38 @@ classify() {
   fi
 }
 
-# scan_lines [PATH] — one "state<TAB>path<TAB>branch<TAB>reason" line per linked
-# worktree of the repo in $PWD, or only for PATH; branch is "-" when detached.
-# The first porcelain record is the main checkout and is skipped.
+# classify_branch BRANCH REF — print "state<TAB>reason" for a local branch without a worktree.
+classify_branch() {
+  local track
+  if agent_git merge-base --is-ancestor "refs/heads/$1" "$2" 2>/dev/null; then
+    printf 'merged\tthe tip is on %s\n' "$2"
+    return 0
+  fi
+  track="$(agent_git for-each-ref --format='%(upstream:track)' "refs/heads/$1" 2>/dev/null || true)"
+  if [[ "$track" == "[gone]" ]] && pr_landed . "refs/heads/$1" "$1"; then
+    printf 'merged\tupstream branch was deleted after a merged PR\n'
+  else
+    printf 'unpushed\tcommits that are not on %s\n' "$2"
+  fi
+}
+
+# scan_lines [PATH|branch:NAME] — one "state<TAB>path<TAB>branch<TAB>reason" line per linked
+# worktree of the repo in $PWD, then one per local branch without a worktree (path "branch:NAME");
+# or only the line for PATH or branch:NAME. branch is "-" when detached.
+# The first porcelain record is the main checkout and is skipped; the default branch and every
+# checked-out branch get no branch line.
 scan_lines() {
-  local ref cur="${CUR_WT:-}" only="" line path="" branch="" locked=0 prunable=0 n=0
-  [[ $# -eq 0 ]] || only="$(physical "$1")"
+  local ref cur="${CUR_WT:-}" only="" line path="" branch="" locked=0 prunable=0 n=0 held b verdict
+  case "${1:-}" in
+    "") ;;
+    branch:*) only="$1" ;;
+    *) only="$(physical "$1")" ;;
+  esac
   ref="$(default_ref)"
+  held=$'\n'"${ref#origin/}"$'\n'
   emit() {
-    if ((n > 1)) && [[ -n "$path" ]] && { [[ -z "$only" ]] || [[ "$(physical "$path")" == "$only" ]]; }; then
+    if [[ -n "$branch" ]]; then held+="$branch"$'\n'; fi
+    if ((n > 1)) && [[ -n "$path" && "$only" != branch:* ]] && { [[ -z "$only" ]] || [[ "$(physical "$path")" == "$only" ]]; }; then
       local verdict
       verdict="$(classify "$path" "$branch" "$locked" "$prunable" "$ref" "$cur")"
       printf '%s\t%s\t%s\t%s\n' "${verdict%%$'\t'*}" "$path" "${branch:--}" "${verdict#*$'\t'}"
@@ -171,18 +197,26 @@ scan_lines() {
       prunable | "prunable "*) prunable=1 ;;
       "")
         emit
-        path=""
+        path="" branch=""
         ;;
     esac
-  done < <(git worktree list --porcelain)
+  done < <(agent_git worktree list --porcelain)
   emit
+  if [[ -n "$only" && "$only" != branch:* ]]; then return 0; fi
+  while IFS= read -r b; do
+    b="${b#refs/heads/}"
+    if [[ -z "$b" || "$held" == *$'\n'"$b"$'\n'* ]]; then continue; fi
+    if [[ -n "$only" && "$only" != "branch:$b" ]]; then continue; fi
+    verdict="$(classify_branch "$b" "$ref")"
+    printf '%s\tbranch:%s\t%s\t%s\n' "${verdict%%$'\t'*}" "$b" "$b" "${verdict#*$'\t'}"
+  done < <(agent_git for-each-ref --format="%(refname)" refs/heads/)
 }
 
 cmd_scan() {
   local repo="${1:-.}"
   cd "$repo" 2>/dev/null || die "no such directory: $repo"
   cd "$(main_repo_root)"
-  if git fetch -q --prune origin 2>/dev/null; then
+  if agent_git fetch -q --prune origin 2>/dev/null; then
     echo "FETCH=ok"
   else
     echo "FETCH=failed — states use the last fetched remote refs"
@@ -193,31 +227,38 @@ cmd_scan() {
 }
 
 cmd_remove() {
-  (($# > 0)) || die "usage: cleanup.sh remove <path>..."
+  (($# > 0)) || die "usage: cleanup.sh remove <path|branch:NAME>..."
   local p dir main state path branch reason found rc=0 want
   for p in "$@"; do
     dir="$(dirname "$p")"
     [[ -d "$p" ]] && dir="$p"
+    case "$p" in branch:*) dir=. ;; esac
     main="$(cd "$dir" 2>/dev/null && main_repo_root)" || {
       info "skip $p: not inside a git repository"
       rc=1
       continue
     }
     found=0
-    want="$(physical "$p")" # before the cd below: a relative $p is the caller's
+    want="$p"
+    case "$p" in branch:*) ;; *) want="$(physical "$p")" ;; esac # before the cd below: a relative $p is the caller's
     while IFS=$'\t' read -r state path branch reason; do
       found=1
       case "$state" in
         merged)
-          git -C "$main" worktree remove "$path" || die "git refused to remove $path"
+          if [[ "$path" == branch:* ]]; then
+            agent_git -C "$main" branch -D "$branch" >/dev/null || die "git refused to delete branch $branch"
+            info "deleted branch $branch"
+            continue
+          fi
+          agent_git -C "$main" worktree remove "$path" || die "git refused to remove $path"
           info "removed worktree $path"
           if [[ "$branch" != "-" ]]; then
-            git -C "$main" branch -D "$branch" >/dev/null
+            agent_git -C "$main" branch -D "$branch" >/dev/null
             info "deleted branch $branch"
           fi
           ;;
         prunable)
-          git -C "$main" worktree prune
+          agent_git -C "$main" worktree prune
           info "pruned the record of $path"
           ;;
         *)
@@ -227,7 +268,7 @@ cmd_remove() {
       esac
     done < <(cd "$main" && scan_lines "$want")
     if ((found == 0)); then
-      info "skip $p: not a linked worktree of $main"
+      info "skip $p: not a linked worktree or a local branch of $main"
       rc=1
     fi
   done
@@ -239,5 +280,5 @@ shift || true
 case "$cmd" in
   scan) cmd_scan "$@" ;;
   remove) cmd_remove "$@" ;;
-  *) die "usage: cleanup.sh <scan [repo]|remove <path>...>" ;;
+  *) die "usage: cleanup.sh <scan [repo]|remove <path|branch:NAME>...>" ;;
 esac

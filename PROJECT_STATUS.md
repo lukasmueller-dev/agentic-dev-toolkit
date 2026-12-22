@@ -20,6 +20,8 @@ contract and the installer's auto-discovery rules.
 
 ## Key decisions
 
+- 2026-12-22: **the runner removes the worktree and local branch of a merged job** through `cleanup.sh remove`, the
+  skill's one set of guards; no `--force`, no recurring cleanup job, a closed PR keeps both. Decisions: PR for `archive-cleanup`.
 - 2026-12-21: **the Gemini code stays in `install.sh`** (W&B writer, skill-mirror checks): no size rule, and the mirror
   checks sit in shared link and prune code. Move it to a sourced file when a second agent gets its own config writer.
   Decisions: quality review 2026-12-19.

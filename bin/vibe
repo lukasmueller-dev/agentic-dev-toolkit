@@ -1622,14 +1622,46 @@ pr_archive() {
 
 # archive_chain JOB STATE EPOCH — JOB and its base job's review rounds and verify step, each settled, to
 # archive/<YYYY-MM>/ (the mv of `vibe queue archive`); first STATE (merged or closed) in each dir, holding EPOCH.
+# merged: then merged_cleanup of JOB's branch.
 archive_chain() {
-  local b x a
+  local b x a repo branch
   b="$(review_base "$1")" a="$QROOT/archive/$(date +%Y-%m)"
+  repo="$(jget "$1/job" repo)" branch="$(jget "$1/job" branch)"
   for x in "$b" "$b"-review* "$b-verify" "$1"; do
     if [[ ! -d "$x" ]] || ! job_settled "$x"; then continue; fi
     echo "$3" >"$x/$2"
     if mkdir -p "$a" && mv "$x" "$a/"; then info "archived ${x##*/}: PR $2"; else warn "${x##*/} not archived"; fi
   done
+  if [[ "$2" == merged ]]; then merged_cleanup "$repo" "$branch"; fi
+}
+
+# merged_cleanup REPO BRANCH — a fetch, then `cleanup.sh remove` of BRANCH's worktree, or of the local branch
+# when no worktree has it; skipped while a job in the queue on BRANCH is not settled. Its outcome is one line.
+merged_cleanup() {
+  local repo="$1" branch="$2" j t out rc=0
+  [[ -d "$repo" && -n "$branch" ]] || return 0
+  while IFS= read -r j; do
+    if [[ -n "$j" ]] && ! job_settled "$j"; then
+      info "kept the worktree of $branch: job ${j##*/} is not settled"
+      return 0
+    fi
+  done < <(branch_jobs "$repo" "$branch")
+  t="$(worktree_of "$repo" "$branch")"
+  if [[ -z "$t" ]]; then
+    agent_git -C "$repo" show-ref --verify -q "refs/heads/$branch" || return 0
+    t="branch:$branch"
+  fi
+  # cleanup.sh does not fetch: a stale origin/<default> rates a fresh merge unpushed. --prune: a squash merge needs [gone].
+  agent_git -C "$repo" fetch -q --prune origin '+refs/heads/*:refs/remotes/origin/*' 2>/dev/null ||
+    warn "fetch in $repo failed — the cleanup of $branch uses the last fetched refs"
+  out="$( (cd "$repo" && bounded 120 bash "$SELF_ROOT/skills/dev-worktree-cleanup/cleanup.sh" remove "$t") 2>&1)" || rc=$?
+  out="$(awk '{ sub(/^cleanup: /, ""); printf "%s%s", (NR > 1 ? "; " : ""), $0 }' <<<"$out")"
+  case "$rc:$out" in
+    0:*) info "cleaned up $branch: $out" ;;
+    1:skip*) info "kept the worktree of $branch: $out" ;;
+    124:*) warn "the cleanup of $branch timed out after 120 s" ;;
+    *) warn "the cleanup of $branch failed: $out" ;;
+  esac
 }
 
 # archive_prune — delete each archived job dir with an mtime over 30 days old, then each empty month dir.

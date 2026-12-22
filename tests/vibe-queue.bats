@@ -425,6 +425,97 @@ EOF
   [ "$(jq -r '.jobs[] | "\(.branch) \(.state) \(.merged_at)"' "$BATS_TEST_TMPDIR/s.json" | tr '\n' ,)" = "task-a merged 1797000000,task-b closed null,task-c done null," ]
 }
 
+# landed ID REPO BRANCH N [STATE] — a done job with PR N in its worktree REPO/.claude/worktrees/BRANCH: one commit,
+# pushed and fast-forwarded onto origin/main as a merge does; pr_archive reads the PR as STATE (merged).
+landed() {
+  local id="$1" r="$2" b="$3" n="$4" w="$2/.claude/worktrees/$3"
+  mkjob "$id" "$r" "$b" ok
+  mkwt "$r" "$b"
+  echo "$b" >"$w/$b.txt" && git -C "$w" add "$b.txt" && git -C "$w" commit -q -m "feat: $b"
+  git -C "$w" push -q -u origin "$b" && git -C "$w" push -q origin "$b:main"
+  echo "done" >"$Q/$id/status"
+  date '+%F %T' >"$Q/$id/ended"
+  echo "$w" >"$Q/$id/worktree"
+  echo "https://example.com/pull/$n" >"$Q/$id/pr"
+  printf 'https://example.com/pull/%s\t%s\t1797000000\n' "$n" "${5:-merged}" >>"$STUBS/pr-states"
+}
+
+@test "archive cleanup: a merged job loses its worktree and local branch" {
+  local r a
+  r="$(make_repo proj)"
+  a="$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)"
+  landed 01-a "$r" task-a 1
+  drain
+  [ "$status" -eq 0 ]
+  [ -s "$a/01-a/merged" ]
+  [ ! -e "$r/.claude/worktrees/task-a" ]
+  [ -z "$(git -C "$r" for-each-ref refs/heads/task-a)" ]
+  [[ "$output" == *"cleaned up task-a: removed worktree "*"; deleted branch task-a"* ]] || false
+}
+
+@test "archive cleanup: the merge pass deletes the local branch of the PR it merges when no worktree has it" {
+  local r a
+  r="$(make_repo proj)"
+  a="$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)"
+  landed 01-a "$r" task-a 1
+  : >"$STUBS/pr-states"
+  touch -t 200001010000 "$Q/01-a/ended"
+  echo https://github.com/o/proj/pull/1 | tee "$Q/01-a/pr" >"$STUBS/ready-prs"
+  git -C "$r" worktree remove "$r/.claude/worktrees/task-a"
+  drain
+  [ "$status" -eq 0 ]
+  [ "$(merges)" = "pr merge 1 -R https://github.com/o/proj --merge --delete-branch" ]
+  [ -s "$a/01-a/merged" ]
+  [ -z "$(git -C "$r" for-each-ref refs/heads/task-a)" ]
+}
+
+@test "archive cleanup: a dirty or ignored worktree stays and its job is still archived" {
+  local r a
+  r="$(make_repo proj)"
+  a="$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)"
+  echo 'runs/' >>"$r/.git/info/exclude"
+  landed 01-a "$r" task-a 1
+  landed 02-b "$r" task-b 2
+  echo half >"$r/.claude/worktrees/task-a/wip.txt"
+  mkdir "$r/.claude/worktrees/task-b/runs" && echo weights >"$r/.claude/worktrees/task-b/runs/x.ckpt"
+  drain
+  [ "$status" -eq 0 ]
+  [ -s "$a/01-a/merged" ] && [ -s "$a/02-b/merged" ]
+  [ -f "$r/.claude/worktrees/task-a/wip.txt" ] && [ -f "$r/.claude/worktrees/task-b/runs/x.ckpt" ]
+  git -C "$r" show-ref --verify --quiet refs/heads/task-a
+  git -C "$r" show-ref --verify --quiet refs/heads/task-b
+  [[ "$output" == *"kept the worktree of task-a: skip "*": dirty"* ]] || false
+  [[ "$output" == *"kept the worktree of task-b: skip "*": ignored"* ]] || false
+}
+
+@test "archive cleanup: a branch that another job not settled uses keeps its worktree" {
+  local r a
+  r="$(make_repo proj)"
+  a="$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)"
+  landed 01-a "$r" task-a 1
+  mkjob 02-a "$r" task-a ok
+  echo staged >"$Q/02-a/status"
+  drain
+  [ "$status" -eq 0 ]
+  [ -s "$a/01-a/merged" ]
+  [ "$(cat "$Q/02-a/status")" = staged ]
+  [ -d "$r/.claude/worktrees/task-a" ]
+  git -C "$r" show-ref --verify --quiet refs/heads/task-a
+  [[ "$output" == *"kept the worktree of task-a: job 02-a is not settled"* ]] || false
+}
+
+@test "archive cleanup: a closed job keeps its worktree and branch" {
+  local r a
+  r="$(make_repo proj)"
+  a="$XDG_STATE_HOME/vibe/archive/$(date +%Y-%m)"
+  landed 01-a "$r" task-a 1 closed
+  drain
+  [ "$status" -eq 0 ]
+  [ -s "$a/01-a/closed" ]
+  [ -d "$r/.claude/worktrees/task-a" ]
+  git -C "$r" show-ref --verify --quiet refs/heads/task-a
+}
+
 @test "archive prune: the runner deletes a job dir archived over 30 days ago and each empty month dir but the current one" {
   local r a="$XDG_STATE_HOME/vibe/archive" m
   r="$(make_repo proj)"
